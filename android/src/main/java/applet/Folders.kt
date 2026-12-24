@@ -109,6 +109,7 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
         SheetTitle("Add to folder", Modifier.weight(1f))
         if (ready) Pill("Done", action = done)
     }
+    Label(listOf("@${post.author.handle}", post.text.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString("  "), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), 14, colors.quiet, lines = 1)
     when {
         library.shelf == Shelf.FOREIGN -> Label(FOREIGN, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 15, colors.quiet)
         failed -> {

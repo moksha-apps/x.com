@@ -36,8 +36,16 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             library.open()
             val stored = load() ?: return@launch
             for (id in stored.keys()) unfinished.getOrPut(id) { choice(stored.getJSONObject(id)) }
-            val left = unfinished.values.firstOrNull { it.onX } ?: return@launch
-            if (left.remove) unremoved(left) else unfiled(left, Site.post(left.post.author.handle, left.post.id))
+            val left = unfinished.values.firstOrNull { it.onX } ?: unfinished.values.firstOrNull() ?: return@launch
+            val from = Site.post(left.post.author.handle, left.post.id)
+            if (left.remove) unremoved(left)
+            else if (left.onX) unfiled(left, from)
+            else {
+                // Offered once after a restart. The folder sheet keeps the choice until the applet closes.
+                try { store(left, gone = true) } catch (_: ClientFailure) { return@launch }
+                unfinished[left.post.id] = left
+                unconfirmed(left, from)
+            }
         }
     }
 
@@ -75,7 +83,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             Outcome.DONE -> settle(choice.reached(), from)
             Outcome.CHANGED -> store(choice, gone = true)
             Outcome.FAILED -> app.tell("X didn’t save this post. Your folder choice is kept.", "Try again") { choose(choice.post, from) }
-            Outcome.UNSURE -> app.tell("X didn’t confirm the save. Nothing was added to a folder.", "Check again") { finish(choice, from) }
+            Outcome.UNSURE -> unconfirmed(choice, from)
         }
     }
 
@@ -108,6 +116,8 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             app.tell("Your folders changed. Choose again.", "Open") { choose(choice.post, from) }
         } catch (_: ClientFailure) { unfiled(choice, from) }
     }
+
+    private fun unconfirmed(choice: Choice, from: Place) = app.tell("X didn’t confirm the save. Nothing was added to a folder.", "Check again") { finish(choice, from) }
 
     private fun unfiled(choice: Choice, from: Place) = app.tell("Saved on X. Folder not confirmed.", "Finish filing") { finish(choice, from) }
 
