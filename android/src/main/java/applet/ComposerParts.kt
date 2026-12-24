@@ -105,20 +105,31 @@ fun TagPanel(app: App, live: Live, screen: ComposerScreen) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     DisposableEffect(Unit) { onDispose { leave(app, live, screen) } }
     PanelBar("Tag people", { screen.panel = "" }, "Done") { screen.panel = "" }
-    if (part.tagged.isNotEmpty()) Label(part.tagged.joinToString { "@$it" }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 15, colors.link)
+    val change = { what: String, args: JSONObject, done: () -> Unit ->
+        app.scope.launch { if (live.web.at(screen.place) { live.actions.compose(what, args) } == true) done() else app.tell("X didn’t change who is tagged") }
+    }
+    if (part.tagged.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+        part.tagged.forEach { author ->
+            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Remove") { change("untag", JSONObject().put("tile", part.tagged.indexOf(author))) { part.tagged -= author } }.padding(vertical = 8.dp)
+                .background(colors.field, CircleShape).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Label("@${author.handle}", size = 15, color = colors.link, lines = 1)
+                Icon(Icons.Close, colors.quiet, size = 14.dp)
+            }
+        }
+    }
     Field(words, "Search people", Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus)) { words = it.take(50) }
     Divider()
     val found = searched(live, screen, "people", "tagging", words)
     val people = remember(found) { found?.takeIf { it.optString("words").isNotBlank() }?.optJSONArray("people").items(Read::author) }
+    val none = words.isNotBlank() && people.isEmpty()
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(none, words) { late = false; if (none) { delay(5_000); late = true } }
+    if (none) return if (late) Blank("No one found", "X offers only people who can be tagged.") else Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Ring() }
     LazyColumn(Modifier.fillMaxSize()) {
         items(people.size, { people[it].handle }) { at ->
             val author = people[at]
             PersonLine(author) {
-                app.scope.launch {
-                    if (author.handle in part.tagged) return@launch
-                    if (live.web.at(screen.place) { live.actions.compose("tag", JSONObject().put("text", author.handle)) } == true) { part.tagged += author.handle; words = "" }
-                    else app.tell("X didn’t tag @${author.handle}")
-                }
+                if (part.tagged.none { it.handle == author.handle }) change("tag", JSONObject().put("text", author.handle)) { part.tagged += author; words = "" }
             }
         }
     }

@@ -54,7 +54,8 @@ private suspend fun Live.deliver(draft: Draft): Sent {
     }
     if (held != "ready") return failed(if (wanted.sum() > 0) "X didn’t take the pictures" else "X still holds pictures from before")
     draft.parts.forEachIndexed { index, part -> part.shots.forEachIndexed { tile, shot ->
-        if (shot.alt.isNotEmpty() && !actions.compose("describe", JSONObject().put("index", index).put("tile", tile).put("text", shot.alt))) return failed("X didn’t take a description")
+        val asked = JSONObject().put("index", index).put("tile", tile).put("text", shot.alt)
+        if (shot.alt.isNotEmpty() && !(actions.compose("describing", asked) && actions.compose("describe", asked))) return failed("X didn’t take a description")
     } }
     val poll = draft.poll
     if (!actions.compose("poll", JSONObject().put("choices", JSONArray(poll?.choices?.map(String::trim).orEmpty())))) return failed("X didn’t take the poll")

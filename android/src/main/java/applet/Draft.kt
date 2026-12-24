@@ -21,7 +21,9 @@ const val SHOTS_MAX = 4
 
 /** A picture, GIF or video of a post. X already holds it, and [state] is how it is doing there: "busy", "ready" or "failed". */
 @Stable
-class Upload(val kind: String, val picture: ImageBitmap?, val url: String, val ratio: Float) {
+class Upload(kind: String, val picture: ImageBitmap?, val url: String, val ratio: Float) {
+    /** A file without a preview is taken for a video until X shows a photo. */
+    var kind by mutableStateOf(kind)
     var state by mutableStateOf("busy")
     /** X's composer has it, so it can be changed there. */
     var placed by mutableStateOf(false)
@@ -33,7 +35,7 @@ class Upload(val kind: String, val picture: ImageBitmap?, val url: String, val r
 class Piece(text: String = "") {
     var field by mutableStateOf(TextFieldValue(text, TextRange(text.length)))
     val shots = mutableStateListOf<Upload>()
-    var tagged by mutableStateOf(emptyList<String>())
+    val tagged = mutableStateListOf<Author>()
     val text get() = field.text
     val empty get() = text.isBlank() && shots.isEmpty()
 }

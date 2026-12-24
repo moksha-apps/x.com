@@ -18,6 +18,10 @@ const FIELD = `${DIALOG} textarea:not([aria-label="Description"])`;
 const TILE = "li[data-media-tile]";
 const GIFS = `${DIALOG} input[aria-label="Search for GIFs..."]`;
 const PEOPLE = `${DIALOG} input[aria-label="Search people"]`;
+/** Opens the search for people to tag. Its text turns into their names, so it is known by its picture. */
+const TAG = `${DIALOG} button:not([aria-label]):has(svg[data-icon="icon-person"])`;
+const TAGGED = `${DIALOG} [aria-label="Tagged people"] button`;
+const ALT = `${DIALOG} textarea[aria-label="Description"]`;
 const WHO = 'button[aria-label^="Who can reply:"]';
 
 const all = <T extends Element>(css: string, root: ParentNode = document) => [...root.querySelectorAll<T>(css)];
@@ -121,15 +125,18 @@ const ways: Record<string, (move: Move) => Way> = {
     const css = inside(`${TILE} ${RETRY}`);
     return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => state(tiles(index)[tile]!) !== "failed" };
   },
-  describe({ index, tile, text }) {
+  /** Opens the words that describe a picture. The first time, X explains itself instead. */
+  describing({ index, tile }) {
     const target = tiles(index)[tile]?.querySelector('button[aria-label^="Edit"]');
     if (!target) throw new Error("The picture is gone");
     const css = inside(`${TILE} button[aria-label^="Edit"]`);
-    const box = `${DIALOG} textarea[aria-label="Description"]`;
     return {
-      steps: [press(css, { nth: all(css).indexOf(target) }), press(inside('[role="tab"], [role="dialog"] button'), { text: "Edit image description" }), type(box, text), button("Save")],
-      ok: () => !document.querySelector(box),
+      steps: [press(css, { nth: all(css).indexOf(target) }), press(inside('[role="tab"][aria-label="Edit image description"]'))],
+      ok: () => !!document.querySelector(ALT)?.checkVisibility() || labelled("Sure"),
     };
+  },
+  describe({ text }) {
+    return { steps: [...(labelled("Sure") ? [button("Sure")] : []), type(ALT, text), button("Save")], ok: () => !document.querySelector(ALT) };
   },
   gifs({ index, text }) {
     const open = !!document.querySelector(GIFS);
@@ -141,19 +148,29 @@ const ways: Record<string, (move: Move) => Way> = {
   },
   people({ index, text }) {
     const open = !!document.querySelector(PEOPLE);
-    return { steps: [...(open ? [] : [cursor(index), button("Tag people")]), type(PEOPLE, text)], ok: () => document.querySelector<HTMLInputElement>(PEOPLE)?.value === text };
+    const nth = all(TAG).findIndex(opener => slot(index)?.contains(opener));
+    if (!open && nth < 0) throw new Error("X does not offer this now");
+    return { steps: [...(open ? [] : [press(TAG, { nth })]), type(PEOPLE, text)], ok: () => document.querySelector<HTMLInputElement>(PEOPLE)?.value === text };
   },
   tag({ text }) {
     const css = `${DIALOG} [role="option"]`;
     const at = all(css).findIndex(option => handle(option)?.toLowerCase() === text.toLowerCase());
     if (at < 0) throw new Error("That person is not offered");
-    return { steps: [press(css, { nth: at })], ok: () => true };
+    const before = all(TAGGED).length;
+    return { steps: [press(css, { nth: at })], ok: () => all(TAGGED).length > before };
+  },
+  /** Takes back one of the tagged people, by the place they have in X's list. */
+  untag({ tile }) {
+    const before = all(TAGGED).length;
+    return { steps: [press(TAGGED, { nth: tile })], ok: () => all(TAGGED).length < before };
   },
   /** Leaves the search for GIFs or people. */
   leave() {
     // The search lies over the composer, so its own button is the last of the two.
     const close = press(named("Close"), { nth: all(named("Close")).length - 1 });
-    const steps = document.querySelector(GIFS) ? [close] : document.querySelector(PEOPLE) ? [button("Done")] : [];
+    // X lets the search for people end with "Done" only when something was chosen.
+    const chosen = all<HTMLButtonElement>(inside("button")).some(element => words(element) === "Done" && !element.disabled);
+    const steps = document.querySelector(PEOPLE) && chosen ? [button("Done")] : document.querySelector(`${GIFS}, ${PEOPLE}`) ? [close] : [];
     return { steps, ok: () => !document.querySelector(`${GIFS}, ${PEOPLE}`) };
   },
   /** X offers people for a name that is being typed, so the word goes into its field for a while. */
@@ -332,10 +349,10 @@ const deleteUnsent: Command<Call & { ids: string[]; scheduled: boolean }> = (_, 
 
 const handle = (option: Element) => /@(\w{1,15})/.exec(option.textContent ?? "")?.[1];
 
-/** People X offers in one of its lists. Only the list itself has them. */
+/** People X offers in one of its lists, without those it says cannot be chosen. Only the list itself has them. */
 const offered = (options: Element[]) => options.flatMap(option => {
   const at = handle(option);
-  if (!at) return [];
+  if (!at || option.getAttribute("aria-disabled") === "true") return [];
   const name = all("span, div", option).filter(part => !part.children.length).map(part => part.textContent?.trim() ?? "").find(text => text && !text.startsWith("@"));
   return [{ id: at, handle: at, name: name || at, avatar: https(option.querySelector("img")?.getAttribute("src")) }];
 }).slice(0, 10);
@@ -361,6 +378,7 @@ function look(page: PageRuntime) {
   info("composer", {
     open: true, at: location.pathname + location.search, drafts: labelled("Drafts"), scheduled: all(inside("button")).some(element => words(element).startsWith("Will send on ")),
     other: other(), texts: fields().map(field => field.value.slice(0, 4_000)), media: fields().map((_, index) => tiles(index).map(state)),
+    photos: fields().map((_, index) => tiles(index).map(tile => !!tile.querySelector('img[alt^="Preview of"]'))),
   });
   const search = document.querySelector<HTMLInputElement>(GIFS);
   if (search) info("gifs", { words: search.value, gifs: all<HTMLImageElement>(`${DIALOG} button > img[alt="GIF"]`).slice(0, 60).flatMap(picture => {

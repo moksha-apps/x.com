@@ -105,13 +105,16 @@ class ComposerScreen(val draft: Draft) : Screen {
                 val other = media.map { it.size }.dropLastWhile { it == 0 } != shots.dropLastWhile { it == 0 }
                 val leftover = other || draft.at == 0L && now.optBoolean("scheduled")
                 if (leftover && draft.unsent.isEmpty() && draft.scheduled.isEmpty()) {
-                    if (shots.sum() > 0) { draft.parts.forEach { it.shots.clear() }; app.tell("X let go of your pictures. Choose them again.") }
+                    if (shots.sum() > 0) { draft.parts.forEach { it.shots.clear(); it.tagged.clear() }; app.tell("X let go of your pictures. Choose them again.") }
                     live.web.again(place)
                     if (live.feeds.info("composer").value?.media()?.any { it.isNotEmpty() } == true) return@collect
                 }
                 open = true
             }
-            draft.parts.forEachIndexed { index, part -> part.shots.filter { it.placed }.forEachIndexed { at, shot -> media.getOrNull(index)?.getOrNull(at)?.let { shot.state = it } } }
+            draft.parts.forEachIndexed { index, part -> part.shots.filter { it.placed }.forEachIndexed { at, shot ->
+                media.getOrNull(index)?.getOrNull(at)?.let { shot.state = it }
+                if (shot.kind == "video" && now.optJSONArray("photos")?.optJSONArray(index)?.optBoolean(at) == true) shot.kind = "photo"
+            } }
         }
     }
 
@@ -266,12 +269,12 @@ class ComposerScreen(val draft: Draft) : Screen {
         Row(Modifier.padding(top = 4.dp).then(if (single) Modifier else Modifier.horizontalScroll(rememberScrollState())), Arrangement.spacedBy(8.dp)) {
             part.shots.forEach { shot -> key(shot) {
                 val shape = RoundedCornerShape(12.dp)
-                val size = if (single) Modifier.fillMaxWidth().aspectRatio(shot.ratio.coerceIn(.6f, 2.6f)) else Modifier.size(200.dp * shot.ratio.coerceIn(.6f, 1.4f), 200.dp)
+                val size = if (single) Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(shot.ratio.coerceIn(.6f, 2.6f)) else Modifier.size(200.dp * shot.ratio.coerceIn(.6f, 1.4f), 200.dp)
                 val name = when (shot.kind) { "gif" -> "GIF"; "video" -> "Video"; else -> "Photo" }
                 Box(size.clip(shape).background(colors.field)) {
                     if (shot.picture != null) Image(shot.picture, shot.alt.ifEmpty { name }, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else if (shot.url.isNotEmpty()) Picture(shot.url, 700, Modifier.fillMaxSize(), label = shot.alt.ifEmpty { name })
-                    else if (shot.state != "busy") Icon(Icons.Play, colors.quiet, Modifier.align(Alignment.Center), 40.dp, name)
+                    else if (shot.state != "busy") Icon(if (shot.kind == "video") Icons.Play else Icons.Photo, colors.quiet, Modifier.align(Alignment.Center), 40.dp, name)
                     if (shot.kind == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
                     Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { removeShot(app, live, index, part, shot) }, Alignment.Center) {
                         Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove $name")
@@ -289,7 +292,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         }
         if (part.shots.any { it.kind != "gif" }) Row(Modifier.clickable(role = Role.Button) { focus.clearFocus(); panel = "people" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Person, colors.accent, size = 18.dp)
-            Label(if (part.tagged.isEmpty()) "Tag people" else part.tagged.joinToString { "@$it" }, Modifier.padding(start = 6.dp), 14, colors.accent, lines = 1)
+            Label(if (part.tagged.isEmpty()) "Tag people" else part.tagged.joinToString { "@${it.handle}" }, Modifier.padding(start = 6.dp), 14, colors.accent, lines = 1)
         }
     }
 
@@ -299,6 +302,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             val tile = part.shots.filter { it.placed }.indexOf(shot)
             if (tile < 0) return@launch
             part.shots.remove(shot)
+            if (part.shots.isEmpty()) part.tagged.clear()
             // Without its answer nobody knows what X still holds, so sending checks the pictures again.
             if (live.web.at(place) { live.actions.compose("detach", JSONObject().put("index", index).put("tile", tile)) } != true) app.tell("X still holds this picture. Close the draft and start again.")
         }
