@@ -144,7 +144,7 @@ class ProfileScreen(private val handle: String) : Screen {
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val link = remember(app) { FoldScroll(fold, app.bars) }
-        val pull = remember(live) { Pull(scope) { refresh(live) } }
+        val pull = remember(live) { Pull(scope) { live.reload(place) } }
         val gone = profile != null && profile.person == null
         val veiled = bond?.blocking == true && !unveiled
         val shut = author?.locked == true && !own && bond?.follows == false && profile != null
@@ -190,18 +190,6 @@ class ProfileScreen(private val handle: String) : Screen {
         }
     }
 
-    private suspend fun refresh(live: Live) {
-        val listing = live.feeds.follow(place.list)
-        val before = listing.run
-        live.web.again(place)
-        withTimeoutOrNull(8_000) { while (listing.run == before) delay(50) }
-    }
-
-    /** What stands in for the lists. It scrolls, so the header can still be moved. */
-    @Composable
-    private fun Message(title: String, text: String, action: String = "", run: () -> Unit = {}) =
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Blank(title, text, action = action, run = run) }
-
     @Composable
     private fun List(app: App, live: Live, part: Part, profile: Profile?, own: Boolean) {
         val place = remember(part) { place(part) }
@@ -224,7 +212,8 @@ class ProfileScreen(private val handle: String) : Screen {
     private fun Header(app: App, live: Live, author: Author?, bond: Bond?, profile: Profile?, own: Boolean, gone: Boolean, drag: Modifier) = Box(Modifier.fillMaxWidth().background(colors.page).then(if (fold.closed) Modifier.clearAndSetSemantics { } else Modifier).then(drag)) {
         val width = with(LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
         Box(Modifier.fillMaxWidth().height(BannerHeight).background(colors.line)) {
-            if (!profile?.banner.isNullOrEmpty()) Picture(profile!!.banner, width, Modifier.fillMaxSize(), back = colors.line)
+            val banner = profile?.banner.orEmpty()
+            if (banner.isNotEmpty()) Picture(banner, width, Modifier.fillMaxSize(), back = colors.line)
             Spacer(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(.45f), Color.Transparent))))
         }
         val square = author?.square == true

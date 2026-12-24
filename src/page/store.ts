@@ -81,6 +81,8 @@ export function accept(key: string, batch: Batch) {
     }
     if (batch.rows.length === 0) {
       current.replies++;
+      // Only Home asks for newer rows. Elsewhere, a reply with no rows and no way further down is the end.
+      if (!batch.bottom && !key.startsWith("home:")) current.more = false;
       return announce(key, current);
     }
     if (batch.bottom >= current.top) {

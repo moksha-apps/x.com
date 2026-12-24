@@ -149,7 +149,7 @@ fun Ring(modifier: Modifier = Modifier, size: Dp = 26.dp) {
 
 /** The shapes of a few posts. They appear after a moment, so a fast answer never flashes them. */
 @Composable
-fun Bones(modifier: Modifier = Modifier, count: Int = 6) {
+fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true) {
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(120); shown.animateTo(1f, tween(200)) }
     val pulse = rememberInfiniteTransition(label = "bones").animateFloat(1f, .55f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "bones")
@@ -164,7 +164,7 @@ fun Bones(modifier: Modifier = Modifier, count: Int = 6) {
                     bar(.45f, 13.dp, 4.dp)
                     bar(.95f, 13.dp, 9.dp)
                     bar(.7f, 13.dp, 9.dp)
-                    if (index % 2 == 1) Spacer(Modifier.padding(top = 10.dp).fillMaxWidth().height(150.dp).background(fill, RoundedCornerShape(14.dp)))
+                    if (pictures && index % 2 == 1) Spacer(Modifier.padding(top = 10.dp).fillMaxWidth().height(150.dp).background(fill, RoundedCornerShape(14.dp)))
                     Spacer(Modifier.height(34.dp))
                 }
             }

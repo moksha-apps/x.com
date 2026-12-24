@@ -117,7 +117,8 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     const content = entry.content;
     if (content?.__typename === "TimelineTimelineCursor" && /^(Top|Bottom)$/.test(content.cursor_type)) {
       if (content.cursor_type === "Bottom" && typeof content.value === "string") {
-        more = true;
+        // Lists of people end with a cursor that points at 0.
+        more = !content.value.startsWith("0|");
         bottom = at;
       }
       return;

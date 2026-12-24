@@ -11,11 +11,12 @@ import kotlinx.coroutines.launch
 
 // People
 fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle)) } }
-fun App.suggestions() = reveal(Place("/i/connect_people"), "Connect")
+fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) = reveal(Site.profile(author.handle), "@${author.handle}")
 
 fun App.about(handle: String) = reveal(Site.profile(handle, "/about"), "About this account")
-fun App.relations(author: Author, part: String) = reveal(Site.profile(author.handle, if (part == "known") "/followers_you_follow" else "/$part"), author.name)
+/** [part] is "verified", "known", "followers", "following" or "affiliates". */
+fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
 fun App.editProfile() = reveal(Place("/settings/profile"), "Edit profile")
 
 // Discover
@@ -61,4 +62,5 @@ fun App.link(address: String) {
     }
 }
 
+private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()
