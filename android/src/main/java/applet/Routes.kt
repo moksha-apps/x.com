@@ -46,7 +46,7 @@ fun App.quote(post: Post) = open(ComposerScreen(Draft(quote = post)))
 fun App.unsent() = open(UnsentScreen())
 
 // Feed
-fun App.timelines() = reveal(Site.forYou, "Timelines")
+fun App.timelines() = open(TimelinesScreen())
 fun App.explain(post: Post) = reveal(Site.grok, "Grok")
 
 // Places

@@ -223,6 +223,18 @@
       "accountReader": "account",
       "evidenceReader": "viewEvidence"
     },
+    "showTimelines": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "setTimeline": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "openDialog": {
       "context": "primary",
       "actionClass": "once",

@@ -83,7 +83,7 @@ class Feeds(private val session: Session, private val account: Account, private 
 
     fun forget(key: String) {
         watches.remove(key)?.cancel()
-        listings.remove(key)
+        listings.remove(key)?.let(home::remove)
     }
 
     /** A record published with `info(key, …)` on the page. Followed until [drop]. */
@@ -164,6 +164,8 @@ class Feeds(private val session: Session, private val account: Account, private 
         val batches = meta.getInt("batches")
         val newer = meta.getInt("newer")
         val fresh = run != listing.run
+        // Reading the list again did not work. The rows from before are better than none.
+        if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
         val below = (held until batches).flatMap { read("${listing.key}/$run/$it") ?: return }

@@ -1,5 +1,5 @@
 import type { Command, CommandContext } from "@moksha/page";
-import { byText, clearing, control, currentList, locate, pressed, reachable, retryButton } from "./dom.ts";
+import { byText, clearing, control, currentList, live, locate, pressed, reachable, retryButton } from "./dom.ts";
 import { begin, settled } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
@@ -110,7 +110,7 @@ export const commands: Record<string, Command> = {
     if (currentList(document) !== args.list || !args.list.startsWith("home:")) throw new Error("Another list is open");
     const before = list(args.list)?.replies ?? 0;
     return {
-      steps: [{ op: "scroll", to: "start" }, { op: "click", target: { css: '[role="tab"][data-pinned-timeline][aria-selected="true"]' } }],
+      steps: [{ op: "scroll", to: "start" }, { op: "click", target: live('[role="tab"][data-pinned-timeline][aria-selected="true"]') }],
       until: () => (list(args.list)?.replies ?? 0) > before,
       deadlineMs: 12_000,
     };
@@ -126,7 +126,7 @@ export const commands: Record<string, Command> = {
     const name = args.list.replace(/^home:/, "");
     if (!/^(for-you|following)$/.test(name)) throw new Error("Unknown tab");
     return {
-      steps: [{ op: "click", target: { css: `[role="tab"][data-pinned-timeline="${name}"]` } }],
+      steps: [{ op: "click", target: live(`[role="tab"][data-pinned-timeline="${name}"]`) }],
       until: () => currentList(document) === args.list,
       deadlineMs: 4_000,
     };

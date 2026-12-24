@@ -49,9 +49,9 @@ export interface Call {
 
 export const pick = ({ target, submissionId, attemptId }: Call) => ({ target, submissionId, attemptId });
 
-/** The website puts GET variables in the address. Only the values a list is named by are read. */
+/** The website puts variables in the address, or in the request where it posts one. Only the values a list is named by are read. */
 function variables(response: NetResponse): Json {
-  try { return JSON.parse(new URL(response.url, "https://x.com").searchParams.get("variables") ?? "{}") ?? {}; } catch { return {}; }
+  try { return response.requestBody ? JSON.parse(response.requestBody).variables ?? {} : JSON.parse(new URL(response.url, "https://x.com").searchParams.get("variables") ?? "{}") ?? {}; } catch { return {}; }
 }
 
 export function variable(response: NetResponse, name: string): string {

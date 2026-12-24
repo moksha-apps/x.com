@@ -11,7 +11,6 @@ const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
 
 /** The lists every part shares. The other parts name theirs in `areas`. */
 const lists: NonNullable<Area["lists"]> = {
-  HomeTimeline: () => ({ key: "home:for-you" }),
   HomeLatestTimelineQuery: () => ({ key: "home:following" }),
   HomeLatestTimeline: () => ({ key: "home:following" }),
   BookmarkTimeline: () => ({ key: "bookmarks" }),
@@ -28,6 +27,9 @@ const values: NonNullable<Area["values"]> = {
   fetchNotificationBadgeCountsQuery: data => setBadges(data),
   useReportNotificationsSeenMutation: data => clearNotifications(data),
 };
+
+/** This request says only in its body which of Home's lists it is for. */
+const POSTED = "/HomeTimeline";
 
 const operation = (url: string) => /\/graphql\/[^/]+\/(\w+)/.exec(url)?.[1] ?? "";
 
@@ -51,9 +53,11 @@ function read(response: NetResponse) {
 }
 
 export function startNetwork(page: PageRuntime) {
-  page.net.tap(["/graphql/"], response => {
+  const take = (response: NetResponse) => {
     try { read(response); } catch (error) { console.warn("X: a reply did not read", operation(response.url), error); }
-  });
+  };
+  page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
+  page.net.tap([POSTED], take, { requestBody: true });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "UnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
     "/DeleteBookmark", "/CreateRetweet", "UnretweetMutation", "/DeleteRetweet",

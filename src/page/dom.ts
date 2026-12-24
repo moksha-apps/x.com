@@ -90,13 +90,30 @@ export function sorted(order: string | null): string {
   return name === "recency" || name === "likes" ? `:${name}` : "";
 }
 
+/** X draws the words of a tab twice, once unseen to hold the width of the bold ones. */
+function words(tab: Element): string {
+  const copy = tab.cloneNode(true) as Element;
+  for (const unseen of copy.querySelectorAll('[aria-hidden="true"]')) unseen.remove();
+  return copy.textContent?.trim() ?? "";
+}
+
+/** After a page is loaded anew, X can leave a dead copy of it before the live one. So the last match is the one to press. */
+export const live = (css: string) => ({ css, nth: -1 });
+
+/** Home's tabs by the list each one shows. X marks only its own two, so a pinned topic or list goes by the words on its tab. */
+export function homeTabs(doc: Document): Map<string, Element> {
+  const found = new Map<string, Element>();
+  for (const tab of [...doc.querySelectorAll('[role="tab"][data-pinned-timeline]')].at(-1)?.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]') ?? []) {
+    const key = `home:${tab.getAttribute("data-pinned-timeline") || `pin:${words(tab)}`}`;
+    if (!found.has(key)) found.set(key, tab);
+  }
+  return found;
+}
+
 /** The list the hidden page shows now. */
 export function currentList(doc: Document): string {
   const path = doc.location.pathname;
-  if (path === "/home") {
-    const tab = doc.querySelector('[role="tab"][data-pinned-timeline][aria-selected="true"]')?.getAttribute("data-pinned-timeline");
-    return tab ? `home:${tab}` : "";
-  }
+  if (path === "/home") return [...homeTabs(doc)].find(([, tab]) => tab.getAttribute("aria-selected") === "true")?.[0] ?? "";
   if ((path === "/i/history" && !doc.location.search.includes("search=true")) || path === "/i/bookmarks") return "bookmarks";
   if (path === "/i/history/likes") return "likes";
   const post = /^\/\w+\/status\/(\d{1,20})$/.exec(path)?.[1];

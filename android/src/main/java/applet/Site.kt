@@ -24,6 +24,8 @@ enum class Order(val label: String, val short: String, val asked: String) {
 object Site {
     val forYou = Place("/home", "home:for-you")
     val following = Place("/home", "home:following")
+    /** Home's tab for a pinned topic or list, by the words on it. */
+    fun pinned(tab: String) = Place("/home", "home:pin:$tab")
     val bookmarks = Place("/i/history", "bookmarks")
     val likes = Place("/i/history/likes", "likes")
     val explore = Place("/explore", "explore:for_you")

@@ -1,5 +1,6 @@
 package applet
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
@@ -20,25 +21,43 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private class HomeList(val label: String, val place: Place) { val scroll = LazyListState() }
 
+/** The names on Home's tabs after X's own two, in X's order. They are kept on this phone, so Home starts with them. */
 @Stable
-class HomeScreen : Screen {
+class Pins(context: Context) {
+    private val store = context.getSharedPreferences("home", Context.MODE_PRIVATE)
+    var tabs by mutableStateOf(store.getString("tabs", "").orEmpty().lines().filter { it.isNotEmpty() })
+        private set
+
+    fun keep(next: List<String>) {
+        if (next == tabs) return
+        tabs = next
+        store.edit().putString("tabs", next.joinToString("\n")).apply()
+    }
+}
+
+@Stable
+class HomeScreen(private val pins: Pins) : Screen {
     override val key = "home"
-    private val lists = listOf(HomeList("For you", Site.forYou), HomeList("Following", Site.following))
+    private val own = listOf(HomeList("For you", Site.forYou), HomeList("Following", Site.following))
+    /** Every pinned topic or list keeps its place in its own list. */
+    private val pinned = HashMap<String, HomeList>()
+    private val lists by derivedStateOf { own + pins.tabs.map { tab -> pinned.getOrPut(tab) { HomeList(tab, Site.pinned(tab)) } } }
     private val pager = PagerState { lists.size }
-    override val place get() = lists[pager.settledPage].place
+    private val current get() = lists.getOrElse(pager.currentPage) { own[0] }
+    override val place get() = lists.getOrElse(pager.settledPage) { own[0] }.place
 
     override suspend fun top(app: App) {
         val live = app.live ?: return
-        val list = lists[pager.currentPage]
+        val list = current
         val listing = live.feeds.follow(list.place.list)
         if (listing.waiting.isNotEmpty()) live.feeds.show(listing)
         glide(list.scroll)
@@ -57,11 +76,18 @@ class HomeScreen : Screen {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         val top = status + BarHeight + TabsHeight
         val swipe = remember(app) { DrawerSwipe(app) }
+        val tabs = live.feeds.info("tabs").value
+        LaunchedEffect(tabs) {
+            val next = tabs?.getJSONArray("pins")?.let { names -> List(names.length()) { names.getString(it) } } ?: return@LaunchedEffect
+            pins.keep(next)
+            for (gone in pinned.keys - next.toSet()) pinned.remove(gone)?.let { live.feeds.forget(it.place.list) }
+        }
+        LaunchedEffect(pager.targetPage) { lists.getOrNull(pager.targetPage)?.let { app.bars.over(it.scroll) } }
         Box(Modifier.fillMaxSize().nestedScroll(swipe)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { lists[it].place.list }) { page ->
                 val list = lists[page]
                 val listing = live.feeds.follow(list.place.list)
-                val seen by remember { derivedStateOf { pager.currentPage == page || pager.isScrollInProgress } }
+                val seen by remember(page) { derivedStateOf { pager.currentPage == page || pager.isScrollInProgress } }
                 Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom))
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
@@ -79,29 +105,23 @@ class HomeScreen : Screen {
     @Composable
     private fun Tabs(app: App, scope: CoroutineScope) {
         val edge = colors.divider
-        val mark = colors.strong
-        Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind {
-            drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f))
-            val width = (size.width - 64.dp.toPx()) / lists.size
-            val at = 8.dp.toPx() + (pager.currentPage + pager.currentPageOffsetFraction) * width
-            drawRoundRect(mark, Offset(at, size.height - 2.dp.toPx()), Size(width, 2.dp.toPx()))
-        }.padding(start = 8.dp, end = 4.dp)) {
-            lists.forEachIndexed { index, list ->
-                val chosen = pager.currentPage == index
-                Row(Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) {
-                    scope.launch { if (chosen) top(app) else pager.animateScrollToPage(index) }
-                }.semantics { selected = chosen }, Arrangement.Center, Alignment.CenterVertically) {
-                    Label(list.label, size = 16, color = if (chosen) colors.strong else colors.quiet, weight = FontWeight.Bold, lines = 1)
-                }
+        Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
+            Box(Modifier.weight(1f)) {
+                WordTabs(lists.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) top(app) else pager.animateScrollToPage(index) } }
             }
-            Tap(Icons.Plus, "Manage timelines", Modifier.width(52.dp), colors.quiet, 20.dp) { app.timelines() }
+            Tap(Icons.Plus, "Manage timelines", tint = colors.quiet, size = 20.dp) { app.timelines() }
         }
     }
 
     @Composable
     private fun Page(app: App, live: Live, list: HomeList, listing: Listing, seen: Boolean, padding: PaddingValues) {
         val scope = rememberCoroutineScope()
-        val pull = remember(live) { Pull(scope) { live.actions.refresh(listing, list.place) } }
+        val pull = remember(live, listing) {
+            // Only X's own two tabs read their list again when they are pressed.
+            Pull(scope) { if (!(if (list in own) live.actions.refresh(listing, list.place) else live.reload(list.place)) && listing.rows.isNotEmpty()) app.tell("Couldn’t load new posts") }
+        }
+        var late by remember(listing) { mutableStateOf(false) }
+        LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
         val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
         val ringTop = padding.calculateTopPadding()
         Box(Modifier.fillMaxSize().nestedScroll(pull)) {
@@ -111,8 +131,8 @@ class HomeScreen : Screen {
             Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
                 when {
                     listing.rows.isNotEmpty() -> Timeline(app, live, listing, list.scroll, list.place, padding)
+                    listing.problem.isNotEmpty() || late -> Blank("Something went wrong", "X did not answer in a way this app understands.", Modifier.padding(padding), "Try again") { late = false; pull.run() }
                     !listing.known || listing.loading -> if (seen) Bones(Modifier.padding(padding))
-                    listing.problem.isNotEmpty() -> Blank("Something went wrong", "X did not answer in a way this app understands.", Modifier.padding(padding), "Try again") { pull.run() }
                     else -> Blank("Nothing here yet", "Posts will show here as people post.", Modifier.padding(padding), "Refresh") { pull.run() }
                 }
             }
@@ -122,7 +142,7 @@ class HomeScreen : Screen {
     /** New posts wait behind this pill, so the page never moves by itself. */
     @Composable
     private fun BoxScope.Waiting(app: App, live: Live, status: androidx.compose.ui.unit.Dp) {
-        val list = lists[pager.currentPage]
+        val list = current
         val listing = live.feeds.follow(list.place.list)
         val away by remember(list) { derivedStateOf { list.scroll.firstVisibleItemIndex > 0 } }
         val shown = remember { Animatable(0f) }

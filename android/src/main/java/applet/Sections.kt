@@ -61,6 +61,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
     HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
@@ -105,13 +106,15 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
 fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), run: () -> Unit = {}) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { Blank(title, text, action = action, run = run) }
 
-/** Loads the website's page again, until its list has started over. */
-suspend fun Live.reload(place: Place) {
+/** Loads the website's page again, until its list has started over. False when it did not. */
+suspend fun Live.reload(place: Place): Boolean {
     val listing = feeds.follow(place.list)
     val before = listing.run
     listing.asked = true
     web.again(place)
-    withTimeoutOrNull(8_000) { while (listing.run == before) delay(50) }
+    withTimeoutOrNull(8_000) { while (listing.asked) delay(50) }
+    listing.asked = false
+    return listing.run != before
 }
 
 /** Tabs with names. They share the width when they fit, and slide sideways when they do not. */

@@ -156,7 +156,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             "cancelled", "rejected" -> Outcome.FAILED
             else -> Outcome.UNSURE
         }
-        if (reviewed(identity)) journal.close(owner, identity)
+        clear(owner, identity)
         return outcome
     }
 
@@ -169,13 +169,26 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return false
     }
 
+    /** Finished ones that could not be cleared yet, by target. */
+    private val stuck = HashMap<String, Submission>()
+
+    private suspend fun clear(owner: String, identity: Submission): Boolean {
+        val done = reviewed(identity)
+        if (done) { stuck.remove(identity.target); journal.close(owner, identity) } else stuck[identity.target] = identity
+        return done
+    }
+
     /** Moves the website without changing anything there, so a lost answer needs no care. */
     suspend fun view(command: String, target: String, args: JSONObject): Boolean {
         val owner = account.self?.id ?: return false
+        stuck[target]?.let { if (!clear(owner, it)) return false }
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
+        // Noted beside the work, since a view that a restart cuts off would hold back its target for good.
+        val noted = scope.launch { journal.open(owner, identity, view = true) }
         val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
-        if (status != "confirmed") reviewed(identity)
+        if (status == "confirmed") scope.launch { noted.join(); journal.close(owner, identity) }
+        else { noted.join(); clear(owner, identity) }
         return status == "confirmed"
     }
 
@@ -251,11 +264,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val owner = account.self?.id ?: return
         scope.launch {
             var unknown = 0
-            for (identity in journal.left(owner)) {
+            for ((identity, view) in journal.left(owner)) {
                 val status = try { session.lookup(identity)?.status } catch (_: ClientFailure) { continue }
-                if (status == "uncertain") unknown++
-                runCatching { session.markReviewed(identity) }
-                journal.close(owner, identity)
+                if (status == "uncertain" && !view) unknown++
+                clear(owner, identity)
             }
             if (unknown > 0) tell("Your last action was not confirmed by X", null) {}
         }

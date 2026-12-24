@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -18,9 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** One icon on a 24 by 24 grid. The shape is parsed the first time it is drawn. */
-class Glyph(private val data: String, val line: Float = 0f) {
-    val path: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(data).toPath() }
+/** One icon on a 24 by 24 grid. The shape is parsed the first time it is drawn. In an [odd] one a shape inside another is a hole. */
+class Glyph(private val data: String, val line: Float = 0f, private val odd: Boolean = false) {
+    val path: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(data).toPath().apply { if (odd) fillType = PathFillType.EvenOdd } }
 }
 
 @Composable
@@ -36,6 +37,7 @@ fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 24
 
 /** The website's own icon shapes, and a few drawn here to match where it has none. */
 object Icons {
+    val Minus = Glyph("M5 11h14v2H5z")
     val Home = Glyph("M20 9.84c0-.5-.25-.97-.67-1.25l-6.5-4.33a1.5 1.5 0 0 0-1.66 0l-6.5 4.33A1.5 1.5 0 0 0 4 9.84v8.66c0 .83.67 1.5 1.5 1.5h3v-3.5a3.5 3.5 0 1 1 7 0V20h3c.83 0 1.5-.67 1.5-1.5zM22 18.5a3.5 3.5 0 0 1-3.5 3.5h-5v-5.5a1.5 1.5 0 0 0-3 0V22h-5A3.5 3.5 0 0 1 2 18.5V9.84a3.5 3.5 0 0 1 1.56-2.91l6.5-4.34a3.5 3.5 0 0 1 3.88 0l6.5 4.34A3.5 3.5 0 0 1 22 9.83z")
     val HomeFill = Glyph("M10.06 2.6a3.5 3.5 0 0 1 3.88 0l6.5 4.33A3.5 3.5 0 0 1 22 9.83v8.67a3.5 3.5 0 0 1-3.5 3.5h-4.25v-5.25a2.25 2.25 0 0 0-4.5 0V22H5.5A3.5 3.5 0 0 1 2 18.5V9.84a3.5 3.5 0 0 1 1.56-2.91z")
     val Search = Glyph("M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14")

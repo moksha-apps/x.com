@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -48,6 +49,13 @@ class Bars : NestedScrollConnection {
     }
 
     fun show() { shift = 0f }
+
+    /** A list that is still at its top has nothing to put where the bars were, so they come back. */
+    suspend fun over(scroll: LazyListState) {
+        if (shift == 0f || scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > shift * travel) return
+        hidden.snapTo(shift)
+        hidden.animateTo(0f, Motion.quick()) { shift = value }
+    }
 }
 
 @Composable

@@ -64,7 +64,8 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
 @Stable
 class App(val context: Context, val appearance: Appearance, val scope: CoroutineScope) {
     val images = Images(context.applicationContext, scope)
-    val visits = Visits(scope)
+    val pins = Pins(context)
+    val visits = Visits(this, scope)
     val bars = Bars()
     val playback = Playback(context.applicationContext)
     var live by mutableStateOf<Live?>(null)
@@ -182,6 +183,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.feeds?.clear()
         live?.recents?.forget()
         live?.drafts?.forget()
+        pins.keep(emptyList())
         playback.stop()
         sheet = null
         question = null
@@ -197,8 +199,8 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 }
 
 /** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
-enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: (() -> Screen)?) {
-    HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen() }),
+enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: ((App) -> Screen)?) {
+    HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen(it.pins) }),
     EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { ExploreScreen() }),
     GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
     NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, { NotificationsScreen() }),
@@ -207,10 +209,10 @@ enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: P
 
 /** Each tab's own pages. The page under the top one stays composed, so Back has nothing to build. */
 @Stable
-class Visits(private val scope: CoroutineScope) {
+class Visits(private val app: App, private val scope: CoroutineScope) {
     var tab by mutableStateOf(Tab.HOME)
         private set
-    private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { tab.make?.let { add(it()) } } }
+    private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { tab.make?.let { add(it(app)) } } }
     val stack get() = stacks.getValue(tab)
     val top get() = stack.last()
     /** The page sliding away after Back. */
@@ -255,6 +257,6 @@ class Visits(private val scope: CoroutineScope) {
     fun clear() {
         leaving = null
         tab = Tab.HOME
-        for ((tab, stack) in stacks) { stack.clear(); tab.make?.let { stack.add(it()) } }
+        for ((tab, stack) in stacks) { stack.clear(); tab.make?.let { stack.add(it(app)) } }
     }
 }
