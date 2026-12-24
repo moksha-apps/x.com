@@ -40,6 +40,7 @@ class Feeds(private val session: Session, private val account: Account, private 
     private val listings = HashMap<String, Listing>()
     private val watches = HashMap<String, Job>()
     private val marks = HashMap<String, Mark>()
+    private val posts = HashMap<String, Post>()
     private val reading = Semaphore(2)
 
     /** New Home posts are waiting, for the dot on the Home tab. */
@@ -47,6 +48,9 @@ class Feeds(private val session: Session, private val account: Account, private 
     private val home = androidx.compose.runtime.mutableStateListOf<Listing>()
 
     fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { take(post) } }
+
+    /** A post read since the applet started, whichever list it came from. */
+    fun post(id: String): Post? = posts[id]
 
     fun follow(key: String): Listing = listings.getOrPut(key) {
         Listing(key).also { listing -> if (key.startsWith("home:")) home.add(listing); watches[key] = scope.launch { watch(listing) } }
@@ -63,6 +67,7 @@ class Feeds(private val session: Session, private val account: Account, private 
         listings.clear()
         home.clear()
         marks.clear()
+        posts.clear()
     }
 
     fun show(listing: Listing) {
@@ -122,7 +127,10 @@ class Feeds(private val session: Session, private val account: Account, private 
                 (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
             }
         } ?: return null
-        for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) marks[post.id]?.take(post) ?: marks.put(post.id, Mark().apply { take(post) })
+        for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
+            posts[post.id] = post
+            mark(post).take(post)
+        }
         rows
     }
 

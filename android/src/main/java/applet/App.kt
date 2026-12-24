@@ -23,6 +23,8 @@ interface Screen {
     /** The website page that shows the same thing. */
     val address: Place? get() = place
     @Composable fun Draw(app: App, live: Live)
+    /** Back closes something inside the page first. False when there is nothing to close. */
+    fun back(): Boolean = false
     /** The same tab was tapped again at its first page. */
     suspend fun top(app: App) {}
     /** The reader left this page for good. */
@@ -39,6 +41,8 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val feeds = Feeds(session, account, scope)
     val journal = Journal(session)
     val actions = Actions(session, account, web, feeds, journal, scope, app::tell) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
+    val library = Library(session, account)
+    val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
     init { web.actions = actions }
 }
 
@@ -67,7 +71,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live.account.start()
         live.web.start()
         scope.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
-        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) live.actions.recover() } }
+        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start() } } }
         return live
     }
 
@@ -93,6 +97,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun back(): Boolean = when {
         sheet != null -> { sheet = null; true }
         drawer.targetValue > 0f -> { scope.launch { drawer.animateTo(0f, Motion.fall()) }; true }
+        visits.top.back() -> true
         else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> live?.let(page::close) }; moved }
     }
 
@@ -154,12 +159,8 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun media(post: Post, index: Int) = reveal(Place("${Site.post(post.author.handle, post.id).path}/photo/${index + 1}"), "Post")
     fun reply(post: Post) = reveal(Site.post(post.author.handle, post.id), "Reply")
 
-    fun save(post: Post, from: Place) {
-        val live = live ?: return
-        val on = !live.feeds.mark(post).saved
-        live.actions.save(post, on, from) { if (it == Outcome.DONE) tell(if (on) "Post added to your Bookmarks" else "Post removed from your Bookmarks") }
-    }
-    fun file(post: Post, from: Place) = save(post, from)
+    fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }
+    fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
     fun share(post: Post) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Site.address(Site.post(post.author.handle, post.id)))
@@ -169,6 +170,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     /** Another person, or nobody, is signed in. Nothing of the last one stays. */
     fun forget() {
         live?.actions?.stop()
+        live?.bookmarks?.clear()
         live?.feeds?.clear()
         playback.stop()
         sheet = null

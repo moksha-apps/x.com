@@ -48,6 +48,7 @@
   "pageModule": "reader.js",
   "capabilities": [
     "storage",
+    "services",
     "diagnostics"
   ],
   "feeds": {
@@ -120,6 +121,8 @@
       "evidenceReader": "viewEvidence"
     }
   },
-  "services": [],
+  "services": [
+    "library"
+  ],
   "classification": "memory"
 }

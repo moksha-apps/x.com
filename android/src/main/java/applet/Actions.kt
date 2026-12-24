@@ -16,7 +16,8 @@ object Json : Codec<JSONObject> {
     override fun decode(json: String) = JSONObject(json)
 }
 
-enum class Outcome { DONE, FAILED, UNSURE }
+/** [CHANGED] is a wish the reader took back before X answered. */
+enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
 
 /**
  * Everything that makes the website do something.
@@ -28,7 +29,7 @@ enum class Outcome { DONE, FAILED, UNSURE }
 class Actions(private val session: Session, private val account: Account, private val web: WebPage, private val feeds: Feeds,
               private val journal: Journal, private val scope: CoroutineScope, private val tell: (String, String?, () -> Unit) -> Unit,
               private val check: (Post) -> Unit) {
-    private class Wish(var on: Boolean, var job: Job?)
+    private class Wish(var on: Boolean, var job: Job?) { val done = mutableListOf<Pair<Boolean, (Outcome) -> Unit>>() }
     private val wishes = HashMap<String, Wish>()
 
     fun like(post: Post, from: Place) {
@@ -46,11 +47,20 @@ class Actions(private val session: Session, private val account: Account, privat
         }
     }
 
+    /** Whether X has this post saved now, read from its own button. Null when that could not be read. */
+    suspend fun saved(post: Post, from: Place): Boolean? {
+        for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
+            val state = web.at(place) { find("bookmark", post.id) } ?: 0
+            if (state > 0) return (state == 2).also { feeds.mark(post).said(it) }
+        }
+        return null
+    }
+
     /** [done] runs with the result once X has answered. */
-    fun save(post: Post, on: Boolean, from: Place, done: (Outcome) -> Unit = {}) {
+    fun save(post: Post, on: Boolean, from: Place, done: (Outcome) -> Unit) {
         val mark = feeds.mark(post)
         toggle(post, "setSaved", "bookmark", on, from, if (on) "save" else "remove", done) { now ->
-            if (mark.saved != now) { mark.saved = now; mark.saves = (mark.saves + if (now) 1 else -1).coerceAtLeast(0) }
+            if (mark.saved != now) { mark.said(now); mark.saves = (mark.saves + if (now) 1 else -1).coerceAtLeast(0) }
         }
     }
 
@@ -58,8 +68,9 @@ class Actions(private val session: Session, private val account: Account, privat
         val key = "$command ${post.id}"
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
-        wishes[key]?.let { it.on = on; return }
+        wishes[key]?.let { it.on = on; it.done += on to done; return }
         val wish = Wish(on, null)
+        wish.done += on to done
         wishes[key] = wish
         val mark = feeds.mark(post)
         mark.busy += command
@@ -78,11 +89,11 @@ class Actions(private val session: Session, private val account: Account, privat
                 mark.busy -= command
             }
             when (result) {
-                Outcome.DONE -> Unit
+                Outcome.DONE, Outcome.CHANGED -> Unit
                 Outcome.FAILED -> { show(held); tell("Couldn’t $word this post", null) {} }
                 Outcome.UNSURE -> tell("Not confirmed by X", "Check on X") { check(post) }
             }
-            done(result)
+            for ((wanted, answer) in wish.done) answer(if (wanted == wish.on) result else Outcome.CHANGED)
         }
     }
 

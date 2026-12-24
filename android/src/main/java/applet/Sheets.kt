@@ -52,7 +52,7 @@ fun SheetRow(label: String, glyph: Glyph? = null, tint: Color = colors.strong, a
     }
 
 @Composable
-fun SheetTitle(text: String) = Label(text, Modifier.padding(horizontal = 24.dp, vertical = 10.dp).semantics { heading() }, 20, colors.strong, FontWeight.Bold)
+fun SheetTitle(text: String, modifier: Modifier = Modifier) = Label(text, modifier.padding(horizontal = 24.dp, vertical = 10.dp).semantics { heading() }, 20, colors.strong, FontWeight.Bold)
 
 @Composable
 fun LookSheet(app: App) {
@@ -78,7 +78,8 @@ fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
 
 /** The menu of a post. Rows that have no native screen yet open the post on X. */
 @Composable
-fun PostSheet(app: App, post: Post) {
+fun PostSheet(app: App, post: Post, from: Place) {
+    SheetRow("Add to folder", Icons.Folder) { app.file(post, from) }
     SheetRow("Share post", Icons.Share) { app.hide(); app.share(post) }
     SheetRow("Open on X", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }

@@ -77,7 +77,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
                 Label("@${post.author.handle}", size = 15, color = colors.quiet, lines = 1)
             }
             if (!post.author.following && post.author.id != live.account.self?.id) Pill("Follow", height = 32.dp) { app.person(post.author.handle) }
-            Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.show { PostSheet(app, post) } }
+            Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.show { PostSheet(app, post, place) } }
         }
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (post.text.isNotEmpty()) Linked(post, 17, 23f, Modifier.padding(top = 10.dp).fillMaxWidth(), open = app::link)

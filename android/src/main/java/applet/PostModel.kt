@@ -78,6 +78,9 @@ class Mark {
     var liked by mutableStateOf(false)
     var likes by mutableStateOf(0L)
     var saved by mutableStateOf(false)
+    /** X has said whether this post is saved, so [saved] is not only a first guess. */
+    var known by mutableStateOf(false)
+        private set
     var saves by mutableStateOf(0L)
     var reposted by mutableStateOf(false)
     var reposts by mutableStateOf(0L)
@@ -85,9 +88,11 @@ class Mark {
     var burst by mutableStateOf(0)
     var busy by mutableStateOf(emptySet<String>())
 
+    fun said(on: Boolean) { saved = on; known = true }
+
     fun take(post: Post) {
         if ("setLiked" !in busy) { post.liked?.let { liked = it }; likes = post.counts.like }
-        if ("setSaved" !in busy) { post.saved?.let { saved = it }; saves = post.counts.bookmark }
+        if ("setSaved" !in busy) { post.saved?.let(::said); saves = post.counts.bookmark }
         if ("setReposted" !in busy) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
     }
 }

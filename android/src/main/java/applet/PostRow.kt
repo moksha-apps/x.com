@@ -34,7 +34,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place) {
     val post = entry.post
     if (post == null) return Gone(entry)
     val palette = colors
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.show { PostSheet(app, post) } }) { app.post(post) }.drawBehind {
+    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.show { PostSheet(app, post, from) } }) { app.post(post) }.drawBehind {
         val x = 32.dp.toPx()
         val width = 2.dp.toPx()
         if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
@@ -49,7 +49,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp)) {
             Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                Byline(post, Modifier.fillMaxWidth()) { app.show { PostSheet(app, post) } }
+                Byline(post, Modifier.fillMaxWidth()) { app.show { PostSheet(app, post, from) } }
                 Body(app, live, post)
                 ActionBar(app, live, post, from, Modifier.padding(end = 12.dp))
             }
