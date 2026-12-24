@@ -74,7 +74,7 @@ class ArticleScreen(private val post: Post) : Screen {
             if (!tall) Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.page))
             Column(Modifier.align(Alignment.BottomCenter).background(colors.page).navigationBarsPadding()) {
                 Divider()
-                ActionBar(app, live, post, place, Modifier.padding(horizontal = 16.dp, vertical = 5.dp))
+                ActionBar(app, live, post, place, Modifier.padding(start = 16.dp, end = 4.dp, top = 3.dp, bottom = 3.dp))
             }
             val back = Modifier.statusBarsPadding().padding(4.dp)
             if (tall) Over(Icons.Back, "Back", back) { app.back() } else Over(Icons.Back, "Back", back, colors.field, colors.strong) { app.back() }

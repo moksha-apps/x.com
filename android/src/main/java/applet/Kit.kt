@@ -83,12 +83,12 @@ fun Label(text: String, modifier: Modifier = Modifier, size: Int = 16, color: Co
 fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f) =
     remember(size, color, weight, align, height) { TextStyle(color, size.sp, weight, lineHeight = height.sp, textAlign = align) }
 
-/** Text whose links react. A touch anywhere else belongs to whatever holds the text. */
+/** Text whose links react. A touch anywhere else belongs to whatever holds the text. The [tail] ends the last line. */
 @Composable
-fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, weight: FontWeight = FontWeight.Normal, underline: Boolean = false, open: ((Span) -> Unit)? = null) {
+fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, weight: FontWeight = FontWeight.Normal, underline: Boolean = false, tail: String = "", open: ((Span) -> Unit)? = null) {
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     val links = open != null && words.spans.any { it.to.isNotEmpty() }
-    val text: AnnotatedString = words.styled(colors.link, underline)
+    val text: AnnotatedString = words.styled(colors.link, underline, tail)
     BasicText(text, if (!links) modifier else modifier.pointerInput(words) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)

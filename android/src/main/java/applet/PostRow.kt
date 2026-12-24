@@ -17,12 +17,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 
 /** Text starts here in every row. */
@@ -46,8 +54,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
         val x = 32.dp.toPx()
         val width = 2.dp.toPx()
         if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
-        if (entry.below) drawRect(palette.line, Offset(x - width / 2, 40.dp.toPx()), Size(width, size.height - 40.dp.toPx()))
-        else if (edge) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
+        if (edge && !entry.below) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
     }.padding(top = 12.dp)) {
         val pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:")
         val reason = if (pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
@@ -55,12 +62,16 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
             Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (pinned) Icons.Pin else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
             Label(if (!pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
         }
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp)) {
-            Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
+        Row(Modifier.fillMaxWidth().drawBehind {
+            val from = 52.dp.toPx()
+            if (entry.below) drawRect(palette.line, Offset(31.dp.toPx(), from), Size(2.dp.toPx(), size.height - from))
+        }.padding(start = 8.dp)) {
+            // Pictures pass under the face when they are swiped sideways.
+            Avatar(post.author.avatar, 48.dp, Modifier.zIndex(1f).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 Byline(post, Modifier.fillMaxWidth()) { app.options(post, from) }
                 Body(app, live, entry, post, from)
-                ActionBar(app, live, post, from, Modifier.padding(end = 12.dp))
+                ActionBar(app, live, post, from)
             }
         }
     }
@@ -83,15 +94,29 @@ private fun Gone(entry: Entry) = Column {
     if (!entry.below) Divider()
 }
 
-/** Name, seal, handle and age on one line. The handle gives way first, then the name. */
+/** Name, seal, handle and age on one line. The handle gives way first, then the name. The age always stays. */
 @Composable
 fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> Unit)? = null) =
     Row(modifier.height(with(LocalDensity.current) { maxOf(21.dp, 21.sp.toDp()) }), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Label(post.author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-            Seals(post.author)
-            Label(" @${post.author.handle}", Modifier.weight(1f, false), 16, colors.quiet, lines = 1)
-            if (!post.ad) Label(" · ${ago(post.at)}", size = 16, color = colors.quiet, lines = 1)
+        Layout({
+            Label(post.author.name, size = 16, color = colors.strong, weight = FontWeight.Bold, lines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) { Seals(post.author) }
+            Label(" @${post.author.handle}", size = 16, color = colors.quiet, lines = 1)
+            Label(if (post.ad) "" else " · ${ago(post.at)}", size = 16, color = colors.quiet, lines = 1)
+        }, Modifier.weight(1f)) { (name, seals, handle, age), space ->
+            val free = Constraints()
+            val seal = seals.measure(free)
+            val time = age.measure(free)
+            val room = (space.maxWidth - seal.width - time.width).coerceAtLeast(0)
+            val first = name.measure(Constraints(maxWidth = room))
+            // A handle of one or two letters says nothing.
+            val left = (room - first.width).takeIf { it > 28.dp.roundToPx() } ?: 0
+            val second = handle.measure(Constraints(maxWidth = left))
+            val high = maxOf(first.height, seal.height, time.height)
+            layout(space.maxWidth, high) {
+                var x = 0
+                for (part in listOf(first, seal, second, time)) { part.placeRelative(x, (high - part.height) / 2); x += part.width }
+            }
         }
         if (post.ad) Label("Ad", Modifier.padding(start = 6.dp), 15, colors.quiet)
         if (menu != null) Box(Modifier.size(38.dp, 21.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Post options", role = Role.Button, onClick = menu), Alignment.Center) {
@@ -116,15 +141,14 @@ private fun Body(app: App, live: Live, entry: Entry, post: Post, from: Place) {
     }
     val words = spoken(live, post)
     if (post.translation != null) Translated(live, post, post.translation)
-    if (words.text.isNotEmpty()) Linked(words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, open = app::link)
-    if (post.more) Label("Show more", Modifier.padding(top = 1.dp), 16, colors.link)
-    Extras(app, live, post, from, Modifier.padding(end = 12.dp))
+    if (words.text.isNotEmpty()) Linked(words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, tail = if (clipped(live, post)) "Show\u00A0more" else "", open = app::link)
+    Extras(app, live, post, from, Modifier.padding(end = 12.dp), Indent)
 }
 
-/** What hangs below a post's text: pictures, a video, a link, a poll or a quoted post. The [whole] of it is on the post's own page. */
+/** What hangs below a post's text: pictures, a video, a link, a poll or a quoted post. [start] is the room to its left on the screen, and the [whole] of it is on the post's own page. */
 @Composable
-fun Extras(app: App, live: Live, post: Post, from: Place, modifier: Modifier, whole: Boolean = false) {
-    if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), playing = true)
+fun Extras(app: App, live: Live, post: Post, from: Place, modifier: Modifier, start: Dp, whole: Boolean = false) {
+    if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), start)
     post.article?.let { ArticleCard(it, modifier.padding(top = 8.dp)) { app.article(post) } }
     post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url) } else LinkLine(it, modifier) { app.link(it.url) } }
     post.poll?.let { PollBox(app, live, post, it, from, modifier.padding(top = 8.dp)) }
@@ -134,9 +158,9 @@ fun Extras(app: App, live: Live, post: Post, from: Place, modifier: Modifier, wh
 }
 
 @Composable
-private fun Gallery(app: App, post: Post, modifier: Modifier, playing: Boolean) {
+private fun Gallery(app: App, post: Post, modifier: Modifier, start: Dp) {
     var veiled by remember(post.id) { mutableStateOf(post.sensitive) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val first = post.media[0]
     val ratio = if (first.width > 0 && first.height > 0) first.width.toFloat() / first.height else 1.5f
     Box(modifier) {
@@ -146,14 +170,14 @@ private fun Gallery(app: App, post: Post, modifier: Modifier, playing: Boolean) 
             Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)).spot(spot).clip(shape).border(1.dp, colors.divider, shape)
                 .then(if (veiled) Modifier else Modifier.clickable(onClickLabel = "Open") { app.media(post, 0, spot.bounds) })) {
                 Picture(first.image, width, Modifier.fillMaxSize(), label = first.alt.ifEmpty { if (first.type == "photo") "Photo" else "Video" })
-                if (first.type != "photo" && !veiled) Video(app, post, first, playing)
+                if (first.type != "photo" && !veiled) Video(app, post, first)
                 else if (first.alt.isNotEmpty() && !veiled) AltTag(app, first.alt, Modifier.align(Alignment.BottomStart))
             }
-        } else Row(Modifier.fillMaxWidth().clip(shape).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
-            val height = 236.dp
+        } else Row(Modifier.bleed(start, 12.dp).nestedScroll(Kept).horizontalScroll(rememberScrollState()).padding(start = start, end = 12.dp), Arrangement.spacedBy(4.dp)) {
+            val height = if (ratio >= 1.2f) 224.dp else if (ratio >= .9f) 248.dp else 288.dp
             post.media.forEachIndexed { index, media ->
-                val shape = RoundedCornerShape(14.dp)
-                val width = height * (if (media.height > 0) media.width.toFloat() / media.height else 1f).coerceIn(.62f, 1.3f)
+                val shape = RoundedCornerShape(8.dp)
+                val width = height * (if (media.height > 0) media.width.toFloat() / media.height else 1f).coerceIn(.68f, 1.2f)
                 val spot = remember { Spot() }
                 Box(Modifier.size(width, height).spot(spot).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, index, spot.bounds) }) {
                     Picture(media.image, with(LocalDensity.current) { width.roundToPx() }, Modifier.fillMaxSize(), label = media.alt.ifEmpty { "Photo ${index + 1} of ${post.media.size}" })
@@ -162,17 +186,31 @@ private fun Gallery(app: App, post: Post, modifier: Modifier, playing: Boolean) 
                 }
             }
         }
-        if (veiled) Column(Modifier.matchParentSize().clip(shape).background(Color(0xff2a3036)).padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Label("Content warning: sensitive content", size = 15, color = Color.White, weight = FontWeight.Bold)
-            Pill("Show", fill = Color.White, ink = Color.Black) { veiled = false }
+        if (veiled) Column(Modifier.matchParentSize().clip(shape).background(colors.field).padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Label("Content warning: sensitive content", Modifier.padding(bottom = 12.dp), 15, colors.strong, FontWeight.Bold)
+            Pill("Show", quiet = true) { veiled = false }
         }
     }
 }
 
+/** A swipe over the pictures stays theirs. What is left of it at the last one does not turn to the next tab. */
+private object Kept : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available.copy(y = 0f)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available.copy(y = 0f)
+}
+
+/** Reaches past the margins of the text to both edges of the screen. */
+private fun Modifier.bleed(start: Dp, end: Dp) = layout { measurable, space ->
+    val left = start.roundToPx()
+    val wide = space.maxWidth + left + end.roundToPx()
+    val placed = measurable.measure(space.copy(minWidth = wide, maxWidth = wide))
+    layout(space.maxWidth, placed.height) { placed.placeRelative(-left, 0) }
+}
+
 @Composable
-private fun BoxScope.Video(app: App, post: Post, media: Media, playing: Boolean) {
+private fun BoxScope.Video(app: App, post: Post, media: Media) {
     val playback = app.playback
-    val active = playing && playback.current == post.id
+    val active = playback.current == post.id
     if (active) Film(playback, post.id, media.video, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f })
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
@@ -187,16 +225,16 @@ private fun BoxScope.Video(app: App, post: Post, media: Media, playing: Boolean)
 fun Tag(text: String, modifier: Modifier) =
     Label(text, modifier.padding(8.dp).background(Color.Black.copy(.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), 12, Color.White, FontWeight.Bold)
 
-/** Reply, Repost, Like, Grok, Bookmark and Share, at the same places in every row. */
+/** Reply, Repost, Like, Grok, Bookmark and Share, at the same places in every row. X explains no ads. */
 @Composable
 fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier = Modifier) {
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val quiet = colors.quiet
-    Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         Act(Icons.Reply, "Reply", post.counts.reply, quiet, Modifier.weight(2f)) { app.reply(post) }
         Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, Modifier.weight(2f), touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
         Heart(mark, Modifier.weight(2f)) { live.actions.like(post, from) }
-        Act(Icons.Grok, "Explain this post", 0, quiet, Modifier.weight(1f)) { app.explain(post) }
+        if (post.explained) Act(Icons.Grok, "Explain this post", 0, quiet, Modifier.weight(1f)) { app.explain(post) } else Spacer(Modifier.weight(1f))
         Save(app, live, post, mark, from, 18.dp, Modifier.weight(1f))
         Act(Icons.Share, "Share", 0, quiet, Modifier.width(30.dp)) { app.share(post) }
     }
@@ -209,7 +247,7 @@ fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier
     Row(modifier.fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Button, onLongClickLabel = hold?.let { "Post activity" }, onLongClick = hold, onClick = action)
         .semantics(mergeDescendants = true) { contentDescription = if (count > 0) "$name, $count" else name }, verticalAlignment = Alignment.CenterVertically) {
         Icon(glyph, tint, size = size)
-        if (count > 0) Count(count, tint, touched, Modifier.padding(start = 6.dp).clearAndSetSemantics { })
+        if (count > 0) Count(count, tint, touched, Modifier.padding(start = 4.dp).clearAndSetSemantics { })
     }
 
 /** Tap saves or removes. A long press goes straight to the folders. */
@@ -221,7 +259,7 @@ fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, size: Dp, mo
         .semantics(mergeDescendants = true) { contentDescription = if (mark.saved) "Remove bookmark" else "Bookmark" }, verticalAlignment = Alignment.CenterVertically) {
         val tint = if (mark.saved) colors.accent else rest
         Icon(if (mark.saved) Icons.BookmarkFill else Icons.Bookmark, tint, size = size)
-        if (count && mark.saves > 0) Count(mark.saves, colors.quiet, "setSaved" in mark.busy, Modifier.padding(start = 6.dp))
+        if (count && mark.saves > 0) Count(mark.saves, colors.quiet, "setSaved" in mark.busy, Modifier.padding(start = 4.dp))
     }
 
 /** Like, with a short burst for a tap. */
@@ -242,6 +280,6 @@ fun Heart(mark: Mark, modifier: Modifier, size: Dp = 18.dp, rest: Color = colors
         Icon(if (mark.liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
             if (ring.value < 1f) drawCircle(burst, this.size.width * (.3f + ring.value * .7f), alpha = 1f - ring.value, style = Stroke(this.size.width * .16f * (1f - ring.value)))
         }.graphicsLayer { scaleX = swell.value; scaleY = swell.value }, size)
-        if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.padding(start = 6.dp).clearAndSetSemantics { })
+        if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.padding(start = 4.dp).clearAndSetSemantics { })
     }
 }

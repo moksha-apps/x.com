@@ -1,10 +1,10 @@
 package applet
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +86,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         if (joined) drawRect(line, Offset(31.dp.toPx(), 0f), Size(2.dp.toPx(), 8.dp.toPx()))
     }.padding(top = 12.dp)) {
         Row(Modifier.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
+            Avatar(post.author.avatar, 48.dp, Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label(post.author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
@@ -102,7 +102,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             if (post.translation != null) Translated(live, post, post.translation)
             val words = spoken(live, post)
             if (words.text.isNotEmpty()) Linked(words, 17, 23f, Modifier.fillMaxWidth(), open = app::link)
-            Extras(app, live, post, place, Modifier, whole = true)
+            Extras(app, live, post, place, Modifier, 12.dp, whole = true)
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
                 Label(moment(post.at), size = 15, color = colors.quiet, lines = 1)
                 if (post.counts.view > 0) {
