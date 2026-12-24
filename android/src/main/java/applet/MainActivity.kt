@@ -93,7 +93,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val account = app.live?.account ?: return
-        if (account.phase == Phase.READY && !app.away) scope.launch { account.prove() }
+        if (app.away) return
+        // While the applet was away the page could not prove anything, which says nothing about the connection.
+        if (account.phase == Phase.STUCK) account.retry() else if (account.phase == Phase.READY) scope.launch { account.prove() }
     }
 
     override fun onStop() {
