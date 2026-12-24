@@ -56,7 +56,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         val moved = trail.last() == place.path || move(place.path)
         if (!moved || !account.prove()) return@withContext false
         // Home's lists share one address, so the website's own tab chooses between them.
-        place.path != "/home" || place.list.isEmpty() || choose(place.list)
+        if (place.path == "/home") place.list.isEmpty() || choose(place.list) else !place.shared || actions.selectTab(place.list)
     }
 
     /** The website remembers its tab, so it is asked only after a new page or another list. */

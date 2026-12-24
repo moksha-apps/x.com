@@ -2,6 +2,7 @@ import type { Command, CommandContext } from "@moksha/page";
 import { articles, control, currentList, locate, offsetOf, pressed } from "./dom.ts";
 import { begin, settled } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
+import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
 interface Toggle extends Call {
@@ -114,9 +115,13 @@ export const commands: Record<string, Command> = {
     };
   },
 
-  /** The website keeps both Home lists behind one address, so its own tab is the only way between them. */
+  /** The website keeps some lists behind one address, as both of Home are, so its own controls are the only way between them. */
   selectTab: ({ document }, args: Call & { list: string }) => {
     if (currentList(document) === args.list) return { satisfied: true };
+    for (const area of areas) {
+      const steps = area.choose?.(args.list, document);
+      if (steps) return { steps, until: () => currentList(document) === args.list, deadlineMs: 4_000 };
+    }
     const name = args.list.replace(/^home:/, "");
     if (!/^(for-you|following)$/.test(name)) throw new Error("Unknown tab");
     return {

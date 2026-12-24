@@ -11,13 +11,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val ALL = ""
@@ -29,8 +25,6 @@ class HistoryScreen : Screen {
     override val key = "history"
     private var likes by mutableStateOf(false)
     private var chip by mutableStateOf(ALL)
-    /** Null while the reader is not searching. */
-    private var words by mutableStateOf<String?>(null)
     override val place get() = if (likes) Site.likes else Site.bookmarks
     private val saved = LazyListState()
     private val liked = LazyListState()
@@ -38,19 +32,15 @@ class HistoryScreen : Screen {
 
     override suspend fun top(app: App) = (if (likes) liked else shelves[chip]?.scroll ?: saved).animateScrollToItem(0)
 
-    override fun back(): Boolean = (words != null).also { words = null }
-
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
         val library = live.library
         val folder = library.folders.find { it.id == chip }
         // A folder that was deleted leaves its chip.
         LaunchedEffect(library.folders) { if (chip != ALL && chip != NOTES && folder == null) chip = ALL }
-        val asked = words
-        if (asked != null) return@Column Search(app, live, asked)
         TopBar(app, "History") {
             if (!likes && folder != null) Tap(Icons.More, "Folder options") { app.show { FolderMenu(app, library, folder) } }
-            if (!likes) Tap(Icons.Search, "Search folders and notes") { words = "" }
+            if (!likes) Tap(Icons.Search, "Search bookmarks") { app.open(SearchScreen(saved = true)) }
         }
         Row(Modifier.fillMaxWidth().height(TabsHeight).selectableGroup()) {
             Part("Bookmarks", Icons.Bookmark, !likes) { likes = false }
@@ -70,20 +60,6 @@ class HistoryScreen : Screen {
         else ShelfList(app, live, shelves.getOrPut(chip) { Shelved(library, if (chip == NOTES) "" else chip, chip == NOTES, "") },
             if (chip == NOTES) "No notes yet" else "Nothing here yet",
             if (chip == NOTES) "Hold the bookmark on any post to add a note." else "Hold the bookmark on any post to add it to this folder.")
-    }
-
-    @Composable
-    private fun Search(app: App, live: Live, asked: String) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
-        Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap(Icons.Back, "Back") { words = null }
-            Field(asked, "Search folders and notes", Modifier.weight(1f).focusRequester(focus), 100, action = ImeAction.Search) { words = it }
-        }
-        Divider()
-        var settled by remember { mutableStateOf(asked) }
-        LaunchedEffect(asked) { delay(200); settled = asked.trim() }
-        if (settled.isNotEmpty()) ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }, "No results", "This searches the posts in your folders and your notes, not all of X.")
     }
 
     /** The folders can fail while the website works, and the other way round. */

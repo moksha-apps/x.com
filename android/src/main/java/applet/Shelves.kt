@@ -12,14 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import kotlinx.coroutines.launch
 
 /** What one chip lists: a folder, every note, or what a search found. It is read from this phone, so it works without X. */
 @Stable
-class Shelved(private val library: Library, private val folder: String, private val notes: Boolean, private val words: String) {
-    val scroll = LazyListState()
+class Shelved(private val library: Library, private val folder: String, private val notes: Boolean, private val words: String, val scroll: LazyListState = LazyListState()) {
     var items by mutableStateOf<List<Saved>>(emptyList())
         private set
     var loading by mutableStateOf(true)
@@ -56,7 +56,7 @@ class Shelved(private val library: Library, private val folder: String, private 
 }
 
 @Composable
-fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String) {
+fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String, top: Dp = 0.dp) {
     val library = live.library
     val scope = rememberCoroutineScope()
     LaunchedEffect(list, library.version, library.shelf) { if (library.shelf == Shelf.READY) list.load() }
@@ -66,13 +66,13 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
     when {
-        list.items.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(bottom = bottom)) {
+        list.items.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(top = top, bottom = bottom)) {
             items(list.items, { it.post.id }) { SavedRow(app, live, it) }
             if (list.failed) item { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.Center) { Pill("Try again", quiet = true) { scope.launch { list.load() } } } }
         }
-        list.failed -> Blank("Couldn’t read this folder", action = "Try again") { scope.launch { list.load() } }
-        list.loading -> Bones()
-        else -> Blank(empty, detail)
+        list.failed -> Message("Couldn’t read this folder", "", "Try again", PaddingValues(top = top)) { scope.launch { list.load() } }
+        list.loading -> Bones(Modifier.padding(top = top))
+        else -> Message(empty, detail, padding = PaddingValues(top = top))
     }
 }
 

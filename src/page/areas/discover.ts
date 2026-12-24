@@ -13,6 +13,14 @@ const searchList = (response: NetResponse): Target | null => {
   return product && words ? { key: search(product, words), fresh: first(response) } : null;
 };
 
+/** X's search among the bookmarks. Its words are only in its own field. */
+const savedList = (response: NetResponse): Target | null => {
+  const words = variable(response, "rawQuery");
+  return words ? { key: search("bookmarks", words), fresh: first(response) } : null;
+};
+
+const SAVED = 'input[placeholder="Search Bookmarks"]';
+
 /** What X offers while words are typed: whole searches first, then people. */
 function suggestions(data: Json, response: NetResponse) {
   const words = variable(response, "query");
@@ -57,7 +65,7 @@ function answered(data: Json, response: NetResponse) {
 
 /** Explore, search and notifications. */
 export const discover: Area = {
-  lists: { SearchByRawQuery: searchList },
+  lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList },
   values: { globalSearchTypeaheadQuery: answered },
   items: { TimelineTwitterList: list },
   place: (path, doc) => {
@@ -66,8 +74,14 @@ export const discover: Area = {
       const product = PRODUCTS[asked.get("f") ?? ""];
       return product ? search(product, asked.get("q") ?? "") : "";
     }
+    if (path === "/i/history") {
+      const words = doc.querySelector<HTMLInputElement>(SAVED)?.value.trim();
+      return words ? search("bookmarks", words) : "";
+    }
     return "";
   },
+  choose: (list, doc) => list.startsWith("search:bookmarks:") && doc.querySelector(SAVED)
+    ? [{ op: "fill", target: { css: SAVED }, value: list.slice("search:bookmarks:".length) }] : null,
   views: { suggest: (_, words) => Number(suggested.has(words)) },
   commands: { suggest },
 };

@@ -30,8 +30,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** One list, with what to say when nothing is in it. */
 @Stable
 class Section(val label: String, val place: Place, val empty: String, val detail: String = "", val grid: Boolean = false,
-              val pictures: Boolean = false, val action: String = "", val run: () -> Unit = {}) {
-    val scroll = LazyListState()
+              val pictures: Boolean = false, val action: String = "", val scroll: LazyListState = LazyListState(),
+              /** Draws a list the website does not have, in place of the one at [place]. */
+              val draw: (@Composable (App, Live, PaddingValues) -> Unit)? = null, val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
     internal var pull: Pull? = null
 
@@ -49,7 +50,7 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
     WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.animateScrollToPage(index) } }
-    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> SectionList(app, live, sections()[page], PaddingValues(bottom = bottom)) }
+    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
 
 /** The same under a [bar] that folds away as the reader moves down, while the tabs stay. */
@@ -58,12 +59,15 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-    HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> SectionList(app, live, sections[page], PaddingValues(top = top, bottom = bottom)) }
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
         WordTabs(sections.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.animateScrollToPage(index) } }
     }
 }
+
+@Composable
+private fun Section.Draw(app: App, live: Live, padding: PaddingValues) = draw?.invoke(app, live, padding) ?: SectionList(app, live, this, padding)
 
 @Composable
 private fun SectionList(app: App, live: Live, section: Section, padding: PaddingValues) {

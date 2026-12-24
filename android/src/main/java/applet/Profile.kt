@@ -326,6 +326,7 @@ class ProfileScreen(private val handle: String) : Screen {
                         }
                     }
                 }
+                if (author != null && profile?.person != null) Over(Icons.Search, "Search @${author.handle}’s posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
                 if (author != null && profile?.person != null) Over(Icons.Dots, "More") { app.show { PersonSheet(app, author, bond, own) } }
                 AnimatedVisibility(fold.closed && !own && author != null && bond?.follows == false && !bond.requested && !bond.blocking && profile?.person?.blocked == false, enter = fadeIn(Motion.quick()) + expandHorizontally(Motion.quick()), exit = fadeOut(Motion.quick()) + shrinkHorizontally(Motion.quick())) {
                     Pill("Follow", Modifier.padding(start = 4.dp), fill = Color.White, ink = Color.Black, height = 38.dp) { author?.let { app.follow(it, place) } }

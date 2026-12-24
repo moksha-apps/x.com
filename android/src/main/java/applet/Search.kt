@@ -3,6 +3,7 @@ package applet
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
@@ -30,19 +31,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import org.json.JSONObject
 
-/** One search: what is typed, and the results in tabs. It starts at the keyboard when there are no [words] yet. */
+/**
+ * One search: what is typed, and the results in tabs. It starts at the keyboard when there are no [words] yet, with [start]
+ * in the field. When [saved], it looks through the reader's bookmarks, folders and notes instead of all of X.
+ */
 @Stable
-class SearchScreen(words: String = "") : Screen {
+class SearchScreen(words: String = "", start: String = "", private val saved: Boolean = false) : Screen {
     override val key = "search:${++made}"
     private var asked by mutableStateOf(words.trim())
-    private var typed by mutableStateOf(TextFieldValue(asked, TextRange(0, asked.length)))
+    private var typed by mutableStateOf(if (asked.isEmpty()) TextFieldValue(start, TextRange(start.length)) else TextFieldValue(asked, TextRange(0, asked.length)))
     private var typing by mutableStateOf(asked.isEmpty())
     private var sections by mutableStateOf(sections(asked))
-    private val pager = PagerState { TABS }
-    override val place get() = if (asked.isEmpty()) Site.explore else sections[pager.settledPage].place
+    private val pager = PagerState { sections.size }
+    override val place get() = if (asked.isEmpty()) (if (saved) Site.bookmarks else Site.explore) else sections[pager.settledPage].place
 
     private fun sections(words: String): List<Section> {
         val empty = "No results for “$words”"
+        if (saved) return listOf(Section("Bookmarks", Site.saved(words), empty, "X found nothing in your bookmarks. Try other words."), shelf(words, empty))
         val detail = "Try searching for something else, or check your Search settings to see if they’re protecting you from potentially sensitive content."
         fun section(label: String, tab: String, list: String, grid: Boolean = false) =
             Section(label, Site.search(words, tab, list), empty, detail, grid, list == "top" || list == "latest", "Search settings") { settings() }
@@ -50,12 +55,20 @@ class SearchScreen(words: String = "") : Screen {
             section("Media", "media", "media", true), section("Lists", "list", "lists"))
     }
 
+    private fun shelf(words: String, empty: String): Section {
+        val scroll = LazyListState()
+        var found: Shelved? = null
+        return Section("Folders and notes", Site.saved(words), empty, scroll = scroll, draw = { app, live, padding ->
+            ShelfList(app, live, found ?: Shelved(live.library, "", false, words, scroll).also { found = it }, empty, HERE, padding.calculateTopPadding())
+        })
+    }
+
     private var settings: () -> Unit = {}
 
     private fun search(live: Live, words: String) {
         val next = words.trim()
         if (next.isEmpty()) return
-        live.recents.add(next)
+        if (!saved) live.recents.add(next)
         typing = false
         if (next == asked) return
         forget(live)
@@ -79,11 +92,18 @@ class SearchScreen(words: String = "") : Screen {
         settings = { app.reveal(Place("/settings/search"), "Search settings") }
         LaunchedEffect(live.account.self?.id) { live.recents.open() }
         if (typing) Typing(app, live) else FoldingSections(app, live, pager, sections) {
-            Row(Modifier.fillMaxSize().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (saved) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tap(Icons.Back, "Back") { app.back() }
                 SearchBox(asked, Modifier.padding(start = 4.dp).weight(1f)) { edit() }
+                if (!saved) Filter(app, live, asked)
             }
         }
+    }
+
+    @Composable
+    private fun Filter(app: App, live: Live, words: String) {
+        val focus = LocalFocusManager.current
+        Tap(Icons.Filters, "Filters", size = 22.dp) { focus.clearFocus(); app.open(FiltersScreen(words) { search(live, it) }) }
     }
 
     @Composable
@@ -91,24 +111,35 @@ class SearchScreen(words: String = "") : Screen {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
         val go = { search(live, typed.text) }
+        val hint = if (saved) "Search bookmarks" else "Search X"
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search X" },
+            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
                 textStyle = style(16, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { go() }) { inner ->
                 Row(Modifier.background(colors.field, CircleShape).heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Search, colors.quiet, size = 20.dp)
                     Box(Modifier.padding(horizontal = 10.dp).weight(1f)) {
-                        if (typed.text.isEmpty()) Label("Search X", size = 16, color = colors.quiet, lines = 1)
+                        if (typed.text.isEmpty()) Label(hint, size = 16, color = colors.quiet, lines = 1)
                         inner()
                     }
                     if (typed.text.isNotEmpty()) Tap(Icons.Close, "Clear", Modifier.size(44.dp), colors.quiet, 18.dp) { typed = TextFieldValue() }
                 }
             }
-            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { if (!back()) app.back() }.padding(horizontal = 14.dp), Alignment.Center) { Label("Cancel", size = 16, color = colors.strong) }
+            if (!saved) Filter(app, live, typed.text)
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { if (!back()) app.back() }.padding(start = if (saved) 14.dp else 4.dp, end = 14.dp), Alignment.Center) { Label("Cancel", size = 16, color = colors.strong) }
         }
         Divider()
         val words = typed.text.trim()
-        if (words.isEmpty() || words == asked) Recent(app, live) else Offers(app, live, words)
+        if (saved) Here(app, live, words) else if (words.isEmpty() || words == asked) Recent(app, live) else Offers(app, live, words)
+    }
+
+    /** The folders and notes on this phone answer while the words are typed. */
+    @Composable
+    private fun Here(app: App, live: Live, words: String) {
+        var settled by remember { mutableStateOf(words) }
+        LaunchedEffect(words) { delay(200); settled = words }
+        if (settled.isEmpty()) Label("Search the posts you saved, your folders and your notes", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
+        else ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }, "Nothing in your folders and notes", "Press Search to look through your bookmarks on X.")
     }
 
     /** What X offers for the typed words. The last answer stays until the next one is here. */
@@ -192,7 +223,7 @@ class SearchScreen(words: String = "") : Screen {
             if (fill != null) Tap(Icons.Fill, "Edit “$text”", tint = colors.accent, size = 20.dp, action = fill)
         }
 
-    private companion object { const val TABS = 5; var made = 0 }
+    private companion object { const val HERE = "This looks through the posts in your folders and your notes on this phone."; var made = 0 }
 }
 
 /** Looks like the field and opens it. */

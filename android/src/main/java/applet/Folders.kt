@@ -26,13 +26,13 @@ import kotlinx.coroutines.launch
 /** One line, or a few, of the reader's own words. */
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, lines: Int = 1, action: ImeAction = ImeAction.Done,
+          shown: String = hint, keys: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
           done: () -> Unit = {}, change: (String) -> Unit) =
     BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = style(16, colors.text),
         singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
-        keyboardActions = KeyboardActions { done() }) { inner ->
+        keyboardOptions = keys, keyboardActions = if (keys.imeAction == ImeAction.Next) KeyboardActions.Default else KeyboardActions { done() }) { inner ->
         Box(Modifier.background(colors.field, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp), Alignment.CenterStart) {
-            if (value.isEmpty()) Label(hint, size = 16, color = colors.quiet, lines = 1)
+            if (value.isEmpty()) Label(shown, size = 16, color = colors.quiet, lines = 1)
             inner()
         }
     }

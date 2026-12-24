@@ -67,4 +67,3 @@ class SuggestionsScreen : Screen {
         Sections(app, live, pager) { circles }
     }
 }
-

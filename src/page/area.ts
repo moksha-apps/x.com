@@ -1,4 +1,4 @@
-import type { Command, NetResponse, PageRuntime } from "@moksha/page";
+import type { Step, Command, NetResponse, PageRuntime } from "@moksha/page";
 
 export type Json = Record<string, any>;
 
@@ -29,6 +29,8 @@ export interface Area {
   place?: (path: string, doc: Document) => string;
   /** What a control says now, by the first word of a target such as `follow 123`. 0 means it is not on the page. */
   views?: Record<string, (doc: Document, name: string) => number>;
+  /** Steps that bring the website to `list`, when several of this part's lists share one address. */
+  choose?: (list: string, doc: Document) => Step[] | null;
   commands?: Record<string, Command<any>>;
   /** Runs after the page changed, at most every 120 ms. Keep it to a few lookups. */
   look?: (page: PageRuntime) => void;

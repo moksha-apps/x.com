@@ -91,13 +91,16 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier) = Label(text, modifi
 fun LookSheet(app: App) {
     SheetTitle("Display")
     for (look in Look.entries) {
-        val chosen = app.appearance.look == look
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(chosen, role = Role.RadioButton) { app.appearance.choose(look) }.padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Label(look.label, Modifier.weight(1f), 16, colors.text)
-            Box(Modifier.size(20.dp).then(if (chosen) Modifier.background(colors.accent, CircleShape) else Modifier.border(2.dp, colors.quiet, CircleShape)), Alignment.Center) {
-                if (chosen) Icon(Icons.Check, colors.page, size = 14.dp)
-            }
-        }
+        Option(look.label, app.appearance.look == look) { app.appearance.choose(look) }
     }
 }
+
+/** One of several choices, of which one holds. */
+@Composable
+fun Option(label: String, chosen: Boolean, choose: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(chosen, role = Role.RadioButton, onClick = choose).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(label, Modifier.weight(1f), 16, colors.text)
+        Box(Modifier.size(20.dp).then(if (chosen) Modifier.background(colors.accent, CircleShape) else Modifier.border(2.dp, colors.quiet, CircleShape)), Alignment.Center) {
+            if (chosen) Icon(Icons.Check, colors.page, size = 14.dp)
+        }
+    }

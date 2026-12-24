@@ -10,7 +10,10 @@ const val ORIGIN = "https://x.com"
 const val WORDS_MAX = 200
 
 /** Somewhere the hidden website can be: an address, and the list it shows there. */
-data class Place(val path: String, val list: String = "")
+data class Place(val path: String, val list: String = "") {
+    /** The address alone does not say which list it is. The website has to be brought to it once it is there. */
+    val shared get() = list.startsWith("search:bookmarks:")
+}
 
 /** Addresses seen to work on the website. Nothing here is guessed. */
 object Site {
@@ -43,6 +46,9 @@ object Site {
         val asked = words.trim().take(WORDS_MAX).trim()
         return Place("/search?q=" + URLEncoder.encode(asked, "UTF-8").replace("+", "%20") + if (tab.isEmpty()) "" else "&f=$tab", "search:$list:$asked")
     }
+
+    /** X's own search among the bookmarks. Its words are not in the address, so they are typed in there. */
+    fun saved(words: String) = Place("/i/history?search=true", "search:bookmarks:${words.trim()}")
 
     fun address(place: Place) = ORIGIN + place.path
 
