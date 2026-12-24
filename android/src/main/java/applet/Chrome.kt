@@ -179,7 +179,7 @@ fun ToastHost(app: App) {
     val toast = last ?: return
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, start = 24.dp, end = 24.dp), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 340.dp).width(IntrinsicSize.Max).graphicsLayer { alpha = shown.value; translationY = (shown.value - 1f) * 40.dp.toPx() }
-            .clip(RoundedCornerShape(18.dp)).background(colors.toast).semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp),
+            .clip(RoundedCornerShape(18.dp)).background(colors.toast).pointerInput(Unit) { detectTapGestures { } }.semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 toast.glyph?.let { Icon(it, colors.onToast, Modifier.padding(end = 10.dp), 20.dp) }
