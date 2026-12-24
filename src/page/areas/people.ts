@@ -72,7 +72,7 @@ function about(data: Json, response: NetResponse) {
     based: string(facts.account_based_in, 80), exact: flag(facts.location_accurate), source: string(facts.source, 80),
     affiliate: string(facts.affiliate_username, 20),
     changes: number(facts.username_changes?.count), changed: number(facts.username_changes?.last_changed_at_msec),
-    since: number(label.reason?.verified_since_msec), identity: label.is_identity_verified === true,
+    since: number(label.reason?.verified_since_msec),
   });
 }
 

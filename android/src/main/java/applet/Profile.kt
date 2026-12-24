@@ -213,7 +213,7 @@ class ProfileScreen(private val handle: String) : Screen {
         val width = with(LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
         Box(Modifier.fillMaxWidth().height(BannerHeight).background(colors.line)) {
             val banner = profile?.banner.orEmpty()
-            if (banner.isNotEmpty()) Picture(banner, width, Modifier.fillMaxSize(), back = colors.line)
+            if (banner.isNotEmpty()) Picture(banner, width, Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { app.picture(banner, "Header photo", 3f) }, label = "Header photo", back = colors.line)
             Spacer(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(.45f), Color.Transparent))))
         }
         val square = author?.square == true
@@ -222,7 +222,7 @@ class ProfileScreen(private val handle: String) : Screen {
             val scale = 1f - .35f * (fold.shift / (BannerHeight.toPx() * .5f)).coerceIn(0f, 1f)
             scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(.5f, 1f)
         }.background(ring, if (square) RoundedCornerShape(14.dp) else CircleShape), Alignment.Center) {
-            if (author != null) Avatar(author.avatar, 80.dp, Modifier.semantics { contentDescription = "Profile photo" }, square, 40.dp)
+            if (author != null) Avatar(author.avatar, 80.dp, Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Image) { app.picture(author.avatar, "Profile photo", 1f) }.semantics { contentDescription = "Profile photo" }, square, 40.dp)
             else Spacer(Modifier.size(80.dp).background(colors.field, CircleShape))
         }
         Column(Modifier.fillMaxWidth().padding(top = BannerHeight, start = 12.dp, end = 12.dp)) {

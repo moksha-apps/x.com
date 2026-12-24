@@ -49,13 +49,14 @@ private fun Signed(app: App, live: Live) {
                 key(page) {
                     val upper = index == pages.lastIndex && pages.size > 1
                     val under = index < pages.lastIndex
-                    val away by remember(under, pages.last()) { derivedStateOf { under && !pages.last().clear && visits.leaving == null && visits.cover.value == 1f } }
+                    // Covered, it cannot be reached. It is still drawn when the page above lets it through.
+                    val covered by remember(under) { derivedStateOf { under && visits.leaving == null && visits.cover.value == 1f } }
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         if (upper && page.clear) alpha = visits.cover.value
                         else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
                         else if (upper) translationX = (1f - visits.cover.value) * size.width
                         else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!away) drawContent() }.then(if (away) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { page.Draw(app, live) }
+                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { page.Draw(app, live) }
                 }
             }
         }

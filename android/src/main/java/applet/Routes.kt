@@ -14,9 +14,11 @@ fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(Profi
 fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) = reveal(Site.profile(author.handle), "@${author.handle}")
 
-fun App.about(handle: String) = reveal(Site.profile(handle, "/about"), "About this account")
+fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
 fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
+/** [ratio] is how much wider than high the picture is. */
+fun App.picture(url: String, label: String, ratio: Float) = open(PictureScreen(url, label, ratio))
 fun App.editProfile() = reveal(Place("/settings/profile"), "Edit profile")
 
 // Discover
