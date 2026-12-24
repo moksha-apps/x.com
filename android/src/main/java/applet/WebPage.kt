@@ -108,13 +108,18 @@ class WebPage(private val session: Session, private val account: Account, privat
         shown
     }
 
+    /** X went somewhere by itself, as it does once a post is sent. Call this inside [at]. */
+    fun lost() {
+        tab = ""
+        trail.clear()
+        trail.addLast("")
+    }
+
     /** The reader may have gone anywhere on the website, so its place is taken as unknown. */
     fun returned() {
         scope.launch {
             lane.withLock {
-                tab = ""
-                trail.clear()
-                trail.addLast("")
+                lost()
                 go(wanted.value)
             }
         }

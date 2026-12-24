@@ -42,7 +42,7 @@ interface Screen {
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
 /** Something to be sure about before it happens. */
-class Question(val title: String, val text: String, val yes: String, val run: () -> Unit)
+class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val run: () -> Unit)
 
 class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
 
@@ -54,6 +54,7 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val feeds = Feeds(session, account, scope)
     val journal = Journal(session)
     val recents = Recents(session, account, scope)
+    val drafts = Drafts(session, account, scope)
     val actions = Actions(session, account, web, feeds, journal, scope, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
@@ -87,8 +88,14 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live.account.start()
         live.web.start()
         scope.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
-        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start() } } }
+        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start(); resume(live) } } }
         return live
+    }
+
+    /** What was being written when the applet ended is open again. */
+    private suspend fun resume(live: Live) {
+        val draft = live.drafts.start() ?: return
+        if (visits.top !is ComposerScreen) open(ComposerScreen(draft))
     }
 
     fun open(screen: Screen) {
@@ -136,7 +143,8 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 
     fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
     fun hide() { sheet = null }
-    fun ask(title: String, text: String, yes: String, run: () -> Unit) { sheet = null; question = Question(title, text, yes, run) }
+    /** [no] is the other choice. Touching beside the box chooses nothing. */
+    fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) { sheet = null; question = Question(title, text, yes, no, refuse, run) }
     fun answered() { question = null }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, run) }
@@ -173,6 +181,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.bookmarks?.clear()
         live?.feeds?.clear()
         live?.recents?.forget()
+        live?.drafts?.forget()
         playback.stop()
         sheet = null
         question = null

@@ -1,4 +1,413 @@
-import type { Area } from "../area.ts";
+import type { Command, NetResponse, PageRuntime, Step } from "@moksha/page";
+import { pick, type Area, type Call, type Json } from "../area.ts";
+import { begin, settled } from "../evidence.ts";
+import { images } from "../network.ts";
+import { author, https, number, post, string } from "../post.ts";
+import { info } from "../store.ts";
+
+/*
+ * X's own composer stays open on the hidden website while the reader writes. A chosen photo goes into it at once,
+ * because it is only lent to the page that is open then. Everything else goes in just before it is sent.
+ */
+
+/** X fetches its menus and dialogs the first time they open. */
+const SLOW = 8_000;
+const DIALOG = '[role="dialog"]';
+/** One for each post of a thread. */
+const FIELD = `${DIALOG} textarea:not([aria-label="Description"])`;
+const TILE = "li[data-media-tile]";
+const GIFS = `${DIALOG} input[aria-label="Search for GIFs..."]`;
+const PEOPLE = `${DIALOG} input[aria-label="Search people"]`;
+const WHO = 'button[aria-label^="Who can reply:"]';
+
+const all = <T extends Element>(css: string, root: ParentNode = document) => [...root.querySelectorAll<T>(css)];
+const fields = () => all<HTMLTextAreaElement>(FIELD);
+const inside = (css: string) => `${DIALOG} ${css}`;
+const named = (name: string) => inside(`button[aria-label="${CSS.escape(name)}"]`);
+const words = (element: Element) => (element.getAttribute("aria-label") || element.textContent || "").trim();
+const labelled = (name: string) => all(`${DIALOG} button`).some(button => words(button) === name);
+
+/** Everything X draws for one post of the thread: the largest block that holds only its field. */
+function slot(index: number): Element | null {
+  let block: Element | null = fields()[index] ?? null;
+  while (block?.parentElement?.closest(DIALOG) && all(FIELD.slice(DIALOG.length), block.parentElement).length === 1) block = block.parentElement;
+  return block;
+}
+
+const tiles = (index: number) => { const block = slot(index); return block ? all(TILE, block) : []; };
+/** X always draws its button to try again, and can be pressed there only after a failure. */
+const RETRY = 'button[aria-label^="Retry"]:not([inert] *)';
+const state = (tile: Element) =>
+  tile.querySelector(RETRY) ? "failed" : tile.querySelector("progress") ? "busy" : "ready";
+
+const press = (css: string, more: { nth?: number; text?: string } = {}): Step => ({
+  op: "click", target: { css, ...more, ...(more.text === undefined ? {} : { exact: true }) }, timeoutMs: SLOW, force: true,
+});
+const type = (css: string, value: string, nth?: number): Step => ({ op: "fill", target: { css, ...(nth === undefined ? {} : { nth }) }, value, timeoutMs: SLOW });
+const button = (text: string): Step => ({ op: "click", target: { css: `${DIALOG} button, [role="alertdialog"] button`, text, exact: true }, timeoutMs: SLOW });
+/** X's toolbar works for the post that has the cursor. */
+const cursor = (index: number): Step => ({ op: "focus", target: { css: FIELD, nth: index }, timeoutMs: SLOW });
+
+interface Move extends Call {
+  do: string;
+  /** Which post of the thread. */
+  index: number;
+  tile: number;
+  texts: string[];
+  text: string;
+  files: string[];
+  choices: string[];
+  minutes: number;
+  at: number;
+}
+
+interface Way { steps: Step[]; ok: () => boolean }
+
+const english = (at: number, parts: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("en-US", parts);
+const day = (at: number) => named(english(at, { weekday: "long", month: "long", day: "numeric", year: "numeric" }));
+const months = (at: Date) => at.getFullYear() * 12 + at.getMonth();
+/** The month X's calendar shows, as in "December 2026". */
+function calendar(): Date | null {
+  for (const element of all(inside("button"))) {
+    const found = /^([A-Z][a-z]+) (\d{4})$/.exec(element.textContent?.trim() ?? "");
+    const date = found ? new Date(`${found[1]} 1, ${found[2]}`) : null;
+    if (date && !Number.isNaN(+date)) return date;
+  }
+  return null;
+}
+
+function turn(at: number): Step[] {
+  const shown = calendar();
+  if (!shown) return [];
+  const by = months(new Date(at)) - months(shown);
+  return Array.from({ length: Math.min(Math.abs(by), 24) }, () => press(named(by > 0 ? "Next month" : "Previous month")));
+}
+
+/** The ways to bring X's composer to what the reader made. None of them sends anything. */
+const ways: Record<string, (move: Move) => Way> = {
+  texts({ texts }) {
+    const now = fields();
+    const steps: Step[] = [];
+    for (let extra = now.length; extra > texts.length; extra--) steps.push(press(named("Remove post"), { nth: all(named("Remove post")).length - 1 - (now.length - extra) }));
+    texts.forEach((text, index) => {
+      if (index >= now.length) steps.push(cursor(index - 1), press(named("Add another post")), { op: "wait", for: { target: { css: FIELD, nth: index }, state: "attached" }, timeoutMs: SLOW });
+      if ((now[index]?.value ?? "") !== text) steps.push(type(FIELD, text, index));
+    });
+    return { steps, ok: () => { const held = fields(); return held.length === texts.length && texts.every((text, index) => held[index]!.value === text); } };
+  },
+  remove({ index }) {
+    const target = slot(index)?.querySelector(`button[aria-label="Remove post"]`);
+    const before = fields().length;
+    if (!target) throw new Error("That post cannot be removed");
+    return { steps: [press(named("Remove post"), { nth: all(named("Remove post")).indexOf(target) })], ok: () => fields().length === before - 1 };
+  },
+  attach({ index, files }) {
+    const before = tiles(index).length;
+    return {
+      steps: [cursor(index), { op: "attachFiles", target: { css: `${DIALOG} input[type="file"][multiple]` }, files }],
+      ok: () => tiles(index).length >= before + files.length,
+    };
+  },
+  detach({ index, tile }) {
+    const held = tiles(index);
+    const target = held[tile]?.querySelector('button[aria-label^="Remove"]');
+    if (!target) throw new Error("The picture is gone");
+    const css = inside(`${TILE} button[aria-label^="Remove"]`);
+    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => tiles(index).length === held.length - 1 };
+  },
+  retry({ index, tile }) {
+    const target = tiles(index)[tile]?.querySelector(RETRY);
+    if (!target) throw new Error("There is nothing to try again");
+    const css = inside(`${TILE} ${RETRY}`);
+    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => state(tiles(index)[tile]!) !== "failed" };
+  },
+  describe({ index, tile, text }) {
+    const target = tiles(index)[tile]?.querySelector('button[aria-label^="Edit"]');
+    if (!target) throw new Error("The picture is gone");
+    const css = inside(`${TILE} button[aria-label^="Edit"]`);
+    const box = `${DIALOG} textarea[aria-label="Description"]`;
+    return {
+      steps: [press(css, { nth: all(css).indexOf(target) }), press(inside('[role="tab"], [role="dialog"] button'), { text: "Edit image description" }), type(box, text), button("Save")],
+      ok: () => !document.querySelector(box),
+    };
+  },
+  gifs({ index, text }) {
+    const open = !!document.querySelector(GIFS);
+    return { steps: [...(open ? [] : [cursor(index), press(named("Add GIF"))]), type(GIFS, text)], ok: () => document.querySelector<HTMLInputElement>(GIFS)?.value === text };
+  },
+  gif({ index, text }) {
+    const before = tiles(index).length;
+    return { steps: [press(inside(`button:has(> img[src="${CSS.escape(text)}"])`))], ok: () => tiles(index).length > before };
+  },
+  people({ index, text }) {
+    const open = !!document.querySelector(PEOPLE);
+    return { steps: [...(open ? [] : [cursor(index), button("Tag people")]), type(PEOPLE, text)], ok: () => document.querySelector<HTMLInputElement>(PEOPLE)?.value === text };
+  },
+  tag({ text }) {
+    const css = `${DIALOG} [role="option"]`;
+    const at = all(css).findIndex(option => handle(option)?.toLowerCase() === text.toLowerCase());
+    if (at < 0) throw new Error("That person is not offered");
+    return { steps: [press(css, { nth: at })], ok: () => true };
+  },
+  /** Leaves the search for GIFs or people. */
+  leave() {
+    // The search lies over the composer, so its own button is the last of the two.
+    const close = press(named("Close"), { nth: all(named("Close")).length - 1 });
+    const steps = document.querySelector(GIFS) ? [close] : document.querySelector(PEOPLE) ? [button("Done")] : [];
+    return { steps, ok: () => !document.querySelector(`${GIFS}, ${PEOPLE}`) };
+  },
+  /** X offers people for a name that is being typed, so the word goes into its field for a while. */
+  mention({ index, text }) {
+    return { steps: [cursor(index), type(FIELD, text, index)], ok: () => fields()[index]?.value === text };
+  },
+  poll({ choices, minutes }) {
+    const box = (at: number) => `${DIALOG} input[aria-label="Choice ${at + 1}"]`;
+    const held = () => [0, 1, 2, 3].flatMap(at => document.querySelector<HTMLInputElement>(box(at)) ?? []);
+    const now = held();
+    if (!choices.length) return { steps: now.length ? [press(named("Remove poll"))] : [], ok: () => !held().length };
+    const steps: Step[] = now.length ? [] : [cursor(0), press(named("Add poll"))];
+    for (let extra = now.length; extra > choices.length; extra--) steps.push(press(named(`Remove choice ${extra}`)));
+    choices.forEach((choice, at) => {
+      if (at >= Math.max(2, now.length)) steps.push(press(named("Add choice")));
+      if (now[at]?.value !== choice) steps.push(type(box(at), choice));
+    });
+    return { steps, ok: () => held().map(input => input.value).join("\n") === choices.join("\n") };
+  },
+  /** Opens the days a poll can end on, or a post can be sent on. */
+  days({ text }) {
+    const css = inside("button");
+    const found = all(css).find(element => (text === "poll" ? /^Ends / : /^(Schedule post|Will send on )/).test(words(element)));
+    if (!found) throw new Error("X does not offer this now");
+    return { steps: calendar() ? [] : [press(css, { nth: all(css).indexOf(found) })], ok: () => !!calendar() };
+  },
+  /** A poll ends at a quarter of an hour. */
+  ends({ at }) {
+    return {
+      steps: [...turn(at), press(day(at)), press(`${DIALOG} [role="listbox"][aria-label="Time"] [role="option"]`, { text: english(at, { hour: "numeric", minute: "2-digit" }) }), button("Done")],
+      ok: () => !calendar(),
+    };
+  },
+  sends({ at }) {
+    const time = new Date(at);
+    const clock = [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":");
+    return {
+      steps: [...turn(at), press(day(at)), type(`${DIALOG} input[aria-label="Enter a time"]`, clock), button("Schedule")],
+      ok: () => !calendar() && all(inside("button")).some(element => words(element).startsWith("Will send on ")),
+    };
+  },
+  audience({ text }) {
+    const ok = () => document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${text}`;
+    return { steps: ok() ? [] : [cursor(0), press(inside(WHO)), press('[role="menuitemradio"]', { text })], ok };
+  },
+};
+
+/** The moves that are done, by the name each has of its own. Newest last. */
+const done = new Set<string>();
+
+function finish(name: string) {
+  done.add(name);
+  if (done.size > 60) done.delete(done.values().next().value!);
+  return true;
+}
+
+const compose: Command<Move> = (_, move) => {
+  if (!fields().length) throw new Error("The composer is not open");
+  const name = move.target.slice(move.target.indexOf(" ") + 1);
+  const { steps, ok } = ways[move.do]!(move);
+  if (!steps.length && ok()) { finish(name); return { satisfied: true }; }
+  return { steps, until: () => ok() && finish(name), deadlineMs: 14_000 };
+};
+
+interface Send extends Call {
+  texts: string[];
+  /** How many pictures each post has. */
+  media: number[];
+  poll: boolean;
+  /** Who can reply, or nothing when X does not ask. */
+  audience: string;
+  /** When it is to be sent, in seconds. 0 is now. */
+  at: number;
+  /** The scheduled post that is being changed. */
+  scheduled: string;
+}
+
+/** What X has taken of the last thing that was sent. X leaves its composer with its answer, so this is asked for afterwards. */
+let sent = { token: "", ids: [] as string[], whole: false };
+const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+const sendPost: Command<Send> = (_, args) => {
+  const { texts, media, at } = args;
+  const token = args.target.slice(args.target.indexOf(" ") + 1);
+  const fits = () => {
+    const held = fields();
+    return held.length === texts.length && texts.every((text, index) => held[index]!.value === text && tiles(index).length === media[index]
+      && tiles(index).every(tile => state(tile) === "ready"))
+      && !!document.querySelector(`${DIALOG} input[aria-label="Choice 1"]`) === args.poll
+      && all(inside("button")).some(element => words(element).startsWith("Will send on ")) === at > 0
+      && (!args.audience || document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${args.audience}`);
+  };
+  if (!fits()) throw new Error("X's composer holds something else");
+  const label = ["Post", "Post all", "Reply", "Schedule"].find(labelled);
+  if (!label) throw new Error("X does not offer to send this");
+  return {
+    steps: [{ op: "click", target: { css: inside("button"), text: label, exact: true }, timeoutMs: 6_000 }],
+    guard: element => {
+      if (!element || !fits()) return false;
+      sent = { token, ids: [], whole: false };
+      begin({
+        ...pick(args),
+        names: asked => at > 0
+          ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
+          : texts.some(text => plain(text) === plain(asked.tweet_text)),
+        proof: data => {
+          const id = args.scheduled && data?.scheduledtweet_put === "Done" ? args.scheduled
+            : string(at > 0 ? data?.scheduledtweet_v2_insert?.rest_id : data?.create_tweet?.tweet_results?.rest_id, 20);
+          if (!id) return false;
+          if (!sent.ids.includes(id)) sent.ids.push(id);
+          sent.whole = sent.ids.length === (at > 0 ? 1 : texts.length);
+          info("sent", { token, ids: sent.ids, post: at > 0 ? null : post(data.create_tweet.tweet_results.result) });
+          return sent.whole;
+        },
+      });
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 25_000,
+  };
+};
+
+/** The last draft X kept. X leaves its composer with this answer too. */
+let kept = "";
+
+/** Closes X's composer and keeps what is in it among X's own drafts. */
+const saveDraft: Command<Call & { text: string }> = (_, args) => {
+  if (!fields().length || plain(fields()[0]!.value) !== plain(args.text)) throw new Error("X's composer holds something else");
+  return {
+    steps: [press(named("Close")), button("Save")],
+    guard: (element, completed) => {
+      if (!element) return false;
+      if (completed === 1) begin({
+        ...pick(args),
+        names: asked => plain(asked.post_tweet_request?.status) === plain(args.text),
+        proof: data => {
+          const taken = !!data?.drafttweet_v2_insert?.rest_id || data?.drafttweet_put === "Done";
+          if (taken) kept = args.target.slice(args.target.indexOf(" ") + 1);
+          return taken;
+        },
+      });
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 14_000,
+  };
+};
+
+const number20 = /^\d{1,20}$/;
+/** The box beside one draft or scheduled post, once X's list is being edited. */
+const tick = (id: string) => `${DIALOG} [role="checkbox"][aria-labelledby*="-${id}-"]`;
+
+const deleteUnsent: Command<Call & { ids: string[]; scheduled: boolean }> = (_, args) => {
+  const { ids, scheduled } = args;
+  if (!ids.length || !ids.every(id => number20.test(id))) throw new Error("No such draft");
+  const left = new Set(ids);
+  return {
+    steps: [button("Edit"), ...ids.map(id => press(tick(id))), button("Delete"),
+      { op: "wait", for: { target: { css: `${DIALOG}, [role="alertdialog"]`, text: "Discard unsent posts" }, state: "attached" }, timeoutMs: SLOW },
+      { op: "click", target: { css: '[role="alertdialog"] button, [role="dialog"] button', text: "Delete", exact: true, nth: -1 }, timeoutMs: SLOW }],
+    guard: (element, completed) => {
+      if (!element) return false;
+      if (completed < ids.length + 3) return true;
+      begin({
+        ...pick(args),
+        names: asked => (scheduled ? ids.includes(asked.scheduled_tweet_id) && (left.delete(asked.scheduled_tweet_id), true)
+          : asked.draft_tweet_ids?.length === ids.length && ids.every(id => asked.draft_tweet_ids.includes(id))),
+        proof: data => (scheduled ? data?.scheduledtweet_delete === "Done" && !left.size : data?.draft_tweets_batch_delete === "Done"),
+      });
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 20_000,
+  };
+};
+
+const handle = (option: Element) => /@(\w{1,15})/.exec(option.textContent ?? "")?.[1];
+
+/** People X offers in one of its lists. Only the list itself has them. */
+const offered = (options: Element[]) => options.flatMap(option => {
+  const at = handle(option);
+  if (!at) return [];
+  const name = all("span, div", option).filter(part => !part.children.length).map(part => part.textContent?.trim() ?? "").find(text => text && !text.startsWith("@"));
+  return [{ id: at, handle: at, name: name || at, avatar: https(option.querySelector("img")?.getAttribute("src")) }];
+}).slice(0, 10);
+
+/** The post that is answered or quoted, as X's composer shows it. X asks for it only when it does not have it yet. */
+function other() {
+  const card = document.querySelector(`${DIALOG} article`) ?? document.querySelector(`${DIALOG} form`);
+  const at = card && /^@(\w{1,15})$/.exec(all("span[dir=ltr]", card)[0]?.textContent ?? "")?.[1];
+  if (!at) return null;
+  return {
+    author: { handle: at, name: string(card.querySelector("[dir=auto]:not([lang])")?.textContent) || at, avatar: https(card.querySelector("img")?.getAttribute("src")) },
+    text: string(card.querySelector<HTMLElement>("[lang]")?.innerText, 1_000),
+  };
+}
+
+let open = false;
+
+/** What only X's composer itself can say: how its pictures are doing, and what its searches found. */
+function look(page: PageRuntime) {
+  const now = location.pathname === "/compose/post" && fields().length > 0;
+  if (now !== open) images(page, "composer", open = now);
+  if (!now) return info("composer", { open: false });
+  info("composer", {
+    open: true, at: location.pathname + location.search, drafts: labelled("Drafts"), scheduled: all(inside("button")).some(element => words(element).startsWith("Will send on ")),
+    other: other(), texts: fields().map(field => field.value.slice(0, 4_000)), media: fields().map((_, index) => tiles(index).map(state)),
+  });
+  const search = document.querySelector<HTMLInputElement>(GIFS);
+  if (search) info("gifs", { words: search.value, gifs: all<HTMLImageElement>(`${DIALOG} button > img[alt="GIF"]`).slice(0, 60).flatMap(picture => {
+    const [, width = "1", height = "1"] = /([\d.]+)\s*\/\s*([\d.]+)/.exec(picture.parentElement!.style.aspectRatio) ?? [];
+    const source = https(picture.getAttribute("src"));
+    return source ? [{ source, ratio: Number(width) / Number(height) }] : [];
+  }) });
+  const people = document.querySelector<HTMLInputElement>(PEOPLE);
+  if (people) return info("tagging", { words: people.value, people: offered(all(`${DIALOG} [role="option"]`)) });
+  const list = document.querySelector('[role="listbox"][aria-label="People"]');
+  const asked = fields().find(field => /^[@#]/.test(field.value))?.value;
+  if (list && asked) info(`mention:${asked}`, { people: offered(all('[role="option"]', list)) });
+}
+
+/** One draft or scheduled post. X's own composer opens the ones with more than words. */
+function unsent(item: Json) {
+  const asked = item.tweet_create_request ?? {};
+  const id = string(item.rest_id, 20);
+  const to = item.replied_tweet_results;
+  if (!id) return [];
+  const known = /^(__typename|status|attachment_url|in_reply_to_status_id|exclude_reply_user_ids|auto_populate_reply_metadata)$/;
+  return [{
+    id, text: string(asked.status, 4_000), at: number(item.scheduling_info?.execute_at),
+    state: string(item.scheduling_info?.state, 40), reply: string(to?.rest_id ?? asked.in_reply_to_status_id, 20),
+    handle: string(to?.result?.core?.user_results?.result?.core?.screen_name, 20), quote: /\/status\/(\d{1,20})/.exec(string(asked.attachment_url))?.[1] ?? "",
+    plain: Object.entries(asked).every(([key, value]) => known.test(key) || value === null || value === false || (Array.isArray(value) && !value.length)),
+  }];
+}
+
+const lists = (key: string, find: (data: Json) => unknown) => (data: Json, _: NetResponse) => {
+  const found = find(data);
+  if (Array.isArray(found)) info(key, { posts: found.flatMap(unsent).slice(0, 100) });
+};
 
 /** The composer, drafts and scheduled posts. */
-export const writing: Area = {};
+export const writing: Area = {
+  values: {
+    draftPostsQuery: lists("unsent", data => data.viewer_v2?.draft_list?.response_data),
+    scheduledPostsQuery: lists("scheduled", data => data.viewer_v2?.scheduled_tweet_list),
+  },
+  writes: ["/CreateTweet", "scheduleTweetCreateMutation", "scheduleTweetUpdateMutation", "deleteScheduledTweetMutation", "saveDraftTweet", "deleteDraftTweetsMutation"],
+  views: {
+    compose: (_, name) => Number(done.has(name)),
+    kept: (_, token) => Number(kept === token),
+    /** How many posts of a thread X has taken, and one more when that was all of it. */
+    sent: (_, token) => (sent.token === token ? sent.ids.length + Number(sent.whole) : 0),
+  },
+  commands: { compose, sendPost, saveDraft, deleteUnsent },
+  look,
+};

@@ -67,7 +67,7 @@ private fun Gone(entry: Entry) = Column {
 
 /** Name, seal, handle and age on one line. The handle gives way first, then the name. */
 @Composable
-private fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> Unit)? = null) =
+fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> Unit)? = null) =
     Row(modifier.height(with(LocalDensity.current) { maxOf(21.dp, 21.sp.toDp()) }), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Label(post.author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
@@ -187,7 +187,7 @@ private fun LinkCard(card: Card, modifier: Modifier, open: () -> Unit) {
 }
 
 @Composable
-private fun QuoteCard(app: App, post: Post, modifier: Modifier) {
+fun QuoteCard(app: App, post: Post, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth().clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open quoted post") { app.post(post) }) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {

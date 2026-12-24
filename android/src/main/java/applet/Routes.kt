@@ -38,9 +38,10 @@ fun App.media(post: Post, index: Int, start: Rect? = null) =
 fun App.play(post: Post, index: Int) = open(PlayerScreen(post, index, visits.top.place))
 
 // Writing
-fun App.compose() = reveal(Site.compose, "New post")
-fun App.reply(post: Post) = reveal(Site.post(post.author.handle, post.id), "Reply")
-fun App.quote(post: Post) = reveal(Site.post(post.author.handle, post.id), "Quote")
+fun App.compose() = open(ComposerScreen(Draft()))
+fun App.reply(post: Post) = if (post.noReplies) tell("Only some people can reply to this post") else open(ComposerScreen(Draft(replyTo = post)))
+fun App.quote(post: Post) = open(ComposerScreen(Draft(quote = post)))
+fun App.unsent() = open(UnsentScreen())
 
 // Feed
 fun App.timelines() = reveal(Site.forYou, "Timelines")

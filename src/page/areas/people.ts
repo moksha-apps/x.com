@@ -126,7 +126,7 @@ function look(page: PageRuntime) {
   const doc = page.document;
   // X crops a chosen photo from the picture it draws, so pictures must load while its form is open.
   if (editing !== (doc.location.pathname === EDIT)) {
-    images(page, editing = !editing);
+    images(page, "profile", editing = !editing);
     told = false;
     if (!editing) info("edit", { open: false });
   }

@@ -20,7 +20,7 @@ export const feeds = {
 export function start(page: PageRuntime) {
   if (page.location.origin !== "https://x.com") return;
   connect(page);
-  images(page, false);
+  images(page, "", false);
   page.net.holdMedia(true);
   startNetwork(page);
 

@@ -180,7 +180,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val recents = live.recents
         val open = opener(app, live)
         val focus = LocalFocusManager.current
-        val forgetting = { name: String, run: () -> Unit -> focus.clearFocus(); app.ask("Clear “$name” from your history?", "", "Clear", run) }
+        val forgetting = { name: String, run: () -> Unit -> focus.clearFocus(); app.ask("Clear “$name” from your history?", "", "Clear", run = run) }
         if (recents.words.isEmpty() && recents.people.isEmpty())
             return Label("Try searching for people, lists, or keywords", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BarHeight)) {

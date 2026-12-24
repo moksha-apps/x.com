@@ -79,7 +79,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
     }
 
     private suspend fun fetch(url: String): ByteArray? {
-        if (!url.startsWith("https://pbs.twimg.com/") && !url.startsWith("https://abs.twimg.com/")) return null
+        if (!HOSTS.containsMatchIn(url)) return null
         repeat(2) { attempt ->
             try {
                 val connection = URL(url).openConnection() as HttpURLConnection
@@ -107,11 +107,14 @@ class Images(context: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** X's own pictures, and the GIFs it offers for a post. */
+        private val HOSTS = Regex("^https://(pbs\\.twimg|abs\\.twimg|media\\d*\\.giphy|i\\.giphy)\\.com/")
+
         /** The website keeps each picture in a few sizes. This names the smallest that covers [width]. */
         fun sized(url: String, width: Int): String = when {
             url.contains("/profile_images/") -> url.replace(Regex("_(normal|bigger|mini|x96|200x200|400x400)(\\.\\w+)$"), when { width <= 73 -> "_bigger$2"; width <= 96 -> "_x96$2"; width <= 200 -> "_200x200$2"; else -> "_400x400$2" })
             url.contains("/profile_banners/") -> url.trimEnd('/') + when { width <= 300 -> "/300x100"; width <= 600 -> "/600x200"; else -> "/1500x500" }
-            url.contains("/media/") && !url.contains("name=") -> {
+            url.contains("twimg.com/media/") && !url.contains("name=") -> {
                 val type = url.substringAfterLast('.', "jpg").takeIf { it.length in 3..4 } ?: "jpg"
                 url.substringBeforeLast(".$type") + "?format=$type&name=" + when { width <= 700 -> "small"; width <= 1300 -> "medium"; else -> "large" }
             }

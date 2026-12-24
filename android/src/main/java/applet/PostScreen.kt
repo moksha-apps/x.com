@@ -24,7 +24,9 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
     override val place = Site.post(handle, id)
     private val scroll = LazyListState()
 
-    override fun close(live: Live) = live.feeds.forget(place.list)
+    private var answer: Answer? = null
+
+    override fun close(live: Live) { live.feeds.forget(place.list); answer?.close(live) }
 
     @Composable
     override fun Draw(app: App, live: Live) {
@@ -59,7 +61,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 if (above.isNotEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
             }
             Box(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding()) { TopBar(app, "Post") { } }
-            if (main != null && settled) Capsule(app, live, main, bottom)
+            if (main != null && settled) ReplyBox(app, live, main, answer ?: Answer(main).also { answer = it }, bottom)
         }
     }
 }
@@ -119,17 +121,3 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         Divider()
     }
 }
-
-/** The reply field that floats over the bottom bar and drops with it. */
-@Composable
-private fun BoxScope.Capsule(app: App, live: Live, post: Post, bottom: androidx.compose.ui.unit.Dp) =
-    Row(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = bottom + 8.dp)
-        .graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, CircleShape).clip(CircleShape).background(colors.card)
-        .border(1.dp, colors.divider, CircleShape).clickable(role = Role.Button) { app.reply(post) }
-        .fillMaxWidth().height(48.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
-        Label("Post your reply", Modifier.padding(start = 10.dp).weight(1f), 16, colors.quiet, lines = 1)
-        Icon(Icons.Photo, colors.accent, size = 20.dp)
-        Spacer(Modifier.width(16.dp))
-        Icon(Icons.Gif, colors.accent, size = 20.dp)
-    }

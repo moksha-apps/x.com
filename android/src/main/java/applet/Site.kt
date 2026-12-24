@@ -26,7 +26,8 @@ object Site {
     val notifications = Place("/notifications", "notifications:all")
     val mentions = Place("/notifications/mentions", "notifications:mentions")
     val chat = Place("/i/chat")
-    val compose = Place("/compose/post")
+    val unsent = Place("/compose/post/unsent/drafts")
+    val scheduled = Place("/compose/post/unsent/scheduled")
     val settings = Place("/settings")
 
     private val name = Regex("[A-Za-z0-9_]{1,15}")
@@ -35,6 +36,13 @@ object Site {
     fun post(handle: String, id: String): Place {
         require(name.matches(handle) && number.matches(id))
         return Place("/$handle/status/$id", "post:$id")
+    }
+
+    /** X's composer, for a new post or for the one that is answered, quoted or opened again. */
+    fun compose(replyTo: String = "", quote: String = "", unsent: String = "", scheduled: String = ""): Place {
+        val asked = listOf("draft_tweet_id" to unsent, "scheduled_tweet_id" to scheduled, "in_reply_to" to replyTo, "quote_tweet_id" to quote).firstOrNull { it.second.isNotEmpty() } ?: return Place("/compose/post")
+        require(number.matches(asked.second))
+        return Place("/compose/post?${asked.first}=${asked.second}")
     }
 
     fun profile(handle: String, part: String = "", list: String = ""): Place {

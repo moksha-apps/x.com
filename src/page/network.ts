@@ -58,7 +58,10 @@ export function startNetwork(page: PageRuntime) {
     ...areas.flatMap(area => area.writes ?? [])], settle, { requestBody: true });
 }
 
-/** Pictures are held back while the website is hidden. The composer needs them, since a chosen photo is one too. */
-export function images(page: PageRuntime, on: boolean) {
-  page.net.block({ types: on ? ["font"] : ["image", "font"] });
+const needing = new Set<string>();
+
+/** Pictures are held back while the website is hidden. A form that takes a chosen photo needs them, since that is one too. */
+export function images(page: PageRuntime, form: string, open: boolean) {
+  if (open) needing.add(form); else needing.delete(form);
+  page.net.block({ types: needing.size ? ["font"] : ["image", "font"] });
 }

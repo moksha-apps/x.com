@@ -1,0 +1,458 @@
+package applet
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.contracts.FailureCode
+import computer.nirvana.moksha.runtime.FileFailure
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Where a post is written. The words live here and reach X's composer only when they are sent. A picture goes there at
+ * once, because it is lent only to the page that is open while it is chosen.
+ */
+@Stable
+class ComposerScreen(val draft: Draft) : Screen {
+    override val key = "composer"
+    override val place = draft.place
+    override val bare = true
+    override val rises = true
+
+    /** What is open over the composer: "gifs", "people", "time" or "alt". */
+    var panel by mutableStateOf("")
+    var shot by mutableStateOf<Upload?>(null)
+    private var asking by mutableStateOf(false)
+    /** X's composer is open for this draft, and holds nothing from before. */
+    private var open by mutableStateOf(false)
+    private var done = false
+    private var typing = true
+
+    override fun back(): Boolean {
+        if (panel.isNotEmpty()) { panel = ""; return true }
+        if (done || draft.empty) return false
+        asking = true
+        return true
+    }
+
+    /** An empty one leaves nothing behind. */
+    override fun close(live: Live) { if (!done) live.drafts.remove(draft) }
+
+    @Composable
+    override fun Draw(app: App, live: Live) {
+        val focus = LocalFocusManager.current
+        LaunchedEffect(live) { settle(app, live) }
+        LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done) live.drafts.keep(draft, Stage.OPEN) } }
+        LaunchedEffect(asking) { if (asking) { asking = false; focus.clearFocus(); leaving(app, live) } }
+        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().navigationBarsPadding().imePadding()) {
+            when (panel) {
+                "gifs" -> GifPanel(app, live, this@ComposerScreen)
+                "people" -> TagPanel(app, live, this@ComposerScreen)
+                "time" -> TimePanel(draft.at, { panel = "" }) { at -> draft.at = at; panel = "" }
+                "alt" -> shot?.let { AltPanel(it) { panel = "" } }
+                else -> Page(app, live)
+            }
+        }
+    }
+
+    /** Follows X's composer: whether it is open, and how the pictures are doing there. */
+    private suspend fun settle(app: App, live: Live) {
+        val info = live.feeds.info("composer")
+        // A picture may be placed after X's last word about it.
+        snapshotFlow { info.value to draft.parts.sumOf { part -> part.shots.count { it.placed } } }.collect { (now) ->
+            val here = now?.optBoolean("open") == true && now.optString("at") == place.path
+            if (!here) return@collect
+            val media = now!!.media()
+            if (!open) {
+                val shots = draft.parts.map { part -> part.shots.count { it.placed } }
+                // X keeps what was not sent. Pictures of another draft must not go out with this one.
+                val other = media.map { it.size }.dropLastWhile { it == 0 } != shots.dropLastWhile { it == 0 }
+                val leftover = other || draft.at == 0L && now.optBoolean("scheduled")
+                if (leftover && draft.unsent.isEmpty() && draft.scheduled.isEmpty()) {
+                    if (shots.sum() > 0) { draft.parts.forEach { it.shots.clear() }; app.tell("X let go of your pictures. Choose them again.") }
+                    live.web.again(place)
+                    if (live.feeds.info("composer").value?.media()?.any { it.isNotEmpty() } == true) return@collect
+                }
+                open = true
+            }
+            draft.parts.forEachIndexed { index, part -> part.shots.filter { it.placed }.forEachIndexed { at, shot -> media.getOrNull(index)?.getOrNull(at)?.let { shot.state = it } } }
+        }
+    }
+
+    private suspend fun ready(app: App, live: Live): Boolean {
+        val there = open || withTimeoutOrNull(12_000) { snapshotFlow { open }.first { it } } == true
+        if (!there) { app.tell("X isn’t ready yet. Try again in a moment."); app.scope.launch { live.web.again(place) } }
+        return there
+    }
+
+    private fun leaving(app: App, live: Live) {
+        val said = if (draft.scheduled.isEmpty()) "You can save this to send later from your drafts." else "The scheduled post stays as it was."
+        if (draft.scheduled.isNotEmpty()) return app.ask("Discard changes?", said, "Discard") { drop(app, live) }
+        app.ask("Save post?", said, "Save", "Delete", { drop(app, live) }) { done = true; app.back(); app.shelve(draft) }
+    }
+
+    private fun drop(app: App, live: Live) { done = true; live.drafts.remove(draft); app.back() }
+
+    private fun send(app: App) {
+        if (done || !draft.ready) return
+        done = true
+        app.send(draft)
+        app.back()
+    }
+
+    @Composable
+    private fun ColumnScope.Page(app: App, live: Live) {
+        val self = live.account.self
+        val focus = LocalFocusManager.current
+        Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tap(Icons.Close, "Close") { app.back() }
+            Spacer(Modifier.weight(1f))
+            if (draft.empty && draft.replyTo == null && draft.quote == null) Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { app.back(); app.unsent() }.padding(horizontal = 14.dp), Alignment.Center) {
+                Label("Drafts", size = 15, color = colors.accent, weight = FontWeight.Bold)
+            }
+            Pill(if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post", fill = colors.action, ink = colors.onAction, enabled = draft.ready, height = 36.dp) { focus.clearFocus(); send(app) }
+        }
+        val word = draft.part.word()
+        val people = offers(live, word)
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            if (draft.at > 0) Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change the time") { focus.clearFocus(); panel = "time" }.padding(start = 56.dp, end = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Calendar, colors.quiet, size = 16.dp)
+                Label("Will send on ${date("EEEdMMMyyyyjmm", draft.at)}", Modifier.padding(start = 8.dp), 14, colors.quiet)
+            }
+            draft.replyTo?.let { Parent(it) }
+            val requesters = remember { HashMap<Piece, FocusRequester>() }
+            draft.parts.forEachIndexed { index, part ->
+                key(part) {
+                    val asked = requesters.getOrPut(part) { FocusRequester() }
+                    LaunchedEffect(draft.part === part) { if (draft.part === part && typing) asked.requestFocus() }
+                    PartRow(app, live, self, index, part, asked)
+                }
+            }
+            draft.quote?.let { QuoteCard(app, it, Modifier.padding(start = 56.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) }
+            Spacer(Modifier.fillMaxWidth().height(48.dp))
+        }
+        // People take the place of the tools while a name is typed.
+        if (people.isNotEmpty()) {
+            Divider()
+            LazyColumn(Modifier.heightIn(max = 256.dp)) {
+                items(people, { it.handle }) { author -> PersonLine(author) { draft.part.complete("@${author.handle} ") } }
+            }
+        } else Tools(app, live)
+    }
+
+    /** X offers people for a name that is typed into its own field. */
+    @Composable
+    private fun offers(live: Live, word: String): List<Author> {
+        var shown by remember { mutableStateOf(emptyList<Author>()) }
+        val name = word.drop(1)
+        val info = remember(word) { if (word.startsWith("@") && name.isNotEmpty()) live.feeds.info("mention:$word") else null }
+        DisposableEffect(word) { onDispose { live.feeds.drop("mention:$word") } }
+        LaunchedEffect(info?.value) { info?.value?.let { shown = it.optJSONArray("people").items(Read::author) } }
+        LaunchedEffect(word) {
+            if (info == null) { shown = emptyList(); return@LaunchedEffect }
+            delay(200)
+            if (open && draft.parts.all { it.shots.isEmpty() }) live.web.at(place) { live.actions.compose("mention", JSONObject().put("index", 0).put("text", word)) }
+        }
+        return if (info == null) emptyList() else shown
+    }
+
+    @Composable
+    private fun Parent(post: Post) {
+        val line = colors.line
+        Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(31.dp.toPx(), 56.dp.toPx()), Size(2.dp.toPx(), size.height - 56.dp.toPx())) }.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+            Row {
+                Avatar(post.author.avatar, 40.dp, square = post.author.square)
+                Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                    Byline(post, Modifier.fillMaxWidth(), small = true)
+                    Row {
+                        Linked(post.words, 16, 21f, Modifier.weight(1f), lines = 12)
+                        post.media.firstOrNull()?.let { Picture(it.image, with(LocalDensity.current) { 80.dp.roundToPx() }, Modifier.padding(start = 8.dp).size(80.dp), RoundedCornerShape(12.dp), it.alt.ifEmpty { "Picture" }) }
+                    }
+                }
+            }
+            Row(Modifier.padding(start = 48.dp, top = 10.dp, bottom = 10.dp)) {
+                Label("Replying to ", size = 15, color = colors.quiet)
+                Label("@${post.author.handle}", size = 15, color = colors.link, lines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun PartRow(app: App, live: Live, self: Self?, index: Int, part: Piece, asked: FocusRequester) {
+        val line = colors.line
+        val last = index == draft.parts.lastIndex
+        val poll = if (index == 0) draft.poll else null
+        val hint = when {
+            poll != null -> "Ask a question..."
+            index > 0 -> "Add another post"
+            draft.replyTo != null -> "Post your reply"
+            draft.quote != null || part.shots.isNotEmpty() -> "Add a comment..."
+            else -> "What’s happening?"
+        }
+        Row(Modifier.fillMaxWidth().alpha(if (draft.part === part) 1f else .5f).drawBehind {
+            if (!last) drawRect(line, Offset(31.dp.toPx(), 52.dp.toPx()), Size(2.dp.toPx(), size.height - 52.dp.toPx()))
+        }.padding(start = 12.dp, top = 8.dp)) {
+            Avatar(self?.avatar.orEmpty(), 40.dp)
+            Column(Modifier.weight(1f).padding(start = 8.dp, end = 12.dp)) {
+                val accent = colors.accent
+                val over = colors.danger.copy(alpha = .25f)
+                val paint = remember(accent, over) { Paint(accent, over) }
+                BasicTextField(part.field, { if (it.text.length <= 4_000) part.field = it }, Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(asked)
+                    .onFocusChanged { if (it.isFocused) { typing = true; draft.active = draft.parts.indexOf(part).coerceAtLeast(0) } }.semantics { contentDescription = hint },
+                    textStyle = style(18, colors.text, height = 24f), cursorBrush = SolidColor(accent), visualTransformation = paint,
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
+                    Box(Modifier.padding(vertical = 9.dp)) {
+                        if (part.text.isEmpty()) Label(hint, Modifier.clearAndSetSemantics { }, size = 18, color = colors.quiet, height = 24f)
+                        inner()
+                    }
+                }
+                Shots(app, live, index, part)
+                if (poll != null) PollBox(app, poll) { draft.poll = null }
+            }
+            if (index > 0) Tap(Icons.Close, "Remove post ${index + 1}", tint = colors.quiet, size = 18.dp) { removePart(live, index) }
+        }
+    }
+
+    private fun removePart(live: Live, index: Int) {
+        val held = draft.parts.any { it.shots.isNotEmpty() }
+        draft.parts.removeAt(index)
+        draft.active = (index - 1).coerceAtLeast(0)
+        // X has the pictures by the place of their post, so its composer loses that post too.
+        if (held) live.actions.scope.launch { live.web.at(place) { live.actions.compose("remove", JSONObject().put("index", index)) } }
+    }
+
+    @Composable
+    private fun Shots(app: App, live: Live, index: Int, part: Piece) {
+        if (part.shots.isEmpty()) return
+        val focus = LocalFocusManager.current
+        val single = part.shots.size == 1
+        Row(Modifier.padding(top = 4.dp).then(if (single) Modifier else Modifier.horizontalScroll(rememberScrollState())), Arrangement.spacedBy(8.dp)) {
+            part.shots.forEach { shot -> key(shot) {
+                val shape = RoundedCornerShape(12.dp)
+                val size = if (single) Modifier.fillMaxWidth().aspectRatio(shot.ratio.coerceIn(.6f, 2.6f)) else Modifier.size(200.dp * shot.ratio.coerceIn(.6f, 1.4f), 200.dp)
+                val name = when (shot.kind) { "gif" -> "GIF"; "video" -> "Video"; else -> "Photo" }
+                Box(size.clip(shape).background(colors.field)) {
+                    if (shot.picture != null) Image(shot.picture, shot.alt.ifEmpty { name }, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else if (shot.url.isNotEmpty()) Picture(shot.url, 700, Modifier.fillMaxSize(), label = shot.alt.ifEmpty { name })
+                    else if (shot.state != "busy") Icon(Icons.Play, colors.quiet, Modifier.align(Alignment.Center), 40.dp, name)
+                    if (shot.kind == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
+                    Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { removeShot(app, live, index, part, shot) }, Alignment.Center) {
+                        Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove $name")
+                    }
+                    if (shot.kind != "video") Box(Modifier.align(Alignment.BottomEnd).heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Describe this picture") { focus.clearFocus(); this@ComposerScreen.shot = shot; panel = "alt" }.padding(8.dp), Alignment.Center) {
+                        Label(if (shot.alt.isEmpty()) "+ALT" else "ALT ✓", Modifier.background(Color.Black.copy(.7f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), 13, Color.White, FontWeight.Bold)
+                    }
+                    if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
+                    if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Label("X couldn’t take this", size = 15, color = Color.White, weight = FontWeight.Bold)
+                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.actions.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("index", index).put("tile", part.shots.indexOf(shot))) } } }
+                    }
+                }
+            } }
+        }
+        if (part.shots.any { it.kind != "gif" }) Row(Modifier.clickable(role = Role.Button) { focus.clearFocus(); panel = "people" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Person, colors.accent, size = 18.dp)
+            Label(if (part.tagged.isEmpty()) "Tag people" else part.tagged.joinToString { "@$it" }, Modifier.padding(start = 6.dp), 14, colors.accent, lines = 1)
+        }
+    }
+
+    private fun removeShot(app: App, live: Live, index: Int, part: Piece, shot: Upload) {
+        if (!shot.placed) return
+        app.scope.launch {
+            val tile = part.shots.filter { it.placed }.indexOf(shot)
+            if (tile < 0) return@launch
+            part.shots.remove(shot)
+            // Without its answer nobody knows what X still holds, so sending checks the pictures again.
+            if (live.web.at(place) { live.actions.compose("detach", JSONObject().put("index", index).put("tile", tile)) } != true) app.tell("X still holds this picture. Close the draft and start again.")
+        }
+    }
+
+    /** The website's composer must be open first, because a picked file is lent only to the page that is open then. */
+    fun pick(app: App, live: Live) {
+        val part = draft.part
+        app.scope.launch {
+            if (!ready(app, live)) return@launch
+            val files = try { live.session.pickFiles(TYPES, multiple = true) } catch (failure: FileFailure) { if (failure.code != FailureCode.cancelled) app.tell("Couldn’t open your photos"); return@launch }
+            val room = SHOTS_MAX - part.shots.size
+            if (files.size > room) app.tell("A post can have $SHOTS_MAX photos or videos")
+            files.drop(room.coerceAtLeast(0)).forEach { runCatching { live.session.release(it) } }
+            val chosen = files.take(room.coerceAtLeast(0)).map { file ->
+                val picture = try { live.session.preview(file, 1024, 1024).asImageBitmap() } catch (_: ClientFailure) { null } catch (_: FileFailure) { null }
+                file to Upload(if (picture == null) "video" else "photo", picture, "", picture?.let { it.width.toFloat() / it.height } ?: 1.6f)
+            }
+            part.shots += chosen.map { it.second }
+            for ((file, shot) in chosen) {
+                place(app, live, part, shot, "attach", JSONObject().put("files", JSONArray(listOf(file.handle))))
+                runCatching { live.session.release(file) }
+            }
+        }
+    }
+
+    /** Puts a picture or GIF into X's composer. */
+    suspend fun place(app: App, live: Live, part: Piece, shot: Upload, how: String, args: JSONObject) {
+        val taken = live.web.at(place) {
+            // X needs the post of a thread before it can hold a picture for it.
+            (!draft.thread || live.arrange(draft)) && live.actions.compose(how, args.put("index", draft.parts.indexOf(part)))
+        }
+        if (taken == true) shot.placed = true
+        else { part.shots.remove(shot); app.tell(if (shot.kind == "gif") "X didn’t take this GIF" else "X didn’t take this file. It can be 16 MB at most.") }
+    }
+
+    @Composable
+    private fun Tools(app: App, live: Live) {
+        val focus = LocalFocusManager.current
+        val keys = LocalSoftwareKeyboardController.current
+        val part = draft.part
+        if (draft.open) {
+            Divider()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { keys?.hide(); app.show { AudienceSheet(app, draft) } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Globe, colors.accent, size = 18.dp)
+                Label(audienceLine(draft.audience), Modifier.padding(start = 8.dp), 15, colors.accent, FontWeight.Bold, 1)
+            }
+        }
+        Divider()
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val gif = part.shots.any { it.kind == "gif" }
+            val polling = draft.poll != null
+            Tool(Icons.Photo, "Photos and videos", !polling && !gif && part.shots.size < SHOTS_MAX) { focus.clearFocus(); pick(app, live) }
+            Tool(Icons.Gif, "GIF", !polling && part.shots.isEmpty()) { focus.clearFocus(); app.scope.launch { if (ready(app, live)) panel = "gifs" } }
+            if (draft.replyTo == null && draft.quote == null) {
+                Tool(Icons.Poll, "Poll", !polling && draft.at == 0L && !draft.thread && part.shots.isEmpty()) { draft.poll = Poll() }
+                Tool(Icons.Clock, "Schedule", !polling && !draft.thread) { focus.clearFocus(); panel = "time" }
+            }
+            Spacer(Modifier.weight(1f))
+            Counter(part.text)
+            if (draft.quote == null && draft.scheduled.isEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                // Always at the end, so that X's pictures keep their posts.
+                val more = !part.empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(more, role = Role.Button) { draft.parts += Piece(); draft.active = draft.parts.lastIndex }, Alignment.Center) {
+                    Icon(Icons.Plus, colors.onAction, Modifier.alpha(if (more) 1f else .5f).background(colors.accent, CircleShape).padding(5.dp), 16.dp, "Add a post")
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Tool(glyph: Glyph, name: String, enabled: Boolean, action: () -> Unit) =
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, colors.accent, Modifier.alpha(if (enabled) 1f else .4f), 21.dp, name) }
+
+    private companion object { val TYPES = listOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime") }
+}
+
+/** The name or tag being typed just before the cursor. */
+private fun Piece.word(): String {
+    if (!field.selection.collapsed) return ""
+    val before = text.take(field.selection.end)
+    return Regex("(?:^|[^\\w@#])([@]\\w{1,15})$").find(before)?.groupValues?.get(1).orEmpty()
+}
+
+private fun Piece.complete(with: String) {
+    val end = field.selection.end
+    val start = end - word().length
+    field = TextFieldValue(text.replaceRange(start, end, with), TextRange(start + with.length))
+}
+
+private val Marked = Regex("(?<![\\w@#/])[@#]\\w+")
+
+/** Colours names, tags and links while they are typed, and marks what is too much. */
+class Paint(private val accent: Color, private val over: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val words = text.text
+        val shown = AnnotatedString.Builder(words).apply {
+            for (range in Marked.findAll(words).map { it.range } + words.links()) addStyle(SpanStyle(accent), range.first, range.last + 1)
+            if (words.length > POST_MAX / 2 && words.weight() > POST_MAX) addStyle(SpanStyle(background = over), words.limit(), words.length)
+        }.toAnnotatedString()
+        return TransformedText(shown, OffsetMapping.Identity)
+    }
+    override fun equals(other: Any?) = other is Paint && other.accent == accent && other.over == over
+    override fun hashCode() = accent.hashCode()
+}
+
+/** The first place where the text is too long. */
+private fun String.limit(): Int {
+    var low = 0
+    var high = length
+    while (low < high) { val middle = (low + high + 1) / 2; if (take(middle).weight() <= POST_MAX) low = middle else high = middle - 1 }
+    return low
+}
+
+/** The ring that fills while typing. Near the end it says how much is left. */
+@Composable
+fun Counter(text: String) {
+    val used = remember(text) { text.weight() }
+    val left = POST_MAX - used
+    val rest = colors.line
+    val fill = if (left <= 20) colors.warning else colors.accent
+    Box(Modifier.size(32.dp).semantics { contentDescription = if (left >= 0) "$left characters left" else "${-left} characters too many" }, Alignment.Center) {
+        if (left > -10) Spacer(Modifier.size(if (left <= 20) 30.dp else 20.dp).drawBehind {
+            val stroke = Stroke(2.dp.toPx())
+            drawCircle(rest, size.minDimension / 2 - stroke.width / 2, style = stroke)
+            val tint = if (left < 0) Color.Transparent else fill
+            drawArc(tint, -90f, 360f * (used.toFloat() / POST_MAX).coerceIn(0f, 1f), false, Offset(stroke.width / 2, stroke.width / 2), Size(size.width - stroke.width, size.height - stroke.width), style = stroke)
+        })
+        if (left <= 20) Label("$left", Modifier.clearAndSetSemantics { }, 12, if (left < 0) colors.danger else colors.quiet, lines = 1)
+    }
+}
+
+private val Audiences = listOf("Everyone", "Verified accounts", "Accounts you follow", "Only accounts you mention", "Accounts you follow & who they follow")
+
+private fun audienceLine(who: String) = when (who) {
+    "Everyone" -> "Everyone can reply"
+    "Only accounts you mention" -> "Only accounts you mention can reply"
+    else -> "${who.replace("&", "and")} can reply"
+}
+
+@Composable
+private fun AudienceSheet(app: App, draft: Draft) {
+    SheetTitle("Who can reply?")
+    Label("Pick who can reply to this post. Anyone mentioned can always reply.", Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), 15, colors.quiet)
+    for (who in Audiences) Option(who.replace("&", "and"), draft.audience == who) { draft.audience = who; app.hide() }
+}
+
+@Composable
+fun PersonLine(author: Author, choose: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = choose).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(author.avatar, 40.dp, square = author.square)
+        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1); Seals(author) }
+            Label("@${author.handle}", size = 15, color = colors.quiet, lines = 1)
+        }
+    }
