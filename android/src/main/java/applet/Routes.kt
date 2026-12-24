@@ -57,8 +57,9 @@ fun App.link(address: String) {
     val inside = Site.inside(address)
     val post = inside?.list?.substringAfter("post:", "").orEmpty()
     when {
-        post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], null))
+        post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], live?.feeds?.post(post)))
         inside != null -> person(inside.path.drop(1))
+        LIST.matches(address) -> list(LIST.find(address)!!.groupValues[1], "List")
         address.startsWith("https://") -> {
             val session = live?.session ?: return
             scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
@@ -69,5 +70,6 @@ fun App.link(address: String) {
 /** The link below a group of rows. X names some of its own screens in a way only its app understands. */
 fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
 
+private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
 private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()

@@ -40,7 +40,7 @@ fun Ahead(live: Live, listing: Listing, place: Place, near: () -> Boolean) {
 
 fun LazyListScope.posts(app: App, live: Live, rows: List<Entry>, place: Place) =
     items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
-        OneRow(app, live, row, place)
+        if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, row, place) } else OneRow(app, live, row, place)
     }
 
 /** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
@@ -55,6 +55,7 @@ private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.k
     "trend" -> row.data?.let { TrendRow(app, it, place) } ?: Unit
     "story" -> row.data?.let { StoryRow(app, it) } ?: Unit
     "event" -> row.data?.let { EventRow(app, it) } ?: Unit
+    "notice" -> row.data?.let { NoticeRow(app, it, place) } ?: Unit
     "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit
     else -> Unit
 }

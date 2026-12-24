@@ -62,12 +62,14 @@ function send(key: string, rows: Row[]) {
   page?.feed("batch", key).publish(rows.map(({ key: id, ...value }) => ({ key: id, value })), { complete: true });
 }
 
-/** Lists the website asks for newer rows of. An empty answer there says nothing about the end. */
+/** Lists the website asks for newer rows of. An empty answer from their top says nothing about the end. */
 const POLLED = /^(home|notifications|search:latest):/;
 
-/** Places a reply by its sort position: after what is held, before it, or as a new start. */
-export function accept(key: string, batch: Batch, restart = false) {
+/** Places a reply by its sort position: after what is held, before it, or as a new start. `restart` is false for a reply known to continue a list. */
+export function accept(key: string, batch: Batch, restart?: boolean) {
   let current = restart ? undefined : lists.get(key);
+  // A page that starts from the website's own saved copy asks only for the rest. An empty rest says nothing about the list.
+  if (restart === false && !current?.batches && batch.rows.length === 0) return;
   const ids = batch.rows.flatMap(row => (row.post ? [row.post.id] : []));
   if (current?.batches) {
     if (batch.append || batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
@@ -84,7 +86,7 @@ export function accept(key: string, batch: Batch, restart = false) {
     }
     if (batch.rows.length === 0) {
       current.replies++;
-      if (!batch.bottom && !POLLED.test(key)) current.more = false;
+      if (!batch.bottom && (!POLLED.test(key) || (batch.top > 0n && batch.top < current.top))) current.more = false;
       return announce(key, current);
     }
     if (batch.bottom ? batch.bottom >= current.top : batch.low > current.top) {

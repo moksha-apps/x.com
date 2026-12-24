@@ -3,7 +3,7 @@ import { variable, type Area } from "./area.ts";
 import { all, areas } from "./areas/index.ts";
 import { accept, reject } from "./store.ts";
 import { timeline } from "./timeline.ts";
-import { setBadges, setSelf } from "./self.ts";
+import { clearNotifications, setBadges, setSelf } from "./self.ts";
 import { settle } from "./evidence.ts";
 
 const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
@@ -25,6 +25,7 @@ const lists: NonNullable<Area["lists"]> = {
 const values: NonNullable<Area["values"]> = {
   viewerQuery: data => setSelf(data),
   fetchNotificationBadgeCountsQuery: data => setBadges(data),
+  useReportNotificationsSeenMutation: data => clearNotifications(data),
 };
 
 const operation = (url: string) => /\/graphql\/[^/]+\/(\w+)/.exec(url)?.[1] ?? "";

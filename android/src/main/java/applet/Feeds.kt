@@ -151,6 +151,11 @@ class Feeds(private val session: Session, private val account: Account, private 
                 val known = listing.rows.mapTo(HashSet()) { it.key }
                 listing.waiting = join(above + below.filter { it.key !in known }, listing.waiting)
             }
+            // Notifications have no button for new ones, so they join at the top at once. A new start that meets none of the rows held replaces them.
+            part == "notifications" && !fresh -> listing.rows = join(above, join(listing.rows, below))
+            fresh && steady && part == "notifications" && below.any { row -> listing.rows.any { it.key == row.key } } -> listing.rows = join(join(above, below), listing.rows)
+            // After its own page was shown, the website starts from its saved copy and sends only the older rows that follow it.
+            fresh && part == "notifications" && follows(listing.rows, below) -> listing.rows = join(listing.rows, below)
             // The same for lists without a place for waiting rows. The next rows still join at the end.
             fresh && steady && part in KEPT -> Unit
             fresh -> { listing.rows = join(above, below); listing.waiting = emptyList() }
@@ -185,7 +190,12 @@ class Feeds(private val session: Session, private val account: Account, private 
         rows
     }
 
-    private companion object { val KEPT = setOf("search", "explore", "story", "notifications") }
+    private fun follows(held: List<Entry>, rows: List<Entry>): Boolean {
+        val last = held.lastOrNull()?.data?.optLong("at") ?: return false
+        return (rows.firstOrNull()?.data?.optLong("at") ?: return false) < last
+    }
+
+    private companion object { val KEPT = setOf("search", "explore", "story") }
 
     private fun query(feed: String, key: String) = Query(PRIMARY, feed, mapOf("feedKey" to key), "account", emptyList(), "private")
 

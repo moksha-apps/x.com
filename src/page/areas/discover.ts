@@ -1,6 +1,6 @@
 import type { Command, NetResponse } from "@moksha/page";
 import { first, variable, type Area, type Call, type Json, type Target } from "../area.ts";
-import { author, https, number, string } from "../post.ts";
+import { author, https, number, post, string } from "../post.ts";
 import { info } from "../store.ts";
 
 const PRODUCTS: Record<string, string> = { "": "top", live: "latest", user: "people", media: "media", list: "lists" };
@@ -134,13 +134,53 @@ function event(content: Json) {
   } } : null;
 }
 
+/** X names the two lists "All" and "Mentions". */
+const notices = (response: NetResponse) => `notifications:${variable(response, "timelineType").toLowerCase() || "all"}`;
+
+/** Where each row of a list of notifications stands in time, since X only says from when on they are unread. */
+const standing = new Map<string, Map<string, number>>();
+
+function unread(data: Json, response: NetResponse) {
+  const steps: Json[] = data.viewer_v2?.user_results?.result?.notification_timeline?.timeline?.instructions;
+  if (!Array.isArray(steps)) return;
+  const key = notices(response);
+  const rows = first(response) ? new Map<string, number>() : standing.get(key) ?? new Map<string, number>();
+  standing.set(key, rows);
+  for (const entry of steps.flatMap(step => step.entries ?? [])) if (!/^cursor-/.test(entry.entry_id)) rows.set(string(entry.entry_id, 200), Number(entry.sort_index));
+  const seen = steps.find(step => step.__typename === "TimelineMarkEntriesUnreadGreaterThanSortIndex")?.sort_index;
+  if (seen) info(key, { unread: [...rows].filter(([, at]) => at > Number(seen)).map(([id]) => id).slice(0, 100) });
+}
+
+/** What happened, who did it, and the post or person it is about. X sends only part of that post, so it is never kept as one. */
+function notice(content: Json) {
+  const text = string(content.rich_message?.text, 400);
+  if (!text) return null;
+  const { from_users: from = [], target_objects: about = [], additional_context: more } = content.template ?? {};
+  const people = from.flatMap((user: Json) => author(user.id_results?.result) ?? []);
+  const posts = about.flatMap((target: Json) => (target.__typename === "TimelineNotificationTweetRef" ? post(target.id_results?.result, { nested: true }) ?? [] : []));
+  const single = about.length === 1 ? posts[0] : null;
+  // X counts whole characters, and the applet the halves some of them are made of.
+  const letters = Array.from(text);
+  const place = (at: unknown) => letters.slice(0, number(at)).join("").length;
+  return { kind: "notice", data: {
+    icon: string(content.icon, 40), text,
+    spans: (content.rich_message.entities ?? []).filter((part: Json) => part.format === "Strong").slice(0, 20)
+      .map((part: Json) => ({ start: place(part.from_index), end: place(part.to_index), kind: "bold" })),
+    people: people.slice(0, 8), detail: (single?.text || string(more?.text, 300)).slice(0, 300).replace(/\s*\n\s*/g, "\n"),
+    at: Date.parse(content.timestamp_ms) || Number(content.timestamp_ms) || 0,
+    to: https(content.url?.url) || (single ? `https://x.com/${single.author.handle}/status/${single.id}`
+      : people.length === 1 && !about.length ? `https://x.com/${people[0].handle}` : ""),
+  } };
+}
+
 const SIDES = '[role="tablist"][aria-label="Trend Timeline"] [role="tab"]';
 
 /** Explore, search and notifications. */
 export const discover: Area = {
-  lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList, explorePageQuery: explore, genericTimelineQuery: general, AiTrendById: storyLists },
-  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story },
-  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event },
+  lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList, explorePageQuery: explore, genericTimelineQuery: general, AiTrendById: storyLists,
+    NotificationsTimeline: response => ({ key: notices(response), fresh: first(response) }) },
+  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread },
+  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice },
   place: (path, doc) => {
     if (path === "/search") {
       const asked = new URLSearchParams(doc.location.search);
@@ -151,6 +191,8 @@ export const discover: Area = {
       const words = doc.querySelector<HTMLInputElement>(SAVED)?.value.trim();
       return words ? search("bookmarks", words) : "";
     }
+    if (path === "/notifications") return "notifications:all";
+    if (path === "/notifications/mentions") return "notifications:mentions";
     if (path === "/explore") return "explore:for_you";
     const tab = /^\/explore\/tabs\/(\w+)$/.exec(path)?.[1];
     if (tab) return `explore:${tab}`;

@@ -57,11 +57,11 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
         .navigationBarsPadding().height(56.dp).selectableGroup()) {
         for (tab in Tab.entries) {
             val chosen = app.visits.tab == tab
+            val count = when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
             Box(Modifier.weight(1f).fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Tab, onLongClickLabel = if (tab == Tab.EXPLORE) "Search X" else null,
                 onLongClick = if (tab == Tab.EXPLORE) ({ app.find() }) else null) { app.choose(tab) }
-                .semantics { selected = chosen; contentDescription = tab.label }, Alignment.Center) {
+                .semantics { selected = chosen; contentDescription = if (count > 0) "${tab.label}, $count new" else tab.label }, Alignment.Center) {
                 Icon(if (chosen) tab.fill else tab.line, colors.strong)
-                val count = when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
                 if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.offset(11.dp, (-10).dp).size(8.dp).background(colors.chip, CircleShape))
                 if (count > 0) Box(Modifier.offset(10.dp, (-9).dp).defaultMinSize(16.dp, 16.dp).background(colors.chip, CircleShape).padding(horizontal = 4.dp), Alignment.Center) {
                     Label(if (count > 99) "99+" else count.toString(), size = 11, color = colors.onChip, lines = 1)

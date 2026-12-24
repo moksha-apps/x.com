@@ -189,7 +189,7 @@ enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: P
     HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen() }),
     EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { ExploreScreen() }),
     GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
-    NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, null),
+    NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, { NotificationsScreen() }),
     CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, null)
 }
 

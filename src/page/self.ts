@@ -47,3 +47,10 @@ export function setBadges(data: any) {
   badges.messages = count(counts.xchat_unread_count);
   publishSelf();
 }
+
+/** X took note that the reader looked at the notifications. It counts them again only much later. */
+export function clearNotifications(data: any) {
+  if (!data.user_set_notification_last_seen_cursor) return;
+  badges.notifications = 0;
+  publishSelf();
+}
