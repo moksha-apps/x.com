@@ -1,5 +1,6 @@
 package applet
 
+import android.os.SystemClock
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,26 @@ private val Header = 148.dp
 /** The words of a profile that can be changed here. */
 private data class Texts(val name: String = "", val bio: String = "", val place: String = "", val site: String = "")
 
+/** A photo that X's form holds. Moksha can't show one over 4 MB beforehand, though X takes it. */
+private class Chosen(val picture: ImageBitmap?)
+
+/** A save that X confirmed. */
+private class Change(val id: String, val before: Texts, val after: Texts) {
+    private val since = SystemClock.elapsedRealtime()
+    val fresh get() = SystemClock.elapsedRealtime() - since < 60_000
+
+    fun over(said: Texts): Texts {
+        fun word(of: Texts.() -> String) = if (said.of() == before.of()) after.of() else said.of()
+        return Texts(word { name }, word { bio }, word { place }, word { site })
+    }
+}
+
+/**
+ * The saves of the last minute. X's servers can answer with an old profile for a moment. Its form then opens with a word
+ * that was just replaced, and the next save would bring that word back.
+ */
+private val changes = ArrayList<Change>()
+
 /**
  * The reader's own profile, to be changed. X's own form stays open on the hidden website. It takes a chosen photo at
  * once and gets the words when the reader is done. Nothing at X has changed until then.
@@ -52,8 +73,8 @@ class EditProfileScreen(private val self: Self) : Screen {
     private var words by mutableStateOf(Texts())
     /** When the form that was read last had opened. The screen can be drawn afresh over the same form. */
     private var since = 0L
-    private var avatar by mutableStateOf<ImageBitmap?>(null)
-    private var banner by mutableStateOf<ImageBitmap?>(null)
+    private var avatar by mutableStateOf<Chosen?>(null)
+    private var banner by mutableStateOf<Chosen?>(null)
     /** The reader took the banner away. */
     private var cleared by mutableStateOf(false)
     /** "avatar" or "banner" while that photo is on its way into the form. */
@@ -116,7 +137,9 @@ class EditProfileScreen(private val self: Self) : Screen {
     private fun read(app: App, form: JSONObject) {
         if (form.optLong("since") == since) return
         since = form.optLong("since")
-        val said = Texts(form.optString("name"), form.optString("bio"), form.optString("place"), form.optString("site"))
+        val drawn = Texts(form.optString("name"), form.optString("bio"), form.optString("place"), form.optString("site"))
+        changes.removeAll { !it.fresh || it.id != self.id }
+        val said = changes.fold(drawn) { said, change -> change.over(said) }
         if (first == null || words == first) words = said
         first = said
         if (avatar != null || banner != null) app.tell("X opened its form again. Choose your photo once more.")
@@ -141,16 +164,16 @@ class EditProfileScreen(private val self: Self) : Screen {
             }
         }.semantics { contentDescription = "Change header photo" }, Alignment.Center) {
             val chosen = banner
-            if (chosen != null) Image(chosen, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (chosen != null) New(chosen)
             else if (!cleared && before.isNotEmpty()) Picture(before, width, Modifier.fillMaxSize(), back = colors.line)
-            Camera(placing == "banner", Modifier.fillMaxSize())
+            if (chosen == null || chosen.picture != null || placing == "banner") Camera(placing == "banner", Modifier.fillMaxSize())
         }
         Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp).size(76.dp).clip(CircleShape).background(colors.page).padding(4.dp).clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) { choose(app, live, "avatar") }.semantics { contentDescription = "Change profile photo" }) {
             val chosen = avatar
-            if (chosen != null) Image(chosen, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (chosen != null) New(chosen)
             else Avatar(profile?.person?.author?.avatar ?: self.avatar, 68.dp, before = 80.dp)
-            Camera(placing == "avatar", Modifier.fillMaxSize())
+            if (chosen == null || chosen.picture != null || placing == "avatar") Camera(placing == "avatar", Modifier.fillMaxSize())
         }
     }
 
@@ -159,16 +182,14 @@ class EditProfileScreen(private val self: Self) : Screen {
         app.scope.launch {
             val file = try { live.session.pickFiles(listOf("image/jpeg", "image/png", "image/webp")).firstOrNull() } catch (_: FileFailure) { app.tell("Couldn’t open your photos"); null } ?: return@launch
             placing = kind
-            val picture = try {
-                val shown = live.session.preview(file, 1024, 1024).asImageBitmap()
-                shown.takeIf { live.web.at(place) { live.actions.place(kind, file.handle) } == true }
-            } catch (_: ClientFailure) { null } catch (_: FileFailure) { null }
+            val picture = try { live.session.preview(file, 1024, 1024).asImageBitmap() } catch (_: ClientFailure) { null } catch (_: FileFailure) { null }
+            val taken = try { live.web.at(place) { live.actions.place(kind, file.handle) } == true } catch (_: ClientFailure) { false }
             placing = ""
             runCatching { live.session.release(file) }
             when {
-                picture == null -> app.tell("X didn’t take this photo")
-                kind == "avatar" -> avatar = picture
-                else -> { banner = picture; cleared = false }
+                !taken -> app.tell("X didn’t take this photo")
+                kind == "avatar" -> avatar = Chosen(picture)
+                else -> { banner = Chosen(picture); cleared = false }
             }
         }
     }
@@ -183,6 +204,7 @@ class EditProfileScreen(private val self: Self) : Screen {
             val mine = Site.profile(self.handle, list = "posts")
             when (live.actions.saveProfile(self.id, args, place)) {
                 Outcome.DONE -> {
+                    first?.let { changes += Change(self.id, it, words) }
                     // X keeps showing the old profile until it is loaded again.
                     val known = live.feeds.info("profile:${self.handle.lowercase()}")
                     val before = known.value
@@ -227,6 +249,13 @@ private fun Word(text: String, enabled: Boolean, action: () -> Unit) =
     Box(Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = 12.dp), Alignment.Center) {
         Label(text, size = 16, color = if (enabled) colors.strong else colors.quiet, weight = if (text == "Done") FontWeight.Bold else FontWeight.Normal, lines = 1)
     }
+
+/** The photo that was just chosen, or a sign for it. */
+@Composable
+private fun New(chosen: Chosen) {
+    if (chosen.picture != null) Image(chosen.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    else Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Icon(Icons.Photo, colors.accent, size = 28.dp) }
+}
 
 /** The camera over a picture that can be changed, or a ring while a new one is on its way. */
 @Composable
