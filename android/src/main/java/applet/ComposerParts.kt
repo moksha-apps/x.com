@@ -220,9 +220,9 @@ fun Wheel(name: String, choices: List<String>, chosen: Int, choose: (Int) -> Uni
     }
 }
 
-/** First the day, then the time, as X's own app asks. */
+/** First the day, then the time, as X's own app asks. A post X already holds for later can only be moved or deleted, so [clear] is false for it. */
 @Composable
-fun ColumnScope.TimePanel(before: Long, close: () -> Unit, set: (Long) -> Unit) {
+fun ColumnScope.TimePanel(before: Long, clear: Boolean, close: () -> Unit, set: (Long) -> Unit) {
     // X is asked for an hour from now unless something else is chosen.
     val start = remember { Calendar.getInstance().apply { timeInMillis = if (before > 0) before else System.currentTimeMillis() + 3_600_000; set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
     var day by remember { mutableLongStateOf(start.timeInMillis) }
@@ -233,7 +233,7 @@ fun ColumnScope.TimePanel(before: Long, close: () -> Unit, set: (Long) -> Unit) 
     PanelBar(if (clock) "Pick a time" else "Schedule post", { if (clock) clock = false else close() })
     if (!clock) {
         Days(day, Modifier.weight(1f)) { day = it }
-        if (before > 0) Pill("Clear the schedule", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), quiet = true, height = 48.dp, wide = true) { set(0) }
+        if (before > 0 && clear) Pill("Clear the schedule", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), quiet = true, height = 48.dp, wide = true) { set(0) }
         return Pill("Next", Modifier.padding(16.dp).fillMaxWidth(), height = 48.dp, wide = true) { clock = true }
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -276,8 +276,8 @@ private fun Days(chosen: Long, modifier: Modifier, choose: (Long) -> Unit) = Col
             val past = now && number < today.get(Calendar.DAY_OF_MONTH)
             val on = held && marked.get(Calendar.DAY_OF_MONTH) == number && marked.get(Calendar.YEAR) * 12 + marked.get(Calendar.MONTH) == month
             val noon = remember(month, number) { if (held) Calendar.getInstance().apply { clear(); set(month / 12, month % 12, number, 12, 0) }.timeInMillis else 0L }
-            Box(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(CircleShape).then(if (on) Modifier.background(colors.accent) else Modifier).clickable(held && !past, role = Role.Button) { choose(noon) }
-                .semantics { if (held) { contentDescription = date("EEEEdMMMMyyyy", noon); selected = on } }, Alignment.Center) {
+            Box(Modifier.weight(1f).height(48.dp).padding(2.dp).clip(CircleShape).then(if (on) Modifier.background(colors.accent) else Modifier).then(if (!held) Modifier else Modifier.clickable(!past, role = Role.Button) { choose(noon) }
+                .semantics { contentDescription = date("EEEEdMMMMyyyy", noon); selected = on }), Alignment.Center) {
                 if (held) Label("$number", Modifier.clearAndSetSemantics { }, 16, if (on) colors.onAction else if (past) colors.line else colors.text, if (on) FontWeight.Bold else FontWeight.Normal, 1)
             }
         }

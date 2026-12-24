@@ -191,7 +191,7 @@ const ways: Record<string, (move: Move) => Way> = {
     const time = new Date(at);
     const clock = [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":");
     return {
-      steps: [...turn(at), press(day(at)), type(`${DIALOG} input[aria-label="Enter a time"]`, clock), button("Schedule")],
+      steps: [...turn(at), press(day(at)), type(`${DIALOG} input[aria-label="Enter a time"]`, clock), button(all(inside("button")).some(element => words(element) === "Update") ? "Update" : "Schedule")],
       ok: () => !calendar() && all(inside("button")).some(element => words(element).startsWith("Will send on ")),
     };
   },

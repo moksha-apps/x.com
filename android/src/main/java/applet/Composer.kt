@@ -84,7 +84,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             when (panel) {
                 "gifs" -> GifPanel(app, live, this@ComposerScreen)
                 "people" -> TagPanel(app, live, this@ComposerScreen)
-                "time" -> TimePanel(draft.at, { panel = "" }) { at -> draft.at = at; panel = "" }
+                "time" -> TimePanel(draft.at, draft.scheduled.isEmpty(), { panel = "" }) { at -> draft.at = at; panel = "" }
                 "alt" -> shot?.let { AltPanel(it) { panel = "" } }
                 else -> Page(app, live)
             }
