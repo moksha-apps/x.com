@@ -1,0 +1,99 @@
+package applet
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/** Everything on screen: the open pages, the bars and what floats over them. */
+@Composable
+fun Shell(app: App, reconnect: () -> Unit) {
+    app.bars.travel = with(LocalDensity.current) { (BarHeight + TabsHeight).toPx() }
+    val live = app.live
+    Box(Modifier.fillMaxSize().background(colors.page)) {
+        when {
+            app.ended -> Blank("X was disconnected", "Reconnect to go on.", Modifier.align(Alignment.Center), "Reconnect", reconnect)
+            live == null -> Opening()
+            live.account.phase == Phase.SIGN_IN -> SignIn(app)
+            live.account.phase == Phase.STUCK -> Column(Modifier.align(Alignment.Center)) {
+                Blank("Couldn’t reach your account", "Check the connection, then try again.", action = "Try again") { live.account.retry() }
+                Pill("Open X", Modifier.padding(start = 32.dp), quiet = true, height = 44.dp) { app.signIn() }
+            }
+            else -> Signed(app, live)
+        }
+        ToastHost(app)
+    }
+}
+
+@Composable
+private fun Signed(app: App, live: Live) {
+    key(live.account.self?.id) {
+        val visits = app.visits
+        val leaving = visits.leaving
+        // The page below stays composed, so Back shows it at once.
+        val pages = visits.stack.takeLast(if (leaving == null) 2 else 1) + listOfNotNull(leaving)
+        Box(Modifier.fillMaxSize().nestedScroll(app.bars)) {
+            pages.forEachIndexed { index, page ->
+                key(page) {
+                    val upper = index == pages.lastIndex && pages.size > 1
+                    val under = index < pages.lastIndex
+                    val away by remember(under) { derivedStateOf { under && visits.leaving == null && visits.cover.value == 1f } }
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        if (upper) translationX = (1f - visits.cover.value) * size.width
+                        else if (under) translationX = -visits.cover.value * size.width * .2f
+                    }.drawWithContent { if (!away) drawContent() }.then(if (away) Modifier.clearAndSetSemantics { } else Modifier).background(colors.page)) { page.Draw(app, live) }
+                }
+            }
+        }
+        val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
+        Compose(app)
+        Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+            BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() })
+        }
+        Drawer(app, live.account.self)
+        SheetHost(app)
+        if (live.account.covered) Box(Modifier.fillMaxSize().background(colors.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
+    }
+}
+
+/** The blue button for a new post. It shows on Home and drops with the bottom bar. */
+@Composable
+private fun Compose(app: App) {
+    if (app.visits.stack.size > 1) return
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 16.dp, bottom = BarHeight + 16.dp), Alignment.BottomEnd) {
+        Box(Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, CircleShape).size(56.dp).clip(CircleShape).background(colors.action)
+            .clickable(role = Role.Button) { app.reveal(Site.compose, "New post") }.semantics { contentDescription = "New post" }, Alignment.Center) {
+            Icon(Icons.Plus, colors.onAction, size = 24.dp)
+        }
+    }
+}
+
+/** The first moment, before the session answers. It already looks like Home. */
+@Composable
+private fun Opening() = Column(Modifier.statusBarsPadding()) {
+    Box(Modifier.fillMaxWidth().height(BarHeight), Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp) }
+    Spacer(Modifier.height(TabsHeight))
+    Bones()
+}
+
+@Composable
+private fun SignIn(app: App) = Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp)) {
+    Icon(Icons.XLogo, colors.strong, Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally), 28.dp, "X")
+    Label("See what’s happening in the world right now.", Modifier.padding(top = 150.dp).semantics { heading() }, 32, colors.strong, FontWeight.ExtraBold, height = 38f)
+    Box(Modifier.padding(top = 48.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(50)).background(colors.follow)
+        .clickable(role = Role.Button) { app.signIn() }, Alignment.Center) { Label("Sign in", size = 17, color = colors.onFollow, weight = FontWeight.Bold) }
+    Label("You sign in on X’s own website. This app never sees your password.", size = 14, color = colors.quiet)
+}

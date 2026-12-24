@@ -1,0 +1,153 @@
+package applet
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+
+fun Color.argb() = toArgb()
+
+@Immutable
+class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
+             val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean)
+
+@Immutable
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long)
+
+@Immutable
+class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean)
+
+@Immutable
+class Span(val start: Int, val end: Int, val kind: String, val to: String)
+
+@Immutable
+class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long, val bookmark: Long, val view: Long)
+
+/** A post as the website sent it. What the reader changes since then lives in [Mark]. */
+@Immutable
+class Post(val id: String, val author: Author, val at: Long, val text: String, val spans: List<Span>, val more: Boolean,
+           val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
+           val quote: Post?, val quoteGone: Boolean, val card: Card?, val replyTo: String, val repostedBy: String,
+           val context: String, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean) {
+    private var styled: AnnotatedString? = null
+    private var styledFor = Color.Unspecified
+
+    /** The text with its links coloured. Kept, because a list asks for it again on every return to a row. */
+    fun styled(link: Color): AnnotatedString {
+        styled?.takeIf { styledFor == link }?.let { return it }
+        return buildAnnotatedString {
+            append(text)
+            for (span in spans) {
+                if (span.start < 0 || span.end > text.length || span.start >= span.end) continue
+                addStyle(when (span.kind) {
+                    "bold" -> SpanStyle(fontWeight = FontWeight.Bold)
+                    "italic" -> SpanStyle(fontStyle = FontStyle.Italic)
+                    else -> SpanStyle(link)
+                }, span.start, span.end)
+            }
+        }.also { styled = it; styledFor = link }
+    }
+
+    fun linkAt(offset: Int) = spans.find { it.to.isNotEmpty() && offset >= it.start && offset < it.end }
+}
+
+@Immutable
+class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String)
+
+/**
+ * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
+ * While [busy] a button shows what was asked for, and new data from the website does not replace it.
+ */
+@Stable
+class Mark {
+    var liked by mutableStateOf(false)
+    var likes by mutableStateOf(0L)
+    var saved by mutableStateOf(false)
+    var saves by mutableStateOf(0L)
+    var reposted by mutableStateOf(false)
+    var reposts by mutableStateOf(0L)
+    /** Counts likes made here, so the burst plays for a tap and never while scrolling. */
+    var burst by mutableStateOf(0)
+    var busy by mutableStateOf(emptySet<String>())
+
+    fun take(post: Post) {
+        if ("setLiked" !in busy) { post.liked?.let { liked = it }; likes = post.counts.like }
+        if ("setSaved" !in busy) { post.saved?.let { saved = it }; saves = post.counts.bookmark }
+        if ("setReposted" !in busy) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
+    }
+}
+
+object Read {
+    fun rows(records: List<Pair<String, String>>): List<Entry> = records.mapNotNull { (id, json) ->
+        val record = JSONObject(json)
+        val value = record.optJSONObject("value") ?: record
+        Entry(id, value.optString("kind"), value.optJSONObject("post")?.let(::post), value.optBoolean("above"),
+            value.optBoolean("below"), value.optString("group"))
+    }
+
+    fun post(json: JSONObject): Post {
+        val counts = json.optJSONObject("counts") ?: JSONObject()
+        val quote = json.optJSONObject("quote")
+        return Post(
+            id = json.getString("id"), author = author(json.getJSONObject("author")), at = json.optLong("at"),
+            text = json.optString("text"), spans = json.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) },
+            more = json.optBoolean("more"),
+            counts = Counts(counts.optLong("reply"), counts.optLong("repost"), counts.optLong("like"), counts.optLong("quote"),
+                counts.optLong("bookmark"), counts.optLong("view")),
+            liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
+            media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
+                it.optString("alt"), it.optString("video"), it.optLong("ms")) },
+            quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
+            card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large")) },
+            replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"),
+            ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optString("note"),
+            noReplies = json.optBoolean("noReplies"))
+    }
+
+    private fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
+        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"))
+
+    private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
+    private fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
+}
+
+/** 987, 1,234, 12.3K, 4.5M, as the website writes them. */
+fun short(count: Long): String {
+    fun cut(unit: Long, mark: String): String {
+        val tenths = count * 10 / unit
+        return if (tenths % 10 == 0L || tenths >= 1000) "${tenths / 10}$mark" else "${tenths / 10}.${tenths % 10}$mark"
+    }
+    return when {
+        count < 1_000 -> count.toString()
+        count < 1_000_000 -> cut(1_000, "K")
+        count < 1_000_000_000 -> cut(1_000_000, "M")
+        else -> cut(1_000_000_000, "B")
+    }
+}
+
+fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
+    val seconds = ((now - at) / 1000).coerceAtLeast(0)
+    return when {
+        seconds < 60 -> "${seconds}s"
+        seconds < 3_600 -> "${seconds / 60}m"
+        seconds < 86_400 -> "${seconds / 3_600}h"
+        seconds < 604_800 -> "${seconds / 86_400}d"
+        else -> SimpleDateFormat(if (now - at < 31_000_000_000) "MMM d" else "MMM d, yyyy", Locale.getDefault()).format(Date(at))
+    }
+}
+
+fun moment(at: Long): String = SimpleDateFormat("h:mm a · MMM d, yyyy", Locale.getDefault()).format(Date(at))

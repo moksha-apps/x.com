@@ -1,0 +1,126 @@
+package applet
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.http.HttpResponseCache
+import android.os.Build
+import android.util.LruCache
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import kotlin.math.roundToInt
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** Loads pictures from the website's image server, at the size they are drawn. */
+class Images(context: Context, private val scope: CoroutineScope) {
+    private val memory = object : LruCache<String, ImageBitmap>(32 shl 20) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
+    private val loading = HashMap<String, Deferred<ImageBitmap?>>()
+    private val fetching = Semaphore(6)
+    private val decoding = Semaphore(2)
+
+    init {
+        scope.launch(Dispatchers.IO) { runCatching { HttpResponseCache.install(File(context.cacheDir, "pictures"), 64L shl 20) } }
+    }
+
+    fun ready(url: String): ImageBitmap? = memory.get(url)
+
+    suspend fun load(url: String, width: Int): ImageBitmap? {
+        memory.get(url)?.let { return it }
+        // Rows leave the screen while their pictures arrive. The picture is kept, since the row often comes back.
+        val work = loading.getOrPut(url) {
+            scope.async {
+                try { read(url, width)?.also { memory.put(url, it) } } finally { loading.remove(url) }
+            }
+        }
+        return work.await()
+    }
+
+    fun trim() = memory.evictAll()
+
+    private suspend fun read(url: String, width: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        val bytes = fetching.withPermit { fetch(url) } ?: return@withContext null
+        decoding.withPermit { runCatching { decode(bytes, width).asImageBitmap() }.getOrNull() }
+    }
+
+    private suspend fun fetch(url: String): ByteArray? {
+        if (!url.startsWith("https://pbs.twimg.com/")) return null
+        repeat(2) { attempt ->
+            try {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 12_000
+                try {
+                    if (connection.responseCode == 200) return connection.inputStream.use { it.readBytes() }
+                    if (connection.responseCode < 500) return null
+                } finally { connection.disconnect() }
+            } catch (_: java.io.IOException) { if (attempt == 0) delay(400) }
+        }
+        return null
+    }
+
+    private fun decode(bytes: ByteArray, width: Int): Bitmap {
+        if (Build.VERSION.SDK_INT >= 28) return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+            val scale = width.toFloat() / info.size.width
+            if (scale < 1f) decoder.setTargetSize(width, (info.size.height * scale).roundToInt().coerceAtLeast(1))
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var step = 1
+        while (bounds.outWidth / (step * 2) >= width) step *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = step })
+    }
+
+    companion object {
+        /** The website keeps each picture in a few sizes. This names the smallest that covers [width]. */
+        fun sized(url: String, width: Int): String = when {
+            url.contains("/profile_images/") -> url.replace(Regex("_(normal|bigger|mini|x96|200x200|400x400)(\\.\\w+)$"), if (width <= 73) "_bigger$2" else if (width <= 96) "_x96$2" else "_200x200$2")
+            url.contains("/media/") && !url.contains("name=") -> {
+                val type = url.substringAfterLast('.', "jpg").takeIf { it.length in 3..4 } ?: "jpg"
+                url.substringBeforeLast(".$type") + "?format=$type&name=" + when { width <= 700 -> "small"; width <= 1300 -> "medium"; else -> "large" }
+            }
+            else -> url
+        }
+    }
+}
+
+val LocalImages = staticCompositionLocalOf<Images> { error("No image loader") }
+
+/** Draws a picture cropped to fill its place, [width] pixels wide. Only drawing runs again when it arrives. */
+@Composable
+fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field) {
+    val images = LocalImages.current
+    val address = remember(url, width) { Images.sized(url, width) }
+    val picture = remember(address) { mutableStateOf(images.ready(address)) }
+    val shown = remember(address) { androidx.compose.animation.core.Animatable(if (picture.value == null) 0f else 1f) }
+    LaunchedEffect(address) {
+        if (picture.value == null && address.isNotEmpty()) {
+            picture.value = images.load(address, width)
+            shown.animateTo(1f, Motion.quick())
+        }
+    }
+    Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape).background(back)) {
+        val image = picture.value ?: return@Canvas
+        val scale = maxOf(size.width / image.width, size.height / image.height)
+        val seen = IntSize((size.width / scale).roundToInt().coerceAtMost(image.width), (size.height / scale).roundToInt().coerceAtMost(image.height))
+        drawImage(image, IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2), seen, IntOffset.Zero,
+            IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = shown.value, filterQuality = FilterQuality.Low)
+    }
+}

@@ -1,0 +1,54 @@
+package applet
+
+import java.net.URI
+import java.net.URLEncoder
+
+/** The one website context this applet uses. */
+const val PRIMARY = "primary"
+const val ORIGIN = "https://x.com"
+
+/** Somewhere the hidden website can be: an address, and the list it shows there. */
+data class Place(val path: String, val list: String = "")
+
+/** Addresses seen to work on the website. Nothing here is guessed. */
+object Site {
+    val forYou = Place("/home", "home:for-you")
+    val following = Place("/home", "home:following")
+    val bookmarks = Place("/bookmarks", "bookmarks")
+    val explore = Place("/explore")
+    val grok = Place("/i/grok")
+    val notifications = Place("/notifications")
+    val chat = Place("/messages")
+    val compose = Place("/compose/post")
+    val settings = Place("/settings")
+
+    private val name = Regex("[A-Za-z0-9_]{1,15}")
+    private val number = Regex("[0-9]{1,20}")
+
+    fun post(handle: String, id: String): Place {
+        require(name.matches(handle) && number.matches(id))
+        return Place("/$handle/status/$id", "post:$id")
+    }
+
+    fun profile(handle: String, part: String = ""): Place {
+        require(name.matches(handle))
+        return Place("/$handle$part")
+    }
+
+    fun search(words: String) = Place("/search?q=" + URLEncoder.encode(words.take(200), "UTF-8").replace("+", "%20"))
+
+    fun address(place: Place) = ORIGIN + place.path
+
+    /** The place an address on X names, or null when it leads anywhere else. */
+    fun inside(address: String): Place? {
+        val uri = try { URI(address) } catch (_: Exception) { return null }
+        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
+        if (uri.host !in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")) return null
+        val parts = uri.path.orEmpty().trim('/').split('/')
+        return when {
+            parts.size >= 3 && parts[1] == "status" && name.matches(parts[0]) && number.matches(parts[2]) -> post(parts[0], parts[2])
+            parts.size == 1 && name.matches(parts[0]) -> profile(parts[0])
+            else -> null
+        }
+    }
+}

@@ -1,0 +1,76 @@
+package applet
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+/** The website answers about 35 posts at a time and takes a few seconds, so more are asked for well before the end. */
+private const val AHEAD = 20
+
+/** A list of posts that asks the website for more as the reader nears the end. */
+@Composable
+fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier) {
+    val near by remember(listing, scroll) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD } }
+    LaunchedEffect(listing, near, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
+        if (near && listing.rows.isNotEmpty() && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+    }
+    AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
+    LazyColumn(modifier.fillMaxSize(), scroll, padding) {
+        posts(app, live, listing.rows, place)
+        foot(app, live, listing, place)
+    }
+}
+
+fun LazyListScope.posts(app: App, live: Live, rows: List<Entry>, place: Place) =
+    items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
+        if (row.kind == "more") ShowReplies(row) { place.path.let { app.reveal(place, "Post") } } else PostRow(app, live, row, place)
+    }
+
+@Composable
+private fun ShowReplies(row: Entry, open: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = open)) {
+    Label("Show replies", Modifier.padding(start = 64.dp, top = 12.dp, bottom = 14.dp), 16, colors.link)
+    Divider()
+}
+
+/** The end of a list: more is coming, it stopped, or there is nothing left. */
+fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place) = item("foot", "foot") {
+    Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), Alignment.Center) {
+        when {
+            listing.problem.isNotEmpty() -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Label(if (listing.problem == "limit") "X is limiting how much you can read for now" else "Something went wrong. Try loading again.", size = 15, color = colors.quiet)
+                Pill("Retry", fill = colors.action, ink = colors.onAction) { live.actions.more(listing, place) }
+            }
+            listing.more -> Ring()
+            else -> Spacer(Modifier.size(5.dp).background(colors.divider, androidx.compose.foundation.shape.CircleShape))
+        }
+    }
+}
+
+/** Plays the video nearest the middle of the screen once the list is at rest. */
+@Composable
+fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
+    val find by rememberUpdatedState(post)
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress to scroll.firstVisibleItemIndex }.collectLatest { (moving, _) ->
+            if (moving) return@collectLatest
+            delay(180)
+            val layout = scroll.layoutInfo
+            val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            val film = layout.visibleItemsInfo.mapNotNull { item ->
+                val found = find(item.key)?.takeIf { it.media.size == 1 && !it.sensitive && it.media[0].video.isNotEmpty() } ?: return@mapNotNull null
+                found to kotlin.math.abs(item.offset + item.size / 2 - middle)
+            }.filter { it.second < layout.viewportSize.height / 2 }.minByOrNull { it.second }?.first
+            if (film != null) app.playback.want(film.id) else app.playback.stop()
+        }
+    }
+}

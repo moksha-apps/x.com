@@ -1,0 +1,205 @@
+package applet
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.client.Codec
+import computer.nirvana.moksha.runtime.Submission
+import computer.nirvana.moksha.sdk.Session
+import java.util.UUID
+import kotlinx.coroutines.*
+import org.json.JSONObject
+
+object Json : Codec<JSONObject> {
+    override fun encode(value: JSONObject) = value.toString()
+    override fun decode(json: String) = JSONObject(json)
+}
+
+enum class Outcome { DONE, FAILED, UNSURE }
+
+/**
+ * Everything that makes the website do something.
+ *
+ * A toggle such as Like shows at once, then runs in the background. The website is asked first what the button says,
+ * so a post that is already as wanted, or is not on the page, never becomes a write. A write whose answer was lost is
+ * never sent again: the reader is told and can check on X.
+ */
+class Actions(private val session: Session, private val account: Account, private val web: WebPage, private val feeds: Feeds,
+              private val journal: Journal, private val scope: CoroutineScope, private val tell: (String, String?, () -> Unit) -> Unit,
+              private val check: (Post) -> Unit) {
+    private class Wish(var on: Boolean, var job: Job?)
+    private val wishes = HashMap<String, Wish>()
+
+    fun like(post: Post, from: Place) {
+        val mark = feeds.mark(post)
+        toggle(post, "setLiked", "like", !mark.liked, from, "like") { on ->
+            if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
+            if (on) mark.burst++
+        }
+    }
+
+    fun repost(post: Post, from: Place) {
+        val mark = feeds.mark(post)
+        toggle(post, "setReposted", "retweet", !mark.reposted, from, "repost") { on ->
+            if (mark.reposted != on) { mark.reposted = on; mark.reposts = (mark.reposts + if (on) 1 else -1).coerceAtLeast(0) }
+        }
+    }
+
+    /** [done] runs with the result once X has answered. */
+    fun save(post: Post, on: Boolean, from: Place, done: (Outcome) -> Unit = {}) {
+        val mark = feeds.mark(post)
+        toggle(post, "setSaved", "bookmark", on, from, if (on) "save" else "remove", done) { now ->
+            if (mark.saved != now) { mark.saved = now; mark.saves = (mark.saves + if (now) 1 else -1).coerceAtLeast(0) }
+        }
+    }
+
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, show: (Boolean) -> Unit) {
+        val key = "$command ${post.id}"
+        show(on)
+        // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
+        wishes[key]?.let { it.on = on; return }
+        val wish = Wish(on, null)
+        wishes[key] = wish
+        val mark = feeds.mark(post)
+        mark.busy += command
+        wish.job = scope.launch {
+            var held = !on
+            var result = Outcome.DONE
+            try {
+                while (wish.on != held) {
+                    val next = wish.on
+                    result = write(post, command, button, next, from)
+                    if (result != Outcome.DONE) break
+                    held = next
+                }
+            } finally {
+                wishes.remove(key)
+                mark.busy -= command
+            }
+            when (result) {
+                Outcome.DONE -> Unit
+                Outcome.FAILED -> { show(held); tell("Couldn’t $word this post", null) {} }
+                Outcome.UNSURE -> tell("Not confirmed by X", "Check on X") { check(post) }
+            }
+            done(result)
+        }
+    }
+
+    private suspend fun write(post: Post, command: String, button: String, on: Boolean, from: Place): Outcome {
+        val places = listOf(from, Site.post(post.author.handle, post.id)).distinct()
+        for (place in places) {
+            val result = web.at(place) {
+                val state = find(button, post.id)
+                when (state) {
+                    0 -> null
+                    if (on) 2 else 1 -> Outcome.DONE
+                    else -> submit(command, "$button ${post.id}", JSONObject().put("id", post.id).put("on", on))
+                }
+            }
+            if (result != null) return result
+        }
+        return Outcome.FAILED
+    }
+
+    /** 0 when the post cannot be brought onto the page, 1 when its button is off, 2 when it is on. */
+    private suspend fun find(button: String, id: String): Int {
+        val target = "$button $id"
+        repeat(12) { attempt ->
+            val state = revision("position", target).toIntOrNull() ?: 0
+            if (state > 0) return state
+            if (attempt == 1) view("position", target, JSONObject().put("id", id))
+            delay(120)
+        }
+        return 0
+    }
+
+    /** Sends one write once. Its identity is stored first, so a restart can still learn how it ended. */
+    private suspend fun submit(command: String, target: String, args: JSONObject): Outcome {
+        val owner = account.self?.id ?: return Outcome.FAILED
+        val before = revision(command, target).ifEmpty { return Outcome.FAILED }
+        val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
+        if (!journal.open(owner, identity)) return Outcome.FAILED
+        val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
+        val outcome = when (status) {
+            "confirmed" -> Outcome.DONE
+            "cancelled", "rejected" -> Outcome.FAILED
+            else -> Outcome.UNSURE
+        }
+        runCatching { session.markReviewed(identity) }
+        journal.close(owner, identity)
+        return outcome
+    }
+
+    /** Moves the website without changing anything there, so a lost answer needs no care. */
+    private suspend fun view(command: String, target: String, args: JSONObject): Boolean {
+        val owner = account.self?.id ?: return false
+        val before = revision(command, target).ifEmpty { return false }
+        val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
+        val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
+        if (status != "confirmed") runCatching { session.markReviewed(identity) }
+        return status == "confirmed"
+    }
+
+    private suspend fun revision(command: String, target: String): String =
+        try { session.actionRevision(PRIMARY, command, target) } catch (_: ClientFailure) { "" }
+
+    /** The page is not drawn while it is hidden, so it is told when to rest, and before it is shown. */
+    suspend fun rest(on: Boolean) { view("rest", "rest page", JSONObject().put("on", on)) }
+
+    suspend fun selectTab(list: String): Boolean {
+        val target = "tab $list"
+        // The website draws its tabs a moment after the page itself.
+        repeat(20) {
+            if (revision("selectTab", target) == "1") return true
+            if (view("selectTab", target, JSONObject().put("list", list))) return true
+            delay(150)
+        }
+        return false
+    }
+
+    fun more(listing: Listing, place: Place) {
+        if (listing.loading || !listing.more) return
+        listing.loading = true
+        listing.problem = ""
+        scope.launch {
+            val held = listing.held
+            try {
+                val moved = web.at(place) { view("loadMore", "more ${listing.key}", JSONObject().put("list", listing.key)) } == true
+                // The rows follow their count by a moment.
+                withTimeoutOrNull(1_500) { while (listing.held == held && listing.more && listing.problem.isEmpty()) delay(30) }
+                if (!moved) web.doubt()
+                if (listing.held == held && listing.more && listing.problem.isEmpty()) listing.problem = if (moved) "stopped" else "failed"
+            } finally { listing.loading = false }
+        }
+    }
+
+    /** Reads a Home list again from the top. Returns when the new rows are in, or it has failed. */
+    suspend fun refresh(listing: Listing, place: Place): Boolean {
+        listing.asked = true
+        val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
+        if (done) withTimeoutOrNull(2_000) { while (listing.asked) delay(30) } else web.doubt()
+        listing.asked = false
+        return done
+    }
+
+    /** After a restart: writes that never got an answer here are looked up once, and only an unknown one is mentioned. */
+    fun recover() {
+        val owner = account.self?.id ?: return
+        scope.launch {
+            var unknown = 0
+            for (identity in journal.left(owner)) {
+                val status = try { session.lookup(identity)?.status } catch (_: ClientFailure) { continue }
+                if (status == "uncertain") unknown++
+                runCatching { session.markReviewed(identity) }
+                journal.close(owner, identity)
+            }
+            if (unknown > 0) tell("Your last action was not confirmed by X", null) {}
+        }
+    }
+
+    fun stop() {
+        wishes.values.forEach { it.job?.cancel() }
+        wishes.clear()
+    }
+}

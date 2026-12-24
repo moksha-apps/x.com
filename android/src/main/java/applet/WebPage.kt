@@ -1,0 +1,116 @@
+package applet
+
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * The hidden website, which can be in one place at a time.
+ *
+ * A screen says where it wants the page with [want] and does not wait. An action borrows the page with [at],
+ * and the page then returns to where the screen wants it. One lock keeps moves and actions from crossing.
+ */
+class WebPage(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
+    lateinit var actions: Actions
+    private val lane = Mutex()
+    private val wanted = MutableStateFlow(Site.forYou)
+    private var tab = ""
+    private var resting = false
+    /** The website's own back entries, oldest first. */
+    private val trail = ArrayDeque(listOf(Site.forYou.path))
+
+    fun start() {
+        scope.launch {
+            combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged()) { place, proven -> place to proven }.collect { (place, proven) ->
+                if (proven) lane.withLock { if (wanted.value == place && !account.visiting) go(place) }
+            }
+        }
+    }
+
+    fun want(place: Place) { wanted.value = place }
+
+    /** The website was not where it should be, so its tab is asked for again. */
+    fun doubt() { tab = "" }
+
+    /** Runs [work] with the website at [place]. Null when it could not be brought there. */
+    suspend fun <T> at(place: Place, work: suspend () -> T): T? = lane.withLock {
+        try { if (go(place)) work() else null }
+        finally { if (wanted.value != place) scope.launch { lane.withLock { if (!account.visiting) go(wanted.value) } } }
+    }
+
+    private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
+        val moved = trail.last() == place.path || move(place.path)
+        if (!moved || !account.prove()) return@withContext false
+        rest(true)
+        // Home's lists share one address, so the website's own tab chooses between them.
+        place.path != "/home" || place.list.isEmpty() || choose(place.list)
+    }
+
+    private suspend fun rest(on: Boolean) {
+        if (resting == on) return
+        resting = on
+        actions.rest(on)
+    }
+
+    /** The website remembers its tab, so it is asked only after a new page or another list. */
+    private suspend fun choose(list: String): Boolean {
+        if (tab == list) return true
+        tab = if (actions.selectTab(list)) list else ""
+        return tab == list
+    }
+
+    private suspend fun move(path: String): Boolean {
+        account.moving = true
+        try {
+            while (trail.size > 1 && path in trail && trail.last() != path) {
+                trail.removeLast()
+                if (!session.openPath(PRIMARY, trail.last(), back = true)) return recover(path)
+            }
+            if (trail.last() == path) return true
+            if (!session.openPath(PRIMARY, path)) return recover(path)
+            trail.addLast(path)
+            return true
+        } catch (_: ClientFailure) {
+            return recover(path)
+        } finally {
+            account.moving = false
+        }
+    }
+
+    /** The website ignored the move, so the address is loaded from the start. Its back entries are then unknown. */
+    private suspend fun recover(path: String): Boolean {
+        tab = ""
+        resting = false
+        trail.clear()
+        trail.addLast(path)
+        return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
+    }
+
+    /** Shows the real website at [place] until the reader closes it. */
+    suspend fun reveal(place: Place, title: String, palette: Palette): Boolean = lane.withLock {
+        if (place.path != trail.last() && !move(place.path)) return false
+        if (account.phase == Phase.READY && account.prove()) rest(false)
+        account.visiting = true
+        val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, color = palette.page.argb(), accent = palette.accent.argb())) }
+            catch (_: ClientFailure) { false }
+        account.visiting = shown
+        shown
+    }
+
+    /** The reader may have gone anywhere on the website, so its place is taken as unknown. */
+    fun returned() {
+        scope.launch {
+            lane.withLock {
+                tab = ""
+                resting = false
+                trail.clear()
+                trail.addLast("")
+                go(wanted.value)
+            }
+        }
+    }
+}

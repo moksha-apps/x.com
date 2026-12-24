@@ -1,0 +1,238 @@
+package applet
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.*
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.runtime.WebsiteSheet
+import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.filterNotNull
+
+/**
+ * One visited page. A new screen is a class with its own file: open it with [App.open].
+ * Its scroll and choices live here, so they are still there when the reader comes back to it.
+ */
+@Stable
+interface Screen {
+    val key: String
+    /** Where the hidden website should be while this screen is shown, or null to leave it alone. */
+    val place: Place? get() = null
+    /** The website page that shows the same thing. */
+    val address: Place? get() = place
+    @Composable fun Draw(app: App, live: Live)
+    /** The same tab was tapped again at its first page. */
+    suspend fun top(app: App) {}
+    /** The reader left this page for good. */
+    fun close(live: Live) {}
+}
+
+class Toast(val text: String, val action: String?, val run: () -> Unit)
+
+/** What the applet holds while one session is open. */
+@Stable
+class Live(app: App, val session: Session, scope: CoroutineScope) {
+    val account: Account = Account(session, scope, { app.closeWebsite() }) { app.forget() }
+    val web = WebPage(session, account, scope)
+    val feeds = Feeds(session, account, scope)
+    val journal = Journal(session)
+    val actions = Actions(session, account, web, feeds, journal, scope, app::tell) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
+    init { web.actions = actions }
+}
+
+@Stable
+class App(val context: Context, val appearance: Appearance, val scope: CoroutineScope) {
+    val images = Images(context.applicationContext, scope)
+    val visits = Visits(scope)
+    val bars = Bars()
+    val playback = Playback(context.applicationContext)
+    var live by mutableStateOf<Live?>(null)
+    /** The session ended. Only a new Activity can open another. */
+    var ended by mutableStateOf(false)
+    var sheet by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
+        private set
+    var toast by mutableStateOf<Toast?>(null)
+        private set
+    /** 0 is closed and 1 is open. */
+    val drawer = Animatable(0f)
+    /** The website layer is over the applet. */
+    var away by mutableStateOf(false)
+    lateinit var palette: Palette
+
+    fun begin(session: Session): Live {
+        val live = Live(this, session, scope)
+        this.live = live
+        live.account.start()
+        live.web.start()
+        scope.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
+        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) live.actions.recover() } }
+        return live
+    }
+
+    fun open(screen: Screen) {
+        if (visits.top.key == screen.key) return
+        sheet = null
+        bars.show()
+        visits.push(screen)
+    }
+
+    fun post(post: Post) = open(PostScreen(post.id, post.author.handle, post))
+
+    fun choose(tab: Tab) {
+        when {
+            tab.make == null -> reveal(tab.place, tab.label)
+            tab != visits.tab -> { bars.show(); visits.select(tab) }
+            visits.stack.size > 1 -> { bars.show(); visits.reset() }
+            else -> scope.launch { bars.show(); visits.top.top(this@App) }
+        }
+    }
+
+    /** Back closes the nearest layer first. False when nothing is left to close. */
+    fun back(): Boolean = when {
+        sheet != null -> { sheet = null; true }
+        drawer.targetValue > 0f -> { scope.launch { drawer.animateTo(0f, Motion.fall()) }; true }
+        else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> live?.let(page::close) }; moved }
+    }
+
+    fun menu() { scope.launch { drawer.animateTo(1f, Motion.rise()) } }
+    fun closeMenu() { scope.launch { drawer.animateTo(0f, Motion.fall()) } }
+
+    fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
+    fun hide() { sheet = null }
+
+    fun tell(text: String, action: String? = null, run: () -> Unit = {}) { toast = Toast(text, action, run) }
+    fun quiet(which: Toast) { if (toast === which) toast = null }
+
+    /** Opens X itself for what the applet does not draw. */
+    fun reveal(place: Place, title: String) {
+        val live = live ?: return
+        sheet = null
+        playback.stop()
+        scope.launch { if (!live.web.reveal(place, title, palette)) tell("Couldn’t open X") }
+    }
+
+    /** Signing in happens on X, in the page that already asks for it. */
+    fun signIn() {
+        val session = live?.session ?: return
+        scope.launch { runCatching { session.showWebsite(PRIMARY, WebsiteSheet("Sign in to X", color = palette.page.argb(), accent = palette.accent.argb())) } }
+    }
+
+    suspend fun closeWebsite() { if (away) runCatching { live?.session?.showWebsite(PRIMARY, false) } }
+
+    fun link(span: Span) {
+        when (span.kind) {
+            "mention" -> runCatching { Site.profile(span.to) }.getOrNull()?.let { reveal(it, "@" + span.to) }
+            "tag" -> reveal(Site.search(span.to), span.to)
+            else -> link(span.to)
+        }
+    }
+
+    fun link(address: String) {
+        val inside = Site.inside(address)
+        val post = inside?.list?.substringAfter("post:", "").orEmpty()
+        when {
+            post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], null))
+            inside != null -> reveal(inside, "X")
+            address.startsWith("https://") -> {
+                val session = live?.session ?: return
+                scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
+            }
+        }
+    }
+
+    fun person(handle: String) { runCatching { Site.profile(handle) }.getOrNull()?.let { reveal(it, "@$handle") } }
+
+    // These open X until their screens are native.
+    fun media(post: Post, index: Int) = reveal(Place("${Site.post(post.author.handle, post.id).path}/photo/${index + 1}"), "Post")
+    fun reply(post: Post) = reveal(Site.post(post.author.handle, post.id), "Reply")
+
+    fun save(post: Post, from: Place) {
+        val live = live ?: return
+        val on = !live.feeds.mark(post).saved
+        live.actions.save(post, on, from) { if (it == Outcome.DONE) tell(if (on) "Post added to your Bookmarks" else "Post removed from your Bookmarks") }
+    }
+    fun file(post: Post, from: Place) = save(post, from)
+
+    fun share(post: Post) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Site.address(Site.post(post.author.handle, post.id)))
+        context.startActivity(Intent.createChooser(send, null))
+    }
+
+    /** Another person, or nobody, is signed in. Nothing of the last one stays. */
+    fun forget() {
+        live?.actions?.stop()
+        live?.feeds?.clear()
+        playback.stop()
+        sheet = null
+        toast = null
+        visits.clear()
+    }
+
+    fun end() {
+        live = null
+        ended = true
+        playback.stop()
+    }
+}
+
+/** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
+enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: (() -> Screen)?) {
+    HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen() }),
+    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, null),
+    GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
+    NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, null),
+    CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, null)
+}
+
+/** Each tab's own pages. The page under the top one stays composed, so Back has nothing to build. */
+@Stable
+class Visits(private val scope: CoroutineScope) {
+    var tab by mutableStateOf(Tab.HOME)
+        private set
+    private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { tab.make?.let { add(it()) } } }
+    val stack get() = stacks.getValue(tab)
+    val top get() = stack.last()
+    /** The page sliding away after Back. */
+    var leaving by mutableStateOf<Screen?>(null)
+        private set
+    /** How far the top page, or the one that is leaving, covers the one below. */
+    val cover = Animatable(1f)
+    private var motion: Job? = null
+
+    fun push(screen: Screen) {
+        motion?.cancel()
+        leaving = null
+        motion = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            cover.snapTo(0f)
+            stack.add(screen)
+            cover.animateTo(1f, Motion.page())
+        }
+    }
+
+    fun pop(): Boolean {
+        if (stack.size < 2) return false
+        motion?.cancel()
+        leaving = stack.removeAt(stack.lastIndex)
+        motion = scope.launch {
+            cover.animateTo(0f, Motion.page())
+            leaving = null
+            cover.snapTo(1f)
+        }
+        return true
+    }
+
+    fun reset() {
+        while (stack.size > 2) stack.removeAt(1)
+        pop()
+    }
+
+    fun select(next: Tab) { leaving = null; tab = next }
+
+    fun clear() {
+        leaving = null
+        tab = Tab.HOME
+        for ((tab, stack) in stacks) { stack.clear(); tab.make?.let { stack.add(it()) } }
+    }
+}

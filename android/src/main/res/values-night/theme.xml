@@ -2,7 +2,7 @@
 <resources>
     <!-- The background Android shows before the app draws, and behind Moksha's own messages. Light mode uses values. -->
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:colorBackground">#15181d</item>
-        <item name="android:windowBackground">#15181d</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
     </style>
 </resources>

@@ -1,132 +1,102 @@
 package applet
 
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import applet.android.R
-import computer.nirvana.moksha.runtime.*
-import computer.nirvana.moksha.sdk.*
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import computer.nirvana.moksha.client.SessionSignal
+import computer.nirvana.moksha.runtime.DebugControls
+import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
 
-private const val SITE = "x.com"
-private const val MOKSHA = "@nirvanacp/moksha"
-
-// Change these colours to give the app its own look: background, card, button, text, quiet text, lines and accent.
-private val day = Palette(false, 0xfffbf7ef, 0xffffffff, 0xfff0ebe4, 0xff1e1419, 0xff5e5157, 0xffe7e2e4, 0xff5e1a14)
-private val night = Palette(true, 0xff15181d, 0xff1e2228, 0xff262b33, 0xffe9eaed, 0xff9da3ae, 0xff2d323a, 0xffefa37f)
-
-/**
- * The app's one screen. onCreate draws it and opens a session, and mount loads the website behind it.
- *
- * page.ts already reads the website's title and text. README.md shows how to put them on this screen.
- */
+/** Draws the applet, opens its session and passes on what happens to the website and the account. */
 class MainActivity : ComponentActivity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var session by mutableStateOf<Session?>(null)
-    private var disconnected by mutableStateOf(false)
+    // Compose's own dispatcher, because the pages animate from here.
+    private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
+    private lateinit var app: App
+    private var session: Session? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DebugControls.install(this)
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val palette = if (dark) night else day
-        val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
-        enableEdgeToEdge(bars, bars)
+        val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE))
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        app = App(this, appearance, scope)
+        paint(appearance.palette(night))
         val root = FrameLayout(this)
         setContentView(root)
-        fun compose() = ComposeView(this).apply { setContent { Themed(palette) { Screen() } } }
-        val screen = compose()
+        val screen = ComposeView(this).apply {
+            // Opening the session moves this view. Its pages must survive that.
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                val palette = appearance.palette(night)
+                LaunchedEffect(palette) { paint(palette) }
+                Themed(palette) { CompositionLocalProvider(LocalImages provides app.images) { Shell(app, ::recreate) } }
+            }
+        }
         root.addView(screen)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (!app.back()) finish() }
+        })
         scope.launch {
             try {
-                val client = Session.open(this@MainActivity, Bindings.CONFIG, Bindings.MODULE)
-                session = client
+                val opened = Session.open(this@MainActivity, Bindings.CONFIG, Bindings.MODULE)
+                session = opened
                 root.removeAllViews()
-                // Moksha shows its own "Try again" bar when the website does not load, so the error needs no handling here.
-                client.mount("main", root, screen, palette.paper.toArgb()) { }
-                client.failure.collect { if (it != null) disconnect(root, ::compose) }
+                val live = app.begin(opened)
+                opened.onSignal { signal -> scope.launch { react(live, signal) } }
+                opened.mount(PRIMARY, root, screen, app.palette.page.argb()) { }
+                opened.failure.collect { if (it != null) app.end() }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { disconnect(root, ::compose) }
-        }
-    }
-
-    /** The session ended and cannot be used again. Reconnect starts a new Activity, which opens a new one. */
-    private fun disconnect(root: FrameLayout, compose: () -> ComposeView) {
-        if (disconnected || isDestroyed || isFinishing) return
-        disconnected = true
-        session?.close()
-        session = null
-        root.removeAllViews()
-        root.addView(compose())
-    }
-
-    /** Runs one request, such as opening the website. A failed one leaves the screen as it is. */
-    private fun request(work: suspend Session.() -> Unit) {
-        val client = session ?: return
-        scope.launch {
-            try { client.work() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { }
-        }
-    }
-
-    @Composable private fun Screen() {
-        Box(Modifier.fillMaxSize().background(paper).safeDrawingPadding(), Alignment.Center) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Logo()
-                Label("Build Yourself\nSomething Personal", Modifier.padding(top = 32.dp).semantics { heading() }, 28,
-                    weight = FontWeight.Bold, align = TextAlign.Center)
-                // GitHub is another website, so it opens in a browser over the app without this site's session.
-                Credit { request { openLink("main", "https://github.com/nirvanacp/moksha", WebsiteSheet(MOKSHA)) } }
-                Spacer(Modifier.height(12.dp))
-                if (disconnected) Action("Reconnect", tone = Tone.MAIN) { recreate() }
-                else Action("Visit $SITE", tone = Tone.MAIN, enabled = session != null) {
-                    request { showWebsite("main", sheet = WebsiteSheet(SITE)) }
-                }
+            catch (_: Exception) {
+                app.end()
+                if (screen.parent == null) root.addView(screen)
             }
         }
     }
 
-    /** The Moksha logo, turning once every 12 seconds. Put your own drawable here. */
-    @Composable private fun Logo() {
-        val turn by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(12_000, easing = LinearEasing)))
-        Image(painterResource(R.drawable.moksha_logo), null, Modifier.size(200.dp).graphicsLayer { rotationZ = turn },
-            colorFilter = ColorFilter.tint(accent))
+    private fun react(live: Live, signal: SessionSignal) {
+        when (signal) {
+            is SessionSignal.Account -> if (!signal.verified) live.account.lost()
+            is SessionSignal.Website -> {
+                app.away = signal.visible
+                live.account.visiting = signal.visible
+                if (signal.visible) app.playback.stop()
+                when (live.account.phase) {
+                    Phase.READY -> { live.account.cover(); if (!signal.visible) live.web.returned() }
+                    Phase.STUCK -> if (!signal.visible) live.account.retry()
+                    else -> Unit
+                }
+            }
+            else -> Unit
+        }
     }
 
-    @Composable private fun Credit(open: () -> Unit) {
-        val line = buildAnnotatedString {
-            append("Built with ")
-            withStyle(SpanStyle(accent)) { append(MOKSHA) }
-        }
-        Box(Modifier.padding(top = 4.dp).heightIn(min = 48.dp).clickable(session != null, onClick = open), Alignment.Center) {
-            BasicText(line, style = TextStyle(muted, 16.sp, textAlign = TextAlign.Center))
-        }
+    private fun paint(palette: Palette) {
+        app.palette = palette
+        val bars = if (palette.dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+        enableEdgeToEdge(bars, bars)
+        window.setBackgroundDrawable(ColorDrawable(palette.page.argb()))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val account = app.live?.account ?: return
+        if (account.phase == Phase.READY && !app.away) scope.launch { account.prove() }
+    }
+
+    override fun onStop() {
+        app.playback.stop()
+        app.live?.account?.let { if (it.phase == Phase.READY) it.cover() }
+        super.onStop()
     }
 
     override fun onDestroy() {
