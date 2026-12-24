@@ -28,6 +28,8 @@ export interface Media {
   alt: string;
   video?: string;
   ms?: number;
+  /** Every size X offers, the smallest first. `size` is the shorter side. */
+  films?: { url: string; size: number }[];
 }
 
 export interface Post {
@@ -173,7 +175,7 @@ function media(tweet: Json): Media[] {
       image,
       width: number(item.original_info?.width) || 16,
       height: number(item.original_info?.height) || 9,
-      alt: string(item.ext_alt_text, 300),
+      alt: string(item.ext_alt_text, 1000),
     };
     if (base.type === "photo") return [base];
     const variants = list(item.video_info?.variants)
@@ -181,7 +183,11 @@ function media(tweet: Json): Media[] {
       .sort((a, b) => number(a.bitrate) - number(b.bitrate));
     // A phone-sized row needs no more than about 1 Mbps; the next one up covers posts with one variant.
     const chosen = variants.filter(variant => number(variant.bitrate) <= 1_300_000).at(-1) ?? variants[0];
-    return [{ ...base, ...(chosen ? { video: https(chosen.url) } : {}), ms: number(item.video_info?.duration_millis) }];
+    const films = variants.flatMap(variant => {
+      const side = /\/(\d+)x(\d+)\//.exec(variant.url);
+      return side ? [{ url: https(variant.url), size: Math.min(Number(side[1]), Number(side[2])) }] : [];
+    });
+    return [{ ...base, ...(chosen ? { video: https(chosen.url), films } : {}), ms: number(item.video_info?.duration_millis) }];
   });
 }
 

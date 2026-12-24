@@ -122,19 +122,23 @@ private fun Gallery(app: App, post: Post, modifier: Modifier, playing: Boolean) 
     Box(modifier) {
         if (post.media.size == 1) BoxWithConstraints {
             val width = constraints.maxWidth
-            Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)).clip(shape).border(1.dp, colors.divider, shape)
-                .then(if (veiled) Modifier else Modifier.clickable(onClickLabel = "Open") { app.media(post, 0) })) {
+            val spot = remember { Spot() }
+            Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)).spot(spot).clip(shape).border(1.dp, colors.divider, shape)
+                .then(if (veiled) Modifier else Modifier.clickable(onClickLabel = "Open") { app.media(post, 0, spot.bounds) })) {
                 Picture(first.image, width, Modifier.fillMaxSize(), label = first.alt.ifEmpty { if (first.type == "photo") "Photo" else "Video" })
                 if (first.type != "photo" && !veiled) Video(app, post, first, playing)
+                else if (first.alt.isNotEmpty() && !veiled) AltTag(app, first.alt, Modifier.align(Alignment.BottomStart))
             }
         } else Row(Modifier.fillMaxWidth().clip(shape).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
             val height = 236.dp
             post.media.forEachIndexed { index, media ->
                 val shape = RoundedCornerShape(14.dp)
                 val width = height * (if (media.height > 0) media.width.toFloat() / media.height else 1f).coerceIn(.62f, 1.3f)
-                Box(Modifier.size(width, height).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, index) }) {
+                val spot = remember { Spot() }
+                Box(Modifier.size(width, height).spot(spot).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, index, spot.bounds) }) {
                     Picture(media.image, with(LocalDensity.current) { width.roundToPx() }, Modifier.fillMaxSize(), label = media.alt.ifEmpty { "Photo ${index + 1} of ${post.media.size}" })
                     if (media.type != "photo") Icon(Icons.Play, Color.White, Modifier.align(Alignment.Center).background(colors.accent, CircleShape).padding(12.dp), 28.dp, "Video")
+                    else if (media.alt.isNotEmpty()) AltTag(app, media.alt, Modifier.align(Alignment.BottomStart))
                 }
             }
         }
@@ -228,19 +232,19 @@ fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier
 /** Tap saves or removes. A long press goes straight to the folders. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, size: Dp, modifier: Modifier, count: Boolean = false) =
+fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, size: Dp, modifier: Modifier, count: Boolean = false, rest: Color = colors.quiet) =
     Row(modifier.fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Button, onLongClickLabel = "Choose folders",
         onLongClick = { app.file(post, from) }) { app.save(post, from) }
         .semantics(mergeDescendants = true) { contentDescription = if (mark.saved) "Remove bookmark" else "Bookmark" }, verticalAlignment = Alignment.CenterVertically) {
-        val tint = if (mark.saved) colors.accent else colors.quiet
+        val tint = if (mark.saved) colors.accent else rest
         Icon(if (mark.saved) Icons.BookmarkFill else Icons.Bookmark, tint, size = size)
         if (count && mark.saves > 0) Count(mark.saves, colors.quiet, "setSaved" in mark.busy, Modifier.padding(start = 6.dp))
     }
 
 /** Like, with a short burst for a tap. */
 @Composable
-fun Heart(mark: Mark, modifier: Modifier, size: Dp = 18.dp, action: () -> Unit) {
-    val tint = if (mark.liked) colors.like else colors.quiet
+fun Heart(mark: Mark, modifier: Modifier, size: Dp = 18.dp, rest: Color = colors.quiet, action: () -> Unit) {
+    val tint = if (mark.liked) colors.like else rest
     val seen = remember(mark) { mark.burst }
     val swell = remember(mark) { Animatable(1f) }
     val ring = remember(mark) { Animatable(1f) }

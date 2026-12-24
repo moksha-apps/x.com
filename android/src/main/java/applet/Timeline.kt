@@ -84,8 +84,12 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place) = i
 @Composable
 fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val find by rememberUpdatedState(post)
+    val page = LocalPage.current
     LaunchedEffect(scroll) {
-        snapshotFlow { scroll.isScrollInProgress to scroll.firstVisibleItemIndex }.collectLatest { (moving, _) ->
+        var mine = ""
+        snapshotFlow { Triple(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page) }.collectLatest { (moving, _, top) ->
+            // Under another page nothing plays, unless that page plays something itself.
+            if (!top) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
             if (moving) return@collectLatest
             delay(180)
             val layout = scroll.layoutInfo
@@ -94,6 +98,7 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
                 val found = find(item.key)?.takeIf { it.media.size == 1 && !it.sensitive && it.media[0].video.isNotEmpty() } ?: return@mapNotNull null
                 found to kotlin.math.abs(item.offset + item.size / 2 - middle)
             }.filter { it.second < layout.viewportSize.height / 2 }.minByOrNull { it.second }?.first
+            mine = film?.id.orEmpty()
             if (film != null) app.playback.want(film.id) else app.playback.stop()
         }
     }

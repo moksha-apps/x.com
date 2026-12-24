@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.ui.geometry.Rect
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import kotlinx.coroutines.launch
@@ -18,7 +19,7 @@ fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
 fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
 /** [ratio] is how much wider than high the picture is. */
-fun App.picture(url: String, label: String, ratio: Float) = open(PictureScreen(url, label, ratio))
+fun App.picture(url: String, label: String, ratio: Float) = open(ViewerScreen(listOf(Frame(url, label, ratio)), 0, null, null, null))
 fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }
 
 // Discover
@@ -31,7 +32,10 @@ fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { R
 fun App.quotes(post: Post) = reveal(Place(Site.post(post.author.handle, post.id).path + "/quotes"), "Quotes")
 
 // Media
-fun App.media(post: Post, index: Int) = reveal(Place("${Site.post(post.author.handle, post.id).path}/photo/${index + 1}"), "Post")
+/** [start] is where the picture is on screen now. */
+fun App.media(post: Post, index: Int, start: Rect? = null) =
+    if (post.media[index].type == "photo") open(ViewerScreen(post.frames(), index, post, visits.top.place, start)) else play(post, index)
+fun App.play(post: Post, index: Int) = open(PlayerScreen(post, index, visits.top.place))
 
 // Writing
 fun App.compose() = reveal(Site.compose, "New post")

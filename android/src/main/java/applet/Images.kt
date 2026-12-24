@@ -1,11 +1,13 @@
 package applet
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.http.HttpResponseCache
 import android.os.Build
+import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +34,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
     private val memory = object : LruCache<String, ImageBitmap>(32 shl 20) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
+    private val resolver = context.contentResolver
     private val loading = HashMap<String, Deferred<ImageBitmap?>>()
     private val fetching = Semaphore(6)
     private val decoding = Semaphore(2)
@@ -51,6 +54,21 @@ class Images(context: Context, private val scope: CoroutineScope) {
             }
         }
         return work.await()
+    }
+
+    /** Puts the largest size of a picture among the phone's own pictures. */
+    suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) {
+        val bytes = fetch(sized(url, Int.MAX_VALUE)) ?: return@withContext false
+        val type = if (bytes.size > 1 && bytes[0] == 0x89.toByte()) "png" else if (bytes.size > 1 && bytes[0] == 'R'.code.toByte()) "webp" else "jpeg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "X_${System.currentTimeMillis()}")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/$type")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/X")
+        }
+        val place = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return@withContext false
+        val written = runCatching { resolver.openOutputStream(place)!!.use { it.write(bytes) } }.isSuccess
+        if (!written) runCatching { resolver.delete(place, null, null) }
+        written
     }
 
     fun trim() = memory.evictAll()

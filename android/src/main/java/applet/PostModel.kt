@@ -51,7 +51,11 @@ class Words(val text: String, val spans: List<Span>) {
 }
 
 @Immutable
-class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long)
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>)
+
+/** One size of a video. [size] is its shorter side. */
+@Immutable
+class Reel(val url: String, val size: Int)
 
 @Immutable
 class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean)
@@ -124,7 +128,8 @@ object Read {
                 counts.optLong("bookmark"), counts.optLong("view")),
             liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
-                it.optString("alt"), it.optString("video"), it.optLong("ms")) },
+                it.optString("alt"), it.optString("video"), it.optLong("ms"),
+                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large")) },
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), pinned = json.optBoolean("pinned"),

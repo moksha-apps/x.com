@@ -56,7 +56,7 @@ private fun Signed(app: App, live: Live) {
                         else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
                         else if (upper) translationX = (1f - visits.cover.value) * size.width
                         else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { page.Draw(app, live) }
+                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                 }
             }
         }

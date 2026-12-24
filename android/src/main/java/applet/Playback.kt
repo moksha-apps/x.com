@@ -1,8 +1,14 @@
 package applet
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Surface
@@ -12,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.concurrent.Executors
 
-/** Plays one video at a time, muted until the reader turns the sound on. Leaving a video keeps its position. */
+/** Plays one video at a time, muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
 @Stable
 class Playback(private val context: Context) {
-    /** The post whose video has the screen. */
+    /** What has the screen: the post of a video in a list, or the post and the number of the one in the player. */
     var current by mutableStateOf("")
         private set
     /** The first frame is drawn, so the still picture can go. */
@@ -23,55 +29,176 @@ class Playback(private val context: Context) {
         private set
     var muted by mutableStateOf(true)
         private set
+    /** It plays, or will once enough of it is here. */
+    var going by mutableStateOf(false)
+        private set
+    /** It ran out of loaded video. */
+    var waiting by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    /** Stays for the next videos in the player. A list always plays at 1. */
+    var speed by mutableFloatStateOf(1f)
+        private set
+    /** Where it is and how long it takes, in milliseconds. */
+    val at get() = if (ready) runCatching { player?.currentPosition }.getOrNull() ?: 0 else positions[spot(current)] ?: 0
+    var length by mutableIntStateOf(0)
+        private set
+    /** Counts the starts, so that a video that failed gets a new surface when it is tried again. */
+    var turn by mutableIntStateOf(0)
+        private set
+    private var ready = false
     private var player: MediaPlayer? = null
+    private var shown: Pair<TextureView, SurfaceTexture>? = null
     private val closing = Executors.newSingleThreadExecutor()
-    private var positions = HashMap<String, Int>()
+    private val positions = HashMap<String, Int>()
     private var size = 0 to 0
+    private var loops = true
 
-    fun want(id: String) {
-        if (id == current) return
+    /** The player goes on where the list was, and the other way round. */
+    private fun spot(id: String) = if ('/' in id) id else "$id/0"
+
+    fun want(id: String, loop: Boolean = true) {
+        if (id == current && !failed) return
         stop()
+        loops = loop
+        going = true
+        turn++
         current = id
     }
 
     fun stop() {
-        player?.let { old ->
-            runCatching { positions[current] = old.currentPosition }
-            // Letting go of a video takes up to 150 ms, which would show as a stop in the scrolling.
-            closing.execute { old.release() }
-        }
-        player = null
-        drawn = false
+        close()
+        shown = null
         current = ""
+        going = false
+        failed = false
+        hear()
     }
 
-    fun sound() {
-        muted = !muted
-        val level = if (muted) 0f else 1f
-        runCatching { player?.setVolume(level, level) }
+    private fun close(then: () -> Unit = {}) {
+        val old = player
+        if (old != null && ready) runCatching { positions[spot(current)] = old.currentPosition }
+        // Letting go of a video takes up to 150 ms, which would show as a stop in the scrolling.
+        closing.execute { old?.release(); then() }
+        player = null
+        ready = false
+        drawn = false
+        waiting = false
+        length = 0
+    }
+
+    fun play() {
+        if (current.isEmpty()) return
+        going = true
+        player?.let { if (ready) runCatching { it.start(); pace(it) } }
+        hear()
+    }
+
+    fun pause() {
+        if (current.isEmpty()) return
+        going = false
+        if (ready) runCatching { player?.pause() }
+        hear()
+    }
+
+    fun seek(to: Int) {
+        val within = to.coerceIn(0, maxOf(0, length))
+        positions[spot(current)] = within
+        if (ready) runCatching { player?.seekTo(within.toLong(), MediaPlayer.SEEK_CLOSEST) }
+    }
+
+    fun quicken(to: Float) {
+        speed = to
+        // Setting the speed of a paused video would start it.
+        if (going && ready) player?.let(::pace)
+    }
+
+    private fun pace(player: MediaPlayer) { runCatching { player.playbackParams = player.playbackParams.setSpeed(if ('/' in current) speed else 1f) } }
+
+    /** Shows the same video in another size, from the same moment. */
+    fun swap(url: String) {
+        val id = current
+        val (view, surface) = shown ?: return
+        close { view.post { if (current == id) start(id, url, view, surface) } }
+    }
+
+    fun sound(on: Boolean = muted) {
+        muted = !on
+        runCatching { player?.setVolume(if (on) 1f else 0f, if (on) 1f else 0f) }
+        hear()
+    }
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+        .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }.build()
+    /** Headphones that are pulled out must not send the sound to the speaker. */
+    private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = pause() }
+    private var heard = false
+
+    /** Other sound on the phone stops while a video can be heard, and only then. */
+    private fun hear() {
+        val hears = going && !muted && current.isNotEmpty() && !failed
+        if (hears == heard) return
+        heard = hears
+        if (hears) {
+            context.registerReceiver(unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            // A phone call keeps the sound to itself.
+            if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) sound(false)
+        } else {
+            context.unregisterReceiver(unplugged)
+            audio.abandonAudioFocusRequest(focus)
+        }
     }
 
     internal fun start(id: String, url: String, view: TextureView, surface: SurfaceTexture) {
-        if (id != current || player != null || !url.startsWith("https://video.twimg.com/")) return
+        if (id != current || player != null) return
+        shown = view to surface
+        if (!url.startsWith("https://video.twimg.com/")) { failed = true; return }
         val next = MediaPlayer()
         player = next
+        failed = false
+        waiting = true
         runCatching {
             next.setDataSource(context, Uri.parse(url))
             next.setSurface(Surface(surface))
-            next.isLooping = true
+            next.isLooping = loops
             next.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
             next.setOnVideoSizeChangedListener { _, width, height -> size = width to height; fill(view) }
-            next.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player === next) drawn = true; false }
-            next.setOnErrorListener { _, _, _ -> if (player === next) stop(); true }
+            next.setOnInfoListener { _, what, _ ->
+                if (player === next) when (what) {
+                    MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> { drawn = true; waiting = false }
+                    MediaPlayer.MEDIA_INFO_BUFFERING_START -> waiting = true
+                    MediaPlayer.MEDIA_INFO_BUFFERING_END -> waiting = false
+                }
+                false
+            }
+            next.setOnErrorListener { _, _, _ -> if (player === next) fail(); true }
+            next.setOnCompletionListener { if (player === next) { going = false; hear() } }
             next.setOnPreparedListener {
-                if (player === next) { positions[id]?.let(next::seekTo); next.start() }
+                if (player !== next) return@setOnPreparedListener
+                ready = true
+                length = next.duration.coerceAtLeast(0)
+                // From its last moment there is nothing left to see.
+                positions[spot(id)]?.let { if (it < length - 1_000) next.seekTo(it.toLong(), MediaPlayer.SEEK_CLOSEST) }
+                if (going) { next.start(); pace(next) } else waiting = false
+                hear()
             }
             next.prepareAsync()
-        }.onFailure { if (player === next) stop() }
+        }.onFailure { if (player === next) fail() }
+    }
+
+    /** In a list the still picture comes back, and the player says that it stopped. */
+    private fun fail() {
+        if ('/' !in current) return stop()
+        close()
+        failed = true
+        hear()
     }
 
     internal fun release(id: String, surface: SurfaceTexture) {
-        if (id == current) stop()
+        if (id == current && shown?.second === surface) stop()
         closing.execute { surface.release() }
     }
 

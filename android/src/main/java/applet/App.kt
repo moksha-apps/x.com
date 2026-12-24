@@ -38,6 +38,9 @@ interface Screen {
     fun close(live: Live) {}
 }
 
+/** The page that is being drawn, which is not always the one on top. */
+val LocalPage = staticCompositionLocalOf<Screen?> { null }
+
 /** Something to be sure about before it happens. */
 class Question(val title: String, val text: String, val yes: String, val run: () -> Unit)
 
