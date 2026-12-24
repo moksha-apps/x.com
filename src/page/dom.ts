@@ -51,7 +51,8 @@ export function currentList(doc: Document): string {
     const tab = doc.querySelector('[role="tab"][data-pinned-timeline][aria-selected="true"]')?.getAttribute("data-pinned-timeline");
     return tab ? `home:${tab}` : "";
   }
-  if (path === "/i/history" || path === "/bookmarks" || path === "/i/bookmarks") return "bookmarks";
+  if (path === "/i/history" || path === "/i/bookmarks") return "bookmarks";
+  if (path === "/i/history/likes") return "likes";
   const post = /^\/\w+\/status\/(\d{1,20})$/.exec(path)?.[1];
   return post ? `post:${post}` : "";
 }

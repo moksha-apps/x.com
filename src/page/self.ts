@@ -2,7 +2,8 @@ import type { PageRuntime } from "@moksha/page";
 import { viewer } from "./identity.ts";
 
 /** The signed-in person's own profile line and unread counts, for the drawer and the bars. */
-const profile = { name: "", avatar: "", following: 0, followers: 0 };
+// The page starts with the following count alone. A negative count is unknown, and is not shown.
+const profile = { name: "", avatar: "", following: -1, followers: -1 };
 const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
 let last = "";
@@ -17,6 +18,9 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   const image = page.document.querySelector<HTMLImageElement>('[aria-label="Account menu"] img[alt^="@"]')?.getAttribute("src") ?? "";
   // A post's page has no account menu, so the picture seen last stays.
   if (!profile.avatar && image.startsWith("https://pbs.twimg.com/")) profile.avatar = image;
+  const boot = page.document.defaultView as (Window & { __INITIAL_DATA__?: { viewerFollowingCount?: unknown } }) | null;
+  const following = boot?.__INITIAL_DATA__?.viewerFollowingCount;
+  if (profile.following < 0 && typeof following === "number") profile.following = following;
   const value = { ...current, ...profile, ...badges };
   const encoded = JSON.stringify(value);
   if (encoded === last) return;

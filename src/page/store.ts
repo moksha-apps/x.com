@@ -2,7 +2,7 @@ import type { PageRuntime } from "@moksha/page";
 import type { Batch, Row } from "./timeline.ts";
 
 /**
- * What the page holds for one list: `home:for-you`, `home:following`, `bookmarks` or `post:<id>`.
+ * What the page holds for one list: `home:for-you`, `home:following`, `bookmarks`, `likes` or `post:<id>`.
  * Kotlin reads `batches` replies in order from the `batch` feed under `<list>/<run>/<number>`.
  */
 interface List {

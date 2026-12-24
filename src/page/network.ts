@@ -22,6 +22,7 @@ const LISTS: Record<string, (response: NetResponse) => { key: string; focus?: st
   HomeLatestTimelineQuery: () => ({ key: "home:following" }),
   HomeLatestTimeline: () => ({ key: "home:following" }),
   BookmarkTimeline: () => ({ key: "bookmarks" }),
+  likesQuery: () => ({ key: "likes" }),
   TweetDetail: response => {
     const id = variable(response, "focalTweetId") || shown();
     return id ? { key: `post:${id}`, focus: id } : null;

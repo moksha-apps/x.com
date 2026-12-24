@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -146,8 +147,14 @@ fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
         seconds < 3_600 -> "${seconds / 60}m"
         seconds < 86_400 -> "${seconds / 3_600}h"
         seconds < 604_800 -> "${seconds / 86_400}d"
-        else -> SimpleDateFormat(if (now - at < 31_000_000_000) "MMM d" else "MMM d, yyyy", Locale.getDefault()).format(Date(at))
+        else -> date(if (now - at < 31_000_000_000) "dMMM" else "dMMMyyyy", at)
     }
 }
 
-fun moment(at: Long): String = SimpleDateFormat("h:mm a · MMM d, yyyy", Locale.getDefault()).format(Date(at))
+fun moment(at: Long): String = date("jmm", at) + " · " + date("dMMMyyyy", at)
+
+/** Day, month and hour in the order the reader's own language uses. */
+private fun date(parts: String, at: Long): String {
+    val locale = Locale.getDefault()
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale).format(Date(at))
+}

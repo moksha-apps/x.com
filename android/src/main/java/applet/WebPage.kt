@@ -36,6 +36,13 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The website was not where it should be, so its tab is asked for again. */
     fun doubt() { tab = "" }
 
+    /** Loads [place] from the start, for a list the website failed to read. */
+    suspend fun again(place: Place) = lane.withLock {
+        account.moving = true
+        try { recover(place.path) } finally { account.moving = false }
+        go(place)
+    }
+
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
     suspend fun <T> at(place: Place, work: suspend () -> T): T? = lane.withLock {
         try { if (go(place)) work() else null }

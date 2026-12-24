@@ -120,9 +120,8 @@ fun Drawer(app: App, self: Self?) {
                 Label(self?.name.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), 20, colors.strong, FontWeight.Bold, 1)
                 Label("@" + self?.handle.orEmpty(), Modifier.padding(start = 16.dp, top = 3.dp), 15, colors.quiet, lines = 1)
                 Row(Modifier.padding(start = 16.dp, top = 9.dp, bottom = 18.dp)) {
-                    Tally(self?.following ?: 0, "Following")
-                    Spacer(Modifier.width(12.dp))
-                    Tally(self?.followers ?: 0, "Followers")
+                    if (self != null && self.following >= 0) Tally(self.following, "Following")
+                    if (self != null && self.followers >= 0) Tally(self.followers, "Followers", Modifier.padding(start = 12.dp))
                 }
                 Divider(Modifier.padding(horizontal = 16.dp))
                 Spacer(Modifier.height(8.dp))
@@ -137,7 +136,7 @@ fun Drawer(app: App, self: Self?) {
 }
 
 @Composable
-private fun Tally(count: Long, word: String) = Row {
+private fun Tally(count: Long, word: String, modifier: Modifier = Modifier) = Row(modifier) {
     Label(short(count), size = 14, color = colors.strong, weight = FontWeight.Bold)
     Label(" $word", size = 14, color = colors.quiet)
 }
