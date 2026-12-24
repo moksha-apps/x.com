@@ -15,8 +15,9 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   const current = viewer(page.document);
   if (!current) return;
   const image = page.document.querySelector<HTMLImageElement>('[aria-label="Account menu"] img[alt^="@"]')?.getAttribute("src") ?? "";
-  const avatar = profile.avatar || (image.startsWith("https://pbs.twimg.com/") ? image : "");
-  const value = { ...current, ...profile, avatar, ...badges };
+  // A post's page has no account menu, so the picture seen last stays.
+  if (!profile.avatar && image.startsWith("https://pbs.twimg.com/")) profile.avatar = image;
+  const value = { ...current, ...profile, ...badges };
   const encoded = JSON.stringify(value);
   if (encoded === last) return;
   last = encoded;
@@ -29,7 +30,7 @@ export function setSelf(data: any) {
   const current = viewer(page.document);
   if (!current || result.rest_id !== current.id) return;
   profile.name = String(result.core?.name ?? "").slice(0, 80);
-  profile.avatar = String(result.avatar?.image_url ?? "");
+  profile.avatar = String(result.avatar?.image_url || profile.avatar);
   profile.following = count(result.relationship_counts?.following);
   profile.followers = count(result.relationship_counts?.followers);
   publishSelf();

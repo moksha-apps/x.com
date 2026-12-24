@@ -98,13 +98,12 @@ private val main = listOf(
 @Composable
 fun Drawer(app: App, self: Self?) {
     val open = app.drawer
-    if (open.value == 0f && !open.isRunning) return
-    val scope = rememberCoroutineScope()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = minOf(maxWidth - 52.dp, 360.dp)
-        val span = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
-        val drag = Modifier.draggable(rememberDraggableState { delta -> scope.launch { open.snapTo((open.value + delta / span).coerceIn(0f, 1f)) } },
-            Orientation.Horizontal, onDragStopped = { speed -> open.animateTo(if (speed > 500 || speed > -500 && open.value > .5f) 1f else 0f, Motion.rise()) })
+    val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 52.dp, 360.dp)
+    app.menuWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
+    val away by remember { derivedStateOf { open.value == 0f && !open.isRunning } }
+    if (away) return
+    Box(Modifier.fillMaxSize()) {
+        val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .4f * open.value) }
             .pointerInput(Unit) { detectTapGestures { app.closeMenu() } }.then(drag))
         Column(Modifier.width(width).fillMaxHeight().graphicsLayer { translationX = (open.value - 1f) * size.width }

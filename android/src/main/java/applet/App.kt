@@ -97,6 +97,12 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     }
 
     fun menu() { scope.launch { drawer.animateTo(1f, Motion.rise()) } }
+    /** The drawer's drawn width in pixels, so it follows the finger. */
+    var menuWidth = 1f
+    fun dragMenu(by: Float) { scope.launch { drawer.snapTo((drawer.value + by / menuWidth).coerceIn(0f, 1f)) } }
+    fun settleMenu(speed: Float) {
+        scope.launch { drawer.animateTo(if (speed > 500 || speed > -500 && drawer.value > .5f) 1f else 0f, Motion.rise()) }
+    }
     fun closeMenu() { scope.launch { drawer.animateTo(0f, Motion.fall()) } }
 
     fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }

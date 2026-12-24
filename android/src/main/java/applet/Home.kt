@@ -57,7 +57,8 @@ class HomeScreen : Screen {
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         val top = status + BarHeight + TabsHeight
-        Box(Modifier.fillMaxSize()) {
+        val swipe = remember(app) { DrawerSwipe(app) }
+        Box(Modifier.fillMaxSize().nestedScroll(swipe)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
                 val list = lists[page]
                 val listing = live.feeds.follow(list.place.list)
@@ -143,6 +144,31 @@ class HomeScreen : Screen {
             Spacer(Modifier.width(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { for (face in faces) Avatar(face, 26.dp, Modifier.border(1.5.dp, colors.action, CircleShape)) }
         }
+    }
+}
+
+/** Swiping right on the first tab pulls the menu in, since there is no page further left. */
+private class DrawerSwipe(private val app: App) : NestedScrollConnection {
+    private var pulling = false
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (!pulling) return Offset.Zero
+        app.dragMenu(available.x)
+        return available
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || available.x <= 0f) return Offset.Zero
+        pulling = true
+        app.dragMenu(available.x)
+        return Offset(available.x, 0f)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!pulling) return Velocity.Zero
+        pulling = false
+        app.settleMenu(available.x)
+        return available
     }
 }
 
