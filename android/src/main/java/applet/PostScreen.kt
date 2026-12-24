@@ -101,7 +101,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             Divider()
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.weight(1f), 21.dp) { app.reply(post) }
-                Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.quiet, Modifier.weight(1f), 21.dp, "setReposted" in mark.busy) {
+                Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.quiet, Modifier.weight(1f), 21.dp, "setReposted" in mark.busy, { app.engagements(post) }) {
                     app.reposting(post, place)
                 }
                 Heart(mark, Modifier.weight(1f), 21.dp) { live.actions.like(post, place) }
@@ -113,7 +113,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Relevant", size = 15, color = colors.strong, weight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            if (post.counts.quote > 0) Row(Modifier.fillMaxHeight().clickable(role = Role.Button) { app.quotes(post) }, verticalAlignment = Alignment.CenterVertically) {
+            if (post.counts.quote > 0) Row(Modifier.fillMaxHeight().clickable(role = Role.Button) { app.engagements(post, reposts = false) }, verticalAlignment = Alignment.CenterVertically) {
                 Label("View quotes", size = 15, color = colors.quiet)
                 Icon(Icons.Right, colors.quiet, size = 16.dp)
             }

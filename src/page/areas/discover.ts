@@ -10,6 +10,9 @@ const search = (product: string, words: string) => `search:${product}:${words.tr
 
 const searchList = (response: NetResponse): Target | null => {
   const [product, words] = [variable(response, "product").toLowerCase(), variable(response, "rawQuery")];
+  // The quotes of a post are a search too, that X makes up itself.
+  const quoted = /^quoted_tweet_id:(\d{1,20})\b/.exec(words)?.[1];
+  if (quoted) return { key: `quotes:${quoted}`, fresh: first(response) };
   return product && words ? { key: search(product, words), fresh: first(response) } : null;
 };
 

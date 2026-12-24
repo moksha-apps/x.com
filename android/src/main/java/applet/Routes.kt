@@ -29,7 +29,8 @@ fun App.story(id: String, name: String) { site { Site.story(id, "top") }?.let { 
 // Actions
 fun App.options(post: Post, from: Place) = live?.let { live -> show { PostSheet(this@options, live, post, from) } }
 fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
-fun App.quotes(post: Post) = reveal(Place(Site.post(post.author.handle, post.id).path + "/quotes"), "Quotes")
+/** Who quoted and who reposted a post. It opens on the reposts when there are only those. */
+fun App.engagements(post: Post, reposts: Boolean = post.counts.quote == 0L && post.counts.repost > 0) = open(EngagementsScreen(post, reposts))
 
 // Media
 /** [start] is where the picture is on screen now. */

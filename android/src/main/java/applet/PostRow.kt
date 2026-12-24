@@ -231,7 +231,7 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     val quiet = colors.quiet
     Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Act(Icons.Reply, "Reply", post.counts.reply, quiet, Modifier.weight(2f)) { app.reply(post) }
-        Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, Modifier.weight(2f), touched = "setReposted" in mark.busy) { app.reposting(post, from) }
+        Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, Modifier.weight(2f), touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
         Heart(mark, Modifier.weight(2f)) { live.actions.like(post, from) }
         Act(Icons.Grok, "Explain this post", 0, quiet, Modifier.weight(1f)) { app.explain(post) }
         Save(app, live, post, mark, from, 18.dp, Modifier.weight(1f))
@@ -239,9 +239,11 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     }
 }
 
+/** [hold] opens who did this to the post. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier, size: Dp = 18.dp, touched: Boolean = false, action: () -> Unit) =
-    Row(modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = action)
+fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier, size: Dp = 18.dp, touched: Boolean = false, hold: (() -> Unit)? = null, action: () -> Unit) =
+    Row(modifier.fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Button, onLongClickLabel = hold?.let { "Post activity" }, onLongClick = hold, onClick = action)
         .semantics(mergeDescendants = true) { contentDescription = if (count > 0) "$name, $count" else name }, verticalAlignment = Alignment.CenterVertically) {
         Icon(glyph, tint, size = size)
         if (count > 0) Count(count, tint, touched, Modifier.padding(start = 6.dp).clearAndSetSemantics { })

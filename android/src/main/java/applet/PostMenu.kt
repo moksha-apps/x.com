@@ -29,7 +29,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
         lists()
         SheetRow("Delete", Icons.Trash, colors.danger) { app.delete(post, from) }
         Gap()
-        row("View post activity", Icons.Views) { app.quotes(post) }
+        row("View post activity", Icons.Views) { app.engagements(post) }
         row("View post analytics", Icons.Poll) { app.reveal(Place(Site.post(post.author.handle, post.id).path + "/analytics"), "Post analytics") }
     } else {
         val bond = live.feeds.bond(post.author)
@@ -45,7 +45,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
         muteConversation()
         row(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(post.author, !bond.blocking) }
         Gap()
-        row("View post activity", Icons.Views) { app.quotes(post) }
+        row("View post activity", Icons.Views) { app.engagements(post) }
         row("Report ${if (post.ad) "ad" else "post"}", Icons.Flag) { app.website(post, if (post.ad) "Report ad" else "Report post", "Report") }
     }
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }

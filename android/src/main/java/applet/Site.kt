@@ -38,6 +38,9 @@ object Site {
         return Place("/$handle/status/$id", "post:$id")
     }
 
+    fun quotes(handle: String, id: String) = Place(post(handle, id).path + "/quotes", "quotes:$id")
+    fun reposts(handle: String, id: String) = Place(post(handle, id).path + "/retweets", "reposts:$id")
+
     /** X's composer, for a new post or for the one that is answered, quoted or opened again. */
     fun compose(replyTo: String = "", quote: String = "", unsent: String = "", scheduled: String = ""): Place {
         val asked = listOf("draft_tweet_id" to unsent, "scheduled_tweet_id" to scheduled, "in_reply_to" to replyTo, "quote_tweet_id" to quote).firstOrNull { it.second.isNotEmpty() } ?: return Place("/compose/post")
