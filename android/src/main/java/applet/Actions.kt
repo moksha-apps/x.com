@@ -153,9 +153,17 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             "cancelled", "rejected" -> Outcome.FAILED
             else -> Outcome.UNSURE
         }
-        runCatching { session.markReviewed(identity) }
-        journal.close(owner, identity)
+        if (reviewed(identity)) journal.close(owner, identity)
         return outcome
+    }
+
+    /** Clears a finished write, which would otherwise hold back the next one for its target. While X moves its page, the account has to be proven again first. */
+    private suspend fun reviewed(identity: Submission): Boolean {
+        repeat(10) {
+            if (runCatching { session.markReviewed(identity) }.isSuccess) return true
+            delay(100)
+        }
+        return false
     }
 
     /** Moves the website without changing anything there, so a lost answer needs no care. */
@@ -164,7 +172,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
-        if (status != "confirmed") runCatching { session.markReviewed(identity) }
+        if (status != "confirmed") reviewed(identity)
         return status == "confirmed"
     }
 

@@ -35,11 +35,15 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The website was not where it should be, so its tab is asked for again. */
     fun doubt() { tab = "" }
 
-    /** Loads [place] from the start, for a list the website failed to read. */
+    /**
+     * Reads [place] again from the start, after a failure or a change. X writes a page that is loaded directly into its
+     * document, where no reply can be read. So a light page is loaded, which clears what X kept, and X moves on from there.
+     */
     suspend fun again(place: Place) = lane.withLock {
         account.moving = true
-        try { recover(place.path) } finally { account.moving = false }
-        go(place)
+        try { recover("/settings") } finally { account.moving = false }
+        // X hears of a move only once it has drawn itself, as the account proof shows.
+        account.prove() && go(place)
     }
 
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
