@@ -83,6 +83,12 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "setReposted": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "position": {
       "context": "primary",
       "actionClass": "once",

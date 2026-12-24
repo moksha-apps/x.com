@@ -49,6 +49,28 @@ export const commands: Record<string, Command> = {
     off: data => data?.tweet_bookmark_delete === "Done",
   }),
 
+  /** Repost sits behind a menu. The first step only opens it, and the second is the one that changes something. */
+  setReposted: ({ document }, args: Toggle) => {
+    const button = control(document, args.id, "retweet");
+    if (!button) throw new Error("The post is not on the page");
+    const now = pressed(button);
+    if (now === null) throw new Error("The control does not say its state");
+    if (now === args.on) return { satisfied: true };
+    return {
+      steps: [{ op: "click", target: locate(document, "retweet", button) }, { op: "click", target: { css: '[role="menu"] [role="menuitem"]', nth: 0 } }],
+      guard: (element: Element | null, completed: number) => {
+        const trigger = control(document, args.id, "retweet");
+        if (!element || !trigger || pressed(trigger) !== now) return false;
+        if (completed === 0) return element === trigger;
+        if (element.closest('[role="menu"]')?.getAttribute("aria-labelledby") !== trigger.id) return false;
+        begin({ ...pick(args), post: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
+        return true;
+      },
+      until: () => settled(args.submissionId),
+      deadlineMs: 14_000,
+    };
+  },
+
   /** Whether the hidden page may go undrawn. */
   rest: ({ document }, { on }: { on: boolean }) => { (on ? quiet : wake)(document); return { satisfied: true }; },
 
