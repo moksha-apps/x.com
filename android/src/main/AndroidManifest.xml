@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:icon="@mipmap/ic_launcher" android:label="X${labelSuffix}" android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
-        <activity android:name="applet.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <!-- A new activity would open a new session, and every open page and unsent word would be gone. -->
+        <activity android:name="applet.MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|uiMode|keyboard|keyboardHidden|navigation" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

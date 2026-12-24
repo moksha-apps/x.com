@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import computer.nirvana.moksha.client.SessionSignal
 import computer.nirvana.moksha.runtime.DebugControls
@@ -28,16 +29,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DebugControls.install(this)
         val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE))
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         app = App(this, appearance, scope)
-        paint(appearance.palette(night))
+        paint(appearance.palette(resources.configuration.night))
         val root = FrameLayout(this)
         setContentView(root)
         val screen = ComposeView(this).apply {
             // Opening the session moves this view. Its pages must survive that.
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val palette = appearance.palette(night)
+                val palette = appearance.palette(LocalConfiguration.current.night)
                 val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
                 LaunchedEffect(palette, tall) { paint(palette, tall) }
                 Themed(palette) { CompositionLocalProvider(LocalImages provides app.images) { Shell(app, ::recreate) } }
@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private val Configuration.night get() = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private fun react(live: Live, signal: SessionSignal) {
         when (signal) {
