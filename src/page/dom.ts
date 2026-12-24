@@ -1,11 +1,11 @@
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
-/** The website's own page for a post: the one status link an article holds outside a quoted post. */
+/** The website's own page for a post: the one status link an article holds outside a quoted post. An edited post links its history instead. */
 function own(article: Element): string {
   for (const link of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
     if (link.closest("article") !== article) continue;
-    const id = /^\/\w+\/status\/(\d{1,20})$/.exec(link.getAttribute("href") ?? "")?.[1];
+    const id = /^\/\w+\/status\/(\d{1,20})(?:\/history)?$/.exec(link.getAttribute("href") ?? "")?.[1];
     if (id) return id;
   }
   return "";
