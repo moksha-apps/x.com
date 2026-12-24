@@ -8,30 +8,112 @@
   ],
   "contexts": [
     {
-      "id": "main",
+      "id": "primary",
       "startUrl": "https://x.com/",
       "lazy": false
     }
   ],
   "routes": [
-    "home"
+    "home",
+    "explore",
+    "grok",
+    "notifications",
+    "chat",
+    "timelines",
+    "people",
+    "post",
+    "engagements",
+    "profile",
+    "relationships",
+    "about",
+    "edit",
+    "search",
+    "results",
+    "story",
+    "article",
+    "compose",
+    "drafts",
+    "photos",
+    "player",
+    "history",
+    "folders",
+    "lists",
+    "communities",
+    "spaces",
+    "conversation",
+    "requests",
+    "settings",
+    "website"
   ],
   "pageModule": "reader.js",
   "capabilities": [
+    "storage",
     "diagnostics"
   ],
   "feeds": {
-    "page": {
-      "context": "main",
-      "fields": {
-        "title": "string",
-        "body": "string",
-        "link": "string",
-        "linkLabel": "string"
-      }
+    "session": {
+      "context": "primary"
+    },
+    "self": {
+      "context": "primary",
+      "cache": "private",
+      "accountReader": "account"
+    },
+    "timeline": {
+      "context": "primary",
+      "cache": "private",
+      "accountReader": "account"
+    },
+    "batch": {
+      "context": "primary",
+      "cache": "private",
+      "accountReader": "account"
     }
   },
-  "commands": {},
+  "commands": {
+    "setLiked": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "setSaved": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "position": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "postEvidence"
+    },
+    "rest": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "loadMore": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "selectTab": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "refresh": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    }
+  },
   "services": [],
   "classification": "memory"
 }

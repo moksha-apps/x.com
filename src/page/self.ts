@@ -1,0 +1,44 @@
+import type { PageRuntime } from "@moksha/page";
+import { viewer } from "./identity.ts";
+
+/** The signed-in person's own profile line and unread counts, for the drawer and the bars. */
+const profile = { name: "", avatar: "", following: 0, followers: 0 };
+const badges = { notifications: 0, messages: 0 };
+let page: PageRuntime | null = null;
+let last = "";
+
+const count = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
+
+export function publishSelf(runtime: PageRuntime | null = page) {
+  page = runtime;
+  if (!page) return;
+  const current = viewer(page.document);
+  if (!current) return;
+  const image = page.document.querySelector<HTMLImageElement>('[aria-label="Account menu"] img[alt^="@"]')?.getAttribute("src") ?? "";
+  const avatar = profile.avatar || (image.startsWith("https://pbs.twimg.com/") ? image : "");
+  const value = { ...current, ...profile, avatar, ...badges };
+  const encoded = JSON.stringify(value);
+  if (encoded === last) return;
+  last = encoded;
+  page.feed("self").set(value);
+}
+
+export function setSelf(data: any) {
+  const result = data.viewer?.user_results?.result;
+  if (!result || !page) return;
+  const current = viewer(page.document);
+  if (!current || result.rest_id !== current.id) return;
+  profile.name = String(result.core?.name ?? "").slice(0, 80);
+  profile.avatar = String(result.avatar?.image_url ?? "");
+  profile.following = count(result.relationship_counts?.following);
+  profile.followers = count(result.relationship_counts?.followers);
+  publishSelf();
+}
+
+export function setBadges(data: any) {
+  const counts = data.viewer_v2?.user_results?.result?.badge_counts;
+  if (!counts) return;
+  badges.notifications = count(counts.ntab_unread_count);
+  badges.messages = count(counts.xchat_unread_count);
+  publishSelf();
+}

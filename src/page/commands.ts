@@ -1,0 +1,100 @@
+import type { Command, CommandContext } from "@moksha/page";
+import { articles, control, currentList, locate, offsetOf, pressed } from "./dom.ts";
+import { begin, settled } from "./evidence.ts";
+import { quiet, wake } from "./quiet.ts";
+import { list } from "./store.ts";
+
+/** Fields the host adds to every command. */
+interface Call {
+  target: string;
+  submissionId: string;
+  attemptId: string;
+}
+
+interface Toggle extends Call {
+  id: string;
+  on: boolean;
+}
+
+/** Clicks one control of one post, and records the attempt only at the moment of the click. */
+function toggle(action: string, proofs: { on: (data: any, id: string) => boolean; off: (data: any, id: string) => boolean }): Command<Toggle> {
+  return ({ document }: CommandContext, args: Toggle) => {
+    const button = control(document, args.id, action);
+    if (!button) throw new Error("The post is not on the page");
+    const now = pressed(button);
+    if (now === null) throw new Error("The control does not say its state");
+    if (now === args.on) return { satisfied: true };
+    return {
+      steps: [{ op: "click", target: locate(document, action, button) }],
+      guard: (element: Element | null) => {
+        if (element !== control(document, args.id, action) || !element || pressed(element) !== now) return false;
+        begin({ ...pick(args), post: args.id, proof: args.on ? proofs.on : proofs.off });
+        return true;
+      },
+      until: () => settled(args.submissionId),
+      deadlineMs: 14_000,
+    };
+  };
+}
+
+const pick = ({ target, submissionId, attemptId }: Call) => ({ target, submissionId, attemptId });
+
+export const commands: Record<string, Command> = {
+  setLiked: toggle("like", {
+    on: data => data?.favorite_tweet === "Done",
+    off: data => data?.unfavorite_tweet === "Done",
+  }),
+  setSaved: toggle("bookmark", {
+    on: data => data?.tweet_bookmark_put === "Done",
+    off: data => data?.tweet_bookmark_delete === "Done",
+  }),
+
+  /** Whether the hidden page may go undrawn. */
+  rest: ({ document }, { on }: { on: boolean }) => { (on ? quiet : wake)(document); return { satisfied: true }; },
+
+  /** Brings a post the website has removed from the page back into it. */
+  position: ({ document }, { id }: { id: string }) => {
+    if (articles(document).has(id)) return { satisfied: true };
+    const y = offsetOf(document, id);
+    if (y === null) throw new Error("The post was never on this page");
+    return {
+      steps: [{ op: "scroll", to: { x: 0, y: Math.max(0, y - 200) } }],
+      until: () => articles(document).has(id),
+      deadlineMs: 1_200,
+    };
+  },
+
+  /** Lets the website ask for its own next batch, by reaching the end of its list. */
+  loadMore: ({ document }, args: Call & { list: string }) => {
+    if (currentList(document) !== args.list) throw new Error("Another list is open");
+    const before = list(args.list)?.replies ?? 0;
+    return {
+      steps: [{ op: "scroll", to: { by: { x: 0, y: -900 } } }, { op: "scroll", to: "end" }],
+      until: () => (list(args.list)?.replies ?? 0) > before,
+      deadlineMs: 12_000,
+    };
+  },
+
+  /** Clicking the open tab makes the website read that list again from the top. */
+  refresh: ({ document }, args: Call & { list: string }) => {
+    if (currentList(document) !== args.list || !args.list.startsWith("home:")) throw new Error("Another list is open");
+    const before = list(args.list)?.replies ?? 0;
+    return {
+      steps: [{ op: "scroll", to: "start" }, { op: "click", target: { css: '[role="tab"][data-pinned-timeline][aria-selected="true"]' } }],
+      until: () => (list(args.list)?.replies ?? 0) > before,
+      deadlineMs: 12_000,
+    };
+  },
+
+  /** The website keeps both Home lists behind one address, so its own tab is the only way between them. */
+  selectTab: ({ document }, args: Call & { list: string }) => {
+    if (currentList(document) === args.list) return { satisfied: true };
+    const name = args.list.replace(/^home:/, "");
+    if (!/^(for-you|following)$/.test(name)) throw new Error("Unknown tab");
+    return {
+      steps: [{ op: "click", target: { css: `[role="tab"][data-pinned-timeline="${name}"]` } }],
+      until: () => currentList(document) === args.list,
+      deadlineMs: 4_000,
+    };
+  },
+};

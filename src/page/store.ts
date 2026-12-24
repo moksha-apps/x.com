@@ -1,0 +1,98 @@
+import type { PageRuntime } from "@moksha/page";
+import type { Batch, Row } from "./timeline.ts";
+
+/**
+ * What the page holds for one list: `home:for-you`, `home:following`, `bookmarks` or `post:<id>`.
+ * Kotlin reads `batches` replies in order from the `batch` feed under `<list>/<run>/<number>`.
+ */
+interface List {
+  run: string;
+  batches: number;
+  newer: number;
+  rows: number;
+  top: bigint;
+  bottom: bigint;
+  more: boolean;
+  problem: string;
+  /** Replies seen, good or bad. The evidence that asking for more had an answer. */
+  replies: number;
+  order: string[];
+}
+
+const LISTS_MAX = 40;
+const lists = new Map<string, List>();
+let runs = 0;
+let page: PageRuntime | null = null;
+
+export function connect(runtime: PageRuntime) {
+  page = runtime;
+}
+
+export const list = (key: string) => lists.get(key);
+
+function open(key: string): List {
+  const fresh: List = {
+    run: `${Date.now().toString(36)}-${++runs}`, batches: 0, newer: 0, rows: 0, top: 0n, bottom: 0n,
+    more: true, problem: "", replies: lists.get(key)?.replies ?? 0, order: [],
+  };
+  lists.delete(key);
+  lists.set(key, fresh);
+  if (lists.size > LISTS_MAX) lists.delete(lists.keys().next().value!);
+  return fresh;
+}
+
+function announce(key: string, current: List) {
+  const { run, batches, newer, more, problem, replies } = current;
+  page?.feed("timeline", key).set({ run, batches, newer, more, problem, replies });
+}
+
+function send(key: string, rows: Row[]) {
+  page?.feed("batch", key).publish(rows.map(({ key: id, ...value }) => ({ key: id, value })), { complete: true });
+}
+
+/** Places a reply by its sort position: after what is held, before it, or as a new start. */
+export function accept(key: string, batch: Batch) {
+  let current = lists.get(key);
+  const ids = batch.rows.flatMap(row => (row.post ? [row.post.id] : []));
+  if (current?.batches) {
+    if (batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
+      current.replies++;
+      current.problem = "";
+      // The website answered with the same place again, so asking once more would not move on.
+      current.more = batch.more && batch.bottom < current.bottom;
+      if (batch.rows.length) {
+        send(`${key}/${current.run}/${current.batches++}`, batch.rows);
+        current.order.push(...ids);
+      }
+      if (batch.bottom) current.bottom = batch.bottom;
+      return announce(key, current);
+    }
+    if (batch.rows.length === 0) {
+      current.replies++;
+      return announce(key, current);
+    }
+    if (batch.bottom >= current.top) {
+      current.replies++;
+      send(`${key}/${current.run}/new${current.newer++}`, batch.rows);
+      current.order.unshift(...ids);
+      current.top = batch.top;
+      return announce(key, current);
+    }
+  }
+  current = open(key);
+  current.replies++;
+  current.top = batch.top;
+  current.bottom = batch.bottom;
+  current.more = batch.more;
+  current.order = ids;
+  send(`${key}/${current.run}/0`, batch.rows);
+  current.batches = 1;
+  announce(key, current);
+}
+
+export function reject(key: string, problem: string) {
+  const current = lists.get(key) ?? open(key);
+  current.replies++;
+  current.problem = problem;
+  announce(key, current);
+}
