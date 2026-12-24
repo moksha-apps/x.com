@@ -177,8 +177,10 @@ private fun RenameSheet(app: App, library: Library, folder: Folder) {
         }
         Unit
     }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     SheetTitle("Rename folder")
-    Field(name, "Folder name", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), Library.NAME_MAX, done = rename) { name = it; problem = "" }
+    Field(name, "Folder name", Modifier.focusRequester(focus).padding(horizontal = 24.dp, vertical = 6.dp), Library.NAME_MAX, done = rename) { name = it; problem = "" }
     Problem(problem)
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), Arrangement.End) { Pill("Save", enabled = name.isNotBlank(), action = rename) }
 }

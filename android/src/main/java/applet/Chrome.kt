@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -101,8 +102,14 @@ fun Drawer(app: App, self: Self?) {
     val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 52.dp, 360.dp)
     app.menuWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
     val away by remember { derivedStateOf { open.value == 0f && !open.isRunning } }
-    if (away) return
-    Box(Modifier.fillMaxSize()) {
+    // Building the menu takes longer than a swipe, so it is made ahead, once the first posts are in, and then only hidden.
+    var made by remember { mutableStateOf(false) }
+    LaunchedEffect(self != null) { if (self != null) { delay(1_500); made = true } }
+    if (away && !made) return
+    Box(Modifier.fillMaxSize().layout { inner, limits ->
+        val placed = inner.measure(limits)
+        layout(placed.width, placed.height) { if (!away) placed.place(0, 0) }
+    }) {
         val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .4f * open.value) }
             .pointerInput(Unit) { detectTapGestures { app.closeMenu() } }.then(drag))
