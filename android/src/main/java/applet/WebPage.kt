@@ -19,7 +19,6 @@ class WebPage(private val session: Session, private val account: Account, privat
     private val lane = Mutex()
     private val wanted = MutableStateFlow(Site.forYou)
     private var tab = ""
-    private var resting = false
     /** The website's own back entries, oldest first. */
     private val trail = ArrayDeque(listOf(Site.forYou.path))
 
@@ -52,15 +51,8 @@ class WebPage(private val session: Session, private val account: Account, privat
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
         val moved = trail.last() == place.path || move(place.path)
         if (!moved || !account.prove()) return@withContext false
-        rest(true)
         // Home's lists share one address, so the website's own tab chooses between them.
         place.path != "/home" || place.list.isEmpty() || choose(place.list)
-    }
-
-    private suspend fun rest(on: Boolean) {
-        if (resting == on) return
-        resting = on
-        actions.rest(on)
     }
 
     /** The website remembers its tab, so it is asked only after a new page or another list. */
@@ -91,7 +83,6 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The website ignored the move, so the address is loaded from the start. Its back entries are then unknown. */
     private suspend fun recover(path: String): Boolean {
         tab = ""
-        resting = false
         trail.clear()
         trail.addLast(path)
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
@@ -100,7 +91,6 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** Shows the real website at [place] until the reader closes it. */
     suspend fun reveal(place: Place, title: String, palette: Palette): Boolean = lane.withLock {
         if (place.path != trail.last() && !move(place.path)) return false
-        if (account.phase == Phase.READY && account.prove()) rest(false)
         account.visiting = true
         val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, color = palette.page.argb(), accent = palette.accent.argb())) }
             catch (_: ClientFailure) { false }
@@ -113,7 +103,6 @@ class WebPage(private val session: Session, private val account: Account, privat
         scope.launch {
             lane.withLock {
                 tab = ""
-                resting = false
                 trail.clear()
                 trail.addLast("")
                 go(wanted.value)

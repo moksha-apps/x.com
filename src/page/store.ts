@@ -2,7 +2,7 @@ import type { PageRuntime } from "@moksha/page";
 import type { Batch, Row } from "./timeline.ts";
 
 /**
- * What the page holds for one list: `home:for-you`, `home:following`, `bookmarks`, `likes` or `post:<id>`.
+ * What the page holds for one list, such as `home:for-you`, `bookmarks` or `post:<id>`.
  * Kotlin reads `batches` replies in order from the `batch` feed under `<list>/<run>/<number>`.
  */
 interface List {
@@ -26,6 +26,18 @@ let page: PageRuntime | null = null;
 
 export function connect(runtime: PageRuntime) {
   page = runtime;
+}
+
+const told = new Map<string, string>();
+
+/** Publishes one record of its own. The same value twice is sent once. */
+export function info(key: string, value: Record<string, unknown>) {
+  const encoded = JSON.stringify(value);
+  if (told.get(key) === encoded) return;
+  told.delete(key);
+  told.set(key, encoded);
+  if (told.size > LISTS_MAX) told.delete(told.keys().next().value!);
+  page?.feed("info", key).set(value);
 }
 
 export const list = (key: string) => lists.get(key);
@@ -55,11 +67,11 @@ export function accept(key: string, batch: Batch) {
   let current = lists.get(key);
   const ids = batch.rows.flatMap(row => (row.post ? [row.post.id] : []));
   if (current?.batches) {
-    if (batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
+    if (batch.append || batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
       current.replies++;
       current.problem = "";
       // The website answered with the same place again, so asking once more would not move on.
-      current.more = batch.more && batch.bottom < current.bottom;
+      current.more = batch.more && (batch.append ? batch.rows.length > 0 : batch.bottom < current.bottom);
       if (batch.rows.length) {
         send(`${key}/${current.run}/${current.batches++}`, batch.rows);
         current.order.push(...ids);

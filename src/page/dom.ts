@@ -1,3 +1,4 @@
+import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
 /** The website's own page for a post: the one status link an article holds outside a quoted post. */
@@ -54,7 +55,12 @@ export function currentList(doc: Document): string {
   if (path === "/i/history" || path === "/i/bookmarks") return "bookmarks";
   if (path === "/i/history/likes") return "likes";
   const post = /^\/\w+\/status\/(\d{1,20})$/.exec(path)?.[1];
-  return post ? `post:${post}` : "";
+  if (post) return `post:${post}`;
+  for (const area of areas) {
+    const key = area.place?.(path, doc);
+    if (key) return key;
+  }
+  return "";
 }
 
 const offsets = new Map<string, Map<string, number>>();

@@ -35,7 +35,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     val post = entry.post
     if (post == null) return Gone(entry)
     val palette = colors
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.show { PostSheet(app, post, from) } }) { app.post(post) }.drawBehind {
+    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }.drawBehind {
         val x = 32.dp.toPx()
         val width = 2.dp.toPx()
         if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
@@ -50,7 +50,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
         Row(Modifier.fillMaxWidth().padding(start = 8.dp)) {
             Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                Byline(post, Modifier.fillMaxWidth()) { app.show { PostSheet(app, post, from) } }
+                Byline(post, Modifier.fillMaxWidth()) { app.options(post, from) }
                 Body(app, live, post)
                 ActionBar(app, live, post, from, Modifier.padding(end = 12.dp))
             }
@@ -209,9 +209,9 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     val quiet = colors.quiet
     Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Act(Icons.Reply, "Reply", post.counts.reply, quiet, Modifier.weight(2f)) { app.reply(post) }
-        Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, Modifier.weight(2f), touched = "setReposted" in mark.busy) { app.show { RepostSheet(app, live, post, from) } }
+        Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, Modifier.weight(2f), touched = "setReposted" in mark.busy) { app.reposting(post, from) }
         Heart(mark, Modifier.weight(2f)) { live.actions.like(post, from) }
-        Act(Icons.Grok, "Explain this post", 0, quiet, Modifier.weight(1f)) { app.reveal(Site.grok, "Grok") }
+        Act(Icons.Grok, "Explain this post", 0, quiet, Modifier.weight(1f)) { app.explain(post) }
         Save(app, live, post, mark, from, 18.dp, Modifier.weight(1f))
         Act(Icons.Share, "Share", 0, quiet, Modifier.width(30.dp)) { app.share(post) }
     }

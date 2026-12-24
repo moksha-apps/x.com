@@ -1,4 +1,5 @@
 import { definePageModule, value } from "@moksha/page";
+import { all } from "./areas/index.ts";
 import { commands } from "./commands.ts";
 import { postEvidence, viewEvidence, writeEvidence } from "./evidence.ts";
 import { account } from "./identity.ts";
@@ -13,7 +14,7 @@ export default definePageModule({
     postEvidence: value(postEvidence),
     viewEvidence: value(viewEvidence),
   },
-  commands,
+  commands: { ...commands, ...all("commands") },
   // Every command names the account it was asked for, so none can run for another.
   allowCommand: (doc, _, args) => {
     const owner = (args as { owner?: unknown } | null)?.owner;

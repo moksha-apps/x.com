@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
-import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
@@ -23,6 +22,12 @@ interface Screen {
     /** The website page that shows the same thing. */
     val address: Place? get() = place
     @Composable fun Draw(app: App, live: Live)
+    /** The page fills the screen, without the bottom bar. */
+    val bare: Boolean get() = false
+    /** The page comes up from the bottom, as the composer does, instead of in from the side. */
+    val rises: Boolean get() = false
+    /** The page lets the one below show through, as a photo does while it is dragged away. It fades in and out. */
+    val clear: Boolean get() = false
     /** Back closes something inside the page first. False when there is nothing to close. */
     fun back(): Boolean = false
     /** The same tab was tapped again at its first page. */
@@ -131,33 +136,6 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     }
 
     suspend fun closeWebsite() { if (away) runCatching { live?.session?.showWebsite(PRIMARY, false) } }
-
-    fun link(span: Span) {
-        when (span.kind) {
-            "mention" -> runCatching { Site.profile(span.to) }.getOrNull()?.let { reveal(it, "@" + span.to) }
-            "tag" -> reveal(Site.search(span.to), span.to)
-            else -> link(span.to)
-        }
-    }
-
-    fun link(address: String) {
-        val inside = Site.inside(address)
-        val post = inside?.list?.substringAfter("post:", "").orEmpty()
-        when {
-            post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], null))
-            inside != null -> reveal(inside, "X")
-            address.startsWith("https://") -> {
-                val session = live?.session ?: return
-                scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
-            }
-        }
-    }
-
-    fun person(handle: String) { runCatching { Site.profile(handle) }.getOrNull()?.let { reveal(it, "@$handle") } }
-
-    // These open X until their screens are native.
-    fun media(post: Post, index: Int) = reveal(Place("${Site.post(post.author.handle, post.id).path}/photo/${index + 1}"), "Post")
-    fun reply(post: Post) = reveal(Site.post(post.author.handle, post.id), "Reply")
 
     fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }

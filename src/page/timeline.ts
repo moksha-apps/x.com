@@ -1,12 +1,15 @@
+import type { Json } from "./area.ts";
+import { all } from "./areas/index.ts";
 import { post, type Post } from "./post.ts";
-
-type Json = Record<string, any>;
 
 /** One line of a timeline, in the website's order. `key` names the occurrence, not the post. */
 export interface Row {
   key: string;
-  kind: "post" | "gone" | "more";
+  /** `post`, `gone`, `more`, `title`, `link`, or what an area's `items` names. */
+  kind: string;
   post?: Post;
+  /** What a row that is not a post shows. */
+  data?: Json;
   /** The row continues the conversation above or below it, so their avatars are joined. */
   above?: boolean;
   below?: boolean;
@@ -20,6 +23,8 @@ export interface Batch {
   top: bigint;
   bottom: bigint;
   more: boolean;
+  /** The website says this continues what it sent before. */
+  append: boolean;
 }
 
 const NODES_MAX = 4_000;
@@ -49,7 +54,10 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
   if (content.__typename === "TimelineTimelineCursor") {
     return /ShowMore/.test(String(content.cursor_type)) ? { key, kind: "more", group } : null;
   }
-  if (content.__typename !== "TimelineTweet") return null;
+  if (content.__typename !== "TimelineTweet") {
+    const item = all("items")[content.__typename]?.(content);
+    return item ? { key, group, ...item } : null;
+  }
   const result = content.tweet_results?.result;
   const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus });
   if (!value) return { key, kind: "gone", group };
@@ -57,6 +65,16 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
   const context = content.social_context?.text;
   if (typeof context === "string" && !value.repostedBy) value.context = context.slice(0, 120);
   return { key, kind: "post", post: value, group };
+}
+
+const text = (value: unknown, max = 160) => (typeof value === "string" ? value.slice(0, max) : "");
+
+function moduleRows(list: unknown, key: string, focus: string): Row[] {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item: Json) => {
+    const row = line(item?.item?.itemContent ?? item?.item, String(item?.entry_id ?? ""), key, focus);
+    return row && row.key ? [row] : [];
+  });
 }
 
 function entryRows(entry: Json, focus: string): Row[] {
@@ -67,16 +85,18 @@ function entryRows(entry: Json, focus: string): Row[] {
     const row = line(content.itemContent ?? content, key, key, focus);
     return row ? [row] : [];
   }
-  const rows = content.items.flatMap((item: Json) => {
-    const row = line(item?.item?.itemContent ?? item?.item, String(item?.entry_id ?? ""), key, focus);
-    return row && row.key ? [row] : [];
-  }) as Row[];
+  const rows = moduleRows(content.items, key, focus);
   if (/Conversation/.test(String(content.display_type)) || /conversation/.test(key)) {
     rows.forEach((row, index) => {
       if (index > 0) row.above = true;
       if (index < rows.length - 1) row.below = true;
     });
   }
+  if (rows.length === 0) return rows;
+  const title = text(content.header?.text);
+  if (title) rows.unshift({ key: `${key}-title`, kind: "title", group: key, data: { text: title } });
+  const link = text(content.footer?.text);
+  if (link) rows.push({ key: `${key}-link`, kind: "link", group: key, data: { text: link, to: text(content.footer.landing_url?.url, 600) } });
   return rows;
 }
 
@@ -90,6 +110,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   let bottom = 0n;
   let more = false;
   let known = false;
+  let append = false;
   const add = (entry: Json) => {
     const at = position(entry.sort_index);
     if (at > top) top = at;
@@ -111,11 +132,19 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     switch (step.__typename) {
       case "TimelinePinEntry": known = true; if (step.entry) add(step.entry); break;
       case "TimelineAddEntries": known = true; (step.entries ?? []).forEach(add); break;
+      case "TimelineAddToModule":
+        known = append = true;
+        rows.push(...moduleRows(step.module_items, String(step.module_entry_id ?? ""), focus));
+        break;
+      case "TimelineReplaceEntry":
+        known = append = true;
+        if (step.entry) add(step.entry);
+        break;
       case "TimelineTerminateTimeline": if (step.direction !== "Top") more = false; break;
     }
   }
   if (!known) return null;
   // A reply with a cursor and no posts is how the website ends a list.
   if (rows.length === 0) more = false;
-  return { rows, top, bottom, more };
+  return { rows, top, bottom, more, append };
 }

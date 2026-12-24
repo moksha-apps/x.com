@@ -80,8 +80,8 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
                 }
                 Label("@${post.author.handle}", size = 15, color = colors.quiet, lines = 1)
             }
-            if (!post.author.following && post.author.id != live.account.self?.id) Pill("Follow", height = 32.dp) { app.person(post.author.handle) }
-            Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.show { PostSheet(app, post, place) } }
+            if (!post.author.following && post.author.id != live.account.self?.id) Pill("Follow", height = 32.dp) { app.follow(post.author) }
+            Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.options(post, place) }
         }
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (post.text.isNotEmpty()) Linked(post, 17, 23f, Modifier.padding(top = 10.dp).fillMaxWidth(), open = app::link)
@@ -98,7 +98,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.weight(1f), 21.dp) { app.reply(post) }
                 Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.quiet, Modifier.weight(1f), 21.dp, "setReposted" in mark.busy) {
-                    app.show { RepostSheet(app, live, post, place) }
+                    app.reposting(post, place)
                 }
                 Heart(mark, Modifier.weight(1f), 21.dp) { live.actions.like(post, place) }
                 Save(app, live, post, mark, place, 21.dp, Modifier.weight(1f), count = true)
@@ -109,7 +109,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Relevant", size = 15, color = colors.strong, weight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            if (post.counts.quote > 0) Row(Modifier.fillMaxHeight().clickable(role = Role.Button) { app.reveal(Place(place.path + "/quotes"), "Quotes") }, verticalAlignment = Alignment.CenterVertically) {
+            if (post.counts.quote > 0) Row(Modifier.fillMaxHeight().clickable(role = Role.Button) { app.quotes(post) }, verticalAlignment = Alignment.CenterVertically) {
                 Label("View quotes", size = 15, color = colors.quiet)
                 Icon(Icons.Right, colors.quiet, size = 16.dp)
             }

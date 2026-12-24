@@ -11,7 +11,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import android.text.format.DateFormat
 import java.text.SimpleDateFormat
@@ -67,7 +66,7 @@ class Post(val id: String, val author: Author, val at: Long, val text: String, v
 }
 
 @Immutable
-class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String)
+class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String, val data: JSONObject? = null)
 
 /**
  * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
@@ -102,7 +101,7 @@ object Read {
         val record = JSONObject(json)
         val value = record.optJSONObject("value") ?: record
         Entry(id, value.optString("kind"), value.optJSONObject("post")?.let(::post), value.optBoolean("above"),
-            value.optBoolean("below"), value.optString("group"))
+            value.optBoolean("below"), value.optString("group"), value.optJSONObject("data"))
     }
 
     fun post(json: JSONObject): Post {
@@ -124,7 +123,7 @@ object Read {
             noReplies = json.optBoolean("noReplies"))
     }
 
-    private fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
+    fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
         json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"))
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)

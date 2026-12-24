@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +70,7 @@ class HomeScreen : Screen {
                         Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
                     }
                     Box(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { scope.launch { top(app) } }, Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp, label = "X") }
-                    Tap(Icons.PersonAdd, "Find people") { app.reveal(Place("/i/connect_people"), "Connect") }
+                    Tap(Icons.PersonAdd, "Find people") { app.suggestions() }
                 }
                 Tabs(app, scope)
             }
@@ -97,7 +96,7 @@ class HomeScreen : Screen {
                     Label(list.label, size = 16, color = if (chosen) colors.strong else colors.quiet, weight = FontWeight.Bold, lines = 1)
                 }
             }
-            Tap(Icons.Plus, "Manage timelines", Modifier.width(52.dp), colors.quiet, 20.dp) { app.reveal(Site.forYou, "Timelines") }
+            Tap(Icons.Plus, "Manage timelines", Modifier.width(52.dp), colors.quiet, 20.dp) { app.timelines() }
         }
     }
 

@@ -19,7 +19,7 @@ object Site {
     val explore = Place("/explore")
     val grok = Place("/i/grok")
     val notifications = Place("/notifications")
-    val chat = Place("/messages")
+    val chat = Place("/i/chat")
     val compose = Place("/compose/post")
     val settings = Place("/settings")
 

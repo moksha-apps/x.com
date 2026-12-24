@@ -1,23 +1,15 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
+import { variable, type Area } from "./area.ts";
+import { all, areas } from "./areas/index.ts";
 import { accept, reject } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { setBadges, setSelf } from "./self.ts";
 import { settle } from "./evidence.ts";
 
-type Reader = (response: NetResponse, data: any) => void;
-
-/** The website puts GET variables in the address. Only the value a list is named by is read. */
-function variable(response: NetResponse, name: string): string {
-  try {
-    const value = JSON.parse(new URL(response.url, "https://x.com").searchParams.get("variables") ?? "{}")[name];
-    return typeof value === "string" ? value : "";
-  } catch { return ""; }
-}
-
 const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
 
-/** The list a reply belongs to, by operation name. A later screen adds its own line here. */
-const LISTS: Record<string, (response: NetResponse) => { key: string; focus?: string } | null> = {
+/** The lists every part shares. The other parts name theirs in `areas`. */
+const lists: NonNullable<Area["lists"]> = {
   HomeTimeline: () => ({ key: "home:for-you" }),
   HomeLatestTimelineQuery: () => ({ key: "home:following" }),
   HomeLatestTimeline: () => ({ key: "home:following" }),
@@ -30,24 +22,24 @@ const LISTS: Record<string, (response: NetResponse) => { key: string; focus?: st
 };
 
 /** Replies that are not lists. */
-const VALUES: Record<string, Reader> = {
-  viewerQuery: (_, data) => setSelf(data),
-  fetchNotificationBadgeCountsQuery: (_, data) => setBadges(data),
+const values: NonNullable<Area["values"]> = {
+  viewerQuery: data => setSelf(data),
+  fetchNotificationBadgeCountsQuery: data => setBadges(data),
 };
 
 const operation = (url: string) => /\/graphql\/[^/]+\/(\w+)/.exec(url)?.[1] ?? "";
 
 function read(response: NetResponse) {
   const name = operation(response.url);
-  const target = LISTS[name]?.(response);
-  const value = VALUES[name];
+  const target = (lists[name] ?? all("lists")[name])?.(response);
+  const value = values[name] ?? all("values")[name];
   if (!target && !value) return;
   let data: any = null;
   if (response.status === 200) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
   if (value) {
-    if (data?.data) value(response, data.data);
+    if (data?.data) value(data.data, response);
     return;
   }
   if (!target) return;
@@ -60,7 +52,13 @@ export function startNetwork(page: PageRuntime) {
   page.net.tap(["/graphql/"], response => {
     try { read(response); } catch (error) { console.warn("X: a reply did not read", operation(response.url), error); }
   });
-  // Only these operations carry their request here, to tell which post they changed.
+  // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "UnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
-    "/DeleteBookmark", "/CreateRetweet", "UnretweetMutation", "/DeleteRetweet"], settle, { requestBody: true });
+    "/DeleteBookmark", "/CreateRetweet", "UnretweetMutation", "/DeleteRetweet",
+    ...areas.flatMap(area => area.writes ?? [])], settle, { requestBody: true });
+}
+
+/** Pictures are held back while the website is hidden. The composer needs them, since a chosen photo is one too. */
+export function images(page: PageRuntime, on: boolean) {
+  page.net.block({ types: on ? ["font"] : ["image", "font"] });
 }

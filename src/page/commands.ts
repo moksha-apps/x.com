@@ -1,15 +1,8 @@
 import type { Command, CommandContext } from "@moksha/page";
 import { articles, control, currentList, locate, offsetOf, pressed } from "./dom.ts";
 import { begin, settled } from "./evidence.ts";
-import { quiet, wake } from "./quiet.ts";
+import { pick, type Call } from "./area.ts";
 import { list } from "./store.ts";
-
-/** Fields the host adds to every command. */
-interface Call {
-  target: string;
-  submissionId: string;
-  attemptId: string;
-}
 
 interface Toggle extends Call {
   id: string;
@@ -28,7 +21,7 @@ function toggle(action: string, proofs: { on: (data: any, id: string) => boolean
       steps: [{ op: "click", target: locate(document, action, button) }],
       guard: (element: Element | null) => {
         if (element !== control(document, args.id, action) || !element || pressed(element) !== now) return false;
-        begin({ ...pick(args), post: args.id, proof: args.on ? proofs.on : proofs.off });
+        begin({ ...pick(args), names: args.id, proof: args.on ? proofs.on : proofs.off });
         return true;
       },
       until: answered(document, action, args),
@@ -55,8 +48,6 @@ function answered(doc: Document, action: string, args: Toggle) {
   };
 }
 
-const pick = ({ target, submissionId, attemptId }: Call) => ({ target, submissionId, attemptId });
-
 export const commands: Record<string, Command> = {
   setLiked: toggle("like", {
     on: data => data?.favorite_tweet === "Done",
@@ -81,16 +72,13 @@ export const commands: Record<string, Command> = {
         if (!element || !trigger || pressed(trigger) !== now) return false;
         if (completed === 0) return element === trigger;
         if (element.closest('[role="menu"]')?.getAttribute("aria-labelledby") !== trigger.id) return false;
-        begin({ ...pick(args), post: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
+        begin({ ...pick(args), names: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
         return true;
       },
       until: answered(document, "retweet", args),
       deadlineMs: 14_000,
     };
   },
-
-  /** Whether the hidden page may go undrawn. */
-  rest: ({ document }, { on }: { on: boolean }) => { (on ? quiet : wake)(document); return { satisfied: true }; },
 
   /** Brings a post the website has removed from the page back into it. */
   position: ({ document }, { id }: { id: string }) => {

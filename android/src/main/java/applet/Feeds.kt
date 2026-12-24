@@ -35,10 +35,15 @@ class Listing(val key: String) {
     internal var newer = 0
 }
 
+/** One record the website keeps, such as a profile header. Null until it has been read. */
+@Stable
+class Info(val key: String) { var value by mutableStateOf<JSONObject?>(null) }
+
 /** Reads the website's lists into memory. A list is followed for as long as the applet runs, or until [forget]. */
 class Feeds(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
     private val listings = HashMap<String, Listing>()
     private val watches = HashMap<String, Job>()
+    private val infos = HashMap<String, Info>()
     private val marks = HashMap<String, Mark>()
     private val posts = HashMap<String, Post>()
     private val reading = Semaphore(2)
@@ -61,10 +66,19 @@ class Feeds(private val session: Session, private val account: Account, private 
         listings.remove(key)
     }
 
+    /** A record published with `info(key, …)` on the page. Followed until [drop]. */
+    fun info(key: String): Info = infos.getOrPut(key) { Info(key).also { info -> watches["info $key"] = scope.launch { watch(info) } } }
+
+    fun drop(key: String) {
+        watches.remove("info $key")?.cancel()
+        infos.remove(key)
+    }
+
     fun clear() {
         watches.values.forEach { it.cancel() }
         watches.clear()
         listings.clear()
+        infos.clear()
         home.clear()
         marks.clear()
         posts.clear()
@@ -84,6 +98,15 @@ class Feeds(private val session: Session, private val account: Account, private 
                     val value = (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value") ?: return@collectLatest
                     update(listing, value)
                 }
+            }
+        } catch (_: ClientFailure) { /* The next proof opens it again. */ }
+    }
+
+    private suspend fun watch(info: Info) = account.proof.collectLatest { proof ->
+        if (proof == 0L) return@collectLatest
+        try {
+            session.observe(query("info", info.key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
+                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let { info.value = it } }
             }
         } catch (_: ClientFailure) { /* The next proof opens it again. */ }
     }

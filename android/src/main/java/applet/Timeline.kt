@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -33,8 +34,19 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
 
 fun LazyListScope.posts(app: App, live: Live, rows: List<Entry>, place: Place) =
     items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
-        if (row.kind == "more") ShowReplies(row) { place.path.let { app.reveal(place, "Post") } } else PostRow(app, live, row, place)
+        OneRow(app, live, row, place)
     }
+
+/** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
+@Composable
+private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.kind) {
+    "post", "gone" -> PostRow(app, live, row, place)
+    "more" -> ShowReplies(row) { app.reveal(place, "Post") }
+    "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
+    "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.link(ORIGIN + row.data?.optString("to").orEmpty().removePrefix("https://x.com")) }
+        .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
+    else -> Unit
+}
 
 @Composable
 private fun ShowReplies(row: Entry, open: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = open)) {

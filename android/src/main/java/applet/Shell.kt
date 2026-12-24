@@ -49,21 +49,25 @@ private fun Signed(app: App, live: Live) {
                 key(page) {
                     val upper = index == pages.lastIndex && pages.size > 1
                     val under = index < pages.lastIndex
-                    val away by remember(under) { derivedStateOf { under && visits.leaving == null && visits.cover.value == 1f } }
+                    val away by remember(under, pages.last()) { derivedStateOf { under && !pages.last().clear && visits.leaving == null && visits.cover.value == 1f } }
                     Box(Modifier.fillMaxSize().graphicsLayer {
-                        if (upper) translationX = (1f - visits.cover.value) * size.width
-                        else if (under) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!away) drawContent() }.then(if (away) Modifier.clearAndSetSemantics { } else Modifier).background(colors.page)) { page.Draw(app, live) }
+                        if (upper && page.clear) alpha = visits.cover.value
+                        else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
+                        else if (upper) translationX = (1f - visits.cover.value) * size.width
+                        else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
+                    }.drawWithContent { if (!away) drawContent() }.then(if (away) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { page.Draw(app, live) }
                 }
             }
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
-        Compose(app)
-        Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-            BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() })
+        if (!visits.top.bare) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
+        if (!visits.top.bare) {
+            Compose(app)
+            Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() })
+            }
+            Drawer(app, live.account.self)
         }
-        Drawer(app, live.account.self)
         SheetHost(app)
         if (live.account.covered) Box(Modifier.fillMaxSize().background(colors.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
     }
@@ -75,7 +79,7 @@ private fun Compose(app: App) {
     if (app.visits.stack.size > 1) return
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 16.dp, bottom = BarHeight + 16.dp), Alignment.BottomEnd) {
         Box(Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, CircleShape).size(56.dp).clip(CircleShape).background(colors.action)
-            .clickable(role = Role.Button) { app.reveal(Site.compose, "New post") }.semantics { contentDescription = "New post" }, Alignment.Center) {
+            .clickable(role = Role.Button) { app.compose() }.semantics { contentDescription = "New post" }, Alignment.Center) {
             Icon(Icons.Plus, colors.onAction, size = 24.dp)
         }
     }

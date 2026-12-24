@@ -1,0 +1,60 @@
+package applet
+
+import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.runtime.WebsiteSheet
+import kotlinx.coroutines.launch
+
+/*
+ * Every way from one part of the applet into another. A part that gets its screen changes its own function here from
+ * `reveal`, which shows X itself, to `open`. Callers stay as they are.
+ */
+
+// People
+fun App.person(handle: String) { site { Site.profile(handle) }?.let { reveal(it, "@$handle") } }
+fun App.suggestions() = reveal(Place("/i/connect_people"), "Connect")
+fun App.follow(author: Author) = person(author.handle)
+
+// Discover
+fun App.search(words: String) = reveal(Site.search(words), words)
+
+// Actions
+fun App.options(post: Post, from: Place) = show { PostSheet(this@options, post, from) }
+fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
+fun App.quotes(post: Post) = reveal(Place(Site.post(post.author.handle, post.id).path + "/quotes"), "Quotes")
+
+// Media
+fun App.media(post: Post, index: Int) = reveal(Place("${Site.post(post.author.handle, post.id).path}/photo/${index + 1}"), "Post")
+
+// Writing
+fun App.compose() = reveal(Site.compose, "New post")
+fun App.reply(post: Post) = reveal(Site.post(post.author.handle, post.id), "Reply")
+fun App.quote(post: Post) = reveal(Site.post(post.author.handle, post.id), "Quote")
+
+// Feed
+fun App.timelines() = reveal(Site.forYou, "Timelines")
+fun App.explain(post: Post) = reveal(Site.grok, "Grok")
+
+// Places
+fun App.settings() = reveal(Site.settings, "Settings")
+
+// Links
+fun App.link(span: Span) = when (span.kind) {
+    "mention" -> person(span.to)
+    "tag" -> search(span.to)
+    else -> link(span.to)
+}
+
+fun App.link(address: String) {
+    val inside = Site.inside(address)
+    val post = inside?.list?.substringAfter("post:", "").orEmpty()
+    when {
+        post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], null))
+        inside != null -> person(inside.path.drop(1))
+        address.startsWith("https://") -> {
+            val session = live?.session ?: return
+            scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
+        }
+    }
+}
+
+private fun site(find: () -> Place) = runCatching(find).getOrNull()

@@ -109,7 +109,7 @@ private fun Step(text: String, end: @Composable RowScope.() -> Unit) = Column(Mo
 @Composable
 private fun Excerpt(app: App, item: Saved) {
     val post = item.post
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.show { PostSheet(app, post, Site.bookmarks) } }) { app.open(PostScreen(post.id, post.author.handle, null)) }
+    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.options(post, Site.bookmarks) }) { app.open(PostScreen(post.id, post.author.handle, null)) }
         .padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row {
             if (post.author.name.isNotEmpty()) Label(post.author.name + " ", Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)

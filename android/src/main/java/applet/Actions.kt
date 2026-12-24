@@ -1,7 +1,6 @@
 package applet
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.Codec
@@ -25,9 +24,12 @@ enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
  * A toggle such as Like shows at once, then runs in the background. The website is asked first what the button says,
  * so a post that is already as wanted, or is not on the page, never becomes a write. A write whose answer was lost is
  * never sent again: the reader is told and can check on X.
+ *
+ * Each part of the applet adds its own actions as extensions in its own file, over [write], [submit], [view] and [revision].
+ * [submit] and [view] act on the page the website shows now, so call them inside [WebPage.at].
  */
-class Actions(private val session: Session, private val account: Account, private val web: WebPage, private val feeds: Feeds,
-              private val journal: Journal, private val scope: CoroutineScope, private val tell: (String, String?, () -> Unit) -> Unit,
+class Actions(val session: Session, private val account: Account, val web: WebPage, val feeds: Feeds,
+              private val journal: Journal, val scope: CoroutineScope, val tell: (String, String?, () -> Unit) -> Unit,
               private val check: (Post) -> Unit) {
     private class Wish(var on: Boolean, var job: Job?) { val done = mutableListOf<Pair<Boolean, (Outcome) -> Unit>>() }
     private val wishes = HashMap<String, Wish>()
@@ -83,7 +85,7 @@ class Actions(private val session: Session, private val account: Account, privat
             try {
                 while (wish.on != held) {
                     val next = wish.on
-                    result = write(post, command, button, next, from)
+                    result = press(post, command, button, next, from)
                     if (result != Outcome.DONE) break
                     held = next
                 }
@@ -100,7 +102,7 @@ class Actions(private val session: Session, private val account: Account, privat
         }
     }
 
-    private suspend fun write(post: Post, command: String, button: String, on: Boolean, from: Place): Outcome {
+    private suspend fun press(post: Post, command: String, button: String, on: Boolean, from: Place): Outcome {
         val places = listOf(from, Site.post(post.author.handle, post.id)).distinct()
         for (place in places) {
             val result = web.at(place) {
@@ -128,8 +130,12 @@ class Actions(private val session: Session, private val account: Account, privat
         return 0
     }
 
+    /** One write that is not a button of a post, with the website brought to [place] first. */
+    suspend fun write(command: String, target: String, args: JSONObject, place: Place): Outcome =
+        web.at(place) { submit(command, target, args) } ?: Outcome.FAILED
+
     /** Sends one write once. Its identity is stored first, so a restart can still learn how it ended. */
-    private suspend fun submit(command: String, target: String, args: JSONObject): Outcome {
+    suspend fun submit(command: String, target: String, args: JSONObject): Outcome {
         val owner = account.self?.id ?: return Outcome.FAILED
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
@@ -146,7 +152,7 @@ class Actions(private val session: Session, private val account: Account, privat
     }
 
     /** Moves the website without changing anything there, so a lost answer needs no care. */
-    private suspend fun view(command: String, target: String, args: JSONObject): Boolean {
+    suspend fun view(command: String, target: String, args: JSONObject): Boolean {
         val owner = account.self?.id ?: return false
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
@@ -155,11 +161,9 @@ class Actions(private val session: Session, private val account: Account, privat
         return status == "confirmed"
     }
 
-    private suspend fun revision(command: String, target: String): String =
+    /** The evidence for [target] now: a write's last answer, or what an area's `views` says. Empty when unknown. */
+    suspend fun revision(command: String, target: String): String =
         try { session.actionRevision(PRIMARY, command, target) } catch (_: ClientFailure) { "" }
-
-    /** The page is not drawn while it is hidden, so it is told when to rest, and before it is shown. */
-    suspend fun rest(on: Boolean) { view("rest", "rest page", JSONObject().put("on", on)) }
 
     suspend fun selectTab(list: String): Boolean {
         val target = "tab $list"

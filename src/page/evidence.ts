@@ -1,4 +1,5 @@
 import type { NetResponse } from "@moksha/page";
+import { all } from "./areas/index.ts";
 import { control, currentList, pressed } from "./dom.ts";
 import { list } from "./store.ts";
 
@@ -7,9 +8,10 @@ export interface Attempt {
   target: string;
   submissionId: string;
   attemptId: string;
-  post: string;
+  /** What the request must name: the id of a post, or a check of its variables. */
+  names: string | ((variables: Record<string, any>) => boolean);
   /** The reply field that proves it, and the value the field must have. */
-  proof: (data: any, post: string) => boolean;
+  proof: (data: any, id: string, reply: any) => boolean;
   startedAt: number;
 }
 
@@ -32,23 +34,26 @@ export function begin(attempt: Omit<Attempt, "startedAt">) {
 
 export const settled = (submissionId: string) => [...entries.values()].some(entry => entry.submissionId === submissionId);
 
-function requested(body: string | undefined): string {
-  try {
-    const variables = JSON.parse(body ?? "").variables ?? {};
-    const id = variables.tweetId ?? variables.tweet_id ?? variables.source_tweet_id ?? variables.sourceTweetId;
-    return typeof id === "string" ? id : "";
-  } catch { return ""; }
+/** The variables of a GraphQL request, or the fields of an older form request. */
+function variables(body = ""): Record<string, any> {
+  try { return JSON.parse(body).variables ?? {}; } catch { return Object.fromEntries(new URLSearchParams(body)); }
 }
 
-/** Records an answer only when it names the same post and was sent after the click. */
+function named(attempt: Attempt, body: string | undefined): boolean {
+  const sent = variables(body);
+  if (typeof attempt.names === "function") return attempt.names(sent);
+  return attempt.names === (sent.tweetId ?? sent.tweet_id ?? sent.source_tweet_id ?? sent.sourceTweetId);
+}
+
+/** Records an answer only when it names the same thing and was sent after the click. */
 export function settle(response: NetResponse) {
   const attempt = active;
-  if (!attempt || response.method !== "POST" || requested(response.requestBody) !== attempt.post) return;
+  if (!attempt || response.method !== "POST" || !named(attempt, response.requestBody)) return;
   if (response.sentAt !== undefined && response.sentAt < attempt.startedAt - 50) return;
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
   const refused = Array.isArray(reply?.errors) && reply.errors.length > 0;
-  const accepted = response.status === 200 && !refused && attempt.proof(reply?.data, attempt.post);
+  const accepted = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
   if (!accepted && !refused && response.status !== 403) return;
   active = null;
   floor = Math.max(Date.now(), floor + 1);
@@ -74,7 +79,8 @@ export function viewEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
   const [kind, name] = [target.slice(0, target.indexOf(" ")), target.slice(target.indexOf(" ") + 1)];
-  const revision = kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0 : kind === "tab" && currentList(doc) === name ? 1 : 0;
+  const revision = kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0 
+    : kind === "tab" ? Number(currentList(doc) === name) : all("views")[kind]?.(doc, name) ?? 0;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
 }
 

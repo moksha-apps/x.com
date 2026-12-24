@@ -1,8 +1,8 @@
 import { feed, readBatch, type PageRuntime } from "@moksha/page";
 import { noteOffsets } from "./dom.ts";
 import { viewer } from "./identity.ts";
-import { startNetwork } from "./network.ts";
-import { wake } from "./quiet.ts";
+import { areas } from "./areas/index.ts";
+import { images, startNetwork } from "./network.ts";
 import { publishSelf } from "./self.ts";
 import { connect } from "./store.ts";
 
@@ -12,13 +12,15 @@ export const feeds = {
   self: feed({ shape: "value" }),
   timeline: feed({ shape: "value", keyed: true }),
   batch: feed({ keyed: true }),
+  /** One record of its own, such as a profile header, under a key the reader of it chooses. */
+  info: feed({ shape: "value", keyed: true }),
 };
 
 /** Runs once per document. X never reloads on its own moves, so this lasts for the visit. */
 export function start(page: PageRuntime) {
   if (page.location.origin !== "https://x.com") return;
   connect(page);
-  page.net.block({ types: ["image", "font"] });
+  images(page, false);
   page.net.holdMedia(true);
   startNetwork(page);
 
@@ -28,8 +30,8 @@ export function start(page: PageRuntime) {
     const next = current ? "ready" : current === false ? "signin" : "pending";
     if (next !== phase) page.feed("session").set({ phase: phase = next });
     if (current) publishSelf(page);
-    else if (current === false) wake(page.document);
     noteOffsets(page.document);
+    if (current) for (const area of areas) area.look?.(page);
   };
   const batch = readBatch(look, 120, 400);
   page.onDocument(() => {
