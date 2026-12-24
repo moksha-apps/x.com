@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,8 +36,11 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val below = if (middle >= 0) rows.subList(middle + 1, rows.size) else emptyList()
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-        BoxWithConstraints(Modifier.fillMaxSize().background(colors.page)) {
-            val rest = maxHeight * .7f
+        val rest = (LocalConfiguration.current.screenHeightDp * .7f).dp
+        // The reply field waits one frame, so the post itself answers the tap sooner.
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { withFrameNanos { }; settled = true }
+        Box(Modifier.fillMaxSize().background(colors.page)) {
             val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
             LaunchedEffect(listing, near, rows.size, listing.loading, listing.problem) {
                 if (near && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
@@ -55,7 +59,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 if (above.isNotEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
             }
             Box(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding()) { TopBar(app, "Post") { } }
-            if (main != null) Capsule(app, live, main, bottom)
+            if (main != null && settled) Capsule(app, live, main, bottom)
         }
     }
 }
