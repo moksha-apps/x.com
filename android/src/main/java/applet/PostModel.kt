@@ -11,7 +11,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,11 +31,12 @@ class Author(val id: String, val name: String, val handle: String, val avatar: S
 @Immutable
 class Words(val text: String, val spans: List<Span>) {
     private var styled: AnnotatedString? = null
-    private var styledFor = Color.Unspecified
+    private var styledFor: Any? = null
 
     /** The text with its links coloured. Kept, because a list asks for it again on every return to a row. */
-    fun styled(link: Color): AnnotatedString {
-        styled?.takeIf { styledFor == link }?.let { return it }
+    fun styled(link: Color, underline: Boolean = false, tail: String = ""): AnnotatedString {
+        val look = Triple(link, underline, tail)
+        styled?.takeIf { styledFor == look }?.let { return it }
         return buildAnnotatedString {
             append(text)
             for (span in spans) {
@@ -41,10 +44,11 @@ class Words(val text: String, val spans: List<Span>) {
                 addStyle(when (span.kind) {
                     "bold" -> SpanStyle(fontWeight = FontWeight.Bold)
                     "italic" -> SpanStyle(fontStyle = FontStyle.Italic)
-                    else -> SpanStyle(link)
+                    else -> SpanStyle(link, textDecoration = if (underline) TextDecoration.Underline else null)
                 }, span.start, span.end)
             }
-        }.also { styled = it; styledFor = link }
+            if (tail.isNotEmpty()) withStyle(SpanStyle(link)) { append(if (text.endsWith("…")) " $tail" else "… $tail") }
+        }.also { styled = it; styledFor = look }
     }
 
     fun linkAt(offset: Int) = spans.find { it.to.isNotEmpty() && offset >= it.start && offset < it.end }
@@ -58,7 +62,26 @@ class Media(val type: String, val image: String, val width: Int, val height: Int
 class Reel(val url: String, val size: Int)
 
 @Immutable
-class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean)
+class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean, val ratio: Float)
+
+/** [chosen] is the reader's own choice, counted from 1. It is 0 before they vote. */
+@Immutable
+class Ballot(val choices: List<Choice>, val ends: Long, val final: Boolean, val chosen: Int) {
+    @Immutable
+    class Choice(val label: String, val count: Long, val image: String)
+}
+
+/** The front of an article: what a post shows of it. */
+@Immutable
+class Cover(val title: String, val image: String, val preview: String)
+
+/** What readers added to a post. [id] names it on X. */
+@Immutable
+class Note(val id: String, val words: Words)
+
+/** A post in the reader's language. [from] is the code of the language it was written in. */
+@Immutable
+class Translation(val from: String, val words: Words, val more: Boolean)
 
 @Immutable
 class Span(val start: Int, val end: Int, val kind: String, val to: String)
@@ -70,8 +93,8 @@ class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long,
 @Immutable
 class Post(val id: String, val author: Author, val at: Long, val words: Words, val more: Boolean,
            val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
-           val quote: Post?, val quoteGone: Boolean, val card: Card?, val replyTo: String, val repostedBy: String,
-           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean,
+           val quote: Post?, val quoteGone: Boolean, val card: Card?, val poll: Ballot?, val article: Cover?, val translation: Translation?, val replyTo: String, val repostedBy: String,
+           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String) {
     val text get() = words.text
 }
@@ -105,6 +128,10 @@ class Mark {
     var kept by mutableStateOf(false)
     /** Who can reply, in X's words. Empty when X uses a name this version does not know. */
     var audience by mutableStateOf(EVERYONE)
+    /** The choice the reader made in the post's poll, or 0. */
+    var vote by mutableStateOf(0)
+    /** The reader wants the author's own words and not X's translation. */
+    var original by mutableStateOf(false)
 
     fun said(on: Boolean) { saved = on; known = true }
 
@@ -115,6 +142,8 @@ class Mark {
         if ("setConversationMuted" !in busy) quieted = post.quieted
         if ("setPinned" !in busy) kept = post.kept
         if ("setAudience" !in busy) audience = audience(post.audience)
+        // Nobody can take a vote back, so an older answer does not either.
+        if ("votePoll" !in busy) post.poll?.let { if (it.chosen > 0) vote = it.chosen }
     }
 }
 
@@ -142,9 +171,14 @@ object Read {
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
                 it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
-            card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large")) },
+            card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
+                it.optDouble("ratio", 1.91).toFloat()) },
+            poll = json.optJSONObject("poll")?.let { Ballot(it.optJSONArray("choices").items { one -> Ballot.Choice(one.optString("label"), one.optLong("count"), one.optString("image")) },
+                it.optLong("ends"), it.optBoolean("final"), it.optInt("chosen")) },
+            article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview")) },
+            translation = json.optJSONObject("translation")?.let { Translation(it.optString("from"), words(it), it.optBoolean("more")) },
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), pinned = json.optBoolean("pinned"),
-            ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optString("note"),
+            ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
             quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"))
     }

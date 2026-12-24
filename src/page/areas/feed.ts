@@ -1,4 +1,5 @@
 import type { Command, NetResponse, Step } from "@moksha/page";
+import { article, embed } from "../article.ts";
 import { first, pick, variable, type Area, type Call, type Json } from "../area.ts";
 import { articles, byText, covered, currentList, homeTabs, live } from "../dom.ts";
 import { begin, settled } from "../evidence.ts";
@@ -88,6 +89,16 @@ const closeSheet: Step = { op: "click", target: inSheet('button[aria-label="Clos
 const showTimelines: Command<Call & { on: boolean }> = ({ document }, { on }) =>
   !!sheet(document) === on ? { satisfied: true } : { steps: [on ? openSheet : closeSheet], until: () => !!sheet(document) === on, deadlineMs: on ? 2_500 : 5_000 };
 
+const GROK = /^\/i\/(jf\/)?grok/;
+const EXPLAIN = 'article button[aria-label="Explain this post"]';
+
+/** Presses X's own button on a post. X then goes to Grok, or first asks the reader to link their account to it. */
+const showExplain: Command<Call & { id: string }> = ({ document }, { id }) => {
+  const nth = [...document.querySelectorAll(EXPLAIN)].findIndex(button => articles(document).get(id)?.contains(button));
+  if (nth < 0) throw new Error("The button is not on the page");
+  return { steps: [{ op: "click", target: { css: EXPLAIN, nth } }], until: () => GROK.test(document.location.pathname), deadlineMs: 5_000 };
+};
+
 /** Adds a tab to Home or takes it away, with the button X has for it in its sheet. */
 const setTimeline: Command<Call & { id: string; kind: string; name: string; on: boolean }> = ({ document }, args) => {
   const change = inSheet(`button[aria-label=${JSON.stringify(`${args.on ? "Pin" : "Unpin"} ${args.name}`)}]`);
@@ -106,6 +117,29 @@ const setTimeline: Command<Call & { id: string; kind: string; name: string; on: 
           proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
         });
       }
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 14_000,
+  };
+};
+
+const CHOICES = '[role="radiogroup"][aria-label="Poll options"] button[role="radio"]';
+
+/** Casts the one vote a reader has in a poll. X lets nobody change it or take it back. */
+const votePoll: Command<Call & { id: string; choice: number }> = ({ document }, args) => {
+  const find = () => [...(articles(document).get(args.id)?.querySelectorAll(CHOICES) ?? [])][args.choice - 1];
+  const button = find();
+  if (!button) throw new Error("The poll takes no vote");
+  return {
+    steps: [{ op: "click", target: { css: CHOICES, nth: [...document.querySelectorAll(CHOICES)].indexOf(button) } }],
+    guard: (element: Element | null) => {
+      if (!element || element !== find()) return false;
+      begin({
+        ...pick(args),
+        names: sent => sent["twitter:long:original_tweet_id"] === args.id && sent["twitter:string:selected_choice"] === String(args.choice),
+        proof: (_data, _id, reply) => reply?.card?.binding_values?.selected_choice?.string_value === String(args.choice),
+      });
       return true;
     },
     until: () => settled(args.submissionId),
@@ -136,12 +170,15 @@ export const feed: Area = {
     return id && ABOUT[part] ? `${ABOUT[part]}:${id}` : "";
   },
   values: {
+    ArticleByTweetId: (data, response) => article(variable(response, "restId"), data.tweet_result_by_rest_id?.result),
+    articleReaderModeByTweetIdQuery: (data, response) => article(variable(response, "restId"), data.tweet_result_by_rest_id?.result),
+    TweetResultByRestId: data => embed(data.tweet_result_by_rest_id?.result),
     pinnedTimelinesManagementSheetQuery: data => {
       info("offers", { pinned: offers(data.pinned_timelines?.pinned_timelines), all: offers(data.pinnable_timelines?.pinnable_timelines) });
     },
   },
-  writes: ["/pinButtonMutation", "/unpinButtonMutation"],
-  views: { sheet: doc => Number(!!sheet(doc)), shut: doc => Number(!sheet(doc)) },
+  writes: ["/pinButtonMutation", "/unpinButtonMutation", "/capi/passthrough"],
+  views: { sheet: doc => Number(!!sheet(doc)), shut: doc => Number(!sheet(doc)), grok: doc => Number(GROK.test(doc.location.pathname)) },
   choose: (list, doc) => {
     if (!list.startsWith(PIN)) return null;
     const tab = homeTabs(doc).get(list);
@@ -155,5 +192,5 @@ export const feed: Area = {
     const tabs = [...homeTabs(document).keys()];
     if (tabs.length) info("tabs", { pins: tabs.filter(key => key.startsWith(PIN)).map(key => key.slice(PIN.length)) });
   },
-  commands: { showReplies, showTimelines, setTimeline },
+  commands: { showReplies, showTimelines, showExplain, setTimeline, votePoll },
 };

@@ -55,6 +55,20 @@ fun App.audience(post: Post, who: String, from: Place) {
     }
 }
 
+/** [choice] counts from 1. X lets nobody change a vote, so there is no way back once it is in. */
+fun App.vote(post: Post, choice: Int, from: Place) {
+    val live = live ?: return
+    val mark = live.feeds.mark(post)
+    if (mark.vote > 0) return
+    mark.vote = choice
+    mark.busy += "votePoll"
+    live.actions.scope.launch {
+        val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
+        mark.busy -= "votePoll"
+        if (result != Outcome.DONE) { mark.vote = 0; explain(result, post, "send your vote") }
+    }
+}
+
 /** The post leaves every list at once, and comes back if X did not delete it. */
 fun App.delete(post: Post, from: Place) =
     ask("Delete post?", "This can’t be undone and it will be removed from your profile, the timeline of any accounts that follow you, and from search results.", "Delete") {

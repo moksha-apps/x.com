@@ -229,9 +229,21 @@
       "accountReader": "account",
       "evidenceReader": "viewEvidence"
     },
+    "showExplain": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
     "setTimeline": {
       "context": "primary",
       "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "votePoll": {
+      "context": "primary",
+      "actionClass": "once",
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },

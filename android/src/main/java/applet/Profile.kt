@@ -393,11 +393,11 @@ private fun RowScope.Square(app: App, shot: Shot, width: Int) {
     }
 }
 
-/** A round button drawn over a picture. */
+/** A round button that floats over a picture, or in other colours over text. */
 @Composable
-fun Over(glyph: Glyph, label: String, modifier: Modifier = Modifier, action: () -> Unit) =
+fun Over(glyph: Glyph, label: String, modifier: Modifier = Modifier, fill: Color = Color.Black.copy(.5f), ink: Color = Color.White, action: () -> Unit) =
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action), Alignment.Center) {
-        Box(Modifier.size(38.dp).background(Color.Black.copy(.5f), CircleShape), Alignment.Center) { Icon(glyph, Color.White, size = 20.dp, label = label) }
+        Box(Modifier.size(38.dp).background(fill, CircleShape), Alignment.Center) { Icon(glyph, ink, size = 20.dp, label = label) }
     }
 
 @Composable

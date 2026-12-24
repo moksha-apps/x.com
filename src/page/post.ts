@@ -32,6 +32,20 @@ export interface Media {
   films?: { url: string; size: number }[];
 }
 
+export interface Words {
+  text: string;
+  spans: Span[];
+}
+
+export interface Poll {
+  choices: { label: string; count: number; image?: string }[];
+  ends: number;
+  /** Nobody can vote any more, and X has counted everything. */
+  final: boolean;
+  /** The choice of the reader, counted from 1, or 0 before a vote. */
+  chosen: number;
+}
+
 export interface Post {
   id: string;
   author: Author;
@@ -45,7 +59,9 @@ export interface Post {
   saved: boolean | null;
   media: Media[];
   quote?: Post | { gone: true };
-  card?: { title: string; site: string; url: string; image: string; large: boolean };
+  /** `ratio` is how much wider than high its picture is. */
+  card?: { title: string; site: string; url: string; image: string; large: boolean; ratio: number };
+  poll?: Poll;
   replyTo?: string;
   parent?: string;
   thread?: string;
@@ -56,8 +72,13 @@ export interface Post {
   ad?: boolean;
   sensitive?: boolean;
   ai?: boolean;
-  note?: string;
+  /** What other readers added to the post. */
+  note?: Words & { id: string };
   article?: { title: string; image: string; preview: string };
+  /** The text in the reader's language, and the language it was written in. */
+  translation?: Words & { from: string; more?: boolean };
+  /** X offers to explain this post. */
+  explained?: boolean;
   noReplies?: boolean;
   /** The reader gets no more notifications about this conversation. */
   quieted?: boolean;
@@ -116,7 +137,7 @@ interface Cut {
  * drops the link that only stands for attached media or the quoted post, and answers offsets into
  * the finished string.
  */
-function compose(raw: string, from: number, to: number, cuts: Cut[]): { text: string; spans: Span[] } {
+function compose(raw: string, from: number, to: number, cuts: Cut[]): Words {
   const points = Array.from(raw);
   const spans: Span[] = [];
   let text = "";
@@ -163,7 +184,7 @@ function cutsOf(raw: string, urls: Json[], mentions: Json[], tags: Json[], hidde
 }
 
 /** A person's own words about themselves, with the same links a post has. */
-export function bio(result: Json): { text: string; spans: Span[] } {
+export function bio(result: Json): Words {
   const raw = string(result.profile_bio?.description, 1_000);
   const set = result.profile_bio?.entities?.description ?? {};
   return compose(raw, 0, Array.from(raw).length,
@@ -172,8 +193,36 @@ export function bio(result: Json): { text: string; spans: Span[] } {
 
 const TEXT_MAX = 700;
 
-function media(tweet: Json): Media[] {
-  return list(tweet.media_entities2).slice(0, 4).flatMap(item => {
+/** A shorter text, with the links that are still in it. */
+const shorten = ({ text, spans }: Words, max: number): Words =>
+  text.length <= max ? { text, spans } : { text: text.slice(0, max).trimEnd() + "…", spans: spans.filter(span => span.end <= max) };
+
+/** X's own translation comes with the post. Nothing has to be asked for. */
+function translation(tweet: Json, full: boolean): Post["translation"] {
+  const data = tweet.grok_translated_post_with_availability?.data;
+  const whole = string(data?.translation, 12_000);
+  if (!whole) return undefined;
+  const raw = (!full && string(data.preview_translation, 2_000)) || whole;
+  // The places of links are those in the whole text.
+  const set = whole.startsWith(raw.replace(/(…|\.\.\.)$/, "")) ? data.entities ?? {} : {};
+  const words = compose(raw, 0, Array.from(raw).length, cutsOf(raw, list(set.urls), list(set.user_mentions), [...list(set.hashtags), ...list(set.symbols)], () => false));
+  const max = full ? 12_000 : TEXT_MAX;
+  return { ...shorten(words, max), from: string(data.source_language, 12), more: raw.length < whole.length || words.text.length > max };
+}
+
+/** X shows the links of a note already shortened, and says where they lead. */
+function note(tweet: Json): Post["note"] {
+  const value = tweet.birdwatch_pivot?.subtitle;
+  const text = string(value?.text, 2_000);
+  if (!text) return undefined;
+  const points = Array.from(text);
+  const cuts = list(value.entities).flatMap(({ from_index: start, to_index: end, ref }): Cut[] =>
+    https(ref?.url) && Number.isInteger(start) && Number.isInteger(end) ? [{ start, end, text: points.slice(start, end).join(""), kind: "link", to: https(ref.url) }] : []);
+  return { ...compose(text, 0, points.length, cuts), id: /\/(\d+)$/.exec(string(tweet.birdwatch_pivot.destination_url))?.[1] ?? "" };
+}
+
+function media(items: Json[]): Media[] {
+  return items.slice(0, 4).flatMap(item => {
     const image = https(item.media_url_https);
     if (!image || !image.startsWith("https://pbs.twimg.com/")) return [];
     const base: Media = {
@@ -197,18 +246,47 @@ function media(tweet: Json): Media[] {
   });
 }
 
-function card(tweet: Json): Post["card"] {
+/** What X hangs on a post: a poll, or a link with its title and picture. */
+function attachment(tweet: Json): Pick<Post, "card" | "poll"> & { media?: Media[] } {
   const legacy = tweet.card?.legacy;
-  if (!legacy || !Array.isArray(legacy.binding_values)) return undefined;
-  const values = new Map<string, Json>(list(legacy.binding_values).map(entry => [string(entry.key), entry.value ?? {}]));
-  const title = string(values.get("title")?.string_value, 140);
-  const target = list(tweet.url_entities).at(-1);
-  const url = https(target?.expanded_url) || https(legacy.url);
-  if (!title || !url) return undefined;
-  const large = legacy.name !== "summary";
-  const image = ["photo_image_full_size_large", "summary_photo_image_large", "player_image_large", "thumbnail_image_large", "thumbnail_image"]
-    .map(key => https(values.get(key)?.image_value?.url)).find(Boolean) ?? "";
-  return { title, site: string(values.get("vanity_url")?.string_value ?? values.get("domain")?.string_value, 60), url, image, large: large && !!image };
+  const values = new Map<string, Json>(list(legacy?.binding_values).map(entry => [string(entry.key), entry.value ?? {}]));
+  const say = (key: string, max?: number) => string(values.get(key)?.string_value, max);
+  const picture = (key: string) => values.get(key)?.image_value ?? {};
+  if (/(^|:)poll/.test(string(legacy?.name))) {
+    const choices = [1, 2, 3, 4].flatMap(at => {
+      const label = say(`choice${at}_label`, 60);
+      const image = https(picture(`choice${at}_image_large`).url) || https(picture(`choice${at}_image`).url);
+      return label || image ? [{ label, count: number(say(`choice${at}_count`)), ...(image ? { image } : {}) }] : [];
+    });
+    const poll = { choices, ends: Date.parse(say("end_datetime_utc")) || 0, final: values.get("counts_are_final")?.boolean_value === true, chosen: number(say("selected_choice")) };
+    return choices.length > 1 ? { poll } : {};
+  }
+  if (say("unified_card", 20_000)) return unified(say("unified_card", 20_000));
+  const title = say("title", 140);
+  const url = https(list(tweet.url_entities).at(-1)?.expanded_url) || https(legacy?.url);
+  if (!title || !url) return {};
+  const found = ["photo_image_full_size_large", "summary_photo_image_large", "player_image_large", "thumbnail_image_large", "thumbnail_image"].map(picture).find(value => https(value.url));
+  const image = https(found?.url);
+  return { card: { title, site: say("vanity_url", 60) || say("domain", 60), url, image, large: legacy.name !== "summary" && !!image, ratio: ratio(found) } };
+}
+
+const ratio = (size?: Json) => Math.round(100 * (number(size?.width) / number(size?.height) || 1.91)) / 100;
+
+/** The newer card, mostly of ads. X describes its parts in a text of its own. */
+function unified(text: string): ReturnType<typeof attachment> {
+  let value: Json;
+  try { value = JSON.parse(text); } catch { return {}; }
+  const parts = Object.values(value.component_objects ?? {}).map((part: any) => part?.data ?? {});
+  const said = parts.find(part => part.title?.content);
+  const shown = parts.map(part => value.media_entities?.[part.id ?? part.media_list?.[0]?.id]).find(Boolean);
+  const target = value.destination_objects?.[parts.find(part => part.destination)?.destination]?.data?.url_data;
+  const film = shown && shown.type !== "photo" ? media([shown]) : [];
+  const image = film.length ? "" : https(shown?.media_url_https);
+  const url = https(target?.url);
+  // An ad without words has an unseen character for a title.
+  const title = string(said?.title.content, 140).replace(/[\u200b\s]+/g, " ").trim();
+  const site = string(said?.subtitle?.content, 60).replace(/[\u200b\s]+/g, " ").trim() || string(target?.vanity, 60);
+  return { ...(film.length ? { media: film } : {}), ...(url && (title || site || image) ? { card: { title, site, url, image, large: !!image, ratio: ratio(shown?.original_info) } } : {}) };
 }
 
 /** `full` keeps the whole of a long post, for its own page. */
@@ -221,15 +299,16 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (!by) return null;
 
   const details = tweet.details;
-  const note = tweet.note_tweet?.note_tweet_results?.result;
-  const long = typeof note?.text === "string" && note.text.length > 0;
+  const longer = tweet.note_tweet?.note_tweet_results?.result;
+  const long = typeof longer?.text === "string" && longer.text.length > 0;
   const quoted = tweet.quoted_tweet_results?.result;
   const quotedId = string(tweet.legacy?.quoted_status_permalink?.expanded) || string(unwrap(quoted)?.rest_id);
-  const hidden = (url: Json) => !!quotedId && /\/status\/(\d+)/.exec(string(url.expanded_url, 600))?.[1] === /(\d+)\/?$/.exec(quotedId)?.[1];
-  let composed: { text: string; spans: Span[] };
+  const article = tweet.article?.article_results?.result;
+  const hidden = (url: Json) => !!article?.title && /^https?:\/\/(x|twitter)\.com\/i\/article\//.test(string(url.expanded_url)) || !!quotedId && /\/status\/(\d+)/.exec(string(url.expanded_url, 600))?.[1] === /(\d+)\/?$/.exec(quotedId)?.[1];
+  let composed: Words;
   if (long && options.full) {
-    const text = note.text.slice(0, 12_000);
-    const set = note.entity_set ?? {};
+    const text = longer.text.slice(0, 12_000);
+    const set = longer.entity_set ?? {};
     composed = compose(text, 0, Array.from(text).length, cutsOf(text, list(set.urls), list(set.user_mentions), [...list(set.hashtags), ...list(set.symbols)], hidden));
   } else {
     const raw = string(details.full_text, 4_000);
@@ -242,10 +321,12 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   }
   const max = options.nested ? 280 : options.full ? 12_000 : TEXT_MAX;
   const cut = composed.text.length > max;
-  if (cut) composed = { text: composed.text.slice(0, max).trimEnd() + "…", spans: composed.spans.filter(span => span.end <= max) };
+  composed = shorten(composed, max);
 
   const counts = tweet.counts ?? {};
-  const attached = media(tweet);
+  const own = media(list(tweet.media_entities2));
+  const extra = own.length || article?.title ? {} : attachment(tweet);
+  const attached = extra.media ?? own;
   const value: Post = {
     id: tweet.rest_id,
     author: by,
@@ -273,8 +354,11 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (conversation) value.thread = conversation;
   if (tweet.legacy?.possibly_sensitive === true) value.sensitive = true;
   if (tweet.content_disclosure?.ai_generated_disclosure?.has_ai_generated_media === true) value.ai = true;
-  const community = string(tweet.birdwatch_pivot?.note?.summary?.text ?? tweet.birdwatch_pivot?.subtitle?.text, 500);
-  if (community) value.note = community;
+  const added = options.nested ? undefined : note(tweet);
+  if (added) value.note = added;
+  const translated = options.nested ? undefined : translation(tweet, !!options.full);
+  if (translated) value.translation = translated;
+  if (tweet.grok_analysis_button === true) value.explained = true;
   if (list(outer === tweet ? result?.limited_action_results?.limited_actions : []).some(action => action.limited_action_type === "Reply")) value.noReplies = true;
   if (tweet.conversation_muted === true) value.quieted = true;
   const kept = tweet.core?.user_results?.result?.pinned_items?.tweet_ids_str;
@@ -283,16 +367,13 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (audience) value.audience = audience;
   if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
   else if (!options.nested && quotedId) value.quote = { gone: true };
-  const article = tweet.article?.article_results?.result;
   if (article && string(article.title)) {
     value.article = {
       title: string(article.title, 160), preview: string(article.preview_text, 200),
-      image: https(article.cover_media?.media_info?.original_img_url),
+      image: https(article.cover_media_results?.result?.media_info?.original_img_url),
     };
   }
-  if (!attached.length && !value.article) {
-    const preview = card(tweet);
-    if (preview) value.card = preview;
-  }
+  if (extra.card) value.card = extra.card;
+  if (extra.poll && !options.nested) value.poll = extra.poll;
   return value;
 }

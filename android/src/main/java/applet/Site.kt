@@ -52,6 +52,9 @@ object Site {
 
     fun hidden(handle: String, id: String) = Place(post(handle, id).path + "/hidden", "hidden:$id")
 
+    /** What a reader added to a post, with X's own questions about it. */
+    fun note(id: String): Place { require(number.matches(id)); return Place("/i/birdwatch/n/$id") }
+
     fun quotes(handle: String, id: String) = Place(post(handle, id).path + "/quotes", "quotes:$id")
     fun reposts(handle: String, id: String) = Place(post(handle, id).path + "/retweets", "reposts:$id")
 

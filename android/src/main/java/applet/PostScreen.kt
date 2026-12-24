@@ -98,8 +98,11 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.options(post, place) }
         }
         Column(Modifier.padding(horizontal = 12.dp)) {
-            if (post.text.isNotEmpty()) Linked(post.words, 17, 23f, Modifier.padding(top = 10.dp).fillMaxWidth(), open = app::link)
-            Extras(app, live, post, Modifier, playing = true)
+            Spacer(Modifier.height(10.dp))
+            if (post.translation != null) Translated(live, post, post.translation)
+            val words = spoken(live, post)
+            if (words.text.isNotEmpty()) Linked(words, 17, 23f, Modifier.fillMaxWidth(), open = app::link)
+            Extras(app, live, post, place, Modifier, whole = true)
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
                 Label(moment(post.at), size = 15, color = colors.quiet, lines = 1)
                 if (post.counts.view > 0) {

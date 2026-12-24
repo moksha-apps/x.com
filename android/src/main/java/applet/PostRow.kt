@@ -59,7 +59,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
             Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 Byline(post, Modifier.fillMaxWidth()) { app.options(post, from) }
-                Body(app, live, post)
+                Body(app, live, entry, post, from)
                 ActionBar(app, live, post, from, Modifier.padding(end = 12.dp))
             }
         }
@@ -108,27 +108,29 @@ fun Seals(author: Author, size: Dp = 17.dp) {
 }
 
 @Composable
-private fun Body(app: App, live: Live, post: Post) {
-    if (post.replyTo.isNotEmpty()) Row {
+private fun Body(app: App, live: Live, entry: Entry, post: Post, from: Place) {
+    // The line from the post above already says whom this answers.
+    if (post.replyTo.isNotEmpty() && !entry.above) Row {
         Label("Replying to ", size = 15, color = colors.quiet)
         Label("@${post.replyTo}", size = 15, color = colors.link, lines = 1)
     }
-    if (post.text.isNotEmpty()) Linked(post.words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, open = app::link)
+    val words = spoken(live, post)
+    if (post.translation != null) Translated(live, post, post.translation)
+    if (words.text.isNotEmpty()) Linked(words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, open = app::link)
     if (post.more) Label("Show more", Modifier.padding(top = 1.dp), 16, colors.link)
-    Extras(app, live, post, Modifier.padding(end = 12.dp), playing = true)
+    Extras(app, live, post, from, Modifier.padding(end = 12.dp))
 }
 
-/** What hangs below a post's text: pictures, a video, a link or a quoted post. */
+/** What hangs below a post's text: pictures, a video, a link, a poll or a quoted post. The [whole] of it is on the post's own page. */
 @Composable
-fun Extras(app: App, live: Live, post: Post, modifier: Modifier, playing: Boolean) {
-    if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), playing)
-    post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url) } }
+fun Extras(app: App, live: Live, post: Post, from: Place, modifier: Modifier, whole: Boolean = false) {
+    if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), playing = true)
+    post.article?.let { ArticleCard(it, modifier.padding(top = 8.dp)) { app.article(post) } }
+    post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url) } else LinkLine(it, modifier) { app.link(it.url) } }
+    post.poll?.let { PollBox(app, live, post, it, from, modifier.padding(top = 8.dp)) }
     post.quote?.let { QuoteCard(app, it, modifier.padding(top = 8.dp)) }
     if (post.quoteGone) Label("This post is unavailable.", modifier.padding(top = 8.dp).fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(12.dp)).padding(12.dp), 15, colors.quiet)
-    if (post.note.isNotEmpty()) Column(modifier.padding(top = 8.dp).fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(12.dp)).padding(12.dp)) {
-        Label("Readers added context", size = 14, color = colors.strong, weight = FontWeight.Bold)
-        Label(post.note, Modifier.padding(top = 4.dp), 14)
-    }
+    post.note?.let { NoteCard(app, it, modifier.padding(top = 8.dp), whole) }
 }
 
 @Composable
@@ -184,45 +186,6 @@ private fun BoxScope.Video(app: App, post: Post, media: Media, playing: Boolean)
 @Composable
 fun Tag(text: String, modifier: Modifier) =
     Label(text, modifier.padding(8.dp).background(Color.Black.copy(.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), 12, Color.White, FontWeight.Bold)
-
-@Composable
-private fun LinkCard(card: Card, modifier: Modifier, open: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    if (card.large && card.image.isNotEmpty()) Column(modifier) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.91f).clip(shape).border(1.dp, colors.divider, shape).clickable(onClick = open)) {
-            Picture(card.image, constraints.maxWidth, Modifier.fillMaxSize())
-            Label(card.title, Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(.72f), RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp), 14, Color.White, lines = 1)
-        }
-        Label("From ${card.site}", Modifier.padding(start = 4.dp, top = 3.dp), 13, colors.quiet, lines = 1)
-    } else Row(modifier.fillMaxWidth().height(88.dp).clip(shape).border(1.dp, colors.divider, shape).clickable(onClick = open), verticalAlignment = Alignment.CenterVertically) {
-        if (card.image.isNotEmpty()) Picture(card.image, 240, Modifier.size(88.dp))
-        else Box(Modifier.size(88.dp).background(colors.field), Alignment.Center) { Icon(Icons.Link, colors.quiet) }
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            Label(card.site, size = 14, color = colors.quiet, lines = 1)
-            Label(card.title, size = 15, color = colors.strong, lines = 2)
-        }
-    }
-}
-
-@Composable
-fun QuoteCard(app: App, post: Post, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(modifier.fillMaxWidth().clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open quoted post") { app.post(post) }) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.author.avatar, 20.dp, square = post.author.square)
-                Byline(post, Modifier.padding(start = 6.dp).weight(1f), small = true)
-            }
-            if (post.text.isNotEmpty()) Linked(post.words, 16, 21f, Modifier.padding(top = 4.dp), 5)
-        }
-        post.media.firstOrNull()?.let { media ->
-            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.1f, 2.4f))) {
-                Picture(media.image, constraints.maxWidth, Modifier.fillMaxSize(), label = media.alt)
-                if (media.type != "photo") Icon(Icons.Play, Color.White, Modifier.align(Alignment.Center).background(colors.accent, CircleShape).padding(12.dp), 22.dp, "Video")
-            }
-        }
-    }
-}
 
 /** Reply, Repost, Like, Grok, Bookmark and Share, at the same places in every row. */
 @Composable

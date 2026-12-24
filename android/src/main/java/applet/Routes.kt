@@ -3,7 +3,9 @@ package applet
 import androidx.compose.ui.geometry.Rect
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.WebsiteSheet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /*
  * Every way from one part of the applet into another. A part that gets its screen changes its own function here from
@@ -47,7 +49,16 @@ fun App.unsent() = open(UnsentScreen())
 
 // Feed
 fun App.timelines() = open(TimelinesScreen())
-fun App.explain(post: Post) = reveal(Site.grok, "Grok")
+fun App.article(post: Post) = open(ArticleScreen(post))
+fun App.note(id: String) = reveal(Site.note(id), "Community Note")
+/** X asks the reader to link their account to Grok before it answers, so its own button is pressed and the rest stays there. */
+fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
+    val actions = live?.actions ?: return@reveal
+    repeat(12) {
+        if (actions.view("showExplain", "grok ${post.id}", JSONObject().put("id", post.id))) return@reveal
+        delay(200)
+    }
+}
 
 // Places
 fun App.settings() = reveal(Site.settings, "Settings")

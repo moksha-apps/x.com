@@ -85,10 +85,10 @@ fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align
 
 /** Text whose links react. A touch anywhere else belongs to whatever holds the text. */
 @Composable
-fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, open: ((Span) -> Unit)? = null) {
+fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, weight: FontWeight = FontWeight.Normal, underline: Boolean = false, open: ((Span) -> Unit)? = null) {
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     val links = open != null && words.spans.any { it.to.isNotEmpty() }
-    val text: AnnotatedString = words.styled(colors.link)
+    val text: AnnotatedString = words.styled(colors.link, underline)
     BasicText(text, if (!links) modifier else modifier.pointerInput(words) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -99,7 +99,7 @@ fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier
             down.consume()
             waitForUpOrCancellation()?.let { it.consume(); open(span) }
         }
-    }, style = style(size, colors.text, height = height), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid[0] = it })
+    }, style = style(size, colors.text, weight, height = height), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid[0] = it })
 }
 
 @Composable
