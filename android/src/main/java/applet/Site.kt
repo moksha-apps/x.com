@@ -36,11 +36,6 @@ object Site {
         return Place("/$handle$part", if (list.isEmpty()) "" else "$list:${handle.lowercase()}")
     }
 
-    fun report(id: String): Place {
-        require(number.matches(id))
-        return Place("/i/report/user/$id")
-    }
-
     fun search(words: String) = Place("/search?q=" + URLEncoder.encode(words.take(200), "UTF-8").replace("+", "%20"))
 
     fun address(place: Place) = ORIGIN + place.path

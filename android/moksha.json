@@ -139,6 +139,12 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "openReport": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
     "placePhoto": {
       "context": "primary",
       "actionClass": "once",

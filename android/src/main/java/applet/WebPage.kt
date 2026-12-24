@@ -92,9 +92,15 @@ class WebPage(private val session: Session, private val account: Account, privat
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
 
-    /** Shows the real website at [place] until the reader closes it. */
-    suspend fun reveal(place: Place, title: String, palette: Palette): Boolean = lane.withLock {
+    /** Shows the real website at [place] until the reader closes it. [ready] can bring the page further first. */
+    suspend fun reveal(place: Place, title: String, palette: Palette, ready: (suspend () -> Unit)? = null): Boolean = lane.withLock {
         if (place.path != trail.last() && !move(place.path)) return false
+        // A list is read below such a leftover just as well, but nobody can see it there.
+        if (actions.revision("selectTab", "shell page") == "1") {
+            account.moving = true
+            try { recover(place.path) } finally { account.moving = false }
+        }
+        if (ready != null && account.prove()) ready()
         account.visiting = true
         val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, color = palette.page.argb(), accent = palette.accent.argb())) }
             catch (_: ClientFailure) { false }

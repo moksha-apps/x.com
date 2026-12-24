@@ -132,11 +132,11 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
     /** Opens X itself for what the applet does not draw. */
-    fun reveal(place: Place, title: String) {
+    fun reveal(place: Place, title: String, ready: (suspend () -> Unit)? = null) {
         val live = live ?: return
         sheet = null
         playback.stop()
-        scope.launch { if (!live.web.reveal(place, title, palette)) tell("Couldn’t open X") }
+        scope.launch { if (!live.web.reveal(place, title, palette, ready)) tell("Couldn’t open X") }
     }
 
     /** Signing in happens on X, in the page that already asks for it. */

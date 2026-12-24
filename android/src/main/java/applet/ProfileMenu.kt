@@ -18,7 +18,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("Add/remove from Lists", Icons.Lists) { app.reveal(place, name) }
     SheetRow(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.mute(author, !bond.muting) }
     SheetRow(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.hide(); app.block(author, !bond.blocking) }
-    SheetRow("Report $name", Icons.Flag) { app.reveal(Site.report(author.id), "Report") }
+    SheetRow("Report $name", Icons.Flag) { app.report(author) }
 }
 
 /** Newer phones say themselves that something was copied. */

@@ -18,7 +18,10 @@ import org.json.JSONObject
 /** Someone as X described them at [at]. Null is what X did not say. */
 @Immutable
 class Person(val author: Author, val bio: Words, val at: Long, val follows: Boolean?, val requested: Boolean?, val back: Boolean,
-             val muting: Boolean?, val blocking: Boolean?, val blocked: Boolean)
+             val muting: Boolean?, val blocking: Boolean?, val blocked: Boolean) {
+    /** The bio without line breaks, for a row of two lines. Every letter keeps its place, so the links still fit. */
+    val brief = Words(Regex("\\s*\\n\\s*").replace(bio.text) { " " + "\u200B".repeat(it.value.length - 1) }, bio.spans)
+}
 
 /** How the reader stands to one person. Every button and row for that person shares it. */
 @Stable
@@ -125,6 +128,14 @@ private fun App.change(author: Author, command: String, on: Boolean, word: Strin
     }
 }
 
+/** X opens its report form only from its own menu. When that does not work, the reader is on the profile, next to that menu. */
+fun App.report(author: Author) {
+    val actions = live?.actions ?: return
+    reveal(Site.profile(author.handle), "Report") {
+        if (actions.seen("menu ${author.handle}") > 0) actions.view("openReport", "report ${author.id}", named(author, true))
+    }
+}
+
 /** Mute and Block are in the menu of the person's profile. */
 private suspend fun Actions.fromMenu(command: String, author: Author, on: Boolean): Outcome =
     web.at(Site.profile(author.handle, list = "posts")) {
@@ -178,7 +189,7 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
                     }
                     if (author.id != live.account.self?.id) FollowButton(app, live, author, from, Modifier.padding(start = 12.dp))
                 }
-                if (person.bio.text.isNotEmpty()) Linked(person.bio, 15, 20f, Modifier.padding(top = 2.dp), 2)
+                if (person.bio.text.isNotEmpty()) Linked(person.brief, 15, 20f, Modifier.padding(top = 2.dp), 2)
             }
         }
         Divider()

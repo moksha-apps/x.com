@@ -209,24 +209,48 @@ const setFollowing: Command<Person> = ({ document }, args) => {
   };
 };
 
-/** Mute and Block sit in the profile's menu. Blocking and undoing it are asked about once more. */
-const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Person> => ({ document }, args) => {
+/** The two presses that choose [name] in the profile's menu, and whether an element is the one to press. */
+function menuChoice(document: Document, args: Person, name: string) {
   checked(args);
   const trigger = menuButton(document);
   if (!trigger || document.location.pathname.split("/")[1]?.toLowerCase() !== args.handle.toLowerCase()) throw new Error("The profile is not open");
-  const name = args.on ? word.on : word.off;
-  const last = asks ? 2 : 1;
+  const css = 'button[aria-haspopup="menu"][aria-label="More"]';
   return {
     steps: [
-      { op: "click", target: { css: 'button[aria-haspopup="menu"][aria-label="More"]', nth: [...document.querySelectorAll('button[aria-haspopup="menu"][aria-label="More"]')].indexOf(trigger) } },
-      { op: "click", target: { css: '[role="menu"] [role="menuitem"]', text: `${name} @${args.handle}`, exact: true }, timeoutMs: SLOW },
-      ...(asks ? [{ op: "click" as const, target: answerButton(name), timeoutMs: SLOW }] : []),
+      { op: "click" as const, target: { css, nth: [...document.querySelectorAll(css)].indexOf(trigger) } },
+      { op: "click" as const, target: { css: '[role="menu"] [role="menuitem"]', text: `${name} @${args.handle}`, exact: true }, timeoutMs: SLOW },
     ],
-    guard: (element, completed) => {
-      if (!element) return false;
-      if (completed === 0 && element !== menuButton(document)) return false;
+    fits: (element: Element, completed: number) => {
+      if (completed === 0) return element === menuButton(document);
       // X may draw the button anew while it loads the menu, so the menu is held against the button of now.
-      if (completed === 1 && element.closest('[role="menu"]')?.getAttribute("aria-labelledby") !== menuButton(document)?.id) return false;
+      return completed !== 1 || element.closest('[role="menu"]')?.getAttribute("aria-labelledby") === menuButton(document)?.id;
+    },
+  };
+}
+
+/** Only opens X's form. The reader fills it in and sends it on X. */
+const openReport: Command<Person> = ({ document }, args) => {
+  const { steps, fits } = menuChoice(document, args, "Report");
+  return {
+    steps,
+    guard: (element, completed) => !!element && fits(element, completed),
+    until: () => reporting(document),
+    deadlineMs: 10_000,
+  };
+};
+
+/** X's form is open. It moves on to an address of its own once it has loaded. */
+const reporting = (doc: Document) => /^\/i\/(report|safety)\//.test(doc.location.pathname) && !!doc.querySelector('[role="dialog"]');
+
+/** Mute and Block sit in the profile's menu. Blocking and undoing it are asked about once more. */
+const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Person> => ({ document }, args) => {
+  const name = args.on ? word.on : word.off;
+  const { steps, fits } = menuChoice(document, args, name);
+  const last = asks ? 2 : 1;
+  return {
+    steps: [...steps, ...(asks ? [{ op: "click" as const, target: answerButton(name), timeoutMs: SLOW }] : [])],
+    guard: (element, completed) => {
+      if (!element || !fits(element, completed)) return false;
       if (completed === last) record(args);
       return true;
     },
@@ -348,8 +372,11 @@ export const people: Area = {
     },
     /** The profile's menu is there to be opened. */
     menu: (doc, handle) => Number(doc.location.pathname.split("/")[1]?.toLowerCase() === handle.toLowerCase() && !!menuButton(doc)),
+    report: doc => Number(reporting(doc)),
     photo: chosen,
     saves: () => saves,
+    /** What X's server wrote still covers the page, because X was moved on before it had taken that over. */
+    shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   writes: ["/1.1/friendships/create.json", "/1.1/friendships/destroy.json", "/1.1/friendships/cancel.json",
     "/1.1/mutes/users/create.json", "/1.1/mutes/users/destroy.json", "/1.1/blocks/create.json", "/1.1/blocks/destroy.json",
@@ -358,6 +385,7 @@ export const people: Area = {
     setFollowing,
     setMuted: fromMenu({ on: "Mute", off: "Unmute" }, false),
     setBlocked: fromMenu({ on: "Block", off: "Unblock" }, true),
+    openReport,
     placePhoto,
     saveProfile,
   },
