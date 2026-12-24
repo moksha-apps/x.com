@@ -31,9 +31,27 @@ function toggle(action: string, proofs: { on: (data: any, id: string) => boolean
         begin({ ...pick(args), post: args.id, proof: args.on ? proofs.on : proofs.off });
         return true;
       },
-      until: () => settled(args.submissionId),
+      until: answered(document, action, args),
       deadlineMs: 14_000,
     };
+  };
+}
+
+/**
+ * X changes a button at once and puts it back when its request fails. A button that has stayed back for a moment means
+ * no answer is coming. It proves nothing about the write, so the evidence still has the last word.
+ */
+function answered(doc: Document, action: string, args: Toggle) {
+  let turned = false;
+  let backAt = 0;
+  return () => {
+    if (settled(args.submissionId)) return true;
+    const button = control(doc, args.id, action);
+    if (!button) return false;
+    if (pressed(button) === args.on) { turned = true; backAt = 0; return false; }
+    if (!turned) return false;
+    backAt ||= Date.now();
+    return Date.now() - backAt > 700;
   };
 }
 
@@ -66,7 +84,7 @@ export const commands: Record<string, Command> = {
         begin({ ...pick(args), post: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
         return true;
       },
-      until: () => settled(args.submissionId),
+      until: answered(document, "retweet", args),
       deadlineMs: 14_000,
     };
   },

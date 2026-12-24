@@ -48,10 +48,13 @@ class Actions(private val session: Session, private val account: Account, privat
     }
 
     /** Whether X has this post saved now, read from its own button. Null when that could not be read. */
-    suspend fun saved(post: Post, from: Place): Boolean? {
+    suspend fun saved(post: Post, from: Place): Boolean? = shown(post, "bookmark", from)?.also { feeds.mark(post).said(it) }
+
+    /** What X's own button says now, without pressing it. */
+    private suspend fun shown(post: Post, button: String, from: Place): Boolean? {
         for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
-            val state = web.at(place) { find("bookmark", post.id) } ?: 0
-            if (state > 0) return (state == 2).also { feeds.mark(post).said(it) }
+            val state = web.at(place) { find(button, post.id) } ?: 0
+            if (state > 0) return state == 2
         }
         return null
     }
@@ -91,7 +94,7 @@ class Actions(private val session: Session, private val account: Account, privat
             when (result) {
                 Outcome.DONE, Outcome.CHANGED -> Unit
                 Outcome.FAILED -> { show(held); tell("Couldn’t $word this post", null) {} }
-                Outcome.UNSURE -> tell("Not confirmed by X", "Check on X") { check(post) }
+                Outcome.UNSURE -> { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
             }
             for ((wanted, answer) in wish.done) answer(if (wanted == wish.on) result else Outcome.CHANGED)
         }
