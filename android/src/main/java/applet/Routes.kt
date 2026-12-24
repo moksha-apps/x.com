@@ -19,7 +19,7 @@ fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
 fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
 /** [ratio] is how much wider than high the picture is. */
 fun App.picture(url: String, label: String, ratio: Float) = open(PictureScreen(url, label, ratio))
-fun App.editProfile() = reveal(Place("/settings/profile"), "Edit profile")
+fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }
 
 // Discover
 fun App.search(words: String) = reveal(Site.search(words), words)

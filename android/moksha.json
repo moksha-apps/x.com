@@ -50,6 +50,7 @@
     "storage",
     "services",
     "files",
+    "media",
     "diagnostics"
   ],
   "feeds": {
@@ -135,6 +136,18 @@
     "setBlocked": {
       "context": "primary",
       "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "placePhoto": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "saveProfile": {
+      "context": "primary",
+      "actionClass": "once",
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     }

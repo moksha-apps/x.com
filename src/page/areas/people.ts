@@ -1,6 +1,7 @@
 import type { Command, NetResponse, PageRuntime } from "@moksha/page";
 import { pick, variable, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
+import { images } from "../network.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
 import { info } from "../store.ts";
 
@@ -76,9 +77,60 @@ function about(data: Json, response: NetResponse) {
   });
 }
 
+const EDIT = "/settings/profile";
+let editing = false;
+let told = false;
+
+/** One of the words in X's own form for editing a profile. */
+const blank = (doc: Document, name: string) => doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[role="dialog"] [name="${name}"]`);
+
+const photoInput = (kind: string) => `[role="dialog"] input[type="file"][aria-label="Add ${kind} photo"]`;
+
+/** The picture the form draws for "avatar" or "banner", or null when it has none. */
+function drawn(doc: Document, kind: string): HTMLImageElement | null {
+  const input = doc.querySelector(photoInput(kind));
+  let block = input?.parentElement ?? null;
+  for (let up = 0; up < 3 && block && block.querySelectorAll('input[type="file"]').length === 1; up++, block = block.parentElement) {
+    const picture = block.querySelector("img");
+    if (picture) return picture;
+  }
+  return null;
+}
+
+/** The photos chosen since the form opened. One lives only in this page until it is saved. */
+let photos: string[] = [];
+
+/** Which of the chosen photos the form holds for "avatar" or "banner", counted from 1. 0 is none. */
+function chosen(doc: Document, kind: string): number {
+  const address = drawn(doc, kind)?.src ?? "";
+  if (!address.startsWith("blob:")) return 0;
+  if (!photos.includes(address)) photos.push(address);
+  return photos.indexOf(address) + 1;
+}
+
+/** The pictures X had when the form opened. */
+let saved = { avatar: "", banner: "" };
+
+/** What X's form says when it opens, once. */
+function form(doc: Document) {
+  const [name, about, place, site] = ["name", "description", "location", "url"].map(field => blank(doc, field));
+  if (!name || !about || !place || !site) return;
+  told = true;
+  photos = [];
+  saved = { avatar: drawn(doc, "avatar")?.src ?? "", banner: drawn(doc, "banner")?.src ?? "" };
+  info("edit", { open: true, since: Date.now(), banner: saved.banner, name: name.value, bio: about.value, place: place.value, site: site.value });
+}
+
 /** The tabs X offers for this person, and whom the reader knows among their followers. Only the page itself says both. */
 function look(page: PageRuntime) {
   const doc = page.document;
+  // X crops a chosen photo from the picture it draws, so pictures must load while its form is open.
+  if (editing !== (doc.location.pathname === EDIT)) {
+    images(page, editing = !editing);
+    told = false;
+    if (!editing) info("edit", { open: false });
+  }
+  if (editing && !told) form(doc);
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(doc.location.pathname) ?? [];
   if (!handle || PAGES.test(handle)) return;
   const own = `a[href^="/${CSS.escape(handle)}/" i]`;
@@ -183,6 +235,85 @@ const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Per
   };
 };
 
+interface Photo extends Call {
+  kind: string;
+  file: string;
+}
+
+/** Puts a chosen photo into X's form, cropped around its middle as X proposes. Nothing is saved yet. */
+const placePhoto: Command<Photo> = ({ document }, { kind, file }) => {
+  if (!/^(avatar|banner)$/.test(kind) || !document.querySelector(photoInput(kind))) throw new Error("The form is not open");
+  const before = chosen(document, kind);
+  return {
+    steps: [
+      { op: "attachFiles", target: { css: photoInput(kind) }, files: [file] },
+      { op: "click", target: answerButton("Apply"), timeoutMs: SLOW },
+    ],
+    until: () => chosen(document, kind) > before,
+    deadlineMs: 14_000,
+  };
+};
+
+interface Edit extends Call {
+  id: string;
+  name: string;
+  bio: string;
+  place: string;
+  site: string;
+  /** A photo placed before is saved with the words. */
+  avatar: boolean;
+  banner: "keep" | "new" | "none";
+}
+
+/** The part of a picture's address that is different for every picture. */
+const picture = (address: unknown) => /\/(?:profile_images|profile_banners\/\d+)\/(\d+)/.exec(String(address ?? ""))?.[1] ?? "";
+
+/** How often X's own answer showed the profile as wanted. X leaves the form with that answer, too soon for the host to read it as proof. */
+let saves = 0;
+
+const saveProfile: Command<Edit> = ({ document }, args) => {
+  const words: Record<string, string> = { name: args.name, description: args.bio, location: args.place, url: args.site };
+  // After a refusal X's form still holds the words, so then only Save is left to press.
+  const changed = Object.entries(words).filter(([name, value]) => {
+    const now = blank(document, name);
+    if (!now) throw new Error("The form is not open");
+    return now.value !== value;
+  });
+  if ((args.avatar && !chosen(document, "avatar")) || (args.banner === "new" && !chosen(document, "banner"))) throw new Error("The photo is gone");
+  const remove = '[role="dialog"] button[aria-label="Remove photo"]';
+  const removes = args.banner === "none" && !!document.querySelector(remove);
+  const last = changed.length + Number(removes);
+  const old = { avatar: picture(saved.avatar), banner: picture(saved.banner) };
+  return {
+    steps: [
+      ...(removes ? [{ op: "click" as const, target: { css: remove } }] : []),
+      ...changed.map(([name, value]) => ({ op: "fill" as const, target: { css: `[role="dialog"] [name="${name}"]` }, value })),
+      { op: "click", target: answerButton("Save"), timeoutMs: 2_000 },
+    ],
+    guard: (element, completed) => {
+      if (!element) return false;
+      if (completed < last) return true;
+      if (Object.entries(words).some(([name, value]) => blank(document, name)?.value !== value)) return false;
+      begin({
+        ...pick(args),
+// Moksha hides what is sent to account addresses, so the answer alone has to prove it.
+        names: () => true,
+        // X sends the photos first and answers this last request with the whole profile, so a photo it did not take shows here.
+        proof: (_, __, reply) => {
+          const banner = picture(reply?.profile_banner_url);
+          const taken = reply?.id_str === args.id && (!args.avatar || picture(reply.profile_image_url_https) !== old.avatar)
+            && (args.banner === "keep" || (args.banner === "none" ? !banner : !!banner && banner !== old.banner));
+          if (taken) saves++;
+          return taken;
+        },
+      });
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 15_000,
+  };
+};
+
 /** Profiles, relationships and suggestions. */
 export const people: Area = {
   lists: {
@@ -217,13 +348,18 @@ export const people: Area = {
     },
     /** The profile's menu is there to be opened. */
     menu: (doc, handle) => Number(doc.location.pathname.split("/")[1]?.toLowerCase() === handle.toLowerCase() && !!menuButton(doc)),
+    photo: chosen,
+    saves: () => saves,
   },
   writes: ["/1.1/friendships/create.json", "/1.1/friendships/destroy.json", "/1.1/friendships/cancel.json",
-    "/1.1/mutes/users/create.json", "/1.1/mutes/users/destroy.json", "/1.1/blocks/create.json", "/1.1/blocks/destroy.json"],
+    "/1.1/mutes/users/create.json", "/1.1/mutes/users/destroy.json", "/1.1/blocks/create.json", "/1.1/blocks/destroy.json",
+    "/1.1/account/update_profile.json"],
   commands: {
     setFollowing,
     setMuted: fromMenu({ on: "Mute", off: "Unmute" }, false),
     setBlocked: fromMenu({ on: "Block", off: "Unblock" }, true),
+    placePhoto,
+    saveProfile,
   },
   look,
 };
