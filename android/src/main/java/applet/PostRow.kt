@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** Text starts here in every row. */
@@ -67,7 +68,7 @@ private fun Gone(entry: Entry) = Column {
 /** Name, seal, handle and age on one line. The handle gives way first, then the name. */
 @Composable
 private fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> Unit)? = null) =
-    Row(modifier.height(with(LocalDensity.current) { 21.dp }), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(with(LocalDensity.current) { maxOf(21.dp, 21.sp.toDp()) }), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Label(post.author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
             Seals(post.author)
