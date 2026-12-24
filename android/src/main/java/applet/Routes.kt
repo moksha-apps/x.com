@@ -27,7 +27,7 @@ fun App.search(words: String) = open(SearchScreen(words))
 fun App.story(id: String, name: String) { site { Site.story(id, "top") }?.let { open(StoryScreen(id, name)) } }
 
 // Actions
-fun App.options(post: Post, from: Place) = show { PostSheet(this@options, post, from) }
+fun App.options(post: Post, from: Place) = live?.let { live -> show { PostSheet(this@options, live, post, from) } }
 fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
 fun App.quotes(post: Post) = reveal(Place(Site.post(post.author.handle, post.id).path + "/quotes"), "Quotes")
 

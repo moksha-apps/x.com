@@ -111,6 +111,20 @@ class Feeds(private val session: Session, private val account: Account, private 
         if (at > 0) listing.rows = join(listing.rows.take(at) + Entry("own-${reply.id}", "post", reply, false, false, ""), listing.rows.drop(at))
     }
 
+    /** X no longer has this post. */
+    fun remove(id: String) {
+        for (listing in listings.values) {
+            if (listing.rows.any { it.post?.id == id }) listing.rows = listing.rows.filter { it.post?.id != id }
+            if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
+        }
+        posts.remove(id)
+    }
+
+    /** A profile has room for one pinned post, so the author's others are not it. */
+    fun pinned(post: Post) {
+        for (other in posts.values) if (other.author.id == post.author.id && other.id != post.id) marks[other.id]?.kept = false
+    }
+
     fun show(listing: Listing) {
         listing.rows = join(listing.waiting, listing.rows)
         listing.waiting = emptyList()

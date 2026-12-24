@@ -184,8 +184,8 @@ const checked = ({ id, handle }: Person) => {
 };
 
 /** X fetches its menus and dialogs the first time they open. */
-const SLOW = 8_000;
-const answerButton = (text: string) => ({ css: '[role="dialog"] button, [role="alertdialog"] button', text, exact: true });
+export const SLOW = 8_000;
+export const answerButton = (text: string) => ({ css: '[role="dialog"] button, [role="alertdialog"] button', text, exact: true });
 
 const setFollowing: Command<Person> = ({ document }, args) => {
   checked(args);

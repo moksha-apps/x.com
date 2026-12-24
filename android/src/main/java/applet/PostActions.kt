@@ -1,0 +1,97 @@
+package applet
+
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+// What the reader does to one post from its menu, besides the buttons below it.
+
+/** X says who can reply in two ways: a short name in its answers and these words in its menu. */
+private val Policies = mapOf("Community" to "Accounts you follow", "MyNetwork" to "Accounts you follow & who they follow",
+    "ByInvitation" to "Only accounts you mention", "Verified" to "Verified accounts")
+
+fun audience(policy: String) = if (policy.isEmpty()) EVERYONE else Policies[policy].orEmpty()
+
+/** Takes a post out of Home. The note that takes its place offers the way back. */
+fun App.uninterested(post: Post, on: Boolean, from: Place) {
+    val mark = live?.feeds?.mark(post) ?: return
+    change(post, "hidePost", on, from, if (on) "hide this post" else "bring this post back", { mark.hidden = it }) { next ->
+        val args = JSONObject().put("id", post.id).put("on", next).put("ad", post.ad)
+        // X's own note is only where the post was, so there is no second place to try.
+        web.at(from) { if (next && !bring(post.id)) null else submit("hidePost", "hidePost ${post.id}", args) } ?: Outcome.FAILED
+    }
+}
+
+fun App.quietConversation(post: Post, on: Boolean, from: Place) {
+    val mark = live?.feeds?.mark(post) ?: return
+    change(post, "setConversationMuted", on, from, if (on) "mute this conversation" else "unmute this conversation", { mark.quieted = it }) {
+        press(post, "setConversationMuted", JSONObject().put("on", it), from)
+    }
+    tell(if (on) "You won’t get notifications about this conversation" else "Conversation unmuted", if (on) "Undo" else null) { quietConversation(post, false, from) }
+}
+
+fun App.pin(post: Post, on: Boolean, from: Place) {
+    val mark = live?.feeds?.mark(post) ?: return
+    fun go() = change(post, "setPinned", on, from, if (on) "pin this post" else "unpin this post", { mark.kept = it }, {
+        if (on) live?.feeds?.pinned(post)
+        tell(if (on) "Pinned to your profile" else "Unpinned from your profile")
+    }) { press(post, "setPinned", JSONObject().put("on", it), from) }
+    if (on) ask("Pin post to profile?", "This will appear at the top of your profile and replace any previously pinned post.", "Pin") { go() }
+    else ask("Unpin post from profile?", "This will no longer appear at the top of your profile.", "Unpin") { go() }
+}
+
+/** [who] is one of [Audiences]. */
+fun App.audience(post: Post, who: String, from: Place) {
+    val live = live ?: return
+    val mark = live.feeds.mark(post)
+    val before = mark.audience
+    if (who == before || "setAudience" in mark.busy) return
+    mark.audience = who
+    mark.busy += "setAudience"
+    live.actions.scope.launch {
+        val result = live.actions.press(post, "setAudience", JSONObject().put("on", true).put("who", who), from)
+        mark.busy -= "setAudience"
+        if (result == Outcome.DONE) tell(audienceLine(who))
+        else { mark.audience = before; explain(result, post, "change who can reply") }
+    }
+}
+
+/** The post leaves every list at once, and comes back if X did not delete it. */
+fun App.delete(post: Post, from: Place) =
+    ask("Delete post?", "This can’t be undone and it will be removed from your profile, the timeline of any accounts that follow you, and from search results.", "Delete") {
+        val live = live ?: return@ask
+        val mark = live.feeds.mark(post)
+        mark.deleted = true
+        if (visits.top.key == "post:${post.id}") back()
+        live.actions.scope.launch {
+            val result = live.actions.press(post, "deletePost", JSONObject().put("on", true), from)
+            if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Your post was deleted") }
+            else { mark.deleted = false; explain(result, post, "delete this post") }
+        }
+    }
+
+/** Shows X's own page of a post with one row of its menu already chosen, or only the page when that does not work. */
+fun App.website(post: Post, row: String, title: String) {
+    val actions = live?.actions ?: return
+    reveal(Site.post(post.author.handle, post.id), title) {
+        if (actions.bring(post.id)) actions.view("openDialog", "dialog ${post.id}", JSONObject().put("id", post.id).put("row", row))
+    }
+}
+
+/** Shows a change at once and takes it back when X did not make it. */
+private fun App.change(post: Post, command: String, on: Boolean, from: Place, word: String, show: (Boolean) -> Unit, made: () -> Unit = {}, press: suspend Actions.(Boolean) -> Outcome) {
+    val live = live ?: return
+    val mark = live.feeds.mark(post)
+    live.actions.wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { live.actions.press(it) },
+        { if (it == Outcome.DONE) made() }) { result, held -> show(held); explain(result, post, word) }
+}
+
+private fun App.explain(result: Outcome, post: Post, word: String) =
+    if (result == Outcome.FAILED) tell("Couldn’t $word") else tell("Not confirmed by X", "Check on X") { reveal(Site.post(post.author.handle, post.id), "Post") }
+
+/** One choice from the menu X draws for the post, where the reader sees it or else on its own page. */
+private suspend fun Actions.press(post: Post, command: String, args: JSONObject, from: Place): Outcome {
+    for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
+        web.at(place) { if (bring(post.id)) submit(command, "$command ${post.id}", args.put("id", post.id)) else null }?.let { return it }
+    }
+    return Outcome.FAILED
+}

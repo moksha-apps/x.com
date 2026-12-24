@@ -346,7 +346,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         val part = draft.part
         if (draft.open) {
             Divider()
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { keys?.hide(); app.show { AudienceSheet(app, draft) } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { keys?.hide(); app.show { AudienceSheet(app, draft.audience) { draft.audience = it } } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Globe, colors.accent, size = 18.dp)
                 Label(audienceLine(draft.audience), Modifier.padding(start = 8.dp), 15, colors.accent, FontWeight.Bold, 1)
             }
@@ -436,19 +436,20 @@ fun Counter(text: String) {
     }
 }
 
-private val Audiences = listOf("Everyone", "Verified accounts", "Accounts you follow", "Only accounts you mention", "Accounts you follow & who they follow")
+const val EVERYONE = "Everyone"
+val Audiences = listOf(EVERYONE, "Verified accounts", "Accounts you follow", "Only accounts you mention", "Accounts you follow & who they follow")
 
-private fun audienceLine(who: String) = when (who) {
-    "Everyone" -> "Everyone can reply"
+fun audienceLine(who: String) = when (who) {
+    EVERYONE -> "Everyone can reply"
     "Only accounts you mention" -> "Only accounts you mention can reply"
     else -> "${who.replace("&", "and")} can reply"
 }
 
 @Composable
-private fun AudienceSheet(app: App, draft: Draft) {
+fun AudienceSheet(app: App, now: String, choose: (String) -> Unit) {
     SheetTitle("Who can reply?")
     Label("Pick who can reply to this post. Anyone mentioned can always reply.", Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), 15, colors.quiet)
-    for (who in Audiences) Option(who.replace("&", "and"), draft.audience == who) { draft.audience = who; app.hide() }
+    for (who in Audiences) Option(who.replace("&", "and"), now == who) { app.hide(); choose(who) }
 }
 
 @Composable

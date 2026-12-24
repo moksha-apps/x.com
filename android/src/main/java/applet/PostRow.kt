@@ -28,12 +28,19 @@ import kotlinx.coroutines.launch
 /** Text starts here in every row. */
 private val Indent = 64.dp
 
+/** The lists that leave out people the reader muted or blocked. */
+private val Hiding = setOf("home", "post")
+
 /** One post in a list. Without [edge], what follows belongs to the same item. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = true) {
     val post = entry.post
     if (post == null) return Gone(entry)
+    val mark = remember(post.id, live) { live.feeds.mark(post) }
+    val bond = remember(post.author.id, live) { live.feeds.bond(post.author) }
+    if (mark.deleted || from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
+    if (mark.hidden) return Dismissed(app, post, from)
     val palette = colors
     Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }.drawBehind {
         val x = 32.dp.toPx()
@@ -42,10 +49,11 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
         if (entry.below) drawRect(palette.line, Offset(x - width / 2, 40.dp.toPx()), Size(width, size.height - 40.dp.toPx()))
         else if (edge) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
     }.padding(top = 12.dp)) {
-        val reason = if (post.pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
+        val pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:")
+        val reason = if (pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
         if (reason.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (post.pinned) Icons.Pin else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
-            Label(if (!post.pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
+            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (pinned) Icons.Pin else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
+            Label(if (!pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp)) {
             Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
@@ -56,6 +64,16 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
             }
         }
     }
+}
+
+/** Stands where a post was that the reader is not interested in. */
+@Composable
+private fun Dismissed(app: App, post: Post, from: Place) = Column {
+    Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label("Thanks. X will use this to make your timeline better.", Modifier.weight(1f), 15, colors.quiet)
+        Pill("Undo", Modifier.padding(horizontal = 12.dp), quiet = true) { app.uninterested(post, false, from) }
+    }
+    Divider()
 }
 
 @Composable

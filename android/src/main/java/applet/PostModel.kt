@@ -71,7 +71,8 @@ class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long,
 class Post(val id: String, val author: Author, val at: Long, val words: Words, val more: Boolean,
            val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
            val quote: Post?, val quoteGone: Boolean, val card: Card?, val replyTo: String, val repostedBy: String,
-           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean) {
+           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean,
+           val quieted: Boolean, val kept: Boolean, val audience: String) {
     val text get() = words.text
 }
 
@@ -97,6 +98,13 @@ class Mark {
     /** Counts likes made here, so the burst plays for a tap and never while scrolling. */
     var burst by mutableStateOf(0)
     var busy by mutableStateOf(emptySet<String>())
+    /** The reader is not interested, so a note stands in its place. */
+    var hidden by mutableStateOf(false)
+    var deleted by mutableStateOf(false)
+    var quieted by mutableStateOf(false)
+    var kept by mutableStateOf(false)
+    /** Who can reply, in X's words. Empty when X uses a name this version does not know. */
+    var audience by mutableStateOf(EVERYONE)
 
     fun said(on: Boolean) { saved = on; known = true }
 
@@ -104,6 +112,9 @@ class Mark {
         if ("setLiked" !in busy) { post.liked?.let { liked = it }; likes = post.counts.like }
         if ("setSaved" !in busy) { post.saved?.let(::said); saves = post.counts.bookmark }
         if ("setReposted" !in busy) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
+        if ("setConversationMuted" !in busy) quieted = post.quieted
+        if ("setPinned" !in busy) kept = post.kept
+        if ("setAudience" !in busy) audience = audience(post.audience)
     }
 }
 
@@ -134,7 +145,8 @@ object Read {
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large")) },
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optString("note"),
-            noReplies = json.optBoolean("noReplies"))
+            noReplies = json.optBoolean("noReplies"),
+            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"))
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),

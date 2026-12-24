@@ -137,6 +137,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return 0
     }
 
+    /** Brings a post onto the website's page. Call it inside [WebPage.at]. */
+    suspend fun bring(id: String) = find("like", id) > 0
+
     /** One write that is not a button of a post, with the website brought to [place] first. */
     suspend fun write(command: String, target: String, args: JSONObject, place: Place): Outcome =
         web.at(place) { submit(command, target, args) } ?: Outcome.FAILED

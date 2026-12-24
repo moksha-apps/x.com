@@ -59,6 +59,12 @@ export interface Post {
   note?: string;
   article?: { title: string; image: string; preview: string };
   noReplies?: boolean;
+  /** The reader gets no more notifications about this conversation. */
+  quieted?: boolean;
+  /** The author keeps this post at the top of their profile, wherever it is read. `pinned` is only set there. */
+  kept?: boolean;
+  /** X's name for who can reply. Absent when everyone can. */
+  audience?: string;
 }
 
 export const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -270,6 +276,11 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   const community = string(tweet.birdwatch_pivot?.note?.summary?.text ?? tweet.birdwatch_pivot?.subtitle?.text, 500);
   if (community) value.note = community;
   if (list(outer === tweet ? result?.limited_action_results?.limited_actions : []).some(action => action.limited_action_type === "Reply")) value.noReplies = true;
+  if (tweet.conversation_muted === true) value.quieted = true;
+  const kept = tweet.core?.user_results?.result?.pinned_items?.tweet_ids_str;
+  if (Array.isArray(kept) && kept.includes(tweet.rest_id)) value.kept = true;
+  const audience = string(details.conversation_control?.policy, 40);
+  if (audience) value.audience = audience;
   if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
   else if (!options.nested && quotedId) value.quote = { gone: true };
   const article = tweet.article?.article_results?.result;
