@@ -9,6 +9,7 @@ import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Surface
@@ -16,6 +17,8 @@ import android.view.TextureView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 
 /** Plays one video at a time, muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
@@ -161,7 +164,7 @@ class Playback(private val context: Context) {
         failed = false
         waiting = true
         runCatching {
-            next.setDataSource(context, Uri.parse(url))
+            if ("/tweet_video/" in url) next.setDataSource(Gif(url)) else next.setDataSource(context, Uri.parse(url))
             next.setSurface(Surface(surface))
             next.isLooping = loops
             next.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
@@ -209,6 +212,43 @@ class Playback(private val context: Context) {
         val scale = maxOf(view.width.toFloat() / width, view.height.toFloat() / height)
         view.setTransform(Matrix().apply { setScale(width * scale / view.width, height * scale / view.height, view.width / 2f, view.height / 2f) })
     }
+}
+
+/**
+ * A GIF, which X turns into a small video. Its table of frame times (ctts) carries a flag that means nothing but makes
+ * Android refuse the whole video, so the file is loaded first and the flag is cleared. The player reads it on its own
+ * thread.
+ */
+private class Gif(private val url: String) : MediaDataSource() {
+    private val bytes by lazy {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 8_000
+        connection.readTimeout = 12_000
+        try { connection.inputStream.use { it.readBytes() }.also(::clear) } finally { connection.disconnect() }
+    }
+
+    private fun clear(bytes: ByteArray) {
+        val table = "ctts".toByteArray()
+        val pictures = "mdat".toByteArray()
+        // The tables come before the pictures, whose bytes must stay as they are.
+        for (at in 0 until bytes.size - 8) {
+            if (bytes.has(at, table)) return bytes.fill(0, at + 5, at + 8)
+            if (bytes.has(at, pictures)) return
+        }
+    }
+
+    private fun ByteArray.has(at: Int, name: ByteArray) = name.indices.all { this[at + it] == name[it] }
+
+    override fun getSize() = bytes.size.toLong()
+
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position >= bytes.size) return -1
+        val count = minOf(size.toLong(), bytes.size - position).toInt()
+        bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + count)
+        return count
+    }
+
+    override fun close() {}
 }
 
 @Composable
