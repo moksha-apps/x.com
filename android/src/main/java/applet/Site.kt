@@ -12,7 +12,7 @@ const val WORDS_MAX = 200
 /** Somewhere the hidden website can be: an address, and the list it shows there. */
 data class Place(val path: String, val list: String = "") {
     /** The address alone does not say which list it is. The website has to be brought to it once it is there. */
-    val shared get() = list.startsWith("search:bookmarks:")
+    val shared get() = list.startsWith("search:bookmarks:") || list.startsWith("story:")
 }
 
 /** Addresses seen to work on the website. Nothing here is guessed. */
@@ -21,7 +21,7 @@ object Site {
     val following = Place("/home", "home:following")
     val bookmarks = Place("/i/history", "bookmarks")
     val likes = Place("/i/history/likes", "likes")
-    val explore = Place("/explore")
+    val explore = Place("/explore", "explore:for_you")
     val grok = Place("/i/grok")
     val notifications = Place("/notifications")
     val chat = Place("/i/chat")
@@ -49,6 +49,15 @@ object Site {
 
     /** X's own search among the bookmarks. Its words are not in the address, so they are typed in there. */
     fun saved(words: String) = Place("/i/history?search=true", "search:bookmarks:${words.trim()}")
+
+    /** One of Explore's other tabs: "trending", "news" or "sports". */
+    fun explore(tab: String) = Place("/explore/tabs/$tab", "explore:$tab")
+
+    /** A story X wrote about something many people post about. [side] is "top" or "latest". */
+    fun story(id: String, side: String): Place {
+        require(number.matches(id))
+        return Place("/i/trending/$id", "story:$id:$side")
+    }
 
     fun address(place: Place) = ORIGIN + place.path
 

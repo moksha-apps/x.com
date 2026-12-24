@@ -52,6 +52,9 @@ private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.k
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
     "list" -> row.data?.let { ListRow(app, it) } ?: Unit
+    "trend" -> row.data?.let { TrendRow(app, it, place) } ?: Unit
+    "story" -> row.data?.let { StoryRow(app, it) } ?: Unit
+    "event" -> row.data?.let { EventRow(app, it) } ?: Unit
     "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit
     else -> Unit
 }

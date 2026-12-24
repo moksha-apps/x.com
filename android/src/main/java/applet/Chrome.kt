@@ -57,7 +57,8 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
         .navigationBarsPadding().height(56.dp).selectableGroup()) {
         for (tab in Tab.entries) {
             val chosen = app.visits.tab == tab
-            Box(Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { app.choose(tab) }
+            Box(Modifier.weight(1f).fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Tab, onLongClickLabel = if (tab == Tab.EXPLORE) "Search X" else null,
+                onLongClick = if (tab == Tab.EXPLORE) ({ app.find() }) else null) { app.choose(tab) }
                 .semantics { selected = chosen; contentDescription = tab.label }, Alignment.Center) {
                 Icon(if (chosen) tab.fill else tab.line, colors.strong)
                 val count = when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
@@ -69,6 +70,13 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
         }
     }
 }
+
+/** The reader's own picture at the top of a tab's first page. It opens the menu. */
+@Composable
+fun MenuButton(app: App, live: Live) =
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open menu", role = Role.Button) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
+        Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
+    }
 
 /** A page's own bar, with Back. */
 @Composable

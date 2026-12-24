@@ -66,9 +66,7 @@ class HomeScreen : Screen {
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open menu", role = Role.Button) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
-                        Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
-                    }
+                    MenuButton(app, live)
                     Box(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { scope.launch { top(app) } }, Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp, label = "X") }
                     Tap(Icons.PersonAdd, "Find people") { app.suggestions() }
                 }
@@ -147,7 +145,7 @@ class HomeScreen : Screen {
 }
 
 /** Swiping right on the first tab pulls the menu in, since there is no page further left. */
-private class DrawerSwipe(private val app: App) : NestedScrollConnection {
+class DrawerSwipe(private val app: App) : NestedScrollConnection {
     private var pulling = false
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

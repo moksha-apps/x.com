@@ -23,6 +23,7 @@ fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) }
 
 // Discover
 fun App.search(words: String) = open(SearchScreen(words))
+fun App.story(id: String, name: String) { site { Site.story(id, "top") }?.let { open(StoryScreen(id, name)) } }
 
 // Actions
 fun App.options(post: Post, from: Place) = show { PostSheet(this@options, post, from) }

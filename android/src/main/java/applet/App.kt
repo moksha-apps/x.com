@@ -106,6 +106,12 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         }
     }
 
+    /** Holding the search tab goes straight to the keyboard, as in X's own app. */
+    fun find() {
+        if (visits.tab != Tab.EXPLORE) visits.select(Tab.EXPLORE)
+        open(SearchScreen())
+    }
+
     /** Back closes the nearest layer first. False when nothing is left to close. */
     fun back(): Boolean = when {
         question != null -> { question = null; true }
@@ -181,7 +187,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 /** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
 enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: (() -> Screen)?) {
     HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen() }),
-    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { SearchScreen() }),
+    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { ExploreScreen() }),
     GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
     NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, null),
     CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, null)

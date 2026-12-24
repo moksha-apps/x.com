@@ -40,9 +40,9 @@ function read(response: NetResponse) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
   if (value && data?.data) value(data.data, response);
-  for (const { key, focus, part, fresh } of targets) {
+  for (const { key, focus, part, fresh, whole } of targets) {
     const batch = data?.data ? timeline(part ? part(data.data) : data.data, focus) : null;
-    if (batch) accept(key, batch, fresh);
+    if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh);
     else reject(key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
   }
 }

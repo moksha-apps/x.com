@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -32,7 +33,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Section(val label: String, val place: Place, val empty: String, val detail: String = "", val grid: Boolean = false,
               val pictures: Boolean = false, val action: String = "", val scroll: LazyListState = LazyListState(),
               /** Draws a list the website does not have, in place of the one at [place]. */
-              val draw: (@Composable (App, Live, PaddingValues) -> Unit)? = null, val run: () -> Unit = {}) {
+              val draw: (@Composable (App, Live, PaddingValues) -> Unit)? = null, val link: NestedScrollConnection? = null,
+              val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
     internal var pull: Pull? = null
 
@@ -79,7 +81,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     var late by remember(section) { mutableStateOf(false) }
     var trying by remember(section) { mutableStateOf(false) }
     LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
-    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
+    Box(Modifier.fillMaxSize().nestedScroll(pull).then(section.link?.let { Modifier.nestedScroll(it) } ?: Modifier)) {
         if (pulled) Ring(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + 12.dp).graphicsLayer { alpha = (pull.offset / 60.dp.toPx()).coerceIn(0f, 1f) })
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
             when {

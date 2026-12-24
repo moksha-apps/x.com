@@ -80,7 +80,7 @@ class Profile(json: JSONObject) {
 
 /** How far the header has gone up. 0 is open, and at [range] only the bar and the tabs are left. */
 @Stable
-private class Fold {
+class Fold {
     var shift by mutableFloatStateOf(0f)
     var range = 0f
         private set
@@ -97,7 +97,7 @@ private class Fold {
 }
 
 /** The header goes up before the list moves, and comes back once the list is at its top. */
-private class FoldScroll(private val fold: Fold, private val bars: Bars) : NestedScrollConnection {
+class FoldScroll(private val fold: Fold, private val bars: Bars) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) move(available.y, source) else Offset.Zero
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0f) move(available.y, source) else Offset.Zero
 

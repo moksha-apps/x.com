@@ -10,6 +10,8 @@ export interface Target {
   part?: (data: Json) => unknown;
   /** The reply starts the list again. Needed where sort positions are only the time of asking. */
   fresh?: boolean;
+  /** The website never asks for a second batch of this list, though its replies carry a cursor. */
+  whole?: boolean;
 }
 
 /**
