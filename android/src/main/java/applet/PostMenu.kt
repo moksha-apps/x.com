@@ -48,6 +48,8 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
         row("View post activity", Icons.Views) { app.engagements(post) }
         row("Report ${if (post.ad) "ad" else "post"}", Icons.Flag) { app.website(post, if (post.ad) "Report ad" else "Report post", "Report") }
     }
+    // X offers this only on the page of the post itself.
+    if (from.list.startsWith("post:${post.id}")) row("View hidden replies", Icons.Reply) { app.hiddenReplies(post) }
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }
     row("Embed post", Icons.Link) { app.website(post, "Embed post", "Embed post") }
     Gap()

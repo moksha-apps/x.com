@@ -1,5 +1,6 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
-import { variable, type Area } from "./area.ts";
+import { first, variable, type Area } from "./area.ts";
+import { sorted } from "./dom.ts";
 import { all, areas } from "./areas/index.ts";
 import { accept, reject } from "./store.ts";
 import { timeline } from "./timeline.ts";
@@ -17,7 +18,7 @@ const lists: NonNullable<Area["lists"]> = {
   likesQuery: () => ({ key: "likes" }),
   TweetDetail: response => {
     const id = variable(response, "focalTweetId") || shown();
-    return id ? { key: `post:${id}`, focus: id } : null;
+    return id ? { key: `post:${id}${sorted(variable(response, "rankingMode"))}`, focus: id, next: !first(response) } : null;
   },
 };
 
@@ -41,8 +42,9 @@ function read(response: NetResponse) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
   if (value && data?.data) value(data.data, response);
-  for (const { key, focus, part, fresh, whole } of targets) {
+  for (const { key, focus, part, fresh, next, whole } of targets) {
     const batch = data?.data ? timeline(part ? part(data.data) : data.data, focus) : null;
+    if (batch && next) batch.append = true;
     if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh);
     else reject(key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
   }

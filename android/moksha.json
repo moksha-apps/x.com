@@ -217,6 +217,12 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "showReplies": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
     "openDialog": {
       "context": "primary",
       "actionClass": "once",

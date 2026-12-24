@@ -15,6 +15,11 @@ data class Place(val path: String, val list: String = "") {
     val shared get() = list.startsWith("search:bookmarks:") || list.startsWith("story:")
 }
 
+/** The orders X offers for the replies of a post. [asked] is its word for one in the address. */
+enum class Order(val label: String, val short: String, val asked: String) {
+    RECENT("Most recent", "Recent", "recency"), RELEVANT("Most relevant", "Relevant", ""), LIKED("Most liked", "Likes", "likes")
+}
+
 /** Addresses seen to work on the website. Nothing here is guessed. */
 object Site {
     val forYou = Place("/home", "home:for-you")
@@ -37,6 +42,13 @@ object Site {
         require(name.matches(handle) && number.matches(id))
         return Place("/$handle/status/$id", "post:$id")
     }
+
+    /** A post with its replies in another order. X's own order has no name in the address. */
+    fun post(handle: String, id: String, order: Order) = post(handle, id).let {
+        if (order == Order.RELEVANT) it else Place("${it.path}?sort_replies=${order.asked}", "${it.list}:${order.asked}")
+    }
+
+    fun hidden(handle: String, id: String) = Place(post(handle, id).path + "/hidden", "hidden:$id")
 
     fun quotes(handle: String, id: String) = Place(post(handle, id).path + "/quotes", "quotes:$id")
     fun reposts(handle: String, id: String) = Place(post(handle, id).path + "/retweets", "reposts:$id")

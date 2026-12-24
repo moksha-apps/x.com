@@ -27,6 +27,8 @@ export interface Batch {
   more: boolean;
   /** The website says this continues what it sent before. */
   append: boolean;
+  /** The conversation already in the list that these rows belong to. */
+  into: string;
 }
 
 const NODES_MAX = 4_000;
@@ -54,7 +56,8 @@ const position = (value: unknown) => (typeof value === "string" && /^\d{1,20}$/.
 function line(content: Json | undefined, key: string, group: string, focus: string): Row | null {
   if (!content) return null;
   if (content.__typename === "TimelineTimelineCursor") {
-    return /ShowMore/.test(String(content.cursor_type)) ? { key, kind: "more", group } : null;
+    return /ShowMore/.test(String(content.cursor_type))
+      ? { key, kind: "more", group, data: { text: text(content.display_treatment?.action_text) || "Show replies" } } : null;
   }
   if (content.__typename !== "TimelineTweet") {
     const item = all("items")[content.__typename]?.(content);
@@ -79,6 +82,15 @@ function moduleRows(list: unknown, key: string, focus: string): Row[] {
   });
 }
 
+/** Marks the rows of one conversation, so a line runs from each to the next. */
+function joined(rows: Row[]): Row[] {
+  rows.forEach((row, index) => {
+    if (index > 0) row.above = true;
+    if (index < rows.length - 1) row.below = true;
+  });
+  return rows;
+}
+
 function entryRows(entry: Json, focus: string): Row[] {
   const key = String(entry.entry_id ?? "");
   const content = entry.content;
@@ -89,10 +101,7 @@ function entryRows(entry: Json, focus: string): Row[] {
   }
   const rows = moduleRows(content.items, key, focus);
   if (/Conversation/.test(String(content.display_type)) || /conversation/.test(key)) {
-    rows.forEach((row, index) => {
-      if (index > 0) row.above = true;
-      if (index < rows.length - 1) row.below = true;
-    });
+    joined(rows);
   }
   if (rows.length === 0) return rows;
   const title = text(content.header?.text);
@@ -114,6 +123,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   let more = false;
   let known = false;
   let append = false;
+  let into = "";
   let ended = false;
   const add = (entry: Json) => {
     const at = position(entry.sort_index);
@@ -148,7 +158,9 @@ export function timeline(data: unknown, focus = ""): Batch | null {
       case "TimelineAddEntries": known = true; (step.entries ?? []).forEach(add); break;
       case "TimelineAddToModule":
         known = append = true;
-        rows.push(...moduleRows(step.module_items, String(step.module_entry_id ?? ""), focus));
+        into = String(step.module_entry_id ?? "");
+        rows.push(...joined(moduleRows(step.module_items, into, focus)));
+        if (rows[0]) rows[0].above = true;
         break;
       case "TimelineReplaceEntry":
         known = append = true;
@@ -166,5 +178,5 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   }
   // A reply with a cursor and no posts is how the website ends a list.
   if (rows.length === 0) more = false;
-  return { rows, top, bottom, low, more, append };
+  return { rows, top, bottom, low, more, append, into };
 }

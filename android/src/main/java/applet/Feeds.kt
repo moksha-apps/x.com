@@ -30,6 +30,8 @@ class Listing(val key: String) {
     var problem by mutableStateOf("")
     /** The reader pulled to refresh, so new posts may go straight to the top. */
     internal var asked = false
+    /** The row for more replies that was pressed last, until its answer is in. */
+    var opening by mutableStateOf("")
     internal var run = ""
     internal var held by mutableStateOf(0)
     internal var newer = 0
@@ -106,9 +108,11 @@ class Feeds(private val session: Session, private val account: Account, private 
 
     /** The reader's own new [reply] stands first under the post it answers, until the website reads that page again. */
     fun replied(post: Post, reply: Post) {
-        val listing = listings[Site.post(post.author.handle, post.id).list] ?: return
-        val at = listing.rows.indexOfFirst { it.post?.id == post.id } + 1
-        if (at > 0) listing.rows = join(listing.rows.take(at) + Entry("own-${reply.id}", "post", reply, false, false, ""), listing.rows.drop(at))
+        for (order in Order.entries) {
+            val listing = listings[Site.post(post.author.handle, post.id, order).list] ?: continue
+            val at = listing.rows.indexOfFirst { it.post?.id == post.id } + 1
+            if (at > 0) listing.rows = join(listing.rows.take(at) + Entry("own-${reply.id}", "post", reply, false, false, ""), listing.rows.drop(at))
+        }
     }
 
     /** X no longer has this post. */
@@ -181,7 +185,7 @@ class Feeds(private val session: Session, private val account: Account, private 
             fresh && steady && part in KEPT -> Unit
             fresh -> { listing.rows = join(above, below); listing.waiting = emptyList() }
             else -> {
-                if (below.isNotEmpty()) listing.rows = join(listing.rows, below)
+                if (below.isNotEmpty()) listing.rows = grow(listing.rows, below)
                 if (above.isNotEmpty() && listing.asked) listing.rows = join(join(above, listing.waiting), listing.rows)
                 if (listing.asked) listing.waiting = emptyList() else if (above.isNotEmpty()) listing.waiting = join(above, listing.waiting)
             }
@@ -214,6 +218,12 @@ class Feeds(private val session: Session, private val account: Account, private 
     private fun follows(held: List<Entry>, rows: List<Entry>): Boolean {
         val last = held.lastOrNull()?.data?.optLong("at") ?: return false
         return (rows.firstOrNull()?.data?.optLong("at") ?: return false) < last
+    }
+
+    /** More replies of a conversation take the place of the row that offered them. Everything else joins at the end. */
+    private fun grow(rows: List<Entry>, below: List<Entry>): List<Entry> {
+        val offer = rows.indexOfFirst { it.kind == "more" && it.group == below[0].group }
+        return if (offer < 0) join(rows, below) else join(join(rows.take(offer), below), rows.drop(offer + 1))
     }
 
     private companion object { val KEPT = setOf("search", "explore", "story") }

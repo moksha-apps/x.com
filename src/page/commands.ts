@@ -1,5 +1,5 @@
 import type { Command, CommandContext } from "@moksha/page";
-import { articles, control, currentList, locate, offsetOf, pressed } from "./dom.ts";
+import { byText, clearing, control, currentList, locate, pressed, reachable, retryButton } from "./dom.ts";
 import { begin, settled } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
@@ -81,14 +81,14 @@ export const commands: Record<string, Command> = {
     };
   },
 
-  /** Brings a post the website has removed from the page back into it. */
+  /** Brings a post back that the website has removed from the page, or that lies under one of its bars. */
   position: ({ document }, { id }: { id: string }) => {
-    if (articles(document).has(id)) return { satisfied: true };
-    const y = offsetOf(document, id);
+    if (reachable(document, id)) return { satisfied: true };
+    const y = clearing(document, id);
     if (y === null) throw new Error("The post was never on this page");
     return {
-      steps: [{ op: "scroll", to: { x: 0, y: Math.max(0, y - 200) } }],
-      until: () => articles(document).has(id),
+      steps: [{ op: "scroll", to: { x: 0, y } }],
+      until: () => reachable(document, id),
       deadlineMs: 1_200,
     };
   },
@@ -97,8 +97,9 @@ export const commands: Record<string, Command> = {
   loadMore: ({ document }, args: Call & { list: string }) => {
     if (currentList(document) !== args.list) throw new Error("Another list is open");
     const before = list(args.list)?.replies ?? 0;
+    const retry = retryButton(document);
     return {
-      steps: [{ op: "scroll", to: { by: { x: 0, y: -900 } } }, { op: "scroll", to: "end" }],
+      steps: [{ op: "scroll", to: { by: { x: 0, y: -900 } } }, { op: "scroll", to: "end" }, ...(retry ? [{ op: "click" as const, target: byText(document, "main button", retry) }] : [])],
       until: () => (list(args.list)?.replies ?? 0) > before,
       deadlineMs: 12_000,
     };

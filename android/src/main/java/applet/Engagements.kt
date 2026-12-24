@@ -14,19 +14,39 @@ import androidx.compose.ui.Modifier
 class EngagementsScreen(post: Post, reposts: Boolean) : Screen {
     override val key = "engagements:${post.id}"
     private val parts = listOf(
-        Section(titled("Quotes", post.counts.quote), Site.quotes(post.author.handle, post.id), "No quotes yet", "Posts that quote this one will show up here."),
-        Section(titled("Reposts", post.counts.repost), Site.reposts(post.author.handle, post.id), "No reposts yet", "People who repost this post will show up here.")
+        section("Quotes", post.counts.quote, Site.quotes(post.author.handle, post.id), "Posts that quote this one will show up here."),
+        section("Reposts", post.counts.repost, Site.reposts(post.author.handle, post.id), "People who repost this post will show up here.")
     )
     private val pager = PagerState(if (reposts) 1 else 0) { parts.size }
     override val place get() = parts[pager.settledPage].place
 
-    private fun titled(name: String, count: Long) = if (count > 0) "$name ${short(count)}" else name
+    /** X counts posts by people the reader cannot see, and then lists fewer or none. */
+    private fun section(name: String, count: Long, place: Place, soon: String) =
+        if (count > 0) Section("$name ${short(count)}", place, "Nothing to show", "X counts these ${name.lowercase()} but doesn’t show them to you.")
+        else Section(name, place, "No ${name.lowercase()} yet", soon)
 
     override fun close(live: Live) { for (part in parts) live.feeds.forget(part.place.list) }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
         TopBar(app, "Post activity")
+        Sections(app, live, pager) { parts }
+    }
+}
+
+/** Replies the author of a post has hidden. */
+@Stable
+class HiddenScreen(post: Post) : Screen {
+    override val key = "hidden:${post.id}"
+    override val place = Site.hidden(post.author.handle, post.id)
+    private val parts = listOf(Section("Hidden", place, "No hidden replies", "Replies that @${post.author.handle} hides will show up here."))
+    private val pager = PagerState { 1 }
+
+    override fun close(live: Live) { live.feeds.forget(place.list) }
+
+    @Composable
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+        TopBar(app, "Hidden replies")
         Sections(app, live, pager) { parts }
     }
 }

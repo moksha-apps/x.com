@@ -51,7 +51,7 @@ class Section(val label: String, val place: Place, val empty: String, val detail
 fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-    WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.animateScrollToPage(index) } }
+    if (sections().size > 1) WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.animateScrollToPage(index) } }
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
 

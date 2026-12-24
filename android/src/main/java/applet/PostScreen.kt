@@ -16,22 +16,29 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** One post with the posts above it and its replies. [seed] is the row it was opened from, so it is drawn at once. */
 @Stable
 class PostScreen(private val id: String, handle: String, private val seed: Post?) : Screen {
     override val key = "post:$id"
-    override val place = Site.post(handle, id)
+    private val places = Order.entries.associateWith { Site.post(handle, id, it) }
+    private var order by mutableStateOf(Order.RELEVANT)
+    override val place get() = places.getValue(order)
     private val scroll = LazyListState()
 
     private var answer: Answer? = null
 
-    override fun close(live: Live) { live.feeds.forget(place.list); answer?.close(live) }
+    override fun close(live: Live) { for (place in places.values) live.feeds.forget(place.list); answer?.close(live) }
 
     @Composable
     override fun Draw(app: App, live: Live) {
-        val listing = remember(live, live.account.self?.id) { live.feeds.follow(place.list) }
-        val rows = listing.rows
+        val place = place
+        val listing = remember(live, live.account.self?.id, place) { live.feeds.follow(place.list) }
+        val first = remember(live, live.account.self?.id) { live.feeds.follow(places.getValue(Order.RELEVANT).list) }
+        val choose = remember(live) { { next: Order -> order = next } }
+        // The post itself stays while its replies are read in another order.
+        val rows = listing.rows.ifEmpty { first.rows.take(first.rows.indexOfFirst { it.post?.id == id } + 1) }
         val middle = remember(rows) { rows.indexOfFirst { it.post?.id == id } }
         val main = rows.getOrNull(middle)?.post ?: seed
         val above = if (middle > 0) rows.subList(0, middle) else emptyList()
@@ -44,21 +51,24 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         LaunchedEffect(Unit) { withFrameNanos { }; settled = true }
         Box(Modifier.fillMaxSize().background(colors.page)) {
             val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
-            LaunchedEffect(listing, near, rows.size, listing.loading, listing.problem) {
-                if (near && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+            LaunchedEffect(listing, near, listing.rows.size, listing.loading, listing.problem) {
+                if (near && listing.rows.isNotEmpty() && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
             }
+            // Without a connection the website never answers at all.
+            LaunchedEffect(listing, listing.known) { if (!listing.known) { delay(20_000); if (listing.problem.isEmpty()) listing.problem = "failed" } }
             AutoPlay(app, scroll) { key -> if (key == "main") main else listing.rows.find { it.key == key }?.post }
             LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top, bottom = bottom + 64.dp)) {
-                posts(app, live, above, place)
+                posts(app, live, listing, above, place)
                 // Its key never changes, so the posts above it arrive without moving what is being read.
                 item("main", "main") {
-                    if (main != null) Focal(app, live, main, above.isNotEmpty(), place)
+                    if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, choose)
                     else if (listing.problem.isEmpty()) Bones(count = 3)
                     else Blank("This post can’t be shown", "It may be deleted, or only some people can see it.", action = "Open on X") { app.reveal(place, "Post") }
                 }
-                posts(app, live, below, place)
+                posts(app, live, listing, below, place)
                 if (main != null) foot(app, live, listing, place)
-                if (above.isNotEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
+                // Room below keeps the post where it is while the posts above it, or another order, arrive.
+                if (above.isNotEmpty() || listing.rows.isEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
             }
             Box(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding()) { TopBar(app, "Post") { } }
             if (main != null && settled) ReplyBox(app, live, main, answer ?: Answer(main).also { answer = it }, bottom)
@@ -67,7 +77,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 }
 
 @Composable
-private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place) {
+private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place, order: Order, choose: (Order) -> Unit) {
     val line = colors.line
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     // Someone who was followed already gets no button, and one that was just pressed stays.
@@ -111,7 +121,10 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         }
         Divider()
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("Relevant", size = 15, color = colors.strong, weight = FontWeight.Bold)
+            Row(Modifier.fillMaxHeight().clickable(onClickLabel = "Sort replies", role = Role.DropdownList) { app.show { SortSheet(app, order, choose) } }, verticalAlignment = Alignment.CenterVertically) {
+                Label(order.short, size = 15, color = colors.strong, weight = FontWeight.Bold)
+                Icon(Icons.Down, colors.strong, Modifier.padding(start = 4.dp), 14.dp)
+            }
             Spacer(Modifier.weight(1f))
             if (post.counts.quote > 0) Row(Modifier.fillMaxHeight().clickable(role = Role.Button) { app.engagements(post, reposts = false) }, verticalAlignment = Alignment.CenterVertically) {
                 Label("View quotes", size = 15, color = colors.quiet)
@@ -120,4 +133,10 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         }
         Divider()
     }
+}
+
+@Composable
+private fun SortSheet(app: App, order: Order, choose: (Order) -> Unit) {
+    SheetTitle("Sort replies")
+    for (one in Order.entries) Option(one.label, one == order) { app.hide(); choose(one) }
 }

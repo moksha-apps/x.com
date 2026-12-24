@@ -31,6 +31,7 @@ fun App.options(post: Post, from: Place) = live?.let { live -> show { PostSheet(
 fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
 /** Who quoted and who reposted a post. It opens on the reposts when there are only those. */
 fun App.engagements(post: Post, reposts: Boolean = post.counts.quote == 0L && post.counts.repost > 0) = open(EngagementsScreen(post, reposts))
+fun App.hiddenReplies(post: Post) = open(HiddenScreen(post))
 
 // Media
 /** [start] is where the picture is on screen now. */

@@ -76,7 +76,7 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
       current.replies++;
       current.problem = "";
       // The website answered with the same place again, so asking once more would not move on.
-      current.more = batch.more && (batch.append ? batch.rows.length > 0 : batch.bottom < current.bottom);
+      if (!batch.into) current.more = batch.more && (batch.append ? batch.rows.length > 0 : batch.bottom < current.bottom);
       if (batch.rows.length) {
         send(`${key}/${current.run}/${current.batches++}`, batch.rows);
         current.order.push(...ids);

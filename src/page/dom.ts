@@ -34,6 +34,45 @@ export function control(doc: Document, id: string, action: string): HTMLButtonEl
   return holder instanceof HTMLButtonElement ? holder : holder.querySelector("button");
 }
 
+/** The middle of `element` is on screen but under one of X's bars, so a click would not reach it. */
+export function covered(element: Element): boolean {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  // X leaves out a button by giving it no size.
+  if (!width || !height) return false;
+  const hit = element.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+  return !!hit && !element.contains(hit);
+}
+
+/** The button that stands after the rows once a batch has failed. X asks again only when it is pressed. */
+export const retryButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>
+  button.textContent?.trim() === "Retry" && !button.closest("article") && !button.closest("li")?.querySelector("article"));
+
+/** A locator for a button that is known by its words. */
+export function byText(doc: Document, css: string, button: Element) {
+  const text = button.textContent?.trim() ?? "";
+  return { css, text, exact: true, nth: [...doc.querySelectorAll(css)].filter(other => other.textContent?.trim() === text).indexOf(button) };
+}
+
+const REACH = '[data-engagement-action="like"], [data-engagement-action="retweet"], [data-engagement-action="bookmark"], button[aria-label="More"]';
+
+/** Whether every button of post `id` can be clicked, after a scroll at most. */
+export function reachable(doc: Document, id: string): boolean {
+  const article = articles(doc).get(id);
+  return !!article && ![...article.querySelectorAll(REACH)].some(button => button.closest("article") === article && covered(button));
+}
+
+/** How far down the page post `id` has to be for all its buttons to be clear of X's bars. */
+export function clearing(doc: Document, id: string): number | null {
+  const y = offsetOf(doc, id);
+  const article = articles(doc).get(id);
+  const height = doc.defaultView?.innerHeight ?? 0;
+  if (y === null) return null;
+  // The menu is near the top of a post and the other buttons near its end.
+  const free = (at: number) => at < 0 || at > height || (at > 110 && at < height - 70);
+  const foot = article ? article.getBoundingClientRect().height - 30 : 0;
+  return Math.max(0, y - ([200, 120, -60].find(top => free(top + 20) && free(top + foot)) ?? 200));
+}
+
 /** A locator for a button already found, valid while the page keeps the same articles. */
 export function locate(doc: Document, action: string, button: Element) {
   const css = `article ${CONTROL}${action}"]${button.matches("[data-engagement-action]") ? "" : " button"}`;
@@ -45,6 +84,12 @@ export const pressed = (button: Element) => {
   return value === "true" ? true : value === "false" ? false : null;
 };
 
+/** Replies in another order than X's own are a list of their own. Its name ends in how X calls that order. */
+export function sorted(order: string | null): string {
+  const name = order?.toLowerCase() ?? "";
+  return name === "recency" || name === "likes" ? `:${name}` : "";
+}
+
 /** The list the hidden page shows now. */
 export function currentList(doc: Document): string {
   const path = doc.location.pathname;
@@ -55,7 +100,7 @@ export function currentList(doc: Document): string {
   if ((path === "/i/history" && !doc.location.search.includes("search=true")) || path === "/i/bookmarks") return "bookmarks";
   if (path === "/i/history/likes") return "likes";
   const post = /^\/\w+\/status\/(\d{1,20})$/.exec(path)?.[1];
-  if (post) return `post:${post}`;
+  if (post) return `post:${post}${sorted(new URLSearchParams(doc.location.search).get("sort_replies"))}`;
   for (const area of areas) {
     const key = area.place?.(path, doc);
     if (key) return key;

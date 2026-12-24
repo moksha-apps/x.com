@@ -9,11 +9,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** The website answers about 35 posts at a time and takes a few seconds, so more are asked for well before the end. */
 private const val AHEAD = 20
@@ -24,7 +28,7 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
     Ahead(live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
     AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
-        posts(app, live, listing.rows, place)
+        posts(app, live, listing, listing.rows, place)
         foot(app, live, listing, place)
     }
 }
@@ -38,16 +42,16 @@ fun Ahead(live: Live, listing: Listing, place: Place, near: () -> Boolean) {
     }
 }
 
-fun LazyListScope.posts(app: App, live: Live, rows: List<Entry>, place: Place) =
+fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry>, place: Place) =
     items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
-        if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, row, place) } else OneRow(app, live, row, place)
+        if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, listing, row, place) } else OneRow(app, live, listing, row, place)
     }
 
 /** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
 @Composable
-private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.kind) {
+private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place) = when (row.kind) {
     "post", "gone" -> PostRow(app, live, row, place)
-    "more" -> ShowReplies(row) { app.reveal(place, "Post") }
+    "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) }
     "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
@@ -60,10 +64,19 @@ private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.k
     else -> Unit
 }
 
+/** Stands for replies the website holds back. Three dashes continue the line of the conversation above it. */
 @Composable
-private fun ShowReplies(row: Entry, open: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = open)) {
-    Label("Show replies", Modifier.padding(start = 64.dp, top = 12.dp, bottom = 14.dp), 16, colors.link)
-    Divider()
+private fun ShowReplies(row: Entry, busy: Boolean, open: () -> Unit) {
+    val line = colors.line
+    Column(Modifier.fillMaxWidth().clickable(!busy, role = Role.Button, onClick = open)) {
+        Row(Modifier.heightIn(min = 48.dp).fillMaxWidth().drawBehind {
+            if (row.above) repeat(3) { drawRect(line, Offset(31.dp.toPx(), (4 + it * 9).dp.toPx()), Size(2.dp.toPx(), 5.dp.toPx())) }
+        }.padding(start = 64.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label(row.data?.optString("text").orEmpty(), Modifier.weight(1f), 16, colors.link)
+            if (busy) Ring(size = 20.dp)
+        }
+        Divider()
+    }
 }
 
 /** The end of a list: more is coming, it stopped, or there is nothing left. */
@@ -72,12 +85,19 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place) = i
         when {
             listing.problem.isNotEmpty() -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(if (listing.problem == "limit") "X is limiting how much you can read for now" else "Something went wrong. Try loading again.", size = 15, color = colors.quiet)
-                Pill("Retry", fill = colors.action, ink = colors.onAction) { live.actions.more(listing, place) }
+                Pill("Retry", fill = colors.action, ink = colors.onAction) { live.retry(listing, place) }
             }
             listing.more -> Ring()
             else -> Spacer(Modifier.size(5.dp).background(colors.divider, androidx.compose.foundation.shape.CircleShape))
         }
     }
+}
+
+/** Asks for the next rows, or for the whole list when it has not even begun. */
+private fun Live.retry(listing: Listing, place: Place) {
+    if (listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place)
+    listing.problem = ""
+    actions.scope.launch { reload(place); if (listing.rows.isEmpty() && listing.problem.isEmpty()) listing.problem = "failed" }
 }
 
 /** Plays the video nearest the middle of the screen once the list is at rest. */
