@@ -50,6 +50,7 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val web = WebPage(session, account, scope)
     val feeds = Feeds(session, account, scope)
     val journal = Journal(session)
+    val recents = Recents(session, account, scope)
     val actions = Actions(session, account, web, feeds, journal, scope, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
@@ -111,6 +112,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         sheet != null -> { sheet = null; true }
         drawer.targetValue > 0f -> { scope.launch { drawer.animateTo(0f, Motion.fall()) }; true }
         visits.top.back() -> true
+        visits.stack.size == 1 && visits.tab != Tab.HOME -> { bars.show(); visits.select(Tab.HOME); true }
         else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> if (!visits.holds(page.key)) live?.let(page::close) }; moved }
     }
 
@@ -161,6 +163,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.actions?.stop()
         live?.bookmarks?.clear()
         live?.feeds?.clear()
+        live?.recents?.forget()
         playback.stop()
         sheet = null
         question = null
@@ -178,7 +181,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 /** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
 enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: (() -> Screen)?) {
     HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen() }),
-    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, null),
+    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { SearchScreen() }),
     GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
     NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, null),
     CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, null)

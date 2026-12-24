@@ -151,6 +151,12 @@
       "accountReader": "account",
       "evidenceReader": "viewEvidence"
     },
+    "suggest": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
     "saveProfile": {
       "context": "primary",
       "actionClass": "once",

@@ -6,6 +6,10 @@ export type Json = Record<string, any>;
 export interface Target {
   key: string;
   focus?: string;
+  /** Where the list is, in a reply that holds more than one. */
+  part?: (data: Json) => unknown;
+  /** The reply starts the list again. Needed where sort positions are only the time of asking. */
+  fresh?: boolean;
 }
 
 /**
@@ -13,9 +17,9 @@ export interface Target {
  * same lines. Every table is keyed by a name the website uses.
  */
 export interface Area {
-  /** GraphQL operation → the list its reply belongs to. The rows go to `Feeds.follow(key)`. */
-  lists?: Record<string, (response: NetResponse) => Target | null>;
-  /** GraphQL operation → what to do with a reply that is not a list. Usually ends in `info(key, value)`. */
+  /** GraphQL operation → the list or lists its reply belongs to. The rows go to `Feeds.follow(key)`. */
+  lists?: Record<string, (response: NetResponse) => Target | Target[] | null>;
+  /** GraphQL operation → what else to do with a reply. Usually ends in `info(key, value)`. */
   values?: Record<string, (data: Json, response: NetResponse) => void>;
   /** `__typename` of a timeline item → the row to draw. Posts are read already. */
   items?: Record<string, (content: Json) => { kind: string; data: Json } | null>;
@@ -39,10 +43,15 @@ export interface Call {
 
 export const pick = ({ target, submissionId, attemptId }: Call) => ({ target, submissionId, attemptId });
 
-/** The website puts GET variables in the address. Only the value a list is named by is read. */
-export function variable(response: NetResponse, name: string): string {
-  try {
-    const value = JSON.parse(new URL(response.url, "https://x.com").searchParams.get("variables") ?? "{}")[name];
-    return typeof value === "string" ? value : "";
-  } catch { return ""; }
+/** The website puts GET variables in the address. Only the values a list is named by are read. */
+function variables(response: NetResponse): Json {
+  try { return JSON.parse(new URL(response.url, "https://x.com").searchParams.get("variables") ?? "{}") ?? {}; } catch { return {}; }
 }
+
+export function variable(response: NetResponse, name: string): string {
+  const value = variables(response)[name];
+  return typeof value === "string" ? value : "";
+}
+
+/** True for the first page of a list, which the website asks for without a place to continue from. */
+export const first = (response: NetResponse) => !variable(response, "cursor");

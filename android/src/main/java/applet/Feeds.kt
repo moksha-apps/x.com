@@ -143,13 +143,16 @@ class Feeds(private val session: Session, private val account: Account, private 
         val seen = if (fresh) 0 else listing.newer
         val below = (held until batches).flatMap { read("${listing.key}/$run/$it") ?: return }
         val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") ?: return }
-        val steady = listing.rows.isNotEmpty() && listing.key.startsWith("home:") && !listing.asked
+        val part = listing.key.substringBefore(':')
+        val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
             // The website started this list again by itself. The reader keeps their place and the new posts wait.
-            fresh && steady -> {
+            fresh && steady && part == "home" -> {
                 val known = listing.rows.mapTo(HashSet()) { it.key }
                 listing.waiting = join(above + below.filter { it.key !in known }, listing.waiting)
             }
+            // The same for lists without a place for waiting rows. The next rows still join at the end.
+            fresh && steady && part in KEPT -> Unit
             fresh -> { listing.rows = join(above, below); listing.waiting = emptyList() }
             else -> {
                 if (below.isNotEmpty()) listing.rows = join(listing.rows, below)
@@ -181,6 +184,8 @@ class Feeds(private val session: Session, private val account: Account, private 
         for (row in rows) row.person?.let(::meet)
         rows
     }
+
+    private companion object { val KEPT = setOf("search", "explore", "story", "notifications") }
 
     private fun query(feed: String, key: String) = Query(PRIMARY, feed, mapOf("feedKey" to key), "account", emptyList(), "private")
 

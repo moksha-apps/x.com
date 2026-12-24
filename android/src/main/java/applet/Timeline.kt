@@ -51,6 +51,7 @@ private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.k
     "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
+    "list" -> row.data?.let { ListRow(app, it) } ?: Unit
     "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit
     else -> Unit
 }

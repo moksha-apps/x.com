@@ -1,0 +1,231 @@
+package applet
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import org.json.JSONObject
+
+/** One search: what is typed, and the results in tabs. It starts at the keyboard when there are no [words] yet. */
+@Stable
+class SearchScreen(words: String = "") : Screen {
+    override val key = "search:${++made}"
+    private var asked by mutableStateOf(words.trim())
+    private var typed by mutableStateOf(TextFieldValue(asked, TextRange(0, asked.length)))
+    private var typing by mutableStateOf(asked.isEmpty())
+    private var sections by mutableStateOf(sections(asked))
+    private val pager = PagerState { TABS }
+    override val place get() = if (asked.isEmpty()) Site.explore else sections[pager.settledPage].place
+
+    private fun sections(words: String): List<Section> {
+        val empty = "No results for “$words”"
+        val detail = "Try searching for something else, or check your Search settings to see if they’re protecting you from potentially sensitive content."
+        fun section(label: String, tab: String, list: String, grid: Boolean = false) =
+            Section(label, Site.search(words, tab, list), empty, detail, grid, list == "top" || list == "latest", "Search settings") { settings() }
+        return listOf(section("Top", "", "top"), section("Latest", "live", "latest"), section("People", "user", "people"),
+            section("Media", "media", "media", true), section("Lists", "list", "lists"))
+    }
+
+    private var settings: () -> Unit = {}
+
+    private fun search(live: Live, words: String) {
+        val next = words.trim()
+        if (next.isEmpty()) return
+        live.recents.add(next)
+        typing = false
+        if (next == asked) return
+        forget(live)
+        asked = next
+        sections = sections(next)
+        pager.requestScrollToPage(0)
+    }
+
+    private fun edit() {
+        typed = TextFieldValue(asked, TextRange(0, asked.length))
+        typing = true
+    }
+
+    override fun back(): Boolean = (typing && asked.isNotEmpty()).also { if (it) typing = false }
+    override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
+    override fun close(live: Live) = forget(live)
+    private fun forget(live: Live) { for (section in sections) live.feeds.forget(section.place.list) }
+
+    @Composable
+    override fun Draw(app: App, live: Live) {
+        settings = { app.reveal(Place("/settings/search"), "Search settings") }
+        LaunchedEffect(live.account.self?.id) { live.recents.open() }
+        if (typing) Typing(app, live) else FoldingSections(app, live, pager, sections) {
+            Row(Modifier.fillMaxSize().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tap(Icons.Back, "Back") { app.back() }
+                SearchBox(asked, Modifier.padding(start = 4.dp).weight(1f)) { edit() }
+            }
+        }
+    }
+
+    @Composable
+    private fun Typing(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        val go = { search(live, typed.text) }
+        Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search X" },
+                textStyle = style(16, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { go() }) { inner ->
+                Row(Modifier.background(colors.field, CircleShape).heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Search, colors.quiet, size = 20.dp)
+                    Box(Modifier.padding(horizontal = 10.dp).weight(1f)) {
+                        if (typed.text.isEmpty()) Label("Search X", size = 16, color = colors.quiet, lines = 1)
+                        inner()
+                    }
+                    if (typed.text.isNotEmpty()) Tap(Icons.Close, "Clear", Modifier.size(44.dp), colors.quiet, 18.dp) { typed = TextFieldValue() }
+                }
+            }
+            Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { if (!back()) app.back() }.padding(horizontal = 14.dp), Alignment.Center) { Label("Cancel", size = 16, color = colors.strong) }
+        }
+        Divider()
+        val words = typed.text.trim()
+        if (words.isEmpty() || words == asked) Recent(app, live) else Offers(app, live, words)
+    }
+
+    /** What X offers for the typed words. The last answer stays until the next one is here. */
+    @Composable
+    private fun Offers(app: App, live: Live, words: String) {
+        val open = opener(app, live)
+        var shown by remember { mutableStateOf<JSONObject?>(null) }
+        val offer = remember(words) { live.feeds.info("suggest:$words") }
+        DisposableEffect(words) { onDispose { live.feeds.drop("suggest:$words") } }
+        LaunchedEffect(offer.value) { offer.value?.let { shown = it } }
+        LaunchedEffect(live) {
+            // One question at a time, always about the newest words.
+            snapshotFlow { typed.text.trim() }.conflate().collect { now ->
+                delay(150)
+                if (now.isNotEmpty() && now == typed.text.trim()) live.web.at(place) { live.actions.view("suggest", "suggest $now", JSONObject().put("words", now)) }
+            }
+        }
+        val searches = remember(shown) { shown?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
+        val people = remember(shown) { shown?.optJSONArray("people").items(Read::author) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BarHeight)) {
+            if (searches.none { it.equals(words, true) }) item("typed") { Words("Search for “$words”", { search(live, words) }) }
+            items(searches, { "words $it" }) { offered -> Words(offered, { search(live, offered) }, fill = { typed = TextFieldValue(offered, TextRange(offered.length)) }) }
+            item("line") { Divider() }
+            items(people, { "person ${it.id}" }) { author ->
+                Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { open(author) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(author.avatar, 40.dp, square = author.square)
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1); Seals(author) }
+                        Label("@${author.handle}", size = 15, color = colors.quiet, lines = 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Recent(app: App, live: Live) {
+        val recents = live.recents
+        val open = opener(app, live)
+        val focus = LocalFocusManager.current
+        val forgetting = { name: String, run: () -> Unit -> focus.clearFocus(); app.ask("Clear “$name” from your history?", "", "Clear", run) }
+        if (recents.words.isEmpty() && recents.people.isEmpty())
+            return Label("Try searching for people, lists, or keywords", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BarHeight)) {
+            item("title") {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label("Recent", Modifier.weight(1f).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
+                    Tap(Icons.Close, "Clear all recent searches", tint = colors.quiet, size = 18.dp) { focus.clearFocus(); app.ask("Clear all recent searches?", "This can’t be undone and you’ll remove all your recent searches.", "Clear") { recents.clear() } }
+                }
+            }
+            if (recents.people.isNotEmpty()) item("people") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    items(recents.people, { it.id }) { author ->
+                        Column(Modifier.width(88.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClickLabel = "Open profile", onLongClickLabel = "Clear from history",
+                            onLongClick = { forgetting(author.name) { recents.remove(author) } }) { open(author) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Avatar(author.avatar, 56.dp, square = author.square)
+                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 13, colors.strong, FontWeight.Bold, 1); Seals(author, 13.dp) }
+                            Label("@${author.handle}", size = 12, color = colors.quiet, lines = 1)
+                        }
+                    }
+                }
+            }
+            items(recents.words, { "words $it" }) { words ->
+                Words(words, { search(live, words) }, { forgetting(words) { recents.remove(words) } }) { typed = TextFieldValue(words, TextRange(words.length)) }
+            }
+        }
+    }
+
+    /** Opens a profile. The field lets go of the keyboard first, or its cursor handle stays on top of the profile. */
+    @Composable
+    private fun opener(app: App, live: Live): (Author) -> Unit {
+        val focus = LocalFocusManager.current
+        return { author -> focus.clearFocus(); live.recents.add(author); app.person(author.handle) }
+    }
+
+    /** A search to run. The arrow only puts it into the field. */
+    @Composable
+    private fun Words(text: String, search: () -> Unit, hold: (() -> Unit)? = null, fill: (() -> Unit)? = null) =
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(onLongClickLabel = hold?.let { "Clear from history" }, onLongClick = hold, onClick = search).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label(text, Modifier.weight(1f).padding(vertical = 10.dp), 16, colors.strong, FontWeight.Bold, 2)
+            if (fill != null) Tap(Icons.Fill, "Edit “$text”", tint = colors.accent, size = 20.dp, action = fill)
+        }
+
+    private companion object { const val TABS = 5; var made = 0 }
+}
+
+/** Looks like the field and opens it. */
+@Composable
+fun SearchBox(words: String, modifier: Modifier = Modifier, open: () -> Unit) =
+    Row(modifier.clip(CircleShape).background(colors.field).clickable(onClickLabel = "Search", role = Role.Button, onClick = open).heightIn(min = 40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Search, colors.quiet, size = 18.dp)
+        Label(words.ifEmpty { "Search" }, Modifier.padding(start = 10.dp), 16, if (words.isEmpty()) colors.quiet else colors.text, lines = 1)
+    }
+
+/** A List of accounts among the results. */
+@Composable
+fun ListRow(app: App, data: JSONObject) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open List") { app.list(data.optString("id"), data.optString("name")) }) {
+    val faces = remember(data) { data.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        with(androidx.compose.ui.platform.LocalDensity.current) { Picture(data.optString("cover"), 96.dp.roundToPx(), Modifier.size(48.dp), RoundedCornerShape(12.dp)) }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(data.optString("name"), Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
+                Label(" · ${data.optString("members")}", size = 15, color = colors.quiet, lines = 1)
+            }
+            val followers = data.optString("followers")
+            if (followers.isNotEmpty()) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Faces(faces, 18.dp, Modifier.padding(end = 6.dp))
+                Label(followers, size = 14, color = colors.quiet, lines = 2)
+            }
+        }
+    }
+    Divider()
+}
+
+/** Small faces, each a little over the one before. */
+@Composable
+fun Faces(faces: List<String>, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    if (faces.isNotEmpty()) Row(modifier, Arrangement.spacedBy(-size / 4)) { for (face in faces) Avatar(face, size, Modifier.border(1.dp, colors.page, CircleShape)) }
+}

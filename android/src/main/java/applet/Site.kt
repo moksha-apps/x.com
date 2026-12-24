@@ -6,6 +6,8 @@ import java.net.URLEncoder
 /** The one website context this applet uses. */
 const val PRIMARY = "primary"
 const val ORIGIN = "https://x.com"
+/** The longest search the applet asks for. */
+const val WORDS_MAX = 200
 
 /** Somewhere the hidden website can be: an address, and the list it shows there. */
 data class Place(val path: String, val list: String = "")
@@ -36,7 +38,11 @@ object Site {
         return Place("/$handle$part", if (list.isEmpty()) "" else "$list:${handle.lowercase()}")
     }
 
-    fun search(words: String) = Place("/search?q=" + URLEncoder.encode(words.take(200), "UTF-8").replace("+", "%20"))
+    /** [tab] is how X names the kind of results in the address, and [list] how the page names their list. */
+    fun search(words: String, tab: String = "", list: String = "top"): Place {
+        val asked = words.trim().take(WORDS_MAX).trim()
+        return Place("/search?q=" + URLEncoder.encode(asked, "UTF-8").replace("+", "%20") + if (tab.isEmpty()) "" else "&f=$tab", "search:$list:$asked")
+    }
 
     fun address(place: Place) = ORIGIN + place.path
 

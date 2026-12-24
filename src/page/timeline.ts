@@ -22,6 +22,8 @@ export interface Batch {
   /** Sort position of the first row and of the place the next batch starts. */
   top: bigint;
   bottom: bigint;
+  /** Sort position of the last row. Newer rows can come without a place to continue from. */
+  low: bigint;
   more: boolean;
   /** The website says this continues what it sent before. */
   append: boolean;
@@ -108,9 +110,11 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   const seen = new Set<string>();
   let top = 0n;
   let bottom = 0n;
+  let low = 0n;
   let more = false;
   let known = false;
   let append = false;
+  let ended = false;
   const add = (entry: Json) => {
     const at = position(entry.sort_index);
     if (at > top) top = at;
@@ -123,6 +127,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
       }
       return;
     }
+    if (!low || at < low) low = at;
     for (const row of entryRows(entry, focus)) {
       if (seen.has(row.key)) continue;
       seen.add(row.key);
@@ -149,11 +154,17 @@ export function timeline(data: unknown, focus = ""): Batch | null {
         known = append = true;
         if (step.entry) add(step.entry);
         break;
-      case "TimelineTerminateTimeline": if (step.direction !== "Top") more = false; break;
+      case "TimelineTerminateTimeline":
+        if (step.direction !== "Top") { more = false; ended = true; }
+        break;
     }
   }
-  if (!known) return null;
+  if (!known) {
+    if (!ended) return null;
+    // The end is all this reply holds.
+    append = true;
+  }
   // A reply with a cursor and no posts is how the website ends a list.
   if (rows.length === 0) more = false;
-  return { rows, top, bottom, more, append };
+  return { rows, top, bottom, low, more, append };
 }

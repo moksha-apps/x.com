@@ -1,0 +1,140 @@
+package applet
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+// Lists in tabs, as profiles, search, Explore and notifications have them.
+
+/** One list, with what to say when nothing is in it. */
+@Stable
+class Section(val label: String, val place: Place, val empty: String, val detail: String = "", val grid: Boolean = false,
+              val pictures: Boolean = false, val action: String = "", val run: () -> Unit = {}) {
+    val scroll = LazyListState()
+    /** Set while the list is on screen. */
+    internal var pull: Pull? = null
+
+    /** What tapping the open tab does: up to the first row, and from there a new look at X. */
+    suspend fun top(app: App, live: Live) {
+        app.bars.show()
+        if (scroll.canScrollBackward) { if (scroll.firstVisibleItemIndex > 8) scroll.scrollToItem(8); scroll.animateScrollToItem(0) }
+        else pull?.run() ?: live.reload(place)
+    }
+}
+
+/** [sections] is asked each time, since the pager counts the tabs as they are now. */
+@Composable
+fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -> List<Section>) {
+    val scope = rememberCoroutineScope()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.animateScrollToPage(index) } }
+    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> SectionList(app, live, sections()[page], PaddingValues(bottom = bottom)) }
+}
+
+/** The same under a [bar] that folds away as the reader moves down, while the tabs stay. */
+@Composable
+fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+    val scope = rememberCoroutineScope()
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> SectionList(app, live, sections[page], PaddingValues(top = top, bottom = bottom)) }
+    Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
+        WordTabs(sections.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.animateScrollToPage(index) } }
+    }
+}
+
+@Composable
+private fun SectionList(app: App, live: Live, section: Section, padding: PaddingValues) {
+    val place = section.place
+    val listing = remember(live, live.account.self?.id, section) { live.feeds.follow(place.list) }
+    val scope = rememberCoroutineScope()
+    val pull = remember(live, section) { Pull(scope) { live.reload(place) }.also { section.pull = it } }
+    val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
+    var late by remember(section) { mutableStateOf(false) }
+    var trying by remember(section) { mutableStateOf(false) }
+    LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
+    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
+        if (pulled) Ring(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + 12.dp).graphicsLayer { alpha = (pull.offset / 60.dp.toPx()).coerceIn(0f, 1f) })
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
+            when {
+                listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)
+                listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding)
+                (listing.problem.isNotEmpty() || late) && !trying -> Message("Something went wrong",
+                    if (listing.problem == "limit") "X is limiting how much you can read for now. Try again in a few minutes." else "X did not answer in a way this app understands.", "Try again", padding) {
+                    late = false
+                    trying = true
+                    scope.launch { try { live.reload(place) } finally { trying = false } }
+                }
+                trying || !listing.known -> Bones(Modifier.padding(padding), 8, section.pictures)
+                else -> Message(section.empty, section.detail, section.action, padding, section.run)
+            }
+        }
+    }
+}
+
+/** Says something in place of a list. It scrolls, so it can be pulled down as the list can. */
+@Composable
+fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), run: () -> Unit = {}) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { Blank(title, text, action = action, run = run) }
+
+/** Loads the website's page again, until its list has started over. */
+suspend fun Live.reload(place: Place) {
+    val listing = feeds.follow(place.list)
+    val before = listing.run
+    listing.asked = true
+    web.again(place)
+    withTimeoutOrNull(8_000) { while (listing.run == before) delay(50) }
+}
+
+/** Tabs with names. They share the width when they fit, and slide sideways when they do not. */
+@Composable
+fun WordTabs(labels: List<String>, pager: PagerState, choose: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val slide = rememberScrollState()
+    val ends = remember(labels) { mutableStateListOf(*Array(labels.size) { 0f to 0f }) }
+    val width = constraints.maxWidth
+    val least = maxWidth
+    val current = pager.currentPage.coerceAtMost(labels.lastIndex)
+    LaunchedEffect(current, ends[current]) { val (from, to) = ends[current]; if (to > 0f) slide.animateScrollTo(((from + to - width) / 2).roundToInt().coerceAtLeast(0)) }
+    val mark = colors.strong
+    Column {
+        Row(Modifier.horizontalScroll(slide).widthIn(min = least).height(TabsHeight).drawBehind {
+            val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.lastIndex.toFloat())
+            val (from, to) = ends[at.toInt()]
+            val (nextFrom, nextTo) = ends[(at.toInt() + 1).coerceAtMost(labels.lastIndex)]
+            val part = at - at.toInt()
+            val left = from + (nextFrom - from) * part
+            drawRect(mark, Offset(left, size.height - 2.dp.toPx()), Size(to + (nextTo - to) * part - left, 2.dp.toPx()))
+        }.selectableGroup(), Arrangement.SpaceAround) {
+            labels.forEachIndexed { index, label ->
+                val chosen = index == current
+                Box(Modifier.fillMaxHeight().onPlaced { val from = it.positionInParent().x; ends[index] = from to from + it.size.width }
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { choose(index) }.semantics { selected = chosen }.padding(horizontal = 16.dp), Alignment.Center) {
+                    Label(label, size = 15, color = if (chosen) colors.strong else colors.quiet, weight = FontWeight.Bold, lines = 1)
+                }
+            }
+        }
+        Divider()
+    }
+}

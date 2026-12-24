@@ -142,8 +142,9 @@ object Read {
         json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.optBoolean("blocked"))
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
-    private fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
 }
+
+fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
 
 /** 987, 1,234, 12.3K, 4.5M, as the website writes them. */
 fun short(count: Long): String {

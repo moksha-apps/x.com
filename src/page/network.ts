@@ -31,21 +31,20 @@ const operation = (url: string) => /\/graphql\/[^/]+\/(\w+)/.exec(url)?.[1] ?? "
 
 function read(response: NetResponse) {
   const name = operation(response.url);
-  const target = (lists[name] ?? all("lists")[name])?.(response);
+  const found = (lists[name] ?? all("lists")[name])?.(response);
+  const targets = Array.isArray(found) ? found : found ? [found] : [];
   const value = values[name] ?? all("values")[name];
-  if (!target && !value) return;
+  if (!targets.length && !value) return;
   let data: any = null;
   if (response.status === 200) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
-  if (value) {
-    if (data?.data) value(data.data, response);
-    return;
+  if (value && data?.data) value(data.data, response);
+  for (const { key, focus, part, fresh } of targets) {
+    const batch = data?.data ? timeline(part ? part(data.data) : data.data, focus) : null;
+    if (batch) accept(key, batch, fresh);
+    else reject(key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
   }
-  if (!target) return;
-  const batch = data?.data ? timeline(data.data, target.focus) : null;
-  if (batch) accept(target.key, batch);
-  else reject(target.key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
 }
 
 export function startNetwork(page: PageRuntime) {

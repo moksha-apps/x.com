@@ -22,7 +22,7 @@ fun App.picture(url: String, label: String, ratio: Float) = open(PictureScreen(u
 fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }
 
 // Discover
-fun App.search(words: String) = reveal(Site.search(words), words)
+fun App.search(words: String) = open(SearchScreen(words))
 
 // Actions
 fun App.options(post: Post, from: Place) = show { PostSheet(this@options, post, from) }
@@ -43,6 +43,7 @@ fun App.explain(post: Post) = reveal(Site.grok, "Grok")
 
 // Places
 fun App.settings() = reveal(Site.settings, "Settings")
+fun App.list(id: String, name: String) = reveal(Place("/i/lists/$id"), name)
 
 // Links
 fun App.link(span: Span) = when (span.kind) {

@@ -62,9 +62,12 @@ function send(key: string, rows: Row[]) {
   page?.feed("batch", key).publish(rows.map(({ key: id, ...value }) => ({ key: id, value })), { complete: true });
 }
 
+/** Lists the website asks for newer rows of. An empty answer there says nothing about the end. */
+const POLLED = /^(home|notifications|search:latest):/;
+
 /** Places a reply by its sort position: after what is held, before it, or as a new start. */
-export function accept(key: string, batch: Batch) {
-  let current = lists.get(key);
+export function accept(key: string, batch: Batch, restart = false) {
+  let current = restart ? undefined : lists.get(key);
   const ids = batch.rows.flatMap(row => (row.post ? [row.post.id] : []));
   if (current?.batches) {
     if (batch.append || batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
@@ -81,11 +84,10 @@ export function accept(key: string, batch: Batch) {
     }
     if (batch.rows.length === 0) {
       current.replies++;
-      // Only Home asks for newer rows. Elsewhere, a reply with no rows and no way further down is the end.
-      if (!batch.bottom && !key.startsWith("home:")) current.more = false;
+      if (!batch.bottom && !POLLED.test(key)) current.more = false;
       return announce(key, current);
     }
-    if (batch.bottom >= current.top) {
+    if (batch.bottom ? batch.bottom >= current.top : batch.low > current.top) {
       current.replies++;
       send(`${key}/${current.run}/new${current.newer++}`, batch.rows);
       current.order.unshift(...ids);
