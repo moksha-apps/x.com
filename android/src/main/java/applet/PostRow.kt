@@ -27,10 +27,10 @@ import kotlinx.coroutines.launch
 /** Text starts here in every row. */
 private val Indent = 64.dp
 
-/** One post in a list. */
+/** One post in a list. Without [edge], what follows belongs to the same item. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PostRow(app: App, live: Live, entry: Entry, from: Place) {
+fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = true) {
     val post = entry.post
     if (post == null) return Gone(entry)
     val palette = colors
@@ -39,7 +39,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place) {
         val width = 2.dp.toPx()
         if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
         if (entry.below) drawRect(palette.line, Offset(x - width / 2, 40.dp.toPx()), Size(width, size.height - 40.dp.toPx()))
-        else drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
+        else if (edge) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
     }.padding(top = 12.dp)) {
         val reason = post.repostedBy.ifEmpty { post.context }
         if (reason.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

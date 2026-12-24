@@ -31,7 +31,7 @@ interface Screen {
     fun close(live: Live) {}
 }
 
-class Toast(val text: String, val action: String?, val run: () -> Unit)
+class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
 
 /** What the applet holds while one session is open. */
 @Stable
@@ -40,7 +40,7 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val web = WebPage(session, account, scope)
     val feeds = Feeds(session, account, scope)
     val journal = Journal(session)
-    val actions = Actions(session, account, web, feeds, journal, scope, app::tell) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
+    val actions = Actions(session, account, web, feeds, journal, scope, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
     init { web.actions = actions }
@@ -113,7 +113,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
     fun hide() { sheet = null }
 
-    fun tell(text: String, action: String? = null, run: () -> Unit = {}) { toast = Toast(text, action, run) }
+    fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
     /** Opens X itself for what the applet does not draw. */

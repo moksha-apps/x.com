@@ -181,7 +181,10 @@ fun ToastHost(app: App) {
         Column(Modifier.widthIn(max = 340.dp).width(IntrinsicSize.Max).graphicsLayer { alpha = shown.value; translationY = (shown.value - 1f) * 40.dp.toPx() }
             .clip(RoundedCornerShape(18.dp)).background(colors.toast).semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(toast.text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), 15, colors.onToast, FontWeight.Medium)
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                toast.glyph?.let { Icon(it, colors.onToast, Modifier.padding(end = 10.dp), 20.dp) }
+                Label(toast.text, Modifier.weight(1f, false), 15, colors.onToast, FontWeight.Medium)
+            }
             toast.action?.let { action ->
                 Box(Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp)).background(colors.onToast.copy(alpha = .16f))
                     .clickable(role = Role.Button) { app.quiet(toast); toast.run() }.padding(horizontal = 24.dp), Alignment.Center) {

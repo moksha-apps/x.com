@@ -81,7 +81,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
 private fun SavedRow(app: App, live: Live, item: Saved) {
     val post = live.feeds.post(item.post.id)
     Column {
-        if (post != null) PostRow(app, live, Entry(post.id, "post", post, false, false, ""), Site.bookmarks) else Excerpt(app, item)
+        if (post != null) PostRow(app, live, Entry(post.id, "post", post, false, false, ""), Site.bookmarks, edge = false) else Excerpt(app, item)
         val shown = post ?: item.post
         if (item.note.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit note") { app.file(shown, Site.bookmarks) }.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
             Icon(Icons.Note, colors.quiet, Modifier.padding(top = 1.dp), 18.dp, "Note")

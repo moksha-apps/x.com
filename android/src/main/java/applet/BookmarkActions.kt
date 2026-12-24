@@ -50,7 +50,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** The plain tap. */
     fun toggle(post: Post, from: Place) {
         if (!feeds.mark(post).saved) actions.save(post, true, from) {
-            if (it == Outcome.DONE) app.tell("Post added to your Bookmarks", "Add to folder") { choose(post, from) }
+            if (it == Outcome.DONE) app.tell("Post added to your Bookmarks", "Add to folder", Icons.Check) { choose(post, from) }
         } else run(post.id) {
             // Without the library there is nothing known here to lose, and X can still be asked.
             val held = local(post.id)
@@ -96,7 +96,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         try {
             library.keep(choice.snapshot, choice.folders, choice.note, choice.seen)
             store(choice, gone = true)
-            app.tell(when (choice.folders.size) {
+            app.tell(glyph = Icons.Check, text = when (choice.folders.size) {
                 0 -> if (choice.note.isEmpty()) "Removed from your folders" else "Note saved"
                 1 -> "Saved to ${library.name(choice.folders[0]) ?: "your folder"}"
                 else -> "Saved to ${choice.folders.size} folders"
@@ -136,7 +136,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     private fun unremoved(choice: Choice) = app.tell("Removed on X. The copy in your folders is still here.", "Finish removal") { finishRemoval(choice) }
 
-    private fun gone(post: Post, held: Saved?, from: Place) = app.tell("Post removed from your Bookmarks", "Undo") { undo(post, held, from) }
+    private fun gone(post: Post, held: Saved?, from: Place) = app.tell("Post removed from your Bookmarks", "Undo", Icons.Bookmark) { undo(post, held, from) }
 
     /** Saves on X again, then puts back the folders that still exist, the note and the day it was saved. */
     private fun undo(post: Post, held: Saved?, from: Place): Unit = run(post.id) {
@@ -148,7 +148,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             catch (_: LibraryError) { return@run unfiled(choice, from) } catch (_: ClientFailure) { return@run unfiled(choice, from) }
             store(choice, gone = true)
         }
-        app.tell("Bookmark restored")
+        app.tell("Bookmark restored", glyph = Icons.Check)
     }
 
     /** Removes only what this phone keeps, for a post X has already let go. */
