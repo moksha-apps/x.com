@@ -64,5 +64,8 @@ fun App.link(address: String) {
     }
 }
 
+/** The link below a group of rows. X names some of its own screens in a way only its app understands. */
+fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
+
 private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()
