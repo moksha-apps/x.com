@@ -31,9 +31,14 @@ object Site {
         return Place("/$handle/status/$id", "post:$id")
     }
 
-    fun profile(handle: String, part: String = ""): Place {
+    fun profile(handle: String, part: String = "", list: String = ""): Place {
         require(name.matches(handle))
-        return Place("/$handle$part")
+        return Place("/$handle$part", if (list.isEmpty()) "" else "$list:${handle.lowercase()}")
+    }
+
+    fun report(id: String): Place {
+        require(number.matches(id))
+        return Place("/i/report/user/$id")
     }
 
     fun search(words: String) = Place("/search?q=" + URLEncoder.encode(words.take(200), "UTF-8").replace("+", "%20"))

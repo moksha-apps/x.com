@@ -80,8 +80,9 @@ fun TopBar(app: App, title: String, end: @Composable RowScope.() -> Unit = {}) =
     }
 
 @Composable
-fun Avatar(url: String, size: Dp, modifier: Modifier = Modifier, square: Boolean = false) =
-    Picture(url, with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }, modifier.size(size), if (square) RoundedCornerShape(size / 8) else CircleShape)
+fun Avatar(url: String, size: Dp, modifier: Modifier = Modifier, square: Boolean = false, before: Dp = 0.dp) = with(androidx.compose.ui.platform.LocalDensity.current) {
+    Picture(url, size.roundToPx(), modifier.size(size), if (square) RoundedCornerShape(size / 8) else CircleShape, before = before.roundToPx())
+}
 
 /** The message at the top of the screen, with at most one next step. */
 @Composable

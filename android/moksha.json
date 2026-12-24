@@ -119,6 +119,24 @@
       "actionClass": "once",
       "accountReader": "account",
       "evidenceReader": "viewEvidence"
+    },
+    "setFollowing": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "setMuted": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "setBlocked": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
     }
   },
   "services": [

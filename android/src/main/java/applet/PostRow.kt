@@ -42,10 +42,10 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
         if (entry.below) drawRect(palette.line, Offset(x - width / 2, 40.dp.toPx()), Size(width, size.height - 40.dp.toPx()))
         else if (edge) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
     }.padding(top = 12.dp)) {
-        val reason = post.repostedBy.ifEmpty { post.context }
+        val reason = if (post.pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
         if (reason.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
-            Label(if (post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
+            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (post.pinned) Icons.Pin else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
+            Label(if (!post.pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp)) {
             Avatar(post.author.avatar, 48.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
@@ -95,7 +95,7 @@ private fun Body(app: App, live: Live, post: Post) {
         Label("Replying to ", size = 15, color = colors.quiet)
         Label("@${post.replyTo}", size = 15, color = colors.link, lines = 1)
     }
-    if (post.text.isNotEmpty()) Linked(post, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, open = app::link)
+    if (post.text.isNotEmpty()) Linked(post.words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, open = app::link)
     if (post.more) Label("Show more", Modifier.padding(top = 1.dp), 16, colors.link)
     Extras(app, live, post, Modifier.padding(end = 12.dp), playing = true)
 }
@@ -152,7 +152,7 @@ private fun BoxScope.Video(app: App, post: Post, media: Media, playing: Boolean)
     if (active) Film(playback, post.id, media.video, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f })
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
-        if (media.ms > 0) Tag("%d:%02d".format(media.ms / 60_000, media.ms / 1000 % 60), Modifier.align(Alignment.BottomStart))
+        if (media.ms > 0) Tag(length(media.ms), Modifier.align(Alignment.BottomStart))
         if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { playback.sound() }, Alignment.Center) {
             Icon(if (playback.muted) Icons.SoundOff else Icons.SoundOn, Color.White, Modifier.background(Color.Black.copy(.6f), CircleShape).padding(6.dp), 13.dp, if (playback.muted) "Turn sound on" else "Turn sound off")
         } else Icon(Icons.Play, Color.White, Modifier.align(Alignment.Center).background(colors.accent, CircleShape).border(3.dp, Color.White, CircleShape).padding(14.dp), 24.dp, "Video")
@@ -160,7 +160,7 @@ private fun BoxScope.Video(app: App, post: Post, media: Media, playing: Boolean)
 }
 
 @Composable
-private fun Tag(text: String, modifier: Modifier) =
+fun Tag(text: String, modifier: Modifier) =
     Label(text, modifier.padding(8.dp).background(Color.Black.copy(.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), 12, Color.White, FontWeight.Bold)
 
 @Composable
@@ -191,7 +191,7 @@ private fun QuoteCard(app: App, post: Post, modifier: Modifier) {
                 Avatar(post.author.avatar, 20.dp, square = post.author.square)
                 Byline(post, Modifier.padding(start = 6.dp).weight(1f), small = true)
             }
-            if (post.text.isNotEmpty()) Linked(post, 16, 21f, Modifier.padding(top = 4.dp), 5)
+            if (post.text.isNotEmpty()) Linked(post.words, 16, 21f, Modifier.padding(top = 4.dp), 5)
         }
         post.media.firstOrNull()?.let { media ->
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.1f, 2.4f))) {

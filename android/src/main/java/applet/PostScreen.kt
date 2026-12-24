@@ -68,6 +68,8 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place) {
     val line = colors.line
     val mark = remember(post.id, live) { live.feeds.mark(post) }
+    // Someone who was followed already gets no button, and one that was just pressed stays.
+    val offered = remember(post.author.id, live) { post.author.id != live.account.self?.id && !live.feeds.bond(post.author).follows }
     Column(Modifier.fillMaxWidth().drawBehind {
         if (joined) drawRect(line, Offset(31.dp.toPx(), 0f), Size(2.dp.toPx(), 8.dp.toPx()))
     }.padding(top = 12.dp)) {
@@ -80,11 +82,11 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
                 }
                 Label("@${post.author.handle}", size = 15, color = colors.quiet, lines = 1)
             }
-            if (!post.author.following && post.author.id != live.account.self?.id) Pill("Follow", height = 32.dp) { app.follow(post.author) }
+            if (offered) FollowButton(app, live, post.author, place)
             Tap(Icons.More, "Post options", Modifier.width(40.dp), colors.quiet, 18.dp) { app.options(post, place) }
         }
         Column(Modifier.padding(horizontal = 12.dp)) {
-            if (post.text.isNotEmpty()) Linked(post, 17, 23f, Modifier.padding(top = 10.dp).fillMaxWidth(), open = app::link)
+            if (post.text.isNotEmpty()) Linked(post.words, 17, 23f, Modifier.padding(top = 10.dp).fillMaxWidth(), open = app::link)
             Extras(app, live, post, Modifier, playing = true)
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
                 Label(moment(post.at), size = 15, color = colors.quiet, lines = 1)

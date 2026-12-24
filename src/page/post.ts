@@ -49,6 +49,8 @@ export interface Post {
   thread?: string;
   repostedBy?: string;
   context?: string;
+  /** The person keeps this post at the top of their profile. */
+  pinned?: boolean;
   ad?: boolean;
   sensitive?: boolean;
   ai?: boolean;
@@ -57,13 +59,13 @@ export interface Post {
   noReplies?: boolean;
 }
 
-const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
-const number = (value: unknown) => {
+export const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
+export const number = (value: unknown) => {
   const parsed = typeof value === "string" ? Number(value) : value;
   return typeof parsed === "number" && Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 };
-const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
-const https = (value: unknown) => (typeof value === "string" && value.startsWith("https://") ? value.slice(0, 600) : "");
+export const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
+export const https = (value: unknown) => (typeof value === "string" && value.startsWith("https://") ? value.slice(0, 600) : "");
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(item => item && typeof item === "object") : []);
 
 const NAMED: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
@@ -150,6 +152,14 @@ function cutsOf(raw: string, urls: Json[], mentions: Json[], tags: Json[], hidde
   }
   for (const tag of tags) add(tag, shown => ({ text: shown, kind: "tag", to: shown }), "");
   return cuts;
+}
+
+/** A person's own words about themselves, with the same links a post has. */
+export function bio(result: Json): { text: string; spans: Span[] } {
+  const raw = string(result.profile_bio?.description, 1_000);
+  const set = result.profile_bio?.entities?.description ?? {};
+  return compose(raw, 0, Array.from(raw).length,
+    cutsOf(raw, list(set.urls), list(set.user_mentions), [...list(set.hashtags), ...list(set.symbols)], () => false));
 }
 
 const TEXT_MAX = 700;

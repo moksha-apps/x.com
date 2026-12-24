@@ -10,9 +10,13 @@ import kotlinx.coroutines.launch
  */
 
 // People
-fun App.person(handle: String) { site { Site.profile(handle) }?.let { reveal(it, "@$handle") } }
+fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle)) } }
 fun App.suggestions() = reveal(Place("/i/connect_people"), "Connect")
-fun App.follow(author: Author) = person(author.handle)
+fun App.message(author: Author) = reveal(Site.profile(author.handle), "@${author.handle}")
+
+fun App.about(handle: String) = reveal(Site.profile(handle, "/about"), "About this account")
+fun App.relations(author: Author, part: String) = reveal(Site.profile(author.handle, if (part == "known") "/followers_you_follow" else "/$part"), author.name)
+fun App.editProfile() = reveal(Place("/settings/profile"), "Edit profile")
 
 // Discover
 fun App.search(words: String) = reveal(Site.search(words), words)

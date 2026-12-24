@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -60,7 +61,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
     }
 
     private suspend fun fetch(url: String): ByteArray? {
-        if (!url.startsWith("https://pbs.twimg.com/")) return null
+        if (!url.startsWith("https://pbs.twimg.com/") && !url.startsWith("https://abs.twimg.com/")) return null
         repeat(2) { attempt ->
             try {
                 val connection = URL(url).openConnection() as HttpURLConnection
@@ -90,7 +91,8 @@ class Images(context: Context, private val scope: CoroutineScope) {
     companion object {
         /** The website keeps each picture in a few sizes. This names the smallest that covers [width]. */
         fun sized(url: String, width: Int): String = when {
-            url.contains("/profile_images/") -> url.replace(Regex("_(normal|bigger|mini|x96|200x200|400x400)(\\.\\w+)$"), if (width <= 73) "_bigger$2" else if (width <= 96) "_x96$2" else "_200x200$2")
+            url.contains("/profile_images/") -> url.replace(Regex("_(normal|bigger|mini|x96|200x200|400x400)(\\.\\w+)$"), when { width <= 73 -> "_bigger$2"; width <= 96 -> "_x96$2"; width <= 200 -> "_200x200$2"; else -> "_400x400$2" })
+            url.contains("/profile_banners/") -> url.trimEnd('/') + when { width <= 300 -> "/300x100"; width <= 600 -> "/600x200"; else -> "/1500x500" }
             url.contains("/media/") && !url.contains("name=") -> {
                 val type = url.substringAfterLast('.', "jpg").takeIf { it.length in 3..4 } ?: "jpg"
                 url.substringBeforeLast(".$type") + "?format=$type&name=" + when { width <= 700 -> "small"; width <= 1300 -> "medium"; else -> "large" }
@@ -102,12 +104,14 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
 val LocalImages = staticCompositionLocalOf<Images> { error("No image loader") }
 
-/** Draws a picture cropped to fill its place, [width] pixels wide. Only drawing runs again when it arrives. */
+/** Draws a picture cropped to fill its place, [width] pixels wide. Only drawing runs again when it arrives.
+ * Until then it shows the same picture at [before] pixels, when a list already loaded that. */
 @Composable
-fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field) {
+fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field, before: Int = 0) {
     val images = LocalImages.current
     val address = remember(url, width) { Images.sized(url, width) }
     val picture = remember(address) { mutableStateOf(images.ready(address)) }
+    val small = remember(address) { if (before > 0 && picture.value == null) images.ready(Images.sized(url, before)) else null }
     val shown = remember(address) { androidx.compose.animation.core.Animatable(if (picture.value == null) 0f else 1f) }
     LaunchedEffect(address) {
         if (picture.value == null && address.isNotEmpty()) {
@@ -116,10 +120,14 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
         }
     }
     Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape).background(back)) {
-        val image = picture.value ?: return@Canvas
-        val scale = maxOf(size.width / image.width, size.height / image.height)
-        val seen = IntSize((size.width / scale).roundToInt().coerceAtMost(image.width), (size.height / scale).roundToInt().coerceAtMost(image.height))
-        drawImage(image, IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2), seen, IntOffset.Zero,
-            IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = shown.value, filterQuality = FilterQuality.Low)
+        small?.let { if (shown.value < 1f) fill(it, 1f) }
+        picture.value?.let { fill(it, shown.value) }
     }
+}
+
+private fun DrawScope.fill(image: ImageBitmap, alpha: Float) {
+    val scale = maxOf(size.width / image.width, size.height / image.height)
+    val seen = IntSize((size.width / scale).roundToInt().coerceAtMost(image.width), (size.height / scale).roundToInt().coerceAtMost(image.height))
+    drawImage(image, IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2), seen, IntOffset.Zero,
+        IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Low)
 }

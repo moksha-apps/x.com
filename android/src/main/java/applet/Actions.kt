@@ -70,34 +70,41 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, show: (Boolean) -> Unit) {
-        val key = "$command ${post.id}"
+        val mark = feeds.mark(post)
+        wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { press(post, command, button, it, from) }, done) { result, held ->
+            if (result == Outcome.FAILED) { show(held); tell("Couldn’t $word this post", null) {} }
+            else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
+        }
+    }
+
+    /**
+     * Shows [on] at once and then brings the website to it with [press]. [busy] is told while an answer is awaited.
+     * When it did not work out, [failed] gets the result and the last state X confirmed.
+     */
+    fun wish(key: String, on: Boolean, busy: (Boolean) -> Unit, show: (Boolean) -> Unit, press: suspend (Boolean) -> Outcome,
+             done: (Outcome) -> Unit = {}, failed: suspend (Outcome, Boolean) -> Unit) {
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
         wishes[key]?.let { it.on = on; it.done += on to done; return }
         val wish = Wish(on, null)
         wish.done += on to done
         wishes[key] = wish
-        val mark = feeds.mark(post)
-        mark.busy += command
+        busy(true)
         wish.job = scope.launch {
             var held = !on
             var result = Outcome.DONE
             try {
                 while (wish.on != held) {
                     val next = wish.on
-                    result = press(post, command, button, next, from)
+                    result = press(next)
                     if (result != Outcome.DONE) break
                     held = next
                 }
             } finally {
                 wishes.remove(key)
-                mark.busy -= command
+                busy(false)
             }
-            when (result) {
-                Outcome.DONE, Outcome.CHANGED -> Unit
-                Outcome.FAILED -> { show(held); tell("Couldn’t $word this post", null) {} }
-                Outcome.UNSURE -> { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
-            }
+            if (result == Outcome.FAILED || result == Outcome.UNSURE) failed(result, held)
             for ((wanted, answer) in wish.done) answer(if (wanted == wish.on) result else Outcome.CHANGED)
         }
     }

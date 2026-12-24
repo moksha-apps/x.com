@@ -85,17 +85,17 @@ fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align
 
 /** Text whose links react. A touch anywhere else belongs to whatever holds the text. */
 @Composable
-fun Linked(post: Post, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, open: ((Span) -> Unit)? = null) {
+fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, open: ((Span) -> Unit)? = null) {
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
-    val links = open != null && post.spans.any { it.to.isNotEmpty() }
-    val text: AnnotatedString = post.styled(colors.link)
-    BasicText(text, if (!links) modifier else modifier.pointerInput(post) {
+    val links = open != null && words.spans.any { it.to.isNotEmpty() }
+    val text: AnnotatedString = words.styled(colors.link)
+    BasicText(text, if (!links) modifier else modifier.pointerInput(words) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val layout = laid[0] ?: return@awaitEachGesture
             val line = layout.getLineForVerticalPosition(down.position.y)
             if (down.position.x > layout.getLineRight(line)) return@awaitEachGesture
-            val span = post.linkAt(layout.getOffsetForPosition(down.position)) ?: return@awaitEachGesture
+            val span = words.linkAt(layout.getOffsetForPosition(down.position)) ?: return@awaitEachGesture
             down.consume()
             waitForUpOrCancellation()?.let { it.consume(); open(span) }
         }
@@ -113,13 +113,13 @@ fun Divider(modifier: Modifier = Modifier) {
 fun Tap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Color = colors.strong, size: Dp = 24.dp, action: () -> Unit) =
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, tint, size = size, label = label) }
 
-/** A button with words. A [quiet] one has only an outline. */
+/** A button with words. A [quiet] one has only an outline, and a [wide] one fills its place. */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fill: Color = colors.follow, ink: Color = colors.onFollow,
-         enabled: Boolean = true, height: Dp = 34.dp, action: () -> Unit) =
+         enabled: Boolean = true, height: Dp = 34.dp, wide: Boolean = false, action: () -> Unit) =
     Box(modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, enabled, role = Role.Button, onClick = action), Alignment.Center) {
         val shape = RoundedCornerShape(50)
-        Box(Modifier.alpha(if (enabled) 1f else .5f).heightIn(min = height).clip(shape)
+        Box(Modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier).alpha(if (enabled) 1f else .5f).heightIn(min = height).clip(shape)
             .then(if (quiet) Modifier.border(1.dp, colors.line, shape) else Modifier.background(fill)).padding(horizontal = 18.dp, vertical = 6.dp), Alignment.Center) {
             Label(text, size = 15, color = if (quiet) colors.strong else ink, weight = FontWeight.Bold, lines = 1)
         }

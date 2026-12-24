@@ -130,7 +130,15 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   };
   for (const step of steps) {
     switch (step.__typename) {
-      case "TimelinePinEntry": known = true; if (step.entry) add(step.entry); break;
+      case "TimelinePinEntry": {
+        known = true;
+        const at = rows.length;
+        if (step.entry) add(step.entry);
+        const pinned = rows.splice(at);
+        for (const row of pinned) if (row.post) row.post.pinned = true;
+        rows.unshift(...pinned);
+        break;
+      }
       case "TimelineAddEntries": known = true; (step.entries ?? []).forEach(add); break;
       case "TimelineAddToModule":
         known = append = true;

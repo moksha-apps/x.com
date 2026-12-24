@@ -44,6 +44,39 @@ fun SheetHost(app: App) {
     }
 }
 
+/** The box in the middle of the screen that asks before something that is not easily undone. */
+@Composable
+fun AskHost(app: App) {
+    var last by remember { mutableStateOf<Question?>(null) }
+    val open = remember { Animatable(0f) }
+    val current = app.question
+    LaunchedEffect(current) {
+        if (current != null) { last = current; open.animateTo(1f, Motion.quick()) }
+        else { open.animateTo(0f, Motion.quick()); last = null }
+    }
+    val question = last ?: return
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .6f * open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
+        .systemBarsPadding().padding(24.dp), Alignment.Center) {
+        Column(Modifier.widthIn(max = 315.dp).graphicsLayer { alpha = open.value; scaleX = .94f + .06f * open.value; scaleY = scaleX }
+            .clip(RoundedCornerShape(32.dp)).background(colors.card).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = question.title }) {
+            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+                Label(question.title, Modifier.semantics { heading() }, 19, colors.strong, FontWeight.Bold)
+                Label(question.text, Modifier.padding(top = 12.dp), 15, colors.quiet)
+            }
+            Row(Modifier.align(Alignment.End).padding(12.dp)) {
+                Choice("Cancel") { app.answered() }
+                Choice(question.yes) { app.answered(); question.run() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(text: String, choose: () -> Unit) =
+    Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = choose).padding(horizontal = 14.dp), Alignment.Center) {
+        Label(text, size = 15, color = colors.strong, weight = FontWeight.Bold)
+    }
+
 @Composable
 fun SheetRow(label: String, glyph: Glyph? = null, tint: Color = colors.strong, action: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = action).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

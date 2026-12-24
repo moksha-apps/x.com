@@ -60,7 +60,7 @@ private fun Signed(app: App, live: Live) {
             }
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        if (!visits.top.bare) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
+        if (!visits.top.bare && !visits.top.tall) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
         if (!visits.top.bare) {
             Compose(app)
             Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
@@ -69,6 +69,7 @@ private fun Signed(app: App, live: Live) {
             Drawer(app, live.account.self)
         }
         SheetHost(app)
+        AskHost(app)
         if (live.account.covered) Box(Modifier.fillMaxSize().background(colors.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
     }
 }

@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val palette = appearance.palette(night)
-                LaunchedEffect(palette) { paint(palette) }
+                val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
+                LaunchedEffect(palette, tall) { paint(palette, tall) }
                 Themed(palette) { CompositionLocalProvider(LocalImages provides app.images) { Shell(app, ::recreate) } }
             }
         }
@@ -80,10 +81,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun paint(palette: Palette) {
+    private fun paint(palette: Palette, tall: Boolean = false) {
         app.palette = palette
         val bars = if (palette.dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge(if (tall) SystemBarStyle.dark(0) else bars, bars)
         window.setBackgroundDrawable(ColorDrawable(palette.page.argb()))
     }
 

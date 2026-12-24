@@ -28,6 +28,8 @@ interface Screen {
     val rises: Boolean get() = false
     /** The page lets the one below show through, as a photo does while it is dragged away. It fades in and out. */
     val clear: Boolean get() = false
+    /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
+    val tall: Boolean get() = false
     /** Back closes something inside the page first. False when there is nothing to close. */
     fun back(): Boolean = false
     /** The same tab was tapped again at its first page. */
@@ -35,6 +37,9 @@ interface Screen {
     /** The reader left this page for good. */
     fun close(live: Live) {}
 }
+
+/** Something to be sure about before it happens. */
+class Question(val title: String, val text: String, val yes: String, val run: () -> Unit)
 
 class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
 
@@ -61,6 +66,8 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     /** The session ended. Only a new Activity can open another. */
     var ended by mutableStateOf(false)
     var sheet by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
+        private set
+    var question by mutableStateOf<Question?>(null)
         private set
     var toast by mutableStateOf<Toast?>(null)
         private set
@@ -100,10 +107,11 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 
     /** Back closes the nearest layer first. False when nothing is left to close. */
     fun back(): Boolean = when {
+        question != null -> { question = null; true }
         sheet != null -> { sheet = null; true }
         drawer.targetValue > 0f -> { scope.launch { drawer.animateTo(0f, Motion.fall()) }; true }
         visits.top.back() -> true
-        else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> live?.let(page::close) }; moved }
+        else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> if (!visits.holds(page.key)) live?.let(page::close) }; moved }
     }
 
     fun menu() { scope.launch { drawer.animateTo(1f, Motion.rise()) } }
@@ -117,6 +125,8 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
 
     fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
     fun hide() { sheet = null }
+    fun ask(title: String, text: String, yes: String, run: () -> Unit) { sheet = null; question = Question(title, text, yes, run) }
+    fun answered() { question = null }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
@@ -140,8 +150,9 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
-    fun share(post: Post) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Site.address(Site.post(post.author.handle, post.id)))
+    fun share(post: Post) = share(Site.post(post.author.handle, post.id))
+    fun share(place: Place) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Site.address(place))
         context.startActivity(Intent.createChooser(send, null))
     }
 
@@ -152,6 +163,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.feeds?.clear()
         playback.stop()
         sheet = null
+        question = null
         toast = null
         visits.clear()
     }
@@ -208,6 +220,9 @@ class Visits(private val scope: CoroutineScope) {
         }
         return true
     }
+
+    /** The same page is open further down, and still needs what it reads. */
+    fun holds(key: String) = stacks.values.any { stack -> stack.any { it.key == key } }
 
     fun reset() {
         while (stack.size > 2) stack.removeAt(1)

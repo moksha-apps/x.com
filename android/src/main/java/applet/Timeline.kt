@@ -21,14 +21,20 @@ private const val AHEAD = 20
 /** A list of posts that asks the website for more as the reader nears the end. */
 @Composable
 fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier) {
-    val near by remember(listing, scroll) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD } }
-    LaunchedEffect(listing, near, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
-        if (near && listing.rows.isNotEmpty() && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
-    }
+    Ahead(live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
     AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         posts(app, live, listing.rows, place)
         foot(app, live, listing, place)
+    }
+}
+
+/** Asks for the next rows while [near] says the reader gets close to the end. */
+@Composable
+fun Ahead(live: Live, listing: Listing, place: Place, near: () -> Boolean) {
+    val close by remember(listing) { derivedStateOf(near) }
+    LaunchedEffect(listing, close, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
+        if (close && listing.rows.isNotEmpty() && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
     }
 }
 
@@ -45,6 +51,7 @@ private fun OneRow(app: App, live: Live, row: Entry, place: Place) = when (row.k
     "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.link(ORIGIN + row.data?.optString("to").orEmpty().removePrefix("https://x.com")) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
+    "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit
     else -> Unit
 }
 

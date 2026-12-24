@@ -25,24 +25,9 @@ fun Color.argb() = toArgb()
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
              val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean)
 
+/** Text with links in it. */
 @Immutable
-class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long)
-
-@Immutable
-class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean)
-
-@Immutable
-class Span(val start: Int, val end: Int, val kind: String, val to: String)
-
-@Immutable
-class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long, val bookmark: Long, val view: Long)
-
-/** A post as the website sent it. What the reader changes since then lives in [Mark]. */
-@Immutable
-class Post(val id: String, val author: Author, val at: Long, val text: String, val spans: List<Span>, val more: Boolean,
-           val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
-           val quote: Post?, val quoteGone: Boolean, val card: Card?, val replyTo: String, val repostedBy: String,
-           val context: String, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean) {
+class Words(val text: String, val spans: List<Span>) {
     private var styled: AnnotatedString? = null
     private var styledFor = Color.Unspecified
 
@@ -66,7 +51,29 @@ class Post(val id: String, val author: Author, val at: Long, val text: String, v
 }
 
 @Immutable
-class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String, val data: JSONObject? = null)
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long)
+
+@Immutable
+class Card(val title: String, val site: String, val url: String, val image: String, val large: Boolean)
+
+@Immutable
+class Span(val start: Int, val end: Int, val kind: String, val to: String)
+
+@Immutable
+class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long, val bookmark: Long, val view: Long)
+
+/** A post as the website sent it. What the reader changes since then lives in [Mark]. */
+@Immutable
+class Post(val id: String, val author: Author, val at: Long, val words: Words, val more: Boolean,
+           val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
+           val quote: Post?, val quoteGone: Boolean, val card: Card?, val replyTo: String, val repostedBy: String,
+           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: String, val noReplies: Boolean) {
+    val text get() = words.text
+}
+
+@Immutable
+class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String, val data: JSONObject? = null,
+            val person: Person? = null)
 
 /**
  * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
@@ -100,8 +107,10 @@ object Read {
     fun rows(records: List<Pair<String, String>>): List<Entry> = records.mapNotNull { (id, json) ->
         val record = JSONObject(json)
         val value = record.optJSONObject("value") ?: record
-        Entry(id, value.optString("kind"), value.optJSONObject("post")?.let(::post), value.optBoolean("above"),
-            value.optBoolean("below"), value.optString("group"), value.optJSONObject("data"))
+        val kind = value.optString("kind")
+        val data = value.optJSONObject("data")
+        Entry(id, kind, value.optJSONObject("post")?.let(::post), value.optBoolean("above"), value.optBoolean("below"), value.optString("group"),
+            data, if (kind == "person") data?.let(::person) else null)
     }
 
     fun post(json: JSONObject): Post {
@@ -109,7 +118,7 @@ object Read {
         val quote = json.optJSONObject("quote")
         return Post(
             id = json.getString("id"), author = author(json.getJSONObject("author")), at = json.optLong("at"),
-            text = json.optString("text"), spans = json.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) },
+            words = words(json),
             more = json.optBoolean("more"),
             counts = Counts(counts.optLong("reply"), counts.optLong("repost"), counts.optLong("like"), counts.optLong("quote"),
                 counts.optLong("bookmark"), counts.optLong("view")),
@@ -118,13 +127,19 @@ object Read {
                 it.optString("alt"), it.optString("video"), it.optLong("ms")) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large")) },
-            replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"),
+            replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optString("note"),
             noReplies = json.optBoolean("noReplies"))
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
         json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"))
+
+    fun words(json: JSONObject?) = Words(json?.optString("text").orEmpty(),
+        json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })
+
+    fun person(json: JSONObject) = Person(author(json.getJSONObject("author")), words(json.optJSONObject("bio")), json.optLong("at"),
+        json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.optBoolean("blocked"))
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
     private fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
@@ -157,8 +172,11 @@ fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
 
 fun moment(at: Long): String = date("jmm", at) + " · " + date("dMMMyyyy", at)
 
+/** 0:42, the length of a video. */
+fun length(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+
 /** Day, month and hour in the order the reader's own language uses. */
-private fun date(parts: String, at: Long): String {
+fun date(parts: String, at: Long): String {
     val locale = Locale.getDefault()
     return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale).format(Date(at))
 }

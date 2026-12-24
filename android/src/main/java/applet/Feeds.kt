@@ -46,6 +46,8 @@ class Feeds(private val session: Session, private val account: Account, private 
     private val infos = HashMap<String, Info>()
     private val marks = HashMap<String, Mark>()
     private val posts = HashMap<String, Post>()
+    private val bonds = HashMap<String, Bond>()
+    private val people = HashMap<String, Author>()
     private val reading = Semaphore(2)
 
     /** New Home posts are waiting, for the dot on the Home tab. */
@@ -56,6 +58,22 @@ class Feeds(private val session: Session, private val account: Account, private 
 
     /** A post read since the applet started, whichever list it came from. */
     fun post(id: String): Post? = posts[id]
+
+    /** What every button for this person shows. */
+    fun bond(author: Author): Bond = bonds.getOrPut(author.id) { Bond().apply { guess(author) } }
+
+    /** Someone seen since the applet started, so their profile has a face and a name at once. */
+    fun person(handle: String): Author? = people[handle.lowercase()]
+
+    private fun meet(author: Author) {
+        people[author.handle.lowercase()] = author
+        bonds[author.id]?.guess(author)
+    }
+
+    private fun meet(person: Person) {
+        people[person.author.handle.lowercase()] = person.author
+        bond(person.author).take(person)
+    }
 
     fun follow(key: String): Listing = listings.getOrPut(key) {
         Listing(key).also { listing -> if (key.startsWith("home:")) home.add(listing); watches[key] = scope.launch { watch(listing) } }
@@ -81,6 +99,8 @@ class Feeds(private val session: Session, private val account: Account, private 
         infos.clear()
         home.clear()
         marks.clear()
+        bonds.clear()
+        people.clear()
         posts.clear()
     }
 
@@ -106,7 +126,10 @@ class Feeds(private val session: Session, private val account: Account, private 
         if (proof == 0L) return@collectLatest
         try {
             session.observe(query("info", info.key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
-                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let { info.value = it } }
+                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let {
+                    if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
+                    info.value = it
+                } }
             }
         } catch (_: ClientFailure) { /* The next proof opens it again. */ }
     }
@@ -153,7 +176,9 @@ class Feeds(private val session: Session, private val account: Account, private 
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
+            meet(post.author)
         }
+        for (row in rows) row.person?.let(::meet)
         rows
     }
 
