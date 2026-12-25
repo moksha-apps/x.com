@@ -19,7 +19,7 @@ function toggle(action: string, ways: Record<"on" | "off", Pick<Attempt, "by" | 
     if (now === null) throw new Error("The control does not say its state");
     if (now === args.on) return { satisfied: true };
     return {
-      steps: [{ op: "click", target: locate(document, action, button) }],
+      steps: [{ op: "click", target: locate(document, action, button), timeoutMs: 1_000 }],
       guard: (element: Element | null) => {
         if (element !== control(document, args.id, action) || !element || pressed(element) !== now) return false;
         begin({ ...pick(args), names: args.id, ...(args.on ? ways.on : ways.off) });
