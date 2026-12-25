@@ -75,13 +75,15 @@ class EditProfileScreen(private val self: Self) : Screen {
     private var since = 0L
     private var avatar by mutableStateOf<Chosen?>(null)
     private var banner by mutableStateOf<Chosen?>(null)
-    /** The reader took the banner away. */
+    /** The reader took the banner away, the one X has or one just chosen. X's form can hold either. */
     private var cleared by mutableStateOf(false)
+    /** X has a banner to take away. Without one X's form answers nothing when only this changed. */
+    private var had by mutableStateOf(false)
     /** "avatar" or "banner" while that photo is on its way into the form. */
     private var placing by mutableStateOf("")
     private var saving by mutableStateOf(false)
     private var leaving by mutableStateOf(false)
-    private val changed get() = first != null && (words != first || avatar != null || banner != null || cleared)
+    private val changed get() = first != null && (words != first || avatar != null || banner != null || cleared && had)
 
     override fun back(): Boolean {
         leaving = changed && !saving
@@ -142,6 +144,7 @@ class EditProfileScreen(private val self: Self) : Screen {
         val said = changes.fold(drawn) { said, change -> change.over(said) }
         if (first == null || words == first) words = said
         first = said
+        had = form.optString("banner").isNotEmpty()
         if (avatar != null || banner != null) app.tell("X opened its form again. Choose your photo once more.")
         avatar = null
         banner = null
@@ -160,7 +163,7 @@ class EditProfileScreen(private val self: Self) : Screen {
             if (banner == null && (cleared || before.isEmpty())) choose(app, live, "banner")
             else app.show {
                 SheetRow("Choose a photo", Icons.Photo) { app.hide(); choose(app, live, "banner") }
-                SheetRow("Remove header photo", Icons.Trash, colors.danger) { app.hide(); banner = null; cleared = before.isNotEmpty() }
+                SheetRow("Remove header photo", Icons.Trash, colors.danger) { app.hide(); banner = null; cleared = true }
             }
         }.semantics { contentDescription = "Change header photo" }, Alignment.Center) {
             val chosen = banner

@@ -315,6 +315,9 @@ interface Edit extends Call {
 /** The part of a picture's address that is different for every picture. */
 const picture = (address: unknown) => /\/(?:profile_images|profile_banners\/\d+)\/(\d+)/.exec(String(address ?? ""))?.[1] ?? "";
 
+/** The picture X's form would leave in place for "avatar" or "banner" is still the one it opened with, or none for [gone]. */
+const keeps = (doc: Document, kind: "avatar" | "banner", gone = false) => (drawn(doc, kind)?.src ?? "") === (gone ? "" : saved[kind]);
+
 /** How often X's own answer showed the profile as wanted. X leaves the form with that answer, too soon for the host to read it as proof. */
 let saves = 0;
 
@@ -326,30 +329,38 @@ const saveProfile: Command<Edit> = ({ document }, args) => {
     if (!now) throw new Error("The form is not open");
     return now.value !== value;
   });
-  if ((args.avatar && !chosen(document, "avatar")) || (args.banner === "new" && !chosen(document, "banner"))) throw new Error("The photo is gone");
+  /** The form holds the photos the reader wants and no other. One that was chosen and taken back can still be in it. */
+  const photosFit = () => (args.avatar ? !!chosen(document, "avatar") : keeps(document, "avatar"))
+    && (args.banner === "new" ? !!chosen(document, "banner") : keeps(document, "banner", args.banner === "none"));
   const remove = '[role="dialog"] button[aria-label="Remove photo"]';
-  const removes = args.banner === "none" && !!document.querySelector(remove);
-  const last = changed.length + Number(removes);
+  const gone = args.banner === "none" ? drawn(document, "banner") : null;
+  if (!gone && !photosFit()) throw new Error("The form holds another photo");
+  // X draws the picture for a moment after it was taken away.
+  const removal: Step[] = gone ? [
+    { op: "click", target: { css: remove } },
+    { op: "wait", for: { target: { css: `[role="dialog"] img[src="${CSS.escape(gone.src)}"]` }, state: "detached" }, timeoutMs: 3_000 },
+  ] : [];
+  const last = removal.length + changed.length;
   const old = { avatar: picture(saved.avatar), banner: picture(saved.banner) };
   return {
     steps: [
-      ...(removes ? [{ op: "click" as const, target: { css: remove } }] : []),
+      ...removal,
       ...changed.map(([name, value]) => ({ op: "fill" as const, target: { css: `[role="dialog"] [name="${name}"]` }, value })),
       { op: "click", target: answerButton("Save"), timeoutMs: 2_000 },
     ],
     guard: (element, completed) => {
       if (!element) return false;
       if (completed < last) return true;
-      if (Object.entries(words).some(([name, value]) => blank(document, name)?.value !== value)) return false;
+      if (!photosFit() || Object.entries(words).some(([name, value]) => blank(document, name)?.value !== value)) return false;
       begin({
         ...pick(args), by: "/1.1/account/update_profile.json",
-// Moksha hides what is sent to account addresses, so the answer alone has to prove it.
+        // Moksha hides what is sent to account addresses, so the answer alone has to prove it.
         names: () => true,
         // X sends the photos first and answers this last request with the whole profile, so a photo it did not take shows here.
         proof: (_, __, reply) => {
-          const banner = picture(reply?.profile_banner_url);
-          const taken = reply?.id_str === args.id && (!args.avatar || picture(reply.profile_image_url_https) !== old.avatar)
-            && (args.banner === "keep" || (args.banner === "none" ? !banner : !!banner && banner !== old.banner));
+          const [avatar, banner] = [picture(reply?.profile_image_url_https), picture(reply?.profile_banner_url)];
+          const taken = reply?.id_str === args.id && args.avatar === (avatar !== old.avatar)
+            && (args.banner === "new" ? !!banner && banner !== old.banner : banner === (args.banner === "none" ? "" : old.banner));
           if (taken) saves++;
           return taken;
         },
