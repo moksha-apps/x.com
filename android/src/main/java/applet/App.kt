@@ -62,7 +62,10 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds)
     val rolls = Rolls()
     val chats = Chats(account, web, feeds, actions)
-    init { web.actions = actions }
+    init {
+        web.actions = actions
+        feeds.voted = { id -> account.scope.launch { actions.review("votePoll $id") } }
+    }
 }
 
 @Stable

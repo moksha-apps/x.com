@@ -282,7 +282,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         web.at(place) {
             if (kinds.isNotEmpty() && visit != web.visits || !ready()) return@at Outcome.FAILED
             val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", kinds.size).put("kinds", JSONArray(kinds)))
-            if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") Outcome.FAILED else result
+            if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") { actions.review("chat $token"); Outcome.FAILED } else result
         } ?: Outcome.FAILED
 
     private fun args(place: Place, what: String, id: String, text: String, files: List<String> = emptyList()) =

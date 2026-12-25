@@ -65,7 +65,15 @@ class Feeds(private val session: Session, private val account: Account) {
     val waiting: Boolean get() = home.any { it.waiting.isNotEmpty() }
     private val home = androidx.compose.runtime.mutableStateListOf<Listing>()
 
-    fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { take(post) } }
+    /** Polls with a vote that X never confirmed. */
+    private val unsure = HashSet<String>()
+    /** X has shown the choice in such a poll after all. */
+    var voted: (String) -> Unit = {}
+
+    fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { if (post.id in unsure) vote = -1; take(post) } }
+
+    /** A vote may be in, so the poll of post [id] stays shut until X shows the choice. */
+    fun shut(id: String) { unsure += id; marks[id]?.vote = -1 }
 
     /** A post read since the applet started, whichever list it came from. */
     fun post(id: String): Post? = posts[id]
@@ -113,6 +121,7 @@ class Feeds(private val session: Session, private val account: Account) {
         bonds.clear()
         people.clear()
         posts.clear()
+        unsure.clear()
     }
 
     /** The reader's own new [reply] stands first under the post it answers, until the website reads that page again. */
@@ -247,6 +256,7 @@ class Feeds(private val session: Session, private val account: Account) {
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
+            if ((post.poll?.chosen ?: 0) > 0 && unsure.remove(post.id)) voted(post.id)
             meet(post.author)
         }
         for (row in rows) row.person?.let(::meet)

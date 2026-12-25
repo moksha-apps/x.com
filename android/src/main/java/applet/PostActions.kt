@@ -66,7 +66,8 @@ fun App.vote(post: Post, choice: Int, from: Place) {
         val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
         mark.busy -= "votePoll"
         // Without an answer the poll stays shut here until X shows the vote, since it may be in.
-        if (result != Outcome.DONE) { mark.vote = if (result == Outcome.UNSURE) -1 else 0; explain(result, post, "send your vote") }
+        if (result == Outcome.UNSURE) live.feeds.shut(post.id) else if (result != Outcome.DONE) mark.vote = 0
+        if (result != Outcome.DONE) explain(result, post, "send your vote")
     }
 }
 

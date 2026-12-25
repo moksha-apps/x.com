@@ -176,13 +176,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     /**
-     * Keeps the record short, oldest first. A setting is read from X before it is pressed again, so its old answer is
-     * not needed. Something new is only no longer followed here, and Moksha still has it as unanswered.
+     * Keeps the record short, oldest first, both here and in Moksha, which takes no more writes once it holds too many.
+     * The reader was told of each. A setting is read from X before it is pressed again, and something new has a target
+     * that is never used again, so letting go of an old one cannot send it twice.
      */
     private suspend fun trim(owner: String) {
         for (old in held.values.filter { it.command !in ONCE }.dropLast(HELD_MAX)) {
-            if (NEW.containsMatchIn(old.target)) { held.remove(old.target); journal.close(owner, old) }
-            else if (!clear(owner, old)) return
+            if (!clear(owner, old)) return
         }
     }
 
@@ -358,7 +358,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { continue }
             val applied = ended(identity.target, outcome)
             if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) }
-            else if (!left.told) { unknown = true; journal.told(owner, identity) }
+            else {
+                if (identity.command == "votePoll") feeds.shut(identity.target.substringAfter(' '))
+                if (!left.told) { unknown = true; journal.told(owner, identity) }
+            }
         }
         if (unknown) tell("Your last action was not confirmed by X", null) {}
         return recorded.mapTo(HashSet()) { it.identity.target }
@@ -375,8 +378,6 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         const val HELD_MAX = 40
         /** What X lets nobody take back. Without an answer it is left to the reader to look at on X. */
         val ONCE = setOf("votePoll")
-        /** The target of something new ends with a name of its own. */
-        val NEW = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
         /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
         val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport")
     }
