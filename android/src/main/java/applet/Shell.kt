@@ -101,7 +101,7 @@ private fun Signed(app: App, live: Live) {
 private object Still : NestedScrollConnection
 
 /** Keeps the keyboard's focus and TalkBack out while [shut]. It goes before a focusGroup. */
-private fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }
+fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }
 
 /** The blue button for a new post, or in Chat for a new message. It shows on a tab's first page and drops with the bottom bar. */
 @Composable

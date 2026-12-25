@@ -101,6 +101,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         tab = ""
         trail.clear()
         trail.addLast(path)
+        account.loading()
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
 

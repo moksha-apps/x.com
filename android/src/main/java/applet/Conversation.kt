@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -338,7 +339,10 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
     Row(verticalAlignment = Alignment.Bottom) {
         if (edits == null) Tap(Icons.Plus, "Add a photo or GIF", tint = colors.strong) { app.show { AddSheet(app, talk) } }
         val shape = RoundedCornerShape(24.dp)
-        Column(Modifier.weight(1f).shadow(3.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.divider, shape)) {
+        // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
+        val proof by app.live!!.account.proof.collectAsState()
+        val hidden = proof == 0L && (answers != null || edits != null || talk.shots.isNotEmpty() || talk.field.text.isNotEmpty())
+        Column(Modifier.weight(1f).shadow(3.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.divider, shape).drawWithContent { if (!hidden) drawContent() }.unreachable(hidden)) {
             if (answers != null || edits != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (edits != null) Icons.Edit else Icons.Reply, colors.quiet, size = 16.dp)
                 Column(Modifier.padding(start = 8.dp).weight(1f)) {
@@ -350,7 +354,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
             if (talk.shots.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
                 for (shot in talk.shots) Box {
                     Held(shot, Modifier.height(88.dp).aspectRatio(shot.ratio.coerceIn(.6f, 1.8f)).clip(RoundedCornerShape(12.dp)))
-                    if (shot.state == "ready") Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { app.detach(talk, shot) }, Alignment.Center) {
+                    if (shot.state == "ready") Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { if (!hidden) app.detach(talk, shot) }, Alignment.Center) {
                         Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove")
                     }
                     else Box(Modifier.matchParentSize().background(Color.Black.copy(.3f), RoundedCornerShape(12.dp)), Alignment.Center) { Ring() }
@@ -364,7 +368,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
                         inner()
                     }
                 }
-                if ((talk.field.text.isNotBlank() || talk.shots.isNotEmpty()) && talk.shots.all { it.state == "ready" }) Box(Modifier.size(46.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { app.send(talk) }, Alignment.Center) {
+                if ((talk.field.text.isNotBlank() || talk.shots.isNotEmpty()) && talk.shots.all { it.state == "ready" }) Box(Modifier.size(46.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { if (!hidden) app.send(talk) }, Alignment.Center) {
                     Box(Modifier.size(34.dp).background(colors.action, CircleShape), Alignment.Center) { Icon(if (edits != null) Icons.Check else Icons.ArrowUp, colors.onAction, size = 20.dp, label = if (edits != null) "Save" else "Send") }
                 }
             }

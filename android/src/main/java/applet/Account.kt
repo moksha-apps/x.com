@@ -40,7 +40,7 @@ class Account(private val app: App, private val session: Session, private val li
     /** The person is known and their rows may be seen and used. */
     val shown get() = phase == Phase.READY && !covered && !resting
 
-    /** X moved its page by itself, as an action was expected to make it do. The rows stay to look at, but nobody can use them before the next proof. */
+    /** X's page was loaded again, or moved by itself as an action was expected to make it do. The rows stay to look at, but nobody can use them before the next proof. */
     var resting by mutableStateOf(false)
         private set
 
@@ -88,7 +88,7 @@ class Account(private val app: App, private val session: Session, private val li
             if (phase == Phase.STARTING) phase = Phase.STUCK
         }
         // Rows stay through a move of the applet's own, but not for long.
-        life.launch { proof.collectLatest { if (it == 0L && phase == Phase.READY && !covered) { delay(if (resting) 2_000 else 5_000); if (phase == Phase.READY) cover() } } }
+        life.launch { proof.collectLatest { if (it == 0L && phase == Phase.READY && !covered) { delay(if (resting && !moving) 2_000 else 5_000); if (phase == Phase.READY) cover() } } }
     }
 
     fun cover() {
@@ -96,6 +96,12 @@ class Account(private val app: App, private val session: Session, private val li
         resting = false
         current.value = 0
         app.playback.stop()
+    }
+
+    /** The applet is about to load X's page from the start, which ends the proof for longer than a move does. */
+    fun loading() {
+        if (phase == Phase.READY && !covered && !visiting) { resting = true; app.playback.stop() }
+        current.value = 0
     }
 
     fun lost() {
