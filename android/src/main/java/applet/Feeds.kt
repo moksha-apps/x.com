@@ -150,14 +150,17 @@ class Feeds(private val session: Session, private val account: Account, private 
         } catch (_: ClientFailure) { /* The next proof opens it again. */ }
     }
 
-    private suspend fun watch(info: Info) = account.proof.collectLatest { proof ->
+    private suspend fun watch(info: Info) = watch(info.key) {
+        if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
+        info.value = it
+    }
+
+    /** Hands each new value of a record to [take], which keeps what it needs. Followed until the caller is cancelled. */
+    suspend fun watch(key: String, take: (JSONObject) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
         try {
-            session.observe(query("info", info.key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
-                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let {
-                    if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
-                    info.value = it
-                } }
+            session.observe(query("info", key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
+                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let(take) }
             }
         } catch (_: ClientFailure) { /* The next proof opens it again. */ }
     }

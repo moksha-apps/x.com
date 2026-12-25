@@ -33,6 +33,15 @@ object Site {
     val notifications = Place("/notifications", "notifications:all")
     val mentions = Place("/notifications/mentions", "notifications:mentions")
     val chat = Place("/i/chat")
+    val requests = Place("/i/chat/requests")
+    private val talk = Regex("/i/chat/[A-Za-z0-9:_-]{1,80}")
+    fun talk(path: String): Place { require(talk.matches(path)); return Place(path) }
+    /** The conversation of two people. X puts the older account first. */
+    fun talk(one: String, other: String): Place {
+        require(number.matches(one) && number.matches(other))
+        val (first, second) = listOf(one, other).sortedBy(String::toBigInteger)
+        return talk("/i/chat/$first-$second")
+    }
     val unsent = Place("/compose/post/unsent/drafts")
     val scheduled = Place("/compose/post/unsent/scheduled")
     val settings = Place("/settings")

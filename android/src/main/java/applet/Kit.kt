@@ -88,10 +88,10 @@ fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align
 
 /** Text whose links react. A touch anywhere else belongs to whatever holds the text. The [tail] ends the last line. */
 @Composable
-fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, weight: FontWeight = FontWeight.Normal, underline: Boolean = false, tail: String = "", open: ((Span) -> Unit)? = null) {
+fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, weight: FontWeight = FontWeight.Normal, underline: Boolean = false, tail: String = "", ink: Color = colors.text, link: Color = colors.link, open: ((Span) -> Unit)? = null) {
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     val links = open != null && words.spans.any { it.to.isNotEmpty() }
-    val text: AnnotatedString = words.styled(colors.link, underline, tail)
+    val text: AnnotatedString = words.styled(link, underline, tail)
     BasicText(text, if (!links) modifier else modifier.pointerInput(words) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -102,7 +102,7 @@ fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier
             down.consume()
             waitForUpOrCancellation()?.let { it.consume(); open(span) }
         }
-    }, style = style(size, colors.text, weight, height = height), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid[0] = it })
+    }, style = style(size, ink, weight, height = height), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid[0] = it })
 }
 
 @Composable
@@ -170,9 +170,9 @@ fun Ring(modifier: Modifier = Modifier, size: Dp = 26.dp) {
     })
 }
 
-/** The shapes of a few posts. They appear after a moment, so a fast answer never flashes them. */
+/** The shapes of a few posts, or of [people] with a picture that wide. They appear after a moment, so a fast answer never flashes them. */
 @Composable
-fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true) {
+fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true, people: Dp = 0.dp) {
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(120); shown.animateTo(1f, tween(200)) }
     val pulse = rememberInfiniteTransition(label = "bones").animateFloat(1f, .55f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "bones")
@@ -180,7 +180,12 @@ fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = tru
     @Composable fun bar(width: Float, height: Dp, top: Dp) =
         Spacer(Modifier.padding(top = top).fillMaxWidth(width).height(height).background(fill, RoundedCornerShape(4.dp)))
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Loading" }.graphicsLayer { alpha = shown.value * if (Motion.calm) 1f else pulse.value }) {
-        repeat(count) { index ->
+        if (people > 0.dp) repeat(count) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(people).background(fill, CircleShape))
+                Column(Modifier.padding(start = 16.dp).weight(1f)) { bar(.4f, 13.dp, 0.dp); bar(.75f, 13.dp, 9.dp) }
+            }
+        } else repeat(count) { index ->
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
                 Spacer(Modifier.size(48.dp).background(fill, CircleShape))
                 Column(Modifier.padding(start = 8.dp).weight(1f)) {

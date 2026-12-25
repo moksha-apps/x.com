@@ -378,7 +378,7 @@ class ComposerScreen(val draft: Draft) : Screen {
     private fun Tool(glyph: Glyph, name: String, enabled: Boolean, action: () -> Unit) =
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, colors.accent, Modifier.alpha(if (enabled) 1f else .4f), 21.dp, name) }
 
-    private companion object { val TYPES = listOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime") }
+    companion object { val TYPES = listOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime") }
 }
 
 /** The name or tag being typed just before the cursor. */

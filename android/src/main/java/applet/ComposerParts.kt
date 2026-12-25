@@ -83,19 +83,24 @@ fun GifPanel(app: App, live: Live, screen: ComposerScreen) {
         Row(Modifier.weight(1f).clip(CircleShape).background(colors.field).padding(horizontal = 14.dp)) { Field(words, "Search for GIFs", Modifier.fillMaxWidth().focusRequester(focus)) { words = it.take(60) } }
     }
     if (gifs.isEmpty()) return if (late) Blank("No GIFs", "X found none, or didn’t answer.") else Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Ring() }
-    LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(gifs, { it.first }) { (source, ratio) ->
-            Picture(source, 500, Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.4f, 3f)).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Add this GIF") {
-                chosen = true
-                val part = screen.draft.part
-                val shot = Upload("gif", null, source, ratio)
-                part.shots += shot
-                screen.panel = ""
-                app.scope.launch { screen.place(app, live, part, shot, "gif", JSONObject().put("text", source)) }
-            }, label = "GIF")
-        }
+    GifGrid(gifs) { source, ratio ->
+        chosen = true
+        val part = screen.draft.part
+        val shot = Upload("gif", null, source, ratio)
+        part.shots += shot
+        screen.panel = ""
+        app.scope.launch { screen.place(app, live, part, shot, "gif", JSONObject().put("text", source)) }
     }
 }
+
+/** GIFs by their address and shape. */
+@Composable
+fun GifGrid(gifs: List<Pair<String, Float>>, choose: (String, Float) -> Unit) =
+    LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(gifs, { it.first }) { (source, ratio) ->
+            Picture(source, 500, Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.4f, 3f)).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Add this GIF") { choose(source, ratio) }, label = "GIF")
+        }
+    }
 
 @Composable
 fun TagPanel(app: App, live: Live, screen: ComposerScreen) {
