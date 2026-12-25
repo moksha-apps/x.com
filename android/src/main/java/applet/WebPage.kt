@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** A page of X that loads fast and holds no list. */
+private const val LIGHT = "/settings"
+
 /**
  * The hidden website, which can be in one place at a time.
  *
@@ -49,7 +52,7 @@ class WebPage(private val session: Session, private val account: Account, privat
      */
     suspend fun again(place: Place) = alone {
         account.moving = true
-        try { recover("/settings") } finally { account.moving = false }
+        try { recover(LIGHT) } finally { account.moving = false }
         // X hears of a move only once it has drawn itself, as the account proof shows.
         account.prove() && go(place)
     }
@@ -83,20 +86,33 @@ class WebPage(private val session: Session, private val account: Account, privat
         try {
             while (trail.size > 1 && path in trail && trail.last() != path) {
                 trail.removeLast()
-                if (!session.openPath(PRIMARY, trail.last(), back = true)) return recover(path)
+                if (!session.openPath(PRIMARY, trail.last(), back = true)) return restart(path)
             }
             if (trail.last() == path) return true
-            if (!session.openPath(PRIMARY, path)) return recover(path)
+            if (!session.openPath(PRIMARY, path)) return restart(path)
             trail.addLast(path)
             return true
         } catch (_: ClientFailure) {
-            return recover(path)
+            return restart(path)
         } finally {
             account.moving = false
         }
     }
 
-    /** The website ignored the move, so the address is loaded from the start. Its back entries are then unknown. */
+    /**
+     * The website ignored the move. A list loaded directly sends no reply to read, so X starts from a light page and moves
+     * on from there. Home is the exception, since X asks for its lists after any load.
+     */
+    private suspend fun restart(path: String): Boolean {
+        if (path != "/home" && path != LIGHT) {
+            // X hears of a move only once it has drawn itself, as the account proof shows.
+            if (!recover(LIGHT) || !account.prove()) return false
+            if (try { session.openPath(PRIMARY, path) } catch (_: ClientFailure) { false }) { trail.addLast(path); return true }
+        }
+        return recover(path)
+    }
+
+    /** Loads the address from the start. The website's back entries are then unknown. */
     private suspend fun recover(path: String): Boolean {
         tab = ""
         trail.clear()
