@@ -1,5 +1,5 @@
 import type { Command, NetResponse, PageRuntime, Step } from "@moksha/page";
-import { pick, type Area, type Call, type Json } from "../area.ts";
+import { aim, pick, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
 import { images } from "../network.ts";
 import { author, https, number, post, string } from "../post.ts";
@@ -229,7 +229,7 @@ function finish(name: string) {
 
 const compose: Command<Move> = (_, move) => {
   if (!fields().length) throw new Error("The composer is not open");
-  const name = move.target.slice(move.target.indexOf(" ") + 1);
+  const { name } = aim(move.target);
   const { steps, ok } = ways[move.do]!(move);
   if (!steps.length && ok()) { finish(name); return { satisfied: true }; }
   return { steps, until: () => ok() && finish(name), deadlineMs: 14_000 };
@@ -254,7 +254,7 @@ const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 const sendPost: Command<Send> = (_, args) => {
   const { texts, media, at } = args;
-  const token = args.target.slice(args.target.indexOf(" ") + 1);
+  const token = aim(args.target).name;
   const fits = () => {
     const held = fields();
     return held.length === texts.length && texts.every((text, index) => held[index]!.value === text && tiles(index).length === media[index]
@@ -308,7 +308,7 @@ const saveDraft: Command<Call & { text: string }> = (_, args) => {
         names: asked => plain(asked.post_tweet_request?.status) === plain(args.text),
         proof: data => {
           const taken = !!data?.drafttweet_v2_insert?.rest_id || data?.drafttweet_put === "Done";
-          if (taken) kept = args.target.slice(args.target.indexOf(" ") + 1);
+          if (taken) kept = aim(args.target).name;
           return taken;
         },
       });

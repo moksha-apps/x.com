@@ -1,6 +1,6 @@
 import type { Command, PageRuntime, Step } from "@moksha/page";
 import { readBatch } from "@moksha/page";
-import { type Area, type Call } from "../area.ts";
+import { aim, type Area, type Call } from "../area.ts";
 import { viewer } from "../identity.ts";
 import { https, string } from "../post.ts";
 import { images } from "../network.ts";
@@ -451,7 +451,7 @@ const sends = (move: Move, before: Step[], fits: () => boolean, ok: () => boolea
 /** The new message is the first of the reader's own that was not there before and says the same. */
 function fresh(move: Move, before: Step[], fits: () => boolean): Way {
   const known = new Set([...items.map(({ k }) => k), ...all("[data-dm-message-row]").map(element => element.dataset.dmMessageRow!)]);
-  const token = name(move);
+  const token = aim(move.target).name;
   let made = "";
   expects = () => {
     if (made || !pressed.has(token)) return;
@@ -556,8 +556,6 @@ const ways: Record<string, (move: Move) => Way> = {
 
 /** The moves that are done, by the name each has of its own. Newest last. */
 const done = new Set<string>();
-/** Kotlin ends the target of a move that changes nothing with a mark of its own run. */
-const name = (move: Call) => move.target.slice(move.target.indexOf(" ") + 1).replace(/ ~\w+$/, "");
 
 function finish(token: string) {
   done.add(token);
@@ -572,7 +570,7 @@ const pressed = new Set<string>();
 const chatMove: Command<Move> = ({ document }, move) => {
   if (!root?.isConnected || !viewer(document)) throw new Error("Chat is not open");
   if (move.at !== location.pathname || (!!talking() && !here())) throw new Error("Another part of Chat is open");
-  const token = name(move);
+  const token = aim(move.target).name;
   begun.add(token);
   const { steps, ok, fits, ms } = ways[move.do]!(move);
   if (!steps.length && ok()) { finish(token); return { satisfied: true }; }

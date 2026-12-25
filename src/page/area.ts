@@ -49,6 +49,15 @@ export interface Call {
   attemptId: string;
 }
 
+/**
+ * A target is a kind and a name, such as `more home`. Kotlin ends the target of a move that changes nothing with a mark
+ * of its own run, which is no part of the name.
+ */
+export function aim(target: string) {
+  const [, kind = "", name = ""] = /^(\S+) (.*?)(?: ~\w+)?$/s.exec(target) ?? [];
+  return { kind, name };
+}
+
 export const pick = ({ target, submissionId, attemptId }: Call) => ({ target, submissionId, attemptId });
 
 /** The website puts variables in the address, or in the request where it posts one. Only the values a list is named by are read. */
