@@ -163,10 +163,13 @@ class ListForm(private val about: Roster?) : Screen {
             else first = terms
             leave(app)
             if (result != Outcome.DONE || about != null) return@launch
+            val (tab, top) = app.visits.tab to app.visits.top
             // The number is that of this very List, or none, and the reader then finds it among their own.
             val made = live.feeds.info("made")
             withTimeoutOrNull(1_500) { snapshotFlow { made.value }.first { it?.optString("by") == target } }?.optString("id")?.let { id ->
                 live.feeds.drop("made")
+                // The reader may have gone on by now.
+                if (app.visits.tab != tab || app.visits.top !== top) return@launch
                 // X fills in a List it has just made without asking for it, so its page has nothing to read until it is loaded again.
                 live.feeds.follow(Site.list(id, "/members", "members").list).run { known = true; more = false }
                 app.open(ListScreen(id, true))
