@@ -128,7 +128,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
                 .put("media", JSONArray(post.media.take(1).map { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt.bytes(1_000)) }))
         }
 
-        private fun address(id: String, at: Long, handle: String) = JSONObject().put("id", id).put("at", at).put("author", JSONObject().put("handle", handle))
+        fun address(id: String, at: Long, handle: String) = JSONObject().put("id", id).put("at", at).put("author", JSONObject().put("handle", handle))
 
         /** An older record does not say that its post is public, so nothing but its address is used. */
         private fun source(json: JSONObject): Post = Read.post(json).let { if (it.author.open) it else Read.post(address(it.id, it.at, it.author.handle)) }
@@ -176,8 +176,10 @@ private class Records(private val session: Session, private val owner: String) {
         for (draft in old) {
             val token = draft.optString("token")
             if (token.isEmpty() || token in places) continue
-            write("$owner-$size", draft.toString())
-            texts[token] = draft.toString(); places[token] = size++
+            // An older record can quote a post without saying that it is public. Reading it leaves such words out.
+            val text = runCatching { Draft.read(draft).json().put("shots", draft.optInt("shots")).toString() }.getOrNull() ?: continue
+            write("$owner-$size", text)
+            texts[token] = text; places[token] = size++
         }
         if (old.isNotEmpty()) write(owner, "{}")
         loaded = true
@@ -214,7 +216,8 @@ class Drafts(private val session: Session, private val account: Account, private
         found.forEach {
             it.owner = id
             // The applet ended while X was answering, so nobody knows whether it went out.
-            if (it.stage == Stage.SENDING) { it.cut = true; it.stage = Stage.UNSURE }
+            // One that was only on its way to X's drafts can be saved twice without harm.
+            if (it.stage == Stage.SENDING) { if (it.attempt.startsWith("keep ")) it.stage = Stage.KEPT else { it.cut = true; it.stage = Stage.UNSURE } }
         }
         list.addAll(found)
         val open = found.firstOrNull { it.stage == Stage.OPEN }

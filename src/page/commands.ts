@@ -1,5 +1,5 @@
 import type { Command, CommandContext } from "@moksha/page";
-import { byText, clearing, control, currentList, live, locate, pressed, reachable, retryButton } from "./dom.ts";
+import { byText, clearing, control, currentList, drawn, forgetOffsets, live, locate, pressed, reachable, retryButton, waitingButton } from "./dom.ts";
 import { begin, settled, type Attempt } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
@@ -52,7 +52,7 @@ function answered(doc: Document, action: string, args: Toggle) {
 export const commands: Record<string, Command> = {
   setLiked: toggle("like", {
     on: { by: "/FavoriteTweet", proof: data => data?.favorite_tweet === "Done" },
-    off: { by: ["UnfavoriteMutation", "/UnfavoriteTweet"], proof: data => data?.unfavorite_tweet === "Done" },
+    off: { by: ["/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet"], proof: data => data?.unfavorite_tweet === "Done" },
   }),
   setSaved: toggle("bookmark", {
     on: { by: ["/BookmarkAdd", "/CreateBookmark"], proof: data => data?.tweet_bookmark_put === "Done" },
@@ -73,7 +73,7 @@ export const commands: Record<string, Command> = {
         if (!element || !trigger || pressed(trigger) !== now) return false;
         if (completed === 0) return element === trigger;
         if (element.closest('[role="menu"]')?.getAttribute("aria-labelledby") !== trigger.id) return false;
-        begin({ ...pick(args), by: args.on ? "/CreateRetweet" : ["UnretweetMutation", "/DeleteRetweet"], names: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
+        begin({ ...pick(args), by: args.on ? "/CreateRetweet" : ["/retweetButtonUnretweetMutation", "/DeleteRetweet"], names: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
         return true;
       },
       until: answered(document, "retweet", args),
@@ -84,6 +84,17 @@ export const commands: Record<string, Command> = {
   /** Brings a post back that the website has removed from the page, or that lies under one of its bars. */
   position: ({ document }, { id }: { id: string }) => {
     if (reachable(document, id)) return { satisfied: true };
+    // X holds new posts back behind a button of its own, while the app may show them already.
+    const more = drawn(document, id) ? undefined : waitingButton(document);
+    if (more) {
+      return {
+        steps: [{ op: "click", target: byText(document, "main button", more) }],
+        // Every post moves down.
+        guard: () => { forgetOffsets(document); return true; },
+        until: () => !waitingButton(document),
+        deadlineMs: 2_000,
+      };
+    }
     const y = clearing(document, id);
     if (y === null) throw new Error("The post was never on this page");
     return {

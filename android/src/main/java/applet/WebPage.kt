@@ -18,10 +18,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     lateinit var actions: Actions
     private val lane = Mutex()
 
-    private suspend inline fun <T> alone(work: () -> T): T = lane.withLock {
-        account.borrowed = true
-        try { work() } finally { account.borrowed = false }
-    }
+    private suspend inline fun <T> alone(work: () -> T): T = lane.withLock { work() }
 
     private val wanted = MutableStateFlow(Site.forYou)
     private var tab = ""

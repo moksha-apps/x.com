@@ -84,7 +84,7 @@ class UnsentScreen(first: Int = 0) : Screen {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), scrolls[tab]) {
                 items(here, { it.token }) { draft ->
                     val note = when (draft.stage) {
-                        Stage.SENDING -> "Sending"
+                        Stage.SENDING -> if (draft.attempt.startsWith("keep ")) "Saving" else "Sending"
                         Stage.UNSURE -> "Not confirmed by X. Check your profile before you send it again."
                         Stage.FAILED -> "Not sent. On this phone"
                         else -> "On this phone"

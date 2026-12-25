@@ -136,7 +136,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         repeat(12) { attempt ->
             val state = revision("position", target).toIntOrNull() ?: 0
             if (state > 0) return state
-            if (attempt == 1) view("position", target, JSONObject().put("id", id))
+            // The first may only let in the posts X holds back, and the second then goes to the post.
+            if (attempt == 1 || attempt == 5) view("position", target, JSONObject().put("id", id))
             delay(120)
         }
         return 0
@@ -152,6 +153,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /**
      * Sends one write once. Its identity is stored first, so a restart can still learn how it ended. [confirmed] keeps
      * what follows from X's answer, and the write stays on record until that is true.
+     *
+     * A [target] that is used again names a setting, which cannot be made twice. Whatever makes something new needs a target
+     * of its own each time, so that asking again never takes an unanswered one off the record.
      */
     suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
         val owner = account.self?.id ?: return Outcome.FAILED
@@ -161,14 +165,30 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
-        val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
-        val outcome = outcome(status)
+        val status = perform(identity, args.put("owner", owner))
+        val outcome = outcome(status).let { if (it == Outcome.UNSURE && command in LEAVING) ended(identity) else it }
         if (outcome == Outcome.UNSURE) {
             held[target] = identity
             journal.told(owner, identity)
             while (held.size > HELD_MAX) if (!clear(owner, held.values.first())) break
         } else if (outcome == Outcome.FAILED || confirmed()) clear(owner, identity)
         return outcome
+    }
+
+    private suspend fun perform(identity: Submission, args: JSONObject): String {
+        val leaves = identity.command in LEAVING
+        if (leaves) account.leaving(30_000)
+        return try { session.perform(identity, args, Json).await().status } catch (_: ClientFailure) { "uncertain" }
+            finally { if (leaves) account.leaving(2_000) }
+    }
+
+    /** X can move its page before its answer is read, which leaves the write uncertain. The page still knows how it ended. */
+    private suspend fun ended(identity: Submission): Outcome {
+        repeat(30) {
+            when (revision("compose", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE; "2" -> return Outcome.FAILED }
+            delay(100)
+        }
+        return Outcome.UNSURE
     }
 
     /** One that Moksha does not know was cut off before it began. */
@@ -219,7 +239,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         // Noted beside the work, so that the next start can clear it.
         val noted = scope.launch { journal.open(owner, identity, view = true) }
-        val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
+        val status = perform(identity, args.put("owner", owner))
         // Moksha keeps a finished one until it is cleared, and takes no more once it holds too many.
         if (status == "confirmed") scope.launch { noted.join(); clear(owner, identity) }
         else { noted.join(); clear(owner, identity) }
@@ -299,24 +319,25 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return done
     }
 
-    private var recalled: Deferred<List<Left>>? = null
+    private var recalled: Deferred<List<Left>?>? = null
 
     /** Reads what earlier runs left without an answer. New writes wait for it. */
     fun recall() {
         val owner = account.self?.id ?: return
         recalled = scope.async {
-            journal.left(owner).filter { !it.identity.target.endsWith(run) }.onEach { if (!it.view) held[it.identity.target] = it.identity }
+            journal.left(owner)?.filter { !it.identity.target.endsWith(run) }?.onEach { if (!it.view) held[it.identity.target] = it.identity }
         }
     }
 
     /**
      * Looks up how each of those ended. [ended] applies that for a write, and one that is answered and applied is
-     * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them.
+     * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them,
+     * or null when the record could not be read.
      */
-    suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String> {
-        val owner = account.self?.id ?: return emptySet()
+    suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String>? {
+        val owner = account.self?.id ?: return null
         var unknown = false
-        val recorded = recalled?.await().orEmpty()
+        val recorded = recalled?.await() ?: return null
         for (left in recorded) {
             val identity = left.identity
             if (left.view) { clear(owner, identity); continue }
@@ -338,5 +359,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         held.clear()
     }
 
-    private companion object { const val HELD_MAX = 40 }
+    private companion object {
+        const val HELD_MAX = 40
+        /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
+        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "chat", "selectTab", "showExplain", "openReport")
+    }
 }

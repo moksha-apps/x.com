@@ -52,6 +52,10 @@ export const approach = (button: Element): Step[] =>
 export const retryButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>
   button.textContent?.trim() === "Retry" && !button.closest("article") && !button.closest("li")?.querySelector("article"));
 
+/** The button over the top of Home's list that lets in the posts X has read since. */
+export const waitingButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>
+  /^Show [\d,.KM]+ posts?$/.test(button.textContent?.trim() ?? "") && !button.closest("article, li"));
+
 /** A locator for a button that is known by its words. */
 export function byText(doc: Document, css: string, button: Element) {
   const text = button.textContent?.trim() ?? "";
@@ -144,6 +148,11 @@ export function noteOffsets(doc: Document) {
   }
   for (const [id, article] of articles(doc)) known.set(id, Math.round(article.getBoundingClientRect().top + view.scrollY));
 }
+
+/** Whether X has drawn post `id` in the open list since its posts last moved. */
+export const drawn = (doc: Document, id: string) => { noteOffsets(doc); return !!offsets.get(currentList(doc))?.has(id); };
+
+export const forgetOffsets = (doc: Document) => { offsets.delete(currentList(doc)); };
 
 const ROW = 420;
 

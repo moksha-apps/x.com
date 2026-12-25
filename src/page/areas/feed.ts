@@ -138,7 +138,7 @@ const votePoll: Command<Call & { id: string; choice: number }> = ({ document }, 
     guard: (element: Element | null) => {
       if (!element || element !== find()) return false;
       begin({
-        ...pick(args), by: "/capi/passthrough",
+        ...pick(args), by: "/v2/capi/passthrough/1",
         names: sent => sent["twitter:long:original_tweet_id"] === args.id && sent["twitter:string:selected_choice"] === String(args.choice),
         proof: (_data, _id, reply) => reply?.card?.binding_values?.selected_choice?.string_value === String(args.choice),
       });
@@ -182,7 +182,7 @@ export const feed: Area = {
       info("offers", { pinned: offers(data.pinned_timelines?.pinned_timelines), all: offers(data.pinnable_timelines?.pinnable_timelines) });
     },
   },
-  writes: ["/pinButtonMutation", "/unpinButtonMutation", "/capi/passthrough"],
+  writes: ["/pinButtonMutation", "/unpinButtonMutation", "/v2/capi/passthrough/1"],
   views: { sheet: doc => Number(!!sheet(doc)), shut: doc => Number(!sheet(doc)), grok: doc => Number(GROK.test(doc.location.pathname)) },
   choose: (list, doc) => {
     if (!list.startsWith(PIN)) return null;

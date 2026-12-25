@@ -9,10 +9,10 @@ export interface Attempt {
   target: string;
   submissionId: string;
   attemptId: string;
-  /** Address fragments of the one request X sends for this change. Undoing it is another request. */
+  /** The operation X asks for to make this change, or the whole path where it is not GraphQL. Undoing it is another one. */
   by: string | string[];
-  /** What the request must name: the id of a post, or a check of its variables. */
-  names: string | ((variables: Record<string, any>) => boolean);
+  /** What the request must name: the id of a post, or a check of its variables and its address. */
+  names: string | ((variables: Record<string, any>, address: string) => boolean);
   /** The reply field that proves it, and the value the field must have. */
   proof: (data: any, id: string, reply: any) => boolean;
   startedAt: number;
@@ -42,23 +42,26 @@ function variables(body = ""): Record<string, any> {
   try { return JSON.parse(body).variables ?? {}; } catch { return Object.fromEntries(new URLSearchParams(body)); }
 }
 
-function named(attempt: Attempt, body: string | undefined): boolean {
-  const sent = variables(body);
-  if (typeof attempt.names === "function") return attempt.names(sent);
+function named(attempt: Attempt, { requestBody, url }: NetResponse): boolean {
+  const sent = variables(requestBody);
+  if (typeof attempt.names === "function") return attempt.names(sent, url);
   return attempt.names === (sent.tweetId ?? sent.tweet_id ?? sent.source_tweet_id ?? sent.sourceTweetId);
 }
 
+/** Where X answers requests. The last one is for the cards in posts, such as polls. */
+const ORIGINS = new Set(["https://x.com", "https://api.x.com", "https://caps.x.com"]);
+
 /** The request went to X itself, and is the one this change makes. */
 function asked(attempt: Attempt, address: string): boolean {
-  const { protocol, hostname, pathname } = new URL(address, "https://x.com");
-  return protocol === "https:" && /^(\w+\.)?x\.com$/.test(hostname) && [attempt.by].flat().some(part => pathname.includes(part));
+  const { origin, pathname } = new URL(address, "https://x.com");
+  return ORIGINS.has(origin) && [attempt.by].flat().includes(pathname.replace(/^(\/i\/api)?(\/graphql\/[\w-]+(?=\/\w+$))?/, ""));
 }
 
 /** Records an answer only when it is to the same request, names the same thing and was sent after the click. */
 export function settle(response: NetResponse) {
   const attempt = active;
-  if (!attempt || response.method !== "POST" || !asked(attempt, response.url) || !named(attempt, response.requestBody)) return;
-  if (response.sentAt !== undefined && response.sentAt < attempt.startedAt - 50) return;
+  if (!attempt || response.method !== "POST" || !asked(attempt, response.url) || !named(attempt, response)) return;
+  if (response.sentAt === undefined || response.sentAt < attempt.startedAt) return;
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
   const refused = Array.isArray(reply?.errors) && reply.errors.length > 0;
@@ -88,7 +91,10 @@ export function viewEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
   const { kind, name } = aim(target);
-  const revision = kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0
+  // How one write ended, for when the website moved its page before the host could read that: 1 when X took it, 2 when X refused it.
+  const ended = kind === "ended" && [...entries.values()].find(entry => entry.submissionId === name);
+  const revision = kind === "ended" ? (ended ? (ended.accepted ? 1 : 2) : 0)
+    : kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0
     : kind === "tab" ? Number(currentList(doc) === name) : all("views")[kind]?.(doc, name) ?? 0;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
 }

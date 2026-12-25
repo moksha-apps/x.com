@@ -65,8 +65,8 @@ export function startNetwork(page: PageRuntime) {
     try { if (response.status === 200) use(JSON.parse(response.body)); } catch { unread(part); }
   });
   // Only these operations carry their request here, to tell what they changed.
-  page.net.tap(["/FavoriteTweet", "UnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
-    "/DeleteBookmark", "/CreateRetweet", "UnretweetMutation", "/DeleteRetweet",
+  page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
+    "/DeleteBookmark", "/CreateRetweet", "/retweetButtonUnretweetMutation", "/DeleteRetweet",
     ...areas.flatMap(area => area.writes ?? [])], settle, { requestBody: true });
 }
 

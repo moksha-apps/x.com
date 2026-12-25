@@ -27,9 +27,9 @@ class Journal(private val session: Session) {
 
     suspend fun close(owner: String, identity: Submission) { change(owner) { it.remove(identity.submissionId) } }
 
-    /** What has no answer yet, oldest first. */
-    suspend fun left(owner: String): List<Left> = lock.withLock {
-        val stored = try { session.get(COLLECTION, ownerKey(owner), Json)?.value } catch (_: ClientFailure) { null } ?: return emptyList()
+    /** What has no answer yet, oldest first. Null when the record cannot be read, which says nothing about what is on it. */
+    suspend fun left(owner: String): List<Left>? = lock.withLock {
+        val stored = try { session.get(COLLECTION, ownerKey(owner), Json)?.value } catch (_: ClientFailure) { return null } ?: return emptyList()
         stored.keys().asSequence().map { it to stored.getJSONObject(it) }.sortedBy { (_, entry) -> entry.optLong("at") }.map { (id, entry) ->
             Left(Submission(PRIMARY, entry.getString("command"), entry.getString("target"), id, entry.getString("attempt"), entry.getString("revision")),
                 entry.optBoolean("view"), entry.optBoolean("told"))

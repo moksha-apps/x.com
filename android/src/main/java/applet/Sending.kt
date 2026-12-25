@@ -130,13 +130,14 @@ fun App.send(draft: Draft) {
                     else -> tell("Your post was sent")
                 }
             }
-            // The rest of a thread stays as it was, to go on below the last post X has.
+            // The rest of a thread stays as it was, to go on below the last post X has. Nobody knows yet how the attempt ended, so it stays with the rest.
             sent.taken > 0 && sent.posts.size == sent.taken -> {
-                val rest = Draft(sent.posts.last()).apply { parts.clear(); parts.addAll(draft.parts.drop(sent.taken)) }
-                if (live.drafts.keep(rest, Stage.UNSURE).await() && live.drafts.remove(draft).await()) live.dismiss(draft)
+                val rest = Draft(sent.posts.last()).apply { parts.clear(); parts.addAll(draft.parts.drop(sent.taken)); attempt = draft.attempt }
+                if (live.drafts.keep(rest, Stage.UNSURE).await()) live.drafts.remove(draft).await()
                 tell("X confirmed only the first ${sent.taken}. The rest is in your drafts.", "View post") { post(sent.posts.first()) }
             }
-            sent.outcome == Outcome.UNSURE -> {
+            // X has some of it, so the whole must not look unsent.
+            sent.outcome == Outcome.UNSURE || sent.taken > 0 -> {
                 live.drafts.keep(draft, Stage.UNSURE)
                 tell("Not confirmed by X. Your draft is kept.", "Check on X") { live.account.self?.let { reveal(Site.profile(it.handle), "@${it.handle}") } }
             }
@@ -160,18 +161,20 @@ fun App.shelve(draft: Draft) {
     live.dismiss(draft)
     val here = draft.thread || draft.poll != null || draft.at > 0
     draft.attempt = if (here) "" else "keep ${UUID.randomUUID()}"
-    val kept = live.drafts.keep(draft, Stage.KEPT)
+    // While X has it, it cannot be opened, so what X takes is what is removed here.
+    val kept = live.drafts.keep(draft, if (here) Stage.KEPT else Stage.SENDING)
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
         if (here) return@launch shelved(draft, kept.await())
         val saved = live.web.at(draft.place) {
             val ready = live.composer(draft) != null && live.arrange(draft)
-            val done = ready && (live.actions.submit("saveDraft", draft.attempt, JSONObject().put("path", draft.place.path).put("text", draft.text0)) { live.drafts.remove(draft).await() } == Outcome.DONE
+            val done = ready && (live.actions.submit("saveDraft", draft.attempt, JSONObject().put("path", draft.place.path).put("text", draft.text0).put("handle", (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty())
+                .put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("media", JSONArray(draft.parts[0].shots.map { it.tile }))) { live.drafts.remove(draft).await() } == Outcome.DONE
                 || live.actions.answer("compose", "kept ${draft.attempt.substringAfter(' ')}") == "1")
             live.web.lost()
             done
         }
         if (saved == true) { if (live.drafts.remove(draft).await()) live.dismiss(draft); tell("Draft saved", "View") { open(UnsentScreen()) } }
-        else shelved(draft, kept.await())
+        else shelved(draft, live.drafts.keep(draft, Stage.KEPT).await())
     }
 }
 

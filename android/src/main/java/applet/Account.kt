@@ -1,6 +1,7 @@
 package applet
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,8 +58,9 @@ class Account(private val app: App, private val session: Session, private val li
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false
 
-    /** An action has the page, and X may go elsewhere by itself, as it does once a post is sent. */
-    var borrowed = false
+    /** Until when X may go to another address by itself, because an action that makes it do so runs or has just ended. */
+    private var expected = 0L
+    fun leaving(millis: Long) { expected = SystemClock.elapsedRealtime() + millis }
 
     /** The reader is on the website itself, where nothing can be proven until they come back. */
     var visiting = false
@@ -94,7 +96,7 @@ class Account(private val app: App, private val session: Session, private val li
     fun lost() {
         current.value = 0
         if (visiting || phase != Phase.READY) return
-        if (!moving && !borrowed) cover()
+        if (!moving && SystemClock.elapsedRealtime() > expected) cover()
         if (!moving) life.launch { prove() }
     }
 
@@ -151,8 +153,11 @@ class Account(private val app: App, private val session: Session, private val li
         val key = ownerKey(id)
         val name = value.optString("name").ifEmpty { names.getString(key, "").orEmpty() }
         if (name.isNotEmpty() && name != names.getString(key, "")) names.edit().putString(key, name).apply()
-        return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar"),
-            value.optLong("following"), value.optLong("followers"), value.optInt("notifications"), value.optInt("messages"))
+        // The website says less while it starts, so what is known of the same person stays.
+        val before = self?.takeIf { it.id == id }
+        fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }
+        return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar").ifEmpty { before?.avatar.orEmpty() },
+            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"))
     }
 
     fun retry() {
@@ -166,7 +171,9 @@ class Account(private val app: App, private val session: Session, private val li
         current.value = 0
         scope.cancel()
         scope = fresh()
-        if (self != null) app.forget()
+        // The lists were followed in the scope that just ended, also before anybody was known.
+        if (self != null) app.forget() else app.live?.feeds?.clear()
+        expected = 0
         self = null
     }
 }

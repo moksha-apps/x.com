@@ -2,6 +2,7 @@ import type { Command, Step } from "@moksha/page";
 import { pick, type Area, type Call } from "../area.ts";
 import { articles } from "../dom.ts";
 import { begin, settled, type Attempt } from "../evidence.ts";
+import { source } from "../source.ts";
 import { answerButton, SLOW } from "./people.ts";
 
 interface OnPost extends Call {
@@ -50,35 +51,59 @@ const change = <T extends OnPost>(presses: (args: T) => Press[], by: (args: T) =
   deadlineMs: 14_000,
 });
 
-/** Where X's note stands in place of a post that was hidden. Only that note can undo it. */
-const notes = new Map<string, Element>();
+/** Where X's note stands in place of a post that was hidden, and X's number for that place. Only that note can undo it. */
+const notes = new Map<string, { place: Element; entry: string }>();
+
+/**
+ * The post a feedback request is about. Its body does not say. Its address does, in a short binary record: a field of
+ * type 6, whose number follows as a varint with its sign in the lowest bit. Anything else names nothing.
+ */
+function feedbackOn(address: string): string {
+  try {
+    const packed = new URL(address, "https://x.com").searchParams.get("action_metadata") ?? "";
+    const bytes = [...atob(packed.replaceAll(" ", "+"))].map(letter => letter.charCodeAt(0));
+    if (bytes[2] !== 0x16) return "";
+    let value = 0n;
+    for (let at = 3; at < Math.min(bytes.length, 13); at++) {
+      value |= BigInt(bytes[at]! & 127) << BigInt(7 * (at - 3));
+      if (bytes[at]! < 128) return String(value >> 1n);
+    }
+  } catch { /* It names nothing. */ }
+  return "";
+}
 
 const undoButtons = (doc: Document) => [...doc.querySelectorAll("button")].filter(button => button.textContent?.trim() === "Undo");
 
 /** X answers this request with nothing, so its status proves it. */
 const hidePost: Command<OnPost & { ad: boolean }> = ({ document }, args) => {
-  const record = () => begin({
-    ...pick(args), by: "/2/timeline/feedback.json", names: sent => sent.feedback_type === "DontLike" && sent.undo === String(!args.on), proof: () => true,
+  // A repost has a number of its own in the list, beside that of the post.
+  const record = (entry: string) => begin({
+    ...pick(args), by: "/2/timeline/feedback.json",
+    names: (sent, address) => sent.feedback_type === "DontLike" && sent.undo === String(!args.on) && [args.id, entry].includes(feedbackOn(address) || "none"),
+    proof: () => true,
   });
   const end = { until: () => settled(args.submissionId), deadlineMs: 14_000 };
   if (args.on) {
     return {
       ...fromMenu(document, args.id, [row(`Not interested in this ${args.ad ? "ad" : "post"}`)], () => {
-        const place = articles(document).get(args.id)?.parentElement?.closest("li");
-        if (place) notes.set(args.id, place);
-        record();
+        const article = articles(document).get(args.id);
+        const place = article?.parentElement?.closest("li");
+        const entry = source(article ?? null, props => /-(\d{1,20})$/.exec(String(props.value?.entryId ?? ""))?.[1]) ?? "";
+        if (place) notes.set(args.id, { place, entry });
+        record(entry);
       }),
       ...end,
     };
   }
   const buttons = undoButtons(document);
-  const undo = buttons.find(button => notes.get(args.id)?.contains(button));
-  if (!undo) throw new Error("The note is no longer on the page");
+  const note = notes.get(args.id);
+  const undo = buttons.find(button => note?.place.contains(button));
+  if (!note || !undo) throw new Error("The note is no longer on the page");
   return {
     steps: [{ op: "click", target: { css: "button", text: "Undo", exact: true, nth: buttons.indexOf(undo) } }],
     guard: (element: Element | null) => {
       if (element !== undo) return false;
-      record();
+      record(note.entry);
       return true;
     },
     ...end,

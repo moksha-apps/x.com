@@ -3,6 +3,7 @@ import { aim, pick, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
 import { images } from "../network.ts";
 import { author, https, number, post, string } from "../post.ts";
+import { source } from "../source.ts";
 import { bytes, info, RECORD_MAX } from "../store.ts";
 
 /*
@@ -238,17 +239,15 @@ const compose: Command<Move> = (_, move) => {
   return { steps, until: () => ok() && finish(name), deadlineMs: 14_000 };
 };
 
-interface Send extends Call {
+/** What a composer is about: the post that is answered or the one that is quoted, or nothing, and who wrote it. */
+interface Aimed { reply: string; quote: string; handle: string }
+
+interface Send extends Call, Aimed {
   /** The address of the composer this draft was put into. */
   path: string;
   texts: string[];
   /** X's names for the pictures of each post, in their order. */
   media: string[][];
-  /** The post that is answered and the one that is quoted, or nothing. */
-  reply: string;
-  quote: string;
-  /** Who wrote that post. */
-  handle: string;
   /** The choices of a poll. */
   poll: string[];
   /** Who can reply, or nothing when X does not ask. */
@@ -272,9 +271,7 @@ const sendPost: Command<Send> = (_, args) => {
   const label = (start: string) => all(inside("button")).map(words).find(name => name.startsWith(start)) ?? "";
   const fits = () => {
     const held = fields();
-    const card = reply || quote ? other() : null;
-    return location.pathname + location.search === args.path
-      && (!(reply || quote) || card?.author.handle.toLowerCase() === args.handle.toLowerCase())
+    return location.pathname + location.search === args.path && about(args)
       && held.length === texts.length && texts.every((text, index) => held[index]!.value === text
         && names(index).join() === media[index]!.join() && tiles(index).every(tile => state(tile) === "ready"))
       && choices().join("\n") === args.poll.join("\n")
@@ -291,7 +288,7 @@ const sendPost: Command<Send> = (_, args) => {
       sent = { token, ids: [], posts: [], whole: false };
       begin({
         ...pick(args),
-        by: at === 0 ? "/CreateTweet" : args.scheduled ? "scheduleTweetUpdateMutation" : "scheduleTweetCreateMutation",
+        by: at === 0 ? "/CreateTweet" : args.scheduled ? "/scheduleTweetUpdateMutation" : "/scheduleTweetCreateMutation",
         names: asked => at > 0
           ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
           : plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
@@ -302,7 +299,8 @@ const sendPost: Command<Send> = (_, args) => {
           if (!id) return false;
           sent.ids.push(id);
           sent.whole = sent.ids.length === (at > 0 ? 1 : texts.length);
-          if (!at) sent.posts.push(post(data.create_tweet.tweet_results.result));
+          const made = at ? null : post(data.create_tweet.tweet_results.result);
+          if (made) sent.posts.push(made);
           info("sent", { token, posts: sent.posts });
           return sent.whole;
         },
@@ -318,14 +316,17 @@ const sendPost: Command<Send> = (_, args) => {
 let kept = "";
 
 /** Closes X's composer and keeps what is in it among X's own drafts. */
-const saveDraft: Command<Call & { path: string; text: string }> = (_, args) => {
-  if (location.pathname + location.search !== args.path || fields().length !== 1 || plain(fields()[0]!.value) !== plain(args.text)) throw new Error("X's composer holds something else");
+const saveDraft: Command<Call & Aimed & { path: string; text: string; media: string[] }> = (_, args) => {
+  const fits = () => location.pathname + location.search === args.path && about(args)
+    && fields().length === 1 && plain(fields()[0]!.value) === plain(args.text) && names(0).join() === args.media.join();
+  if (!fits()) throw new Error("X's composer holds something else");
   return {
     steps: [press(named("Close")), button("Save")],
     guard: (element, completed) => {
-      if (!element) return false;
+      // X keeps the composer below its question.
+      if (!element || !fits()) return false;
       if (completed === 1) begin({
-        ...pick(args), by: "saveDraftTweet",
+        ...pick(args), by: ["/saveDraftTweetCreateMutation", "/saveDraftTweetUpdateMutation"],
         names: asked => plain(asked.post_tweet_request?.status) === plain(args.text),
         proof: data => {
           const taken = !!data?.drafttweet_v2_insert?.rest_id || data?.drafttweet_put === "Done";
@@ -356,7 +357,7 @@ const deleteUnsent: Command<Call & { ids: string[]; scheduled: boolean }> = (_, 
       if (!element) return false;
       if (completed < ids.length + 3) return true;
       begin({
-        ...pick(args), by: scheduled ? "deleteScheduledTweetMutation" : "deleteDraftTweetsMutation",
+        ...pick(args), by: scheduled ? "/deleteScheduledTweetMutation" : "/deleteDraftTweetsMutation",
         names: asked => (scheduled ? ids.includes(asked.scheduled_tweet_id) && (left.delete(asked.scheduled_tweet_id), true)
           : asked.draft_tweet_ids?.length === ids.length && ids.every(id => asked.draft_tweet_ids.includes(id))),
         proof: data => (scheduled ? data?.scheduledtweet_delete === "Done" && !left.size : data?.draft_tweets_batch_delete === "Done"),
@@ -378,10 +379,21 @@ const offered = (options: Element[]) => options.flatMap(option => {
   return [{ id: at, handle: at, name: name || at, avatar: https(option.querySelector("img")?.getAttribute("src")) }];
 }).slice(0, 10);
 
+const form = () => document.querySelector(`${DIALOG} form`);
+const shows = () => (new URLSearchParams(location.search).has("in_reply_to") ? form() : document.querySelector(`${DIALOG} article`) ?? form());
+
+/** X's composer will answer and quote just these posts, and shows the reader's choice. Two posts can have the same author, so X's own numbers count. */
+function about({ reply, quote, handle }: Aimed): boolean {
+  const aims = (name: string) => source(form(), props => string(props[name], 20) || null) ?? "";
+  if (aims("inReplyToTweetId") !== reply || aims("quoteTweetId") !== quote) return false;
+  if (!reply && !quote) return true;
+  const name = shows()?.querySelector("span[dir=ltr]") ?? null;
+  return source(name, props => string(props.restId, 20) || null) === (reply || quote) && other()?.author.handle.toLowerCase() === handle.toLowerCase();
+}
+
 /** The post that is answered or quoted, as X's composer shows it. An answered one can hold a quote of its own, which is the only article then. X asks for it only when it does not have it yet. */
 function other() {
-  const form = document.querySelector(`${DIALOG} form`);
-  const card = new URLSearchParams(location.search).has("in_reply_to") ? form : document.querySelector(`${DIALOG} article`) ?? form;
+  const card = shows();
   const at = card && /^@(\w{1,15})$/.exec(all("span[dir=ltr]", card)[0]?.textContent ?? "")?.[1];
   if (!at) return null;
   return {
@@ -446,7 +458,7 @@ export const writing: Area = {
     draftPostsQuery: lists("unsent", data => data.viewer_v2?.draft_list?.response_data),
     scheduledPostsQuery: lists("scheduled", data => data.viewer_v2?.scheduled_tweet_list),
   },
-  writes: ["/CreateTweet", "scheduleTweetCreateMutation", "scheduleTweetUpdateMutation", "deleteScheduledTweetMutation", "saveDraftTweet", "deleteDraftTweetsMutation"],
+  writes: ["/CreateTweet", "/scheduleTweetCreateMutation", "/scheduleTweetUpdateMutation", "/deleteScheduledTweetMutation", "/saveDraftTweetCreateMutation", "/saveDraftTweetUpdateMutation", "/deleteDraftTweetsMutation"],
   views: {
     compose: (_, name) => Number(done.has(name)),
     kept: (_, token) => Number(kept === token),

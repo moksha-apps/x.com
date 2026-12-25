@@ -25,6 +25,7 @@ import computer.nirvana.moksha.runtime.FileFailure
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.UUID
 
 private data class Terms(val name: String = "", val text: String = "", val hidden: Boolean = false)
 
@@ -150,7 +151,7 @@ class ListForm(private val about: Roster?) : Screen {
         app.scope.launch {
             val args = JSONObject().put("form", form).put("name", terms.name).put("text", terms.text).put("private", terms.hidden).put("cover", cover != null)
             // X leaves its form by itself once it is saved.
-            val result = live.web.at(place) { live.actions.submit("saveList", "list save $form", args).also { live.web.lost() } } ?: Outcome.FAILED
+            val result = live.web.at(place) { live.actions.submit("saveList", "list save $form" + if (about == null) " ${UUID.randomUUID()}" else "", args).also { live.web.lost() } } ?: Outcome.FAILED
             saving = false
             if (result == Outcome.FAILED) return@launch app.tell(if (about == null) "Couldn’t create your List" else "Couldn’t save your List")
             live.rolls.changes++

@@ -107,7 +107,8 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         live.chats.start()
         scope.launch {
             resume(live)
-            live.drafts.settle(live.actions.recover(live.drafts::ended))
+            // Without that record nobody knows whether a draft went out, so it stays unconfirmed.
+            live.actions.recover(live.drafts::ended)?.let { live.drafts.settle(it) }
         }
     }
 
