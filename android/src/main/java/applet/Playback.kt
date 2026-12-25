@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** Plays one video at a time while that is [allowed], muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
 @Stable
@@ -53,7 +55,8 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private var ready = false
     private var player: MediaPlayer? = null
     private var shown: Pair<TextureView, SurfaceTexture>? = null
-    private val closing = Executors.newSingleThreadExecutor()
+    /** One after the other, on a thread that ends when it has nothing left to do. */
+    private val closing = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
     private val positions = HashMap<String, Int>()
     private var size = 0 to 0
     private var loops = true
