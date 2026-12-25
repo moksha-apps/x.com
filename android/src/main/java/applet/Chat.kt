@@ -146,7 +146,7 @@ private fun Threads(app: App, live: Live, box: Inbox, suggest: Boolean = true, h
         head()
         items(box.rows.filter { it.key !in box.gone }, { it.key }, { "thread" }) { thread -> ThreadRow(thread, box.marked[thread.key] ?: thread.unread, { app.show { ThreadSheet(app, box, thread) } }) { open { app.talk(thread.path, thread.name, thread.avatar) } } }
         if (!box.known) item("wait") {
-            if (late) Blank("Chat didn’t load", "Check the connection, then try again.", action = "Try again") { late = false; live.scope(app) { live.web.again(box.place) } }
+            if (late || box.failed) Blank("Chat didn’t load", "Check the connection, then try again.", action = "Try again") { late = false; box.failed = false; live.scope(app) { live.web.again(box.place) } }
             else Bones(people = 56.dp)
         } else if (box.rows.isEmpty()) item("none") {
             when {

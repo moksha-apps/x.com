@@ -25,9 +25,9 @@ fun App.talk(person: Contact) {
 fun App.send(talk: Talk) {
     val text = talk.field.text.trim()
     val edit = talk.edits
-    talk.field = TextFieldValue()
-    if (edit != null) { talk.edits = null; if (text.isNotEmpty() && text != edit.words.text) edit(talk, edit, text); return }
+    if (edit != null) { talk.endEdit(); if (text.isNotEmpty() && text != edit.words.text) edit(talk, edit, text); return }
     val parcel = Parcel(text, talk.answers, talk.shots.toList())
+    talk.field = TextFieldValue()
     talk.answers = null
     talk.shots.clear()
     if (text.isEmpty() && parcel.shots.isEmpty()) return
@@ -45,7 +45,7 @@ fun App.deliver(talk: Talk, parcel: Parcel) {
             // The files were lent to X's page and may be gone from it, so they have to be chosen again.
             Outcome.FAILED -> if (parcel.shots.isEmpty()) parcel.state = Going.FAILED else {
                 talk.parcels -= parcel
-                if (talk.field.text.isEmpty()) talk.field = TextFieldValue(parcel.text, TextRange(parcel.text.length))
+                if (talk.field.text.isEmpty() && talk.edits == null) { talk.field = TextFieldValue(parcel.text, TextRange(parcel.text.length)); talk.answers = parcel.answers }
                 tell("Not sent. Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again.")
             }
             Outcome.UNSURE -> parcel.state = Going.UNSURE
@@ -98,8 +98,8 @@ private fun App.edit(talk: Talk, item: Item, text: String) {
         if (result == Outcome.DONE) delay(2_000)
         talk.edited.remove(item.key)
         if (result == Outcome.FAILED) {
-            tell("Couldn’t edit this message")
-            if (talk.field.text.isEmpty() && talk.edits == null) { talk.edits = item; talk.field = TextFieldValue(text, TextRange(text.length)) }
+            // The new words are not lost, whatever is in the field by now.
+            tell("Couldn’t edit this message", "Edit again") { talk.edit(item, text) }
         } else if (result == Outcome.UNSURE) unsure(talk)
     }
 }

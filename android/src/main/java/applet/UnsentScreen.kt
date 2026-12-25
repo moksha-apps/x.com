@@ -57,7 +57,8 @@ class UnsentScreen(first: Int = 0) : Screen {
     override fun Draw(app: App, live: Live) {
         val saved = remember(live) { live.feeds.info("unsent") }
         val timed = remember(live) { live.feeds.info("scheduled") }
-        val said = (if (tab == 0) saved else timed).value
+        val info = if (tab == 0) saved else timed
+        val said = info.value
         val posts = remember(said) { said?.optJSONArray("posts").items(::Unsent) }
         val here = if (tab == 0) live.drafts.list.filter { it.stage != Stage.OPEN } else emptyList()
         var late by remember(tab) { mutableStateOf(false) }
@@ -103,8 +104,10 @@ class UnsentScreen(first: Int = 0) : Screen {
                     Line(post.id, post.text, note, post.handle, true) { open(app, live, post) }
                 }
                 if (said == null) item("wait") {
-                    if (late) Blank("Something went wrong", "X did not show your drafts.", action = "Try again") { late = false; app.scope.launch { live.web.again(place) } }
+                    if (late || info.failed) Blank("Something went wrong", "X did not show your drafts.", action = "Try again") { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
                     else Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Ring() }
+                } else if (said.optBoolean("more")) item("more") {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { app.reveal(place, if (tab == 0) "Drafts" else "Scheduled posts") }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Label("See the rest on X", size = 16, color = colors.accent) }
                 } else if (all.isEmpty()) item("none") {
                     if (tab == 0) Blank("No Drafts", "Your drafts will appear here") else Blank("No scheduled posts", "Posts you schedule will appear here")
                 }

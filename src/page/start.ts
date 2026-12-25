@@ -12,8 +12,8 @@ export const feeds = {
   self: feed({ shape: "value" }),
   timeline: feed({ shape: "value", keyed: true }),
   batch: feed({ keyed: true }),
-  /** One record of its own, such as a profile header, under a key the reader of it chooses. */
-  info: feed({ shape: "value", keyed: true }),
+  /** One record of its own, such as a profile header, under a key the reader of it chooses. It comes in parts. */
+  info: feed({ keyed: true }),
 };
 
 /** Runs once per document. X never reloads on its own moves, so this lasts for the visit. */

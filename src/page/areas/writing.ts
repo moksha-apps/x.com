@@ -3,7 +3,7 @@ import { aim, pick, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
 import { images } from "../network.ts";
 import { author, https, number, post, string } from "../post.ts";
-import { info } from "../store.ts";
+import { bytes, info, RECORD_MAX } from "../store.ts";
 
 /*
  * X's own composer stays open on the hidden website while the reader writes. A chosen photo goes into it at once,
@@ -421,18 +421,23 @@ function unsent(item: Json) {
   const id = string(item.rest_id, 20);
   const to = item.replied_tweet_results;
   if (!id) return [];
+  const words = string(asked.status, 4_000);
   const known = /^(__typename|status|attachment_url|in_reply_to_status_id|exclude_reply_user_ids|auto_populate_reply_metadata)$/;
   return [{
-    id, text: string(asked.status, 4_000), at: number(item.scheduling_info?.execute_at),
+    id, text: words, at: number(item.scheduling_info?.execute_at),
     state: string(item.scheduling_info?.state, 40), reply: string(to?.rest_id ?? asked.in_reply_to_status_id, 20),
     handle: string(to?.result?.core?.user_results?.result?.core?.screen_name, 20), quote: /\/status\/(\d{1,20})/.exec(string(asked.attachment_url))?.[1] ?? "",
-    plain: Object.entries(asked).every(([key, value]) => known.test(key) || value === null || value === false || (Array.isArray(value) && !value.length)),
+    plain: words === string(asked.status, 4_001) && Object.entries(asked).every(([key, value]) => known.test(key) || value === null || value === false || (Array.isArray(value) && !value.length)),
   }];
 }
 
 const lists = (key: string, find: (data: Json) => unknown) => (data: Json, _: NetResponse) => {
   const found = find(data);
-  if (Array.isArray(found)) info(key, { posts: found.flatMap(unsent).slice(0, 100) });
+  if (!Array.isArray(found)) return;
+  const known = found.flatMap(unsent);
+  let room = RECORD_MAX - 1_000;
+  const posts = known.slice(0, 100).filter(post => (room -= bytes(post)) > 0);
+  info(key, { posts, more: posts.length < known.length });
 };
 
 /** The composer, drafts and scheduled posts. */

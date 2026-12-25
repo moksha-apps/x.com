@@ -6,12 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.Bounds
+import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.sdk.FeedState
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
@@ -39,7 +41,11 @@ class Listing(val key: String) {
 
 /** One record the website keeps, such as a profile header. Null until it has been read. */
 @Stable
-class Info(val key: String) { var value by mutableStateOf<JSONObject?>(null) }
+class Info(val key: String) {
+    var value by mutableStateOf<JSONObject?>(null)
+    /** It could not be read twice in a row. It is still tried. */
+    var failed by mutableStateOf(false)
+}
 
 /** Reads the website's lists into memory. A list is followed for as long as the applet runs, or until [forget]. */
 class Feeds(private val session: Session, private val account: Account) {
@@ -137,32 +143,48 @@ class Feeds(private val session: Session, private val account: Account) {
         listing.waiting = emptyList()
     }
 
-    /** The host ends a private watch whenever the website moves, so each new proof opens it again. */
-    private suspend fun watch(listing: Listing) = account.proof.collectLatest { proof ->
-        if (proof == 0L) return@collectLatest
-        try {
-            session.observe(query("timeline", listing.key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
-                watch.states.collectLatest { state ->
-                    val value = (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value") ?: return@collectLatest
-                    update(listing, value)
-                }
-            }
-        } catch (_: ClientFailure) { /* The next proof opens it again. */ }
+    private suspend fun watch(listing: Listing) = watch("timeline", listing.key, { listing.problem = "failed" }) { state ->
+        state.items.singleOrNull()?.let { JSONObject(it.value).optJSONObject("value") }?.let { update(listing, it) }
     }
 
-    private suspend fun watch(info: Info) = watch(info.key) {
+    private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
         if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
         info.value = it
+        info.failed = false
     }
 
-    /** Hands each new value of a record to [take], which keeps what it needs. Followed until the caller is cancelled. */
-    suspend fun watch(key: String, take: (JSONObject) -> Unit) = account.proof.collectLatest { proof ->
+    /**
+     * Hands each new value of a record to [take], which keeps what it needs. Followed until the caller is cancelled. The page
+     * sends it in parts, whose keys say which value they belong to and how many there are.
+     */
+    suspend fun watch(key: String, fail: () -> Unit = {}, take: (JSONObject) -> Unit) = watch("info", key, fail) { state ->
+        val value = withContext(Dispatchers.Default) {
+            val names = state.items.map { it.id.split('/') }
+            val whole = names.isNotEmpty() && names.all { it[0] == names[0][0] && it[2].toInt() == names.size }
+            if (whole) JSONObject(state.items.joinToString("") { part -> JSONObject(part.value).let { it.optJSONObject("value") ?: it }.getString("text") }) else null
+        }
+        value?.let(take)
+    }
+
+    /**
+     * Hands each new state of a feed to [take] until the caller is cancelled. The host ends a private watch whenever the
+     * website moves, so each new proof opens it again. One that ends or cannot be opened while the proof holds is tried
+     * again after a pause, and [fail] is told once that did not help either.
+     */
+    private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<String>) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
-        try {
-            session.observe(query("info", key), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
-                watch.states.collect { state -> (state as? FeedState.Rows)?.items?.singleOrNull()?.value?.optJSONObject("value")?.let(take) }
-            }
-        } catch (_: ClientFailure) { /* The next proof opens it again. */ }
+        var tries = 0
+        while (true) {
+            try {
+                session.observe(query(feed, key), Bounds(0, ROWS)) { it }.use { watch ->
+                    watch.states.takeWhile { it !is FeedState.Failed && it !is FeedState.Closed }.collectLatest { state ->
+                        if (state is FeedState.Rows) { take(state); tries = 0 }
+                    }
+                }
+            } catch (_: ClientFailure) { }
+            if (++tries == 2) fail()
+            delay((500L shl tries.coerceAtMost(4)))
+        }
     }
 
     private suspend fun update(listing: Listing, meta: JSONObject) {
@@ -174,8 +196,8 @@ class Feeds(private val session: Session, private val account: Account) {
         if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
-        val below = (held until batches).flatMap { read("${listing.key}/$run/$it") ?: return }
-        val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") ?: return }
+        val below = (held until batches).flatMap { read("${listing.key}/$run/$it") }
+        val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
         val part = listing.key.substringBefore(':')
         val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
@@ -207,13 +229,13 @@ class Feeds(private val session: Session, private val account: Account) {
         listing.known = batches > 0 || listing.problem.isNotEmpty()
     }
 
-    private suspend fun read(key: String): List<Entry>? = reading.withPermit {
+    private suspend fun read(key: String): List<Entry> = reading.withPermit {
         val rows = withTimeoutOrNull(5_000) {
-            session.observe(query("batch", key), Bounds(0, 150)) { it }.use { watch ->
+            session.observe(query("batch", key), Bounds(0, ROWS)) { it }.use { watch ->
                 val state = watch.states.first { it is FeedState.Failed || it is FeedState.Closed || it is FeedState.Rows && it.complete && it.items.size == it.total }
                 (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
             }
-        } ?: return null
+        } ?: throw ClientFailure(FailureCode.unavailable)
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
@@ -234,7 +256,11 @@ class Feeds(private val session: Session, private val account: Account) {
         return if (offer < 0) join(rows, below) else join(join(rows.take(offer), below), rows.drop(offer + 1))
     }
 
-    private companion object { val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted") }
+    private companion object {
+        /** The most rows a feed holds. */
+        const val ROWS = 150
+        val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted")
+    }
 
     private fun query(feed: String, key: String) = Query(PRIMARY, feed, mapOf("feedKey" to key), "account", emptyList(), "private")
 

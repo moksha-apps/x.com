@@ -29,15 +29,26 @@ export function connect(runtime: PageRuntime) {
 }
 
 const told = new Map<string, string>();
+const encoder = new TextEncoder();
+/** How much of a record [value] takes on its way, where every quote and line break counts twice. */
+export const bytes = (value: unknown) => encoder.encode(JSON.stringify(JSON.stringify(value))).length;
+/** The most one record can hold, in bytes. Whoever publishes a longer list leaves some of it out and says so. */
+export const RECORD_MAX = 150_000;
+let version = 0;
 
-/** Publishes one record of its own. The same value twice is sent once. */
+/**
+ * Publishes one record of its own. The same value twice is sent once. X's page can hand over only about 32,000 bytes at
+ * once, so a record travels in parts. Their keys say which record they belong to and how many there are.
+ */
 export function info(key: string, value: Record<string, unknown>) {
   const encoded = JSON.stringify(value);
   if (told.get(key) === encoded) return;
   told.delete(key);
   told.set(key, encoded);
   if (told.size > LISTS_MAX) told.delete(told.keys().next().value!);
-  page?.feed("info", key).set(value);
+  const parts = encoded.match(/[^]{1,5000}(?![\udc00-\udfff])/g)!;
+  version++;
+  page?.feed("info", key).publish(parts.map((part, at) => ({ key: `${version}/${at}/${parts.length}`, value: { text: part } })), { complete: true });
 }
 
 export const list = (key: string) => lists.get(key);

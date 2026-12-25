@@ -5,6 +5,7 @@ import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -30,6 +31,8 @@ class Inbox(val place: Place) {
     var known by mutableStateOf(false)
     /** X says that there is nothing. */
     var empty by mutableStateOf(false)
+    /** It could not be read, though it is still tried. */
+    var failed by mutableStateOf(false)
     /** What the reader just marked as unread or read, until X says the same. */
     val marked = mutableStateMapOf<String, Boolean>()
     /** Those being deleted. */
@@ -69,7 +72,7 @@ class Parcel(val text: String, val answers: Item?, val shots: List<Upload>) {
     var state by mutableStateOf(Going.SENDING)
 }
 
-/** One conversation, for as long as the applet may remember it. What is typed stays when the rest is forgotten. */
+/** One conversation, for as long as the applet may remember it. What is typed stays when the rest is forgotten, with the message it answers or changes. */
 @Stable
 class Talk(val path: String) {
     val place = Place(path)
@@ -100,6 +103,26 @@ class Talk(val path: String) {
     val shots = mutableStateListOf<Upload>()
     var answers by mutableStateOf<Item?>(null)
     var edits by mutableStateOf<Item?>(null)
+        private set
+    /** What was typed and answered before an edit took the field. */
+    private var before: Pair<TextFieldValue, Item?>? = null
+
+    /** Puts the words of [item] into the field, to be changed there. */
+    fun edit(item: Item, text: String = item.words.text) {
+        if (edits == null) before = field to answers
+        answers = null
+        edits = item
+        field = TextFieldValue(text, TextRange(text.length))
+    }
+
+    /** The field is again as it was before the edit. */
+    fun endEdit() {
+        val (typed, answered) = before ?: return
+        before = null
+        edits = null
+        field = typed
+        answers = answered
+    }
 
     fun introduce(name: String, avatar: String) { if (this.name.isEmpty()) { this.name = name; this.avatar = avatar } }
 
@@ -107,7 +130,6 @@ class Talk(val path: String) {
         items = emptyList()
         known = false; whole = false; low = true; older = ""
         edited.clear(); reacted.clear(); gone.clear()
-        answers = null; edits = null
     }
 }
 
@@ -132,7 +154,6 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     private val shots = object : LinkedHashMap<String, ByteArray>(16, .75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, ByteArray>) = size > SHOTS
     }
-    private val halves = arrayOfNulls<Pair<String, String>>(6)
     /** Counts the pictures that came, so a place that waits for one looks again. */
     private var came by mutableIntStateOf(0)
 
@@ -140,7 +161,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         if (follow != null) return
         follow = scope.launch {
             launch { feeds.watch("chat:page") { lock = it.optString("lock") } }
-            launch { feeds.watch("chat:inbox", ::take) }
+            launch { feeds.watch("chat:inbox", { inbox.failed = true; requests.failed = true }, ::take) }
             launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people")) } }
             launch { feeds.watch("chat:gifs") { value -> gifs = Gifs(value.optString("words"), value.optJSONArray("gifs").items { it.optString("source") to it.optDouble("ratio", 1.0).toFloat() }) } }
             // They are read one after another, since each is joined with those before it.
@@ -148,7 +169,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { feeds.watch("chat:talk") { told.trySend(it) } }
             launch { for (value in told) read(value) }
             launch { feeds.watch("chat:info") { value -> value.optString("at").ifEmpty { null }?.let { at -> for (id in listOf("mute", "shield")) if (value.has(id)) talk(at).settings[id] = value.getBoolean(id) } } }
-            repeat(halves.size) { part -> launch { feeds.watch("chat:picture:$part") { picture(part, it) } } }
+            launch { feeds.watch("chat:picture", take = ::picture) }
             launch { snapshotFlow { account.covered }.collect { if (it) clear() } }
         }
     }
@@ -158,6 +179,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     }
 
     private fun take(value: JSONObject) {
+        inbox.failed = false; requests.failed = false
         val box = when (value.optString("at")) { "" -> return; Site.requests.path -> requests; else -> inbox }
         box.rows = value.optJSONArray("rows").items { Thread(it.optString("k"), it.optString("path"), it.optString("name"), it.optString("avatar"), it.optString("time"), it.optString("line"), it.optBoolean("unread"), it.optBoolean("pinned")) }
         for (row in box.rows) if (box.marked[row.key] == row.unread) box.marked.remove(row.key)
@@ -190,7 +212,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         talk.open = value.optBoolean("writes")
         if (items.isNotEmpty()) talk.known = true
         for (item in items) if (talk.edited[item.key]?.trim() == item.words.text.trim()) talk.edited.remove(item.key)
-        if (talk.parcels.isNotEmpty()) { val made = items.mapTo(HashSet()) { it.token }; talk.parcels.removeAll { it.token in made } }
+        // Until X says that it was sent, the applet's own bubble stays, which knows what to do if it was not.
+        if (talk.parcels.isNotEmpty()) { val made = items.filter { it.state == "sent" }.mapTo(HashSet()) { it.token }; talk.parcels.removeAll { it.token in made } }
     }
 
     /** X shows one unbroken run of rows, so what it left out in between is gone. The page's own part does the same. */
@@ -213,14 +236,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             json.optString("token"), raw)
     }
 
-    // Pictures come in six parts, each under a name of its own.
-    private fun picture(part: Int, value: JSONObject) {
+    private fun picture(value: JSONObject) {
         val id = value.optString("id").ifEmpty { return }
-        halves[part] = id to value.optString("data")
-        if (halves.any { it?.first != id }) return
-        val data = halves.joinToString("") { it!!.second }
-        halves.fill(null)
-        shots[id] = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull() ?: return
+        shots[id] = runCatching { Base64.decode(value.optString("data"), Base64.DEFAULT) }.getOrNull() ?: return
         came++
     }
 
@@ -236,7 +254,6 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         results = null; people = null; gifs = null
         talks.values.forEach(Talk::forget)
         shots.clear()
-        halves.fill(null)
     }
 
     /** Another account is signed in, or none. */

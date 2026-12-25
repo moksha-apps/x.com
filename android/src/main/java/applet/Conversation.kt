@@ -25,10 +25,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -71,7 +69,8 @@ class TalkScreen(override val place: Place) : Screen {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top + 72.dp, bottom = room + 4.dp), reverseLayout = true) {
                 items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel) }
                 items(rows, { it.key }, { it.kind }) { item ->
-                    if (item.key !in talk.gone) when (item.kind) {
+                    // One of the applet's own is drawn once, as the bubble above until X has sent it.
+                    if (item.key !in talk.gone && talk.parcels.none { it.token == item.token }) when (item.kind) {
                         "message" -> Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
                         "head" -> Head(app, talk, item)
                         else -> Label(item.words.text, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), 13, colors.quiet, FontWeight.Medium, align = TextAlign.Center)
@@ -292,8 +291,8 @@ private fun MessageSheet(app: App, talk: Talk, item: Item) {
             .clickable(role = Role.Button) { app.hide(); app.react(talk, item, emoji) }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
     }
     if (item.at.isNotEmpty()) Label(item.at, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
-    if (settled && talk.open) SheetRow("Reply", Icons.Reply) { app.hide(); talk.edits = null; talk.answers = item }
-    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.answers = null; talk.edits = item; talk.field = TextFieldValue(item.words.text, TextRange(item.words.text.length)) }
+    if (settled && talk.open) SheetRow("Reply", Icons.Reply) { app.hide(); talk.endEdit(); talk.answers = item }
+    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.edit(item) }
     if (item.words.text.isNotEmpty()) SheetRow("Copy", Icons.Quote) { app.hide(); app.copyWords(item.words.text) }
     SheetRow("Open on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
     SheetRow("Delete for me", Icons.Trash, colors.danger) { app.delete(talk, item) }
@@ -343,7 +342,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
                     Label(if (edits != null) "Edit message" else if (answers!!.mine) "Replying to yourself" else "Replying to ${answers.from}", size = 13, color = colors.strong, weight = FontWeight.Bold, lines = 1)
                     if (answers != null) Label(answers.words.text.ifEmpty { "Attachment" }, size = 13, color = colors.quiet, lines = 1)
                 }
-                Tap(Icons.Close, "Cancel", tint = colors.quiet, size = 16.dp) { if (edits != null) talk.field = TextFieldValue(); talk.answers = null; talk.edits = null }
+                Tap(Icons.Close, "Cancel", tint = colors.quiet, size = 16.dp) { if (edits != null) talk.endEdit() else talk.answers = null }
             }
             if (talk.shots.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
                 for (shot in talk.shots) Box {
