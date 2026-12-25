@@ -77,3 +77,40 @@ export function images(page: PageRuntime, form: string, open: boolean) {
   if (open) needing.add(form); else needing.delete(form);
   page.net.block({ types: needing.size ? ["font"] : ["image", "font"] });
 }
+
+/** X runs a shimmer over every picture it waits for. Held back they never come, and it would redraw the hidden page forever. */
+export function still(doc: Document) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('[class*="skeleton-shimmer"]::after, [class*="image-shimmer"]::after { animation: none !important; }');
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+}
+
+/** The smallest picture there is, carried in its own address, so nothing has to be fetched. */
+const EMPTY = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+/**
+ * A picture held back stays waiting, and the browser keeps whatever waits, with the whole post around it, after X has
+ * taken it off the page. Only a load that finishes ends the wait, so everything that left is given an empty picture. A
+ * video waits for its cover in the same way, and for its own file.
+ */
+export function release(doc: Document) {
+  new MutationObserver(records => {
+    for (const { removedNodes } of records) for (const node of removedNodes) {
+      if (node instanceof Element && !node.isConnected) for (const each of [node, ...node.querySelectorAll("img, video")]) finish(each);
+    }
+  }).observe(doc, { childList: true, subtree: true });
+}
+
+function finish(element: Element) {
+  if (element instanceof HTMLImageElement && !element.complete) {
+    // A picture meant to load late would wait until it is near the screen, where it never comes again.
+    element.loading = "eager";
+    element.removeAttribute("srcset");
+    element.src = EMPTY;
+  }
+  if (element instanceof HTMLVideoElement) {
+    element.poster = EMPTY;
+    element.removeAttribute("src");
+    element.load();
+  }
+}

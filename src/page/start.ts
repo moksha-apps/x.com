@@ -2,7 +2,7 @@ import { feed, readBatch, type PageRuntime } from "@moksha/page";
 import { noteOffsets } from "./dom.ts";
 import { viewer } from "./identity.ts";
 import { areas } from "./areas/index.ts";
-import { images, startNetwork } from "./network.ts";
+import { images, release, startNetwork, still } from "./network.ts";
 import { publishSelf } from "./self.ts";
 import { connect } from "./store.ts";
 
@@ -21,6 +21,8 @@ export function start(page: PageRuntime) {
   if (page.location.origin !== "https://x.com") return;
   connect(page);
   images(page, "", false);
+  release(page.document);
+  still(page.document);
   page.net.holdMedia(true);
   startNetwork(page);
 
