@@ -99,8 +99,8 @@ fun Linked(words: Words, size: Int, height: Float, modifier: Modifier = Modifier
             val line = layout.getLineForVerticalPosition(down.position.y)
             if (down.position.x > layout.getLineRight(line)) return@awaitEachGesture
             val span = words.linkAt(layout.getOffsetForPosition(down.position)) ?: return@awaitEachGesture
-            down.consume()
-            waitForUpOrCancellation()?.let { it.consume(); open(span) }
+            // The press stays unconsumed, so holding a link still opens the menu of whatever holds the text.
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }?.let { it.consume(); open(span) }
         }
     }, style = style(size, ink, weight, height = height), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { laid[0] = it })
 }

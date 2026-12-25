@@ -178,6 +178,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         while (talks.size > TALKS) talks.remove(talks.keys.first { it != path })
     }
 
+    /** The conversation is gone for good, with what was being written in it. */
+    fun evict(path: String) { talks.remove(path)?.forget() }
+
     private fun take(value: JSONObject) {
         inbox.failed = false; requests.failed = false
         val box = when (value.optString("at")) { "" -> return; Site.requests.path -> requests; else -> inbox }
@@ -272,10 +275,10 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", args(place, what, id, text, files).put("count", count)) } == true
 
     /** One write. It is [Outcome.FAILED] only when X's button was surely not pressed. */
-    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, count: Int = 0, token: String = UUID.randomUUID().toString()): Outcome =
+    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, kinds: List<String> = emptyList(), token: String = UUID.randomUUID().toString()): Outcome =
         web.at(place) {
             if (!ready()) return@at Outcome.FAILED
-            val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", count))
+            val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", kinds.size).put("kinds", JSONArray(kinds)))
             if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") Outcome.FAILED else result
         } ?: Outcome.FAILED
 

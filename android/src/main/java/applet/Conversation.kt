@@ -293,7 +293,7 @@ private fun MessageSheet(app: App, talk: Talk, item: Item) {
     if (item.at.isNotEmpty()) Label(item.at, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
     if (settled && talk.open) SheetRow("Reply", Icons.Reply) { app.hide(); talk.endEdit(); talk.answers = item }
     if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.edit(item) }
-    if (item.words.text.isNotEmpty()) SheetRow("Copy", Icons.Quote) { app.hide(); app.copyWords(item.words.text) }
+    if (item.words.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(item.words.text) }
     SheetRow("Open on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
     SheetRow("Delete for me", Icons.Trash, colors.danger) { app.delete(talk, item) }
 }
@@ -303,7 +303,7 @@ private fun ParcelSheet(app: App, talk: Talk, parcel: Parcel) {
     if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) { app.hide(); app.deliver(talk, parcel) }
     // It may have arrived, so it is not offered again.
     else SheetRow("Check on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
-    if (parcel.text.isNotEmpty()) SheetRow("Copy", Icons.Quote) { app.hide(); app.copyWords(parcel.text) }
+    if (parcel.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }
     SheetRow("Remove", Icons.Trash, colors.danger) { app.hide(); talk.parcels -= parcel }
 }
 

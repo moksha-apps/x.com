@@ -1,6 +1,6 @@
 import type { Command, PageRuntime, Step } from "@moksha/page";
 import { readBatch } from "@moksha/page";
-import { aim, type Area, type Call } from "../area.ts";
+import { aim, type Area, type Call, type Json } from "../area.ts";
 import { viewer } from "../identity.ts";
 import { https, string } from "../post.ts";
 import { images } from "../network.ts";
@@ -374,7 +374,7 @@ function look(from: PageRuntime) {
 
 // What the reader does
 
-interface Move extends Call { do: string; at: string; id: string; text: string; files: string[]; count: number; on: boolean }
+interface Move extends Call { do: string; at: string; id: string; text: string; files: string[]; kinds: string[]; count: number; on: boolean }
 /**
  * [of] is asked before each step whether what it touches belongs to the message or conversation that was chosen, and [fits]
  * right before the last one, which is the one that counts.
@@ -438,6 +438,30 @@ function rolling(css: string, by: () => number, ok: () => boolean): Way {
 /** X's bar above the field names this message. */
 const answering = (key: string) => source(one(REPLYING), props => (props.replyingTo ? Object.values(props.replyingTo).includes(key) : null)) === true;
 
+/** What X keeps under [name] inside [from], a few steps deep. The names on the way there change with every version of X. */
+function within(from: unknown[], name: string): Json | null {
+  const seen = new Set<unknown>();
+  let level = from;
+  for (let depth = 0; depth < 7; depth++) {
+    const next: unknown[] = [];
+    for (const value of level) {
+      if (!value || typeof value !== "object" || value instanceof Node || seen.has(value) || seen.size > 4_000) continue;
+      seen.add(value);
+      const found = (value as Json)[name];
+      if (found && typeof found === "object") return found;
+      next.push(...Object.values(value));
+    }
+    level = next;
+  }
+  return null;
+}
+
+/** X's bar above the field is for changing this very message. */
+const editing = (key: string) => source(one(EDITING), props => {
+  const data = within([props.children].flat().map(child => child?.props?.owner), "editData");
+  return data && Object.values(data).includes(key);
+}) === true;
+
 const end = (link: string) => link.split(/[?#]/)[0]!.replace(/\/$/, "").split("/").pop();
 /** These words without the links that X holds as cards. */
 function unlinked(words: string) {
@@ -457,22 +481,47 @@ const sends = (move: Move, before: Step[], fits: () => boolean, ok: () => boolea
 /** Words without their links. X turns some of them into cards and writes others in its own way. */
 const bare = (words: string) => plain(words.replace(/\S+:\/\/\S+|\b[\w-]+(\.[\w-]+)+(\/\S*)?/g, ""));
 
-/** Whether this message of the reader can be what [move] sent: the same words, as many files, and an answer only if it was one. */
-function same(message: HTMLElement, move: Move) {
-  const parts = all(ATTACHED, message).length;
-  const linked = bare(move.text) !== plain(move.text);
-  return !!one('[data-message-content-column="sent"]', message) && !!one(id("message-reply-quote"), message) === (move.do === "reply")
-    && bare(text(message.dataset.dmMessageRow!)) === bare(move.text) && (linked ? parts >= move.count : parts === move.count);
+/** Where a link leads, without what X leaves out or writes in its own way. */
+function leads(link: string): string {
+  try {
+    const { hostname, pathname, search } = new URL(/^\w+:\/\//.test(link) ? link : `https://${link}`);
+    const status = /\/status\/(\d+)/.exec(pathname)?.[1];
+    return status ?? hostname.replace(/^(www|mobile)\./, "").replace(/^twitter\.com$/, "x.com") + pathname.replace(/\/$/, "") + search;
+  } catch { return link; }
 }
 
-/** The new message is the first that was not there before and can be what was sent. */
+/** The message leads just where these words do. X makes no link of some words that look like one, and those stay in the text. */
+function linked(message: HTMLElement, asked: string) {
+  const { text, spans } = said(one('[data-testid^="message-text-"] [data-message-text]', message));
+  const parts = all(ATTACHED, message).map((part, at) => attachment(part, "", at)).flatMap(part => (part.t === "link" || part.t === "post" ? [part.to ?? ""] : []));
+  const held = [...spans.filter(({ start }) => !/[@#$]/.test(text[start]!)).map(({ to }) => to), ...parts].map(leads);
+  const wanted = asked.split(/\s+/).map(word => word.replace(/[.,!?;:)]+$/, "")).filter(word => word !== bare(word));
+  return held.every(link => wanted.some(word => leads(word) === link)) && wanted.every(word => held.includes(leads(word)) || text.includes(word));
+}
+
+/** The files of a message are of these kinds. X draws a GIF in more than one way. */
+function holds(message: HTMLElement, kinds: string[]) {
+  const files = all(ATTACHED, message).map((part, at) => attachment(part, "", at)).filter(part => part.t === "picture");
+  return files.length === kinds.length && files.every((file, at) => kinds[at] === "gif" || file.video === (kinds[at] === "video"));
+}
+
+/** Whether this message of the reader can be what [move] sent: the same words, links and kinds of files, and the same message answered. */
+function same(message: HTMLElement, move: Move) {
+  const answers = source(one(id("message-reply-quote"), message), props => string(props.replyPreview?.id, 90) || null);
+  return !!one('[data-message-content-column="sent"]', message)
+    && (move.do === "reply" ? answers === move.id : !one(id("message-reply-quote"), message))
+    && bare(text(message.dataset.dmMessageRow!)) === bare(move.text) && linked(message, move.text) && holds(message, move.kinds);
+}
+
+/** The new message is the only one that was not there before and can be what was sent. Between two of them nobody can tell. */
 function fresh(move: Move, before: Step[], fits: () => boolean): Way {
   const known = new Set([...items.map(({ k }) => k), ...all("[data-dm-message-row]").map(element => element.dataset.dmMessageRow!)]);
   const token = aim(move.target).name;
   let made = "";
   expects = () => {
     if (made || !pressed.has(token)) return;
-    made = all("[data-dm-message-row]").find(element => !known.has(element.dataset.dmMessageRow!) && !tokens.has(element.dataset.dmMessageRow!) && same(element, move))?.dataset.dmMessageRow ?? "";
+    const fit = all("[data-dm-message-row]").filter(element => !known.has(element.dataset.dmMessageRow!) && !tokens.has(element.dataset.dmMessageRow!) && same(element, move));
+    made = fit.length === 1 ? fit[0]!.dataset.dmMessageRow! : "";
     if (made) tokens.set(made, token);
   };
   return sends(move, before, fits, () => { expects?.(); return !!made && row0(made)?.dataset.sendStatus === "sent"; });
@@ -541,7 +590,7 @@ const ways: Record<string, (move: Move) => Way> = {
   send: move => fresh(move, leave(move), () => !one(REPLYING) && !one(EDITING)),
   reply: move => fresh(move, [...leave(move), ...option(move.id, "Reply")], () => answering(move.id)),
   // X puts the old words into the field itself, so the new ones wait for that.
-  edit: move => sends(move, [...leave(move), ...option(move.id, "Edit"), { op: "wait", for: { target: at(EDITING), state: "attached" }, timeoutMs: SLOW }], () => !!one(EDITING),
+  edit: move => sends(move, [...leave(move), ...option(move.id, "Edit"), { op: "wait", for: { target: at(EDITING), state: "attached" }, timeoutMs: SLOW }], () => editing(move.id),
     () => !one(EDITING) && plain(text(move.id)) === plain(move.text) && row0(move.id)?.dataset.sendStatus === "sent"),
   react: move => {
     const mine = () => all(`${message(move.id)} [data-reaction-slide-key]`).some(slide => slide.dataset.reactionSlideKey === move.text && /including yours/.test(one("button", slide)?.getAttribute("aria-label") ?? ""));

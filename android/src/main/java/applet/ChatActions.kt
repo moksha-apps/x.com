@@ -41,11 +41,12 @@ fun App.deliver(talk: Talk, parcel: Parcel) {
     scope.launch {
         // X answers a message only while it draws it.
         if (parcel.answers != null) chats.view(talk.place, "bring", parcel.answers.key) else if (!talk.low) chats.view(talk.place, "latest")
-        when (chats.write(talk.place, if (parcel.answers == null) "send" else "reply", parcel.answers?.key.orEmpty(), parcel.text, count = parcel.shots.size, token = parcel.token)) {
+        when (chats.write(talk.place, if (parcel.answers == null) "send" else "reply", parcel.answers?.key.orEmpty(), parcel.text, kinds = parcel.shots.map { it.kind }, token = parcel.token)) {
             // The files were lent to X's page and may be gone from it, so they have to be chosen again.
             Outcome.FAILED -> if (parcel.shots.isEmpty()) parcel.state = Going.FAILED else {
                 talk.parcels -= parcel
-                if (talk.field.text.isEmpty() && talk.edits == null) { talk.field = TextFieldValue(parcel.text, TextRange(parcel.text.length)); talk.answers = parcel.answers }
+                // Only a composer nobody touched since gets it back.
+                if (talk.field.text.isEmpty() && talk.edits == null && talk.answers == null && talk.shots.isEmpty()) { talk.field = TextFieldValue(parcel.text, TextRange(parcel.text.length)); talk.answers = parcel.answers }
                 tell("Not sent. Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again.")
             }
             Outcome.UNSURE -> parcel.state = Going.UNSURE
@@ -176,7 +177,7 @@ fun App.delete(box: Inbox, thread: Thread) = ask("Delete conversation?", "This c
     scope.launch {
         val result = chats.write(box.place, "row", thread.key, "Delete conversation")
         // X has taken it out of its own list by now.
-        if (result == Outcome.DONE) { chats.talk(thread.path).forget(); delay(2_000) }
+        if (result == Outcome.DONE) { chats.evict(thread.path); delay(2_000) }
         box.gone.remove(thread.key)
         if (result == Outcome.FAILED) tell("Couldn’t delete this conversation") else if (result != Outcome.DONE) tell("Not confirmed by X", "Check on X") { reveal(box.place, "Chat") }
     }
