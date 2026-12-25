@@ -300,7 +300,10 @@ private fun MessageSheet(app: App, talk: Talk, item: Item) {
 
 @Composable
 private fun ParcelSheet(app: App, talk: Talk, parcel: Parcel) {
-    if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) { app.hide(); app.deliver(talk, parcel) }
+    if (parcel.state == Going.FAILED && parcel.shots.isNotEmpty()) SheetRow("Write again", Icons.Edit) {
+        app.hide()
+        app.tell(if (talk.rewrite(parcel)) "Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again" else "Finish the message you’re writing first")
+    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) { app.hide(); app.deliver(talk, parcel) }
     // It may have arrived, so it is not offered again.
     else SheetRow("Check on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
     if (parcel.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }

@@ -26,7 +26,7 @@ fun App.send(talk: Talk) {
     val text = talk.field.text.trim()
     val edit = talk.edits
     if (edit != null) { talk.endEdit(); if (text.isNotEmpty() && text != edit.words.text) edit(talk, edit, text); return }
-    val parcel = Parcel(text, talk.answers, talk.shots.toList())
+    val parcel = Parcel(text, talk.answers, talk.shots.toList(), live?.web?.visits ?: 0)
     talk.field = TextFieldValue()
     talk.answers = null
     talk.shots.clear()
@@ -41,19 +41,26 @@ fun App.deliver(talk: Talk, parcel: Parcel) {
     scope.launch {
         // X answers a message only while it draws it.
         if (parcel.answers != null) chats.view(talk.place, "bring", parcel.answers.key) else if (!talk.low) chats.view(talk.place, "latest")
-        when (chats.write(talk.place, if (parcel.answers == null) "send" else "reply", parcel.answers?.key.orEmpty(), parcel.text, kinds = parcel.shots.map { it.kind }, token = parcel.token)) {
+        when (chats.write(talk.place, if (parcel.answers == null) "send" else "reply", parcel.answers?.key.orEmpty(), parcel.text, kinds = parcel.shots.map { it.kind }, token = parcel.token, visit = parcel.visit)) {
             // The files were lent to X's page and may be gone from it, so they have to be chosen again.
-            Outcome.FAILED -> if (parcel.shots.isEmpty()) parcel.state = Going.FAILED else {
-                talk.parcels -= parcel
-                // Only a composer nobody touched since gets it back.
-                if (talk.field.text.isEmpty() && talk.edits == null && talk.answers == null && talk.shots.isEmpty()) { talk.field = TextFieldValue(parcel.text, TextRange(parcel.text.length)); talk.answers = parcel.answers }
-                tell("Not sent. Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again.")
+            Outcome.FAILED -> {
+                parcel.state = Going.FAILED
+                if (parcel.shots.isNotEmpty() && talk.rewrite(parcel)) tell("Not sent. Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again.")
             }
             Outcome.UNSURE -> parcel.state = Going.UNSURE
             // X's own bubble takes its place as soon as it is read.
             else -> { delay(5_000); talk.parcels -= parcel }
         }
     }
+}
+
+/** Puts a message that was not sent back into the composer. One that somebody uses already is left alone, and the message stays where it is. */
+fun Talk.rewrite(parcel: Parcel): Boolean {
+    if (field.text.isNotEmpty() || edits != null || answers != null || shots.isNotEmpty()) return false
+    field = TextFieldValue(parcel.text, TextRange(parcel.text.length))
+    answers = parcel.answers
+    parcels -= parcel
+    return true
 }
 
 /** Puts the reader's own files into X's message field. They are lent only to the page that is open, so the conversation has to be there first. */

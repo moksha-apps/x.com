@@ -10,6 +10,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,7 +68,7 @@ class Item(val key: String, val kind: String, val words: Words, val mine: Boolea
 enum class Going { SENDING, FAILED, UNSURE }
 
 @Stable
-class Parcel(val text: String, val answers: Item?, val shots: List<Upload>) {
+class Parcel(val text: String, val answers: Item?, val shots: List<Upload>, /** The [WebPage.visits] its files were chosen in. */ val visit: Int) {
     val token: String = UUID.randomUUID().toString()
     var state by mutableStateOf(Going.SENDING)
 }
@@ -170,6 +171,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { for (value in told) read(value) }
             launch { feeds.watch("chat:info") { value -> value.optString("at").ifEmpty { null }?.let { at -> for (id in listOf("mute", "shield")) if (value.has(id)) talk(at).settings[id] = value.getBoolean(id) } } }
             launch { feeds.watch("chat:picture", take = ::picture) }
+            // On the website the reader can put other files in their place, and nothing here would show that.
+            launch { snapshotFlow { web.visits }.drop(1).collect { talks.values.forEach { it.shots.clear() } } }
             launch { snapshotFlow { account.covered }.collect { if (it) clear() } }
         }
     }
@@ -275,9 +278,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", args(place, what, id, text, files).put("count", count)) } == true
 
     /** One write. It is [Outcome.FAILED] only when X's button was surely not pressed. */
-    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, kinds: List<String> = emptyList(), token: String = UUID.randomUUID().toString()): Outcome =
+    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, kinds: List<String> = emptyList(), token: String = UUID.randomUUID().toString(), visit: Int = 0): Outcome =
         web.at(place) {
-            if (!ready()) return@at Outcome.FAILED
+            if (kinds.isNotEmpty() && visit != web.visits || !ready()) return@at Outcome.FAILED
             val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", kinds.size).put("kinds", JSONArray(kinds)))
             if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") Outcome.FAILED else result
         } ?: Outcome.FAILED

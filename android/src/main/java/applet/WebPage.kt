@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import computer.nirvana.moksha.sdk.Session
@@ -17,6 +18,10 @@ import kotlinx.coroutines.sync.withLock
 class WebPage(private val session: Session, private val account: Account, private val life: CoroutineScope) {
     lateinit var actions: Actions
     private val lane = Mutex()
+
+    /** Counts the times the reader was given the website itself. What was put into its forms before may be something else by now. */
+    var visits by mutableIntStateOf(0)
+        private set
 
     private suspend inline fun <T> alone(work: () -> T): T = lane.withLock { work() }
 
@@ -108,6 +113,7 @@ class WebPage(private val session: Session, private val account: Account, privat
             try { recover(place.path) } finally { account.moving = false }
         }
         if (ready != null && account.prove()) ready()
+        visits++
         account.visiting = true
         val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, color = palette.page.argb(), accent = palette.accent.argb())) }
             catch (_: ClientFailure) { false }
