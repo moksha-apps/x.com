@@ -1,5 +1,6 @@
 package applet
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
@@ -17,6 +18,9 @@ object Json : Codec<JSONObject> {
 
 /** [CHANGED] is a wish the reader took back before X answered. */
 enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
+
+/** What the page answers for a post that the open list does not hold. */
+private const val ABSENT = 3
 
 /**
  * Everything that makes the website do something.
@@ -56,8 +60,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     /** What X's own button says now, without pressing it. */
     private suspend fun shown(post: Post, button: String, from: Place): Boolean? {
-        for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
-            val state = web.at(place) { find(button, post.id) } ?: 0
+        val own = Site.post(post.author.handle, post.id)
+        for (place in listOf(from, own).distinct()) {
+            val state = web.at(place) { find(button, post.id, last = place == own) } ?: 0
             if (state > 0) { review("$button ${post.id}"); return state == 2 }
         }
         return null
@@ -115,10 +120,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     private suspend fun press(post: Post, command: String, button: String, on: Boolean, from: Place): Outcome {
-        val places = listOf(from, Site.post(post.author.handle, post.id)).distinct()
-        for (place in places) {
+        val own = Site.post(post.author.handle, post.id)
+        for (place in listOf(from, own).distinct()) {
             val result = web.at(place) {
-                val state = find(button, post.id)
+                val state = find(button, post.id, last = place == own)
                 when (state) {
                     0 -> null
                     if (on) 2 else 1 -> Outcome.DONE
@@ -130,16 +135,26 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return Outcome.FAILED
     }
 
-    /** 0 when the post cannot be brought onto the page, 1 when its button is off, 2 when it is on. */
-    private suspend fun find(button: String, id: String): Int {
+    /**
+     * 0 when the post cannot be brought onto the page, 1 when its button is off, 2 when it is on. A list that no longer
+     * holds the post is given up at once. The post's own page is the [last] place to look, so it gets the time to load.
+     */
+    private suspend fun find(button: String, id: String, last: Boolean = false): Int {
         val target = "$button $id"
-        repeat(12) { attempt ->
+        val end = SystemClock.uptimeMillis() + if (last) 8_000 else 2_500
+        var attempt = 0
+        var gone = 0
+        do {
             val state = revision("position", target).toIntOrNull() ?: 0
-            if (state > 0) return state
+            if (state in 1..2) return state
+            // Asked twice, because X may just be drawing the list.
+            gone = if (state == ABSENT) gone + 1 else 0
+            if (gone == 2 && !last) return 0
             // The first may only let in the posts X holds back, and the second then goes to the post.
-            if (attempt == 1 || attempt == 5) view("position", target, JSONObject().put("id", id))
+            if (state == 0 && (attempt == 1 || attempt % 10 == 5)) view("position", target, JSONObject().put("id", id))
+            attempt++
             delay(120)
-        }
+        } while (SystemClock.uptimeMillis() < end)
         return 0
     }
 

@@ -1,7 +1,7 @@
 import type { NetResponse } from "@moksha/page";
 import { aim } from "./area.ts";
 import { all } from "./areas/index.ts";
-import { control, currentList, pressed, reachable } from "./dom.ts";
+import { absent, control, currentList, pressed, reachable } from "./dom.ts";
 import { list } from "./store.ts";
 
 /** One write the person asked for, from just before the click until the website answers. */
@@ -105,8 +105,9 @@ export function viewEvidence(doc: Document, args: unknown) {
 
 /**
  * What one button of one post says now, for a target like `bookmark 123`. The revision is 0 when the post is not on
- * the page, lies under one of X's bars or does not say its state, 1 when the button is off and 2 when it is on. Kotlin asks before a write, so
- * a post that is already as wanted or not there never becomes a write.
+ * the page, lies under one of X's bars or does not say its state, 1 when the button is off, 2 when it is on and 3 when the
+ * open list does not hold the post. Kotlin asks before a write, so a post that is already as wanted or not there never
+ * becomes a write.
  */
 export function postEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
@@ -115,6 +116,6 @@ export function postEvidence(doc: Document, args: unknown) {
   if (!/^(like|bookmark|retweet)$/.test(action) || !/^\d{1,20}$/.test(id)) return null;
   const button = reachable(doc, id) ? control(doc, id, action) : null;
   const now = button && pressed(button);
-  const revision = now === null ? 0 : now ? 2 : 1;
+  const revision = now === null ? (absent(doc, id) ? 3 : 0) : now ? 2 : 1;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
 }

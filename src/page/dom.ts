@@ -175,3 +175,15 @@ export function offsetOf(doc: Document, id: string): number | null {
   }
   return null;
 }
+
+/**
+ * Whether the open list does not hold post `id`, not even among the posts X holds back: it has no place for it, or the
+ * place it should have is on screen without it. X reads its list anew after a load, while the app keeps the older rows.
+ */
+export function absent(doc: Document, id: string): boolean {
+  const drawn = articles(doc);
+  if (!drawn.size || drawn.has(id) || waitingButton(doc) || !currentList(doc)) return false;
+  const y = offsetOf(doc, id);
+  const view = doc.defaultView;
+  return y === null || !!view && y >= view.scrollY && y + ROW <= view.scrollY + view.innerHeight;
+}
