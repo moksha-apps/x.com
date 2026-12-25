@@ -31,6 +31,9 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 
     override fun close(live: Live) { for (place in places.values) live.feeds.forget(place.list); answer?.close(live) }
 
+    /** X keeps the place of a post that is gone, under the same key. */
+    private fun reads(row: Entry) = row.post?.id == id || row.kind == "gone" && row.key.endsWith("tweet-$id")
+
     @Composable
     override fun Draw(app: App, live: Live) {
         val place = place
@@ -38,9 +41,10 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val first = remember(live, live.account.self?.id) { live.feeds.follow(places.getValue(Order.RELEVANT).list) }
         val choose = remember(live) { { next: Order -> order = next } }
         // The post itself stays while its replies are read in another order.
-        val rows = listing.rows.ifEmpty { first.rows.take(first.rows.indexOfFirst { it.post?.id == id } + 1) }
-        val middle = remember(rows) { rows.indexOfFirst { it.post?.id == id } }
-        val main = rows.getOrNull(middle)?.post ?: seed
+        val rows = listing.rows.ifEmpty { first.rows.take(first.rows.indexOfFirst(::reads) + 1) }
+        val middle = remember(rows) { rows.indexOfFirst(::reads) }
+        // Once X has answered, its word counts and not the row this was opened from.
+        val main = if (middle >= 0) rows[middle].post else seed
         val above = if (middle > 0) rows.subList(0, middle) else emptyList()
         val below = if (middle >= 0) rows.subList(middle + 1, rows.size) else emptyList()
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
@@ -62,7 +66,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 // Its key never changes, so the posts above it arrive without moving what is being read.
                 item("main", "main") {
                     if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, choose)
-                    else if (listing.problem.isEmpty()) Bones(count = 3)
+                    else if (middle < 0 && listing.problem.isEmpty()) Bones(count = 3)
                     else Blank("This post can’t be shown", "It may be deleted, or only some people can see it.", action = "Open on X") { app.reveal(place, "Post") }
                 }
                 posts(app, live, listing, below, place)
