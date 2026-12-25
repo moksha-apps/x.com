@@ -377,9 +377,10 @@ const offered = (options: Element[]) => options.flatMap(option => {
   return [{ id: at, handle: at, name: name || at, avatar: https(option.querySelector("img")?.getAttribute("src")) }];
 }).slice(0, 10);
 
-/** The post that is answered or quoted, as X's composer shows it. X asks for it only when it does not have it yet. */
+/** The post that is answered or quoted, as X's composer shows it. An answered one can hold a quote of its own, which is the only article then. X asks for it only when it does not have it yet. */
 function other() {
-  const card = document.querySelector(`${DIALOG} article`) ?? document.querySelector(`${DIALOG} form`);
+  const form = document.querySelector(`${DIALOG} form`);
+  const card = new URLSearchParams(location.search).has("in_reply_to") ? form : document.querySelector(`${DIALOG} article`) ?? form;
   const at = card && /^@(\w{1,15})$/.exec(all("span[dir=ltr]", card)[0]?.textContent ?? "")?.[1];
   if (!at) return null;
   return {
