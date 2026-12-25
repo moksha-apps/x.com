@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -123,11 +125,14 @@ private fun Excerpt(app: App, item: Saved) {
 /** One choice in the row under the tabs. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Chip(label: String, chosen: Boolean, hold: (() -> Unit)? = null, choose: () -> Unit) =
+fun Chip(label: String, chosen: Boolean, hold: (() -> Unit)? = null, dot: Color? = null, choose: () -> Unit) =
     Box(Modifier.heightIn(min = 48.dp).semantics { selected = chosen }, Alignment.Center) {
         val shape = RoundedCornerShape(50)
         Box(Modifier.heightIn(min = 34.dp).clip(shape).then(if (chosen) Modifier.background(colors.chip) else Modifier.border(1.dp, colors.line, shape))
             .combinedClickable(role = Role.Tab, onLongClickLabel = if (hold != null) "Folder options" else null, onLongClick = hold, onClick = choose).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
-            Label(label, Modifier.widthIn(max = 200.dp), 14, if (chosen) colors.onChip else colors.strong, FontWeight.Bold, 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (dot != null) Spacer(Modifier.padding(end = 7.dp).size(10.dp).background(dot, CircleShape))
+                Label(label, Modifier.widthIn(max = 200.dp), 14, if (chosen) colors.onChip else colors.strong, FontWeight.Bold, 1)
+            }
         }
     }

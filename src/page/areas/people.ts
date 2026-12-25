@@ -1,8 +1,10 @@
 import type { Command, NetResponse, PageRuntime } from "@moksha/page";
 import { pick, variable, type Area, type Call, type Json } from "../area.ts";
+import { approach } from "../dom.ts";
 import { begin, settled } from "../evidence.ts";
 import { images } from "../network.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
+import { setSelf } from "../self.ts";
 import { info } from "../store.ts";
 
 // Handles are written in any case, so lists and records are named by their lower case.
@@ -47,6 +49,7 @@ function profile(data: Json, response: NetResponse) {
   }
   const by = author(result);
   if (!by) return;
+  setSelf(result);
   const site = result.profile_bio?.entities?.url?.urls?.[0];
   const born = result.legacy_extended_profile?.birthdate;
   info(`profile:${by.handle.toLowerCase()}`, {
@@ -195,10 +198,13 @@ const setFollowing: Command<Person> = ({ document }, args) => {
   if (now === "blocked") throw new Error("The person is blocked");
   if ((now !== "off") === args.on) return { satisfied: true };
   const css = `button[aria-label="${CSS.escape(button.getAttribute("aria-label")!)}"]`;
+  const first = approach(button);
   return {
-    steps: [{ op: "click", target: { css, nth: 0 } },
+    steps: [...first, { op: "click", target: { css, nth: 0 } },
       ...(args.on ? [] : [{ op: "click" as const, target: answerButton(now === "asked" ? "Discard" : "Unfollow"), timeoutMs: SLOW }])],
-    guard: (element, completed) => {
+    guard: (element, done) => {
+      const completed = done - first.length;
+      if (completed < 0) return true;
       if (!element) return false;
       if (completed === 0 && (element !== followButton(document, args.handle) || standing(element) !== now)) return false;
       if (completed === (args.on ? 0 : 1)) record(args);
@@ -209,14 +215,17 @@ const setFollowing: Command<Person> = ({ document }, args) => {
   };
 };
 
-/** The two presses that choose [name] in the profile's menu, and whether an element is the one to press. */
+/** The two presses that choose [name] in the profile's menu, how many steps come [before] them, and whether an element is the one to press. */
 function menuChoice(document: Document, args: Person, name: string) {
   checked(args);
   const trigger = menuButton(document);
   if (!trigger || document.location.pathname.split("/")[1]?.toLowerCase() !== args.handle.toLowerCase()) throw new Error("The profile is not open");
   const css = 'button[aria-haspopup="menu"][aria-label="More"]';
+  const first = approach(trigger);
   return {
+    before: first.length,
     steps: [
+      ...first,
       { op: "click" as const, target: { css, nth: [...document.querySelectorAll(css)].indexOf(trigger) } },
       { op: "click" as const, target: { css: '[role="menu"] [role="menuitem"]', text: `${name} @${args.handle}`, exact: true }, timeoutMs: SLOW },
     ],
@@ -230,10 +239,10 @@ function menuChoice(document: Document, args: Person, name: string) {
 
 /** Only opens X's form. The reader fills it in and sends it on X. */
 const openReport: Command<Person> = ({ document }, args) => {
-  const { steps, fits } = menuChoice(document, args, "Report");
+  const { steps, fits, before } = menuChoice(document, args, "Report");
   return {
     steps,
-    guard: (element, completed) => !!element && fits(element, completed),
+    guard: (element, done) => done < before || !!element && fits(element, done - before),
     until: () => reporting(document),
     deadlineMs: 10_000,
   };
@@ -245,11 +254,13 @@ const reporting = (doc: Document) => /^\/i\/(report|safety)\//.test(doc.location
 /** Mute and Block sit in the profile's menu. Blocking and undoing it are asked about once more. */
 const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Person> => ({ document }, args) => {
   const name = args.on ? word.on : word.off;
-  const { steps, fits } = menuChoice(document, args, name);
+  const { steps, fits, before } = menuChoice(document, args, name);
   const last = asks ? 2 : 1;
   return {
     steps: [...steps, ...(asks ? [{ op: "click" as const, target: answerButton(name), timeoutMs: SLOW }] : [])],
-    guard: (element, completed) => {
+    guard: (element, done) => {
+      const completed = done - before;
+      if (completed < 0) return true;
       if (!element || !fits(element, completed)) return false;
       if (completed === last) record(args);
       return true;

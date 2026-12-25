@@ -62,17 +62,17 @@ private fun NewFolder(library: Library, focus: FocusRequester? = null, hint: Str
 }
 
 @Composable
-private fun Problem(text: String) {
+fun Problem(text: String) {
     if (text.isNotEmpty()) Label(text, Modifier.padding(horizontal = 24.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, 14, colors.danger)
 }
 
 /** Runs a change and returns what went wrong, in words, or nothing. */
-private suspend fun said(change: suspend () -> Unit): String = try { change(); "" }
+suspend fun said(change: suspend () -> Unit): String = try { change(); "" }
 catch (error: LibraryError) {
     when (error.code) {
         "FOLDER_NAME_TAKEN" -> "You already have a folder with this name."
         "FOLDER_LIMIT", "FOLDER_QUOTA_EXCEEDED" -> "You have as many folders as this app can keep."
-        "REVISION_CONFLICT", "FOLDER_NOT_FOUND" -> "This folder has changed. Close this and look again."
+        "REVISION_CONFLICT", "FOLDER_NOT_FOUND", "INVALID_ORDER" -> "This folder has changed. Close this and look again."
         else -> "That didn’t work. Try again."
     }
 } catch (_: ClientFailure) { "That didn’t work. Try again." }
@@ -118,7 +118,7 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
         }
         !ready -> Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { Ring() }
         else -> {
-            for (folder in library.folders) Check(folder.name, folder.id in chosen) { chosen = if (it) chosen + folder.id else chosen - folder.id }
+            for (folder in library.folders) Check(folder, folder.id in chosen) { chosen = if (it) chosen + folder.id else chosen - folder.id }
             NewFolder(library) { chosen = chosen + it.id }
             Field(note, "Add a note", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), Library.NOTE_MAX, lines = 5) { note = it }
             Label("Folders and notes are kept on this phone. They are not on X or your other devices.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
@@ -129,10 +129,10 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
 const val FOREIGN = "This phone has folders made for this username by another account or an earlier install. They are left alone, so folders can’t be used here."
 
 @Composable
-private fun Check(name: String, on: Boolean, change: (Boolean) -> Unit) =
+private fun Check(folder: Folder, on: Boolean, change: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Checkbox, onValueChange = change).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Folder, colors.strong)
-        Label(name, Modifier.padding(horizontal = 16.dp).weight(1f), 16, colors.strong, FontWeight.Medium, 2)
+        Icon(Icons.Folder, tint(folder.color) ?: colors.strong)
+        Label(folder.name, Modifier.padding(horizontal = 16.dp).weight(1f), 16, colors.strong, FontWeight.Medium, 2)
         Tick(on)
     }
 
@@ -157,9 +157,11 @@ fun NewFolderSheet(app: App, library: Library, made: (Folder) -> Unit) {
 }
 
 @Composable
-fun FolderMenu(app: App, library: Library, folder: Folder) {
+fun FolderMenu(app: App, library: Library, folder: Folder, managed: Boolean = false) {
     SheetTitle(folder.name)
     SheetRow("Rename folder", Icons.Edit) { app.show { RenameSheet(app, library, folder) } }
+    SheetRow("Change color", Icons.Folder, tint(folder.color) ?: colors.strong) { app.show { ColorSheet(app, library, folder) } }
+    if (!managed) SheetRow("Manage folders", Icons.Settings) { app.hide(); app.open(FoldersScreen()) }
     SheetRow("Delete folder", Icons.Trash, colors.danger) { app.show { DeleteSheet(app, library, folder) } }
 }
 
@@ -170,7 +172,7 @@ private fun RenameSheet(app: App, library: Library, folder: Folder) {
     val scope = rememberCoroutineScope()
     val rename = {
         if (name.isNotBlank()) scope.launch {
-            problem = said { library.rename(folder, name) }
+            problem = said { library.edit(folder, name = name) }
             if (problem.isEmpty()) app.hide()
         }
         Unit
@@ -190,6 +192,8 @@ private fun DeleteSheet(app: App, library: Library, folder: Folder) {
     SheetRow("Delete", Icons.Trash, colors.danger) {
         app.hide()
         app.scope.launch {
+            // Its posts are looked at one by one.
+            if (folder.count > 20) app.tell("Deleting folder…")
             var left = 0
             val problem = said { left = library.delete(folder) }
             app.tell(when { problem.isNotEmpty() -> problem; left > 0 -> "Folder deleted. $left empty items could not be cleared."; else -> "Folder deleted" })

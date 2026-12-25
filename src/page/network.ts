@@ -23,7 +23,7 @@ const lists: NonNullable<Area["lists"]> = {
 
 /** Replies that are not lists. */
 const values: NonNullable<Area["values"]> = {
-  viewerQuery: data => setSelf(data),
+  viewerQuery: data => setSelf(data.viewer?.user_results?.result),
   fetchNotificationBadgeCountsQuery: data => setBadges(data),
   useReportNotificationsSeenMutation: data => clearNotifications(data),
 };

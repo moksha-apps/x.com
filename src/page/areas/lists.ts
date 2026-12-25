@@ -1,6 +1,6 @@
 import type { Command, PageRuntime, Step } from "@moksha/page";
 import { first, pick, variable, type Area, type Call, type Json } from "../area.ts";
-import { byText, covered } from "../dom.ts";
+import { approach, byText, covered } from "../dom.ts";
 import { begin, settled } from "../evidence.ts";
 import { viewer } from "../identity.ts";
 import { images } from "../network.ts";
@@ -47,7 +47,7 @@ function memberButton(doc: Document, user: string, id: string): HTMLButtonElemen
 /** A click on a button known by its words, scrolled clear of X's bars first. */
 function press(doc: Document, css: string, button: Element): Step[] {
   const click: Step = { op: "click", target: byText(doc, css, button) };
-  return covered(button) ? [{ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } }, click] : [click];
+  return [...approach(button), click];
 }
 
 interface Change extends Call { id: string; on: boolean }
@@ -114,7 +114,7 @@ const setListPinned: Command<Change> = ({ document }, args) => {
   if ((label === "Unpin List") === args.on) return { satisfied: true };
   const css = `button[aria-label="${label}"]`;
   const steps: Step[] = [{ op: "click", target: { css, nth: [...document.querySelectorAll(css)].indexOf(button) } }];
-  if (covered(button)) steps.unshift({ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } });
+  steps.unshift(...approach(button));
   return {
     steps,
     guard: (element, completed) => {

@@ -58,6 +58,7 @@ private val tree = listOf(
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
     Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay") { it.open(AccessibilityScreen()) },
     Setting("Appearance", glyph = Icons.Edit, about = "theme dark mode black dim white moksha color display") { it.open(AppearanceScreen()) },
+    Setting("Bookmark folders", glyph = Icons.Folder, about = "history order color rename delete notes") { it.open(FoldersScreen()) },
     Setting("Languages", "/settings/languages", Icons.Globe, "translate content"),
     Setting("Data usage", "/settings/data", Icons.Views, "data saver"),
     Setting("Additional resources", "/settings/about", Icons.Info, "terms privacy policy help cookies ads info"),

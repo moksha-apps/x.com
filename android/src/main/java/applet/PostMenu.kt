@@ -23,7 +23,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     val lists = @Composable { row("Add/remove from Lists", Icons.Lists) { app.enlist(post.author) } }
     if (post.author.id == live.account.self?.id) {
         row(if (mark.kept) "Unpin from profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept, from) }
-        row("Highlight on your profile", Icons.Spark) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
+        row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
         SheetRow("Change who can reply", Icons.Chat) { app.show { AudienceSheet(app, mark.audience) { app.audience(post, it, from) } } }
         muteConversation()
         lists()

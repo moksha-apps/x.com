@@ -120,8 +120,20 @@ class Library(private val session: Session, private val account: Account) {
         folders.find { it.id == made.id } ?: throw LibraryError("NOT_KEPT")
     }
 
-    suspend fun rename(folder: Folder, name: String): Unit = gate.withLock {
-        request("PUT", "/folders/${folder.id}", JSONObject().put("name", clean(name)).put("color", folder.color).put("revision", folder.revision))
+    suspend fun edit(folder: Folder, name: String = folder.name, color: String = folder.color): Unit = gate.withLock {
+        try { request("PUT", "/folders/${folder.id}", JSONObject().put("name", clean(name)).put("color", color).put("revision", folder.revision)) }
+        // Whoever looks again sees what the folder is now.
+        catch (error: LibraryError) { if (error.code == "REVISION_CONFLICT") changed(); throw error }
+        changed()
+    }
+
+    /** Moves a folder [by] places among the others. */
+    suspend fun move(folder: Folder, by: Int): Unit = gate.withLock {
+        val ids = folders.map { it.id }.toMutableList()
+        val at = ids.indexOf(folder.id)
+        if (at < 0 || at + by !in ids.indices) return@withLock
+        ids.add(at + by, ids.removeAt(at))
+        request("POST", "/folder-order", JSONObject().put("folderIds", JSONArray(ids)))
         changed()
     }
 

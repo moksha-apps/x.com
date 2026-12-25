@@ -40,6 +40,7 @@ class HistoryScreen : Screen {
         LaunchedEffect(library.folders) { if (chip != ALL && chip != NOTES && folder == null) chip = ALL }
         TopBar(app, "History") {
             if (!likes && folder != null) Tap(Icons.More, "Folder options") { app.show { FolderMenu(app, library, folder) } }
+            else if (!likes && library.folders.isNotEmpty()) Tap(Icons.Folder, "Manage folders") { app.open(FoldersScreen()) }
             if (!likes) Tap(Icons.Search, "Search bookmarks") { app.open(SearchScreen(saved = true)) }
         }
         Row(Modifier.fillMaxWidth().height(TabsHeight).selectableGroup()) {
@@ -50,7 +51,7 @@ class HistoryScreen : Screen {
         if (likes) return@Column Posts(app, live, Site.likes, liked, "No likes yet", "Tap the heart on any post to show it some love. When you do, it’ll show up here.")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).selectableGroup(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip("All", chip == ALL) { chip = ALL }
-            for (each in library.folders) Chip(each.name, chip == each.id, { app.show { FolderMenu(app, library, each) } }) { chip = each.id }
+            for (each in library.folders) Chip(each.name, chip == each.id, { app.show { FolderMenu(app, library, each) } }, tint(each.color)) { chip = each.id }
             if (library.shelf == Shelf.READY) Chip("Notes", chip == NOTES) { chip = NOTES }
             Tap(Icons.Plus, "New folder", size = 20.dp) { app.show { NewFolderSheet(app, library) { chip = it.id } } }
         }

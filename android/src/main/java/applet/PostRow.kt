@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,16 +22,20 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.ceil
 import kotlinx.coroutines.launch
 
 /** Text starts here in every row. */
@@ -99,10 +104,12 @@ private fun Gone(entry: Entry) = Column {
 @Composable
 fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> Unit)? = null) =
     Row(modifier.height(with(LocalDensity.current) { maxOf(21.dp, 21.sp.toDp()) }), verticalAlignment = Alignment.CenterVertically) {
+        // A shortened text takes all the room it was offered, so what follows it goes by where its words end.
+        val ends = remember { IntArray(2) }
         Layout({
-            Label(post.author.name, size = 16, color = colors.strong, weight = FontWeight.Bold, lines = 1)
+            BasicText(post.author.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style(16, colors.strong, FontWeight.Bold), onTextLayout = { ends[0] = it.end() })
             Row(verticalAlignment = Alignment.CenterVertically) { Seals(post.author) }
-            Label(" @${post.author.handle}", size = 16, color = colors.quiet, lines = 1)
+            BasicText(" @${post.author.handle}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = style(16, colors.quiet), onTextLayout = { ends[1] = it.end() })
             Label(if (post.ad) "" else " · ${ago(post.at)}", size = 16, color = colors.quiet, lines = 1)
         }, Modifier.weight(1f)) { (name, seals, handle, age), space ->
             val free = Constraints()
@@ -111,12 +118,16 @@ fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> 
             val room = (space.maxWidth - seal.width - time.width).coerceAtLeast(0)
             val first = name.measure(Constraints(maxWidth = room))
             // A handle of one or two letters says nothing.
-            val left = (room - first.width).takeIf { it > 28.dp.roundToPx() } ?: 0
+            val left = (room - minOf(first.width, ends[0])).takeIf { it > 28.dp.roundToPx() } ?: 0
             val second = handle.measure(Constraints(maxWidth = left))
             val high = maxOf(first.height, seal.height, time.height)
             layout(space.maxWidth, high) {
                 var x = 0
-                for (part in listOf(first, seal, second, time)) { part.placeRelative(x, (high - part.height) / 2); x += part.width }
+                fun put(part: Placeable, width: Int) { part.placeRelative(x, (high - part.height) / 2); x += width }
+                put(first, minOf(first.width, ends[0]))
+                put(seal, seal.width)
+                put(second, minOf(second.width, ends[1]))
+                put(time, time.width)
             }
         }
         if (post.ad) Label("Ad", Modifier.padding(start = 6.dp), 15, colors.quiet)
@@ -124,6 +135,8 @@ fun Byline(post: Post, modifier: Modifier, small: Boolean = false, menu: (() -> 
             Icon(Icons.More, colors.quiet, size = 18.dp, label = "Post options")
         } else if (!small) Spacer(Modifier.width(12.dp))
     }
+
+private fun TextLayoutResult.end() = if (lineCount == 0) 0 else ceil(getLineRight(0)).toInt()
 
 @Composable
 fun Seals(author: Author, size: Dp = 17.dp) {

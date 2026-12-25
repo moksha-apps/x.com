@@ -2,7 +2,7 @@ import type { PageRuntime } from "@moksha/page";
 import { viewer } from "./identity.ts";
 
 /** The signed-in person's own profile line and unread counts, for the drawer and the bars. */
-// The page starts with the following count alone. A negative count is unknown, and is not shown.
+// The page starts with the following count alone, and the reader's own profile has both. A negative count is unknown.
 const profile = { name: "", avatar: "", following: -1, followers: -1 };
 const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
@@ -28,8 +28,8 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   page.feed("self").set(value);
 }
 
-export function setSelf(data: any) {
-  const result = data.viewer?.user_results?.result;
+/** [result] is a person as X describes one. Anyone but the reader is passed over. */
+export function setSelf(result: any) {
   if (!result || !page) return;
   const current = viewer(page.document);
   if (!current || result.rest_id !== current.id) return;
