@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.android.library) apply false
@@ -40,6 +42,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+// The website works without the bookmarks service, so a package that lacks it would only be noticed by the reader.
+val checkServices by tasks.registering {
+    val tool = file("../tools/service.mjs")
+    val module = file("build/generated/services/moksha-services/library.wasm")
+    val digest = file("build/generated/services/moksha-services/library.wasm.sha256")
+    val revision = file("build/generated/services-revision")
+    doLast {
+        val wanted = Regex("REVISION = '([0-9a-f]{40})'").find(tool.readText())?.groupValues?.get(1)
+        if (wanted == null || !revision.isFile || revision.readText() != wanted || !module.isFile || !digest.isFile
+            || MessageDigest.getInstance("SHA-256").digest(module.readBytes()).joinToString("") { "%02x".format(it) } != digest.readText())
+            throw GradleException("The bookmarks service is missing or outdated. Run node tools/service.mjs after applet prepare.")
+    }
+}
+tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkServices) }
+
 androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
 
 dependencies {

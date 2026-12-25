@@ -20,3 +20,5 @@ mkdirSync(assets, { recursive: true });
 const module = resolve(service, 'dist/servelet.wasm');
 copyFileSync(module, resolve(assets, 'library.wasm'));
 writeFileSync(resolve(assets, 'library.wasm.sha256'), createHash('sha256').update(readFileSync(module)).digest('hex'));
+// Gradle packs only a module that was built from this revision.
+writeFileSync(resolve(applet, 'android/build/generated/services-revision'), REVISION);
