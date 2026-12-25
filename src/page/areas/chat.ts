@@ -167,10 +167,11 @@ function said(element: Element | null): { text: string; spans: Link[] } {
 }
 
 function attachment(element: HTMLElement, message: string, at: number) {
-  const shot = one<HTMLImageElement>('img[src^="blob:"]', element);
+  // Until X has decrypted a picture, an empty box holds its place.
+  const shot = one<HTMLImageElement>('img[src^="blob:"]', element) ?? one('[aria-hidden="true"][style*="aspect-ratio"]', element);
   if (shot) {
     const [wide = 0, high = 0] = shot.style.aspectRatio.split("/").map(Number);
-    return { t: "picture", id: `${message}/${at}`, alt: string(shot.alt, 300), ratio: wide > 0 && high > 0 ? wide / high : 1, video: !!one("video", element) };
+    return { t: "picture", id: `${message}/${at}`, alt: string(shot.getAttribute("alt"), 300), ratio: wide > 0 && high > 0 ? wide / high : 1, video: !!one("video", element) };
   }
   const link = one<HTMLAnchorElement>("a[href]", element);
   if (link && /\/status\/\d+$/.test(link.href)) {
@@ -231,6 +232,8 @@ function here(): boolean {
   if (path !== now) {
     old = { keys: new Set(items.flatMap(known => (known.t === "head" ? [] : [known.k]))), head: path ? title : "", until: Date.now() + 1_500 };
     path = now;
+    since = Date.now();
+    setTimeout(() => batch.schedule(), 5_050);
     load(false);
     items = [];
     shown.clear();
@@ -242,20 +245,27 @@ function here(): boolean {
   return true;
 }
 let title = "";
+let since = 0;
 
 function readTalk() {
   if (!here()) return;
   expects?.();
-  // X draws the head above the oldest row it has, even while it still asks for older ones.
-  const now = drawn(ITEM).filter(element => element.dataset.dmItemKey !== "ConversationHeader" || !one(id("dm-message-list-loading-indicator")));
+  // X draws the head above the oldest row it has, even while it still asks for older ones. With someone the reader never
+  // wrote to it asks forever, so a head that stays alone is taken as it is.
+  const rows = drawn(ITEM);
+  const alone = rows.length === 1 && navigator.onLine && Date.now() - since > 5_000;
+  const now = rows.filter(element => element.dataset.dmItemKey !== "ConversationHeader" || alone || !one(id("dm-message-list-loading-indicator")));
   const run = now.map(item);
   const bottom = ends(one(id("dm-message-scroller")));
   items = join(items, run, run[0]?.t === "head", bottom);
   const shows = run.length ? near(run) : [];
   const head = one(id("dm-conversation-back-button"))?.parentElement ?? null;
+  const name = words(one(id("dm-conversation-username")), 80);
+  const avatar = picture(one(id("dm-conversation-avatar")));
   const profile = all<HTMLAnchorElement>("a[href]", head).map(link => /^https:\/\/x\.com\/(\w{1,15})$/.exec(link.href)?.[1]).find(Boolean) ?? "";
   info("chat:talk", {
-    at: path, name: words(one(id("dm-conversation-username")), 80), avatar: picture(one(id("dm-conversation-avatar"))), handle: profile, items: shows,
+    // X calls everybody "Member" until it knows them.
+    at: path, name: name === "Member" && !avatar ? "" : name, avatar, handle: profile, items: shows,
     first: shows[0]?.t === "head", last: bottom && shows.at(-1) === items.at(-1),
     // X takes its field away while there is no connection.
     writes: !!one(FIELD) || !navigator.onLine,

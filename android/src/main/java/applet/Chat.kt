@@ -100,9 +100,9 @@ class ChatScreen : Screen {
         else LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = BarHeight)) {
             items(results.people, { it.id }) { person -> ContactRow(person) { open { app.talk(person) } } }
             if (results.words == words && results.people.isEmpty()) item { Blank("No conversations for “$words”", "Chat finds the people and groups you talk to.") }
-            // The words of messages are searched by X alone.
+            // The words of messages are searched by X alone, whose field holds the same words by now.
             item("messages") {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { open { app.reveal(Site.chat, "Chat") { chats.view(Site.chat, "find", text = words) } } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { open { app.reveal(Site.chat, "Chat") } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Search, colors.accent, size = 20.dp)
                     Label("Search messages for “$words” on X", Modifier.padding(start = 16.dp), 16, colors.accent)
                 }

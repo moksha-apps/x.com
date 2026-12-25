@@ -75,7 +75,7 @@ class TalkScreen(override val place: Place) : Screen {
                 }
                 if (talk.known && !talk.whole) item("older") {
                     Box(Modifier.fillMaxWidth().height(56.dp), Alignment.Center) {
-                        if (talk.older == "failed") Pill("Try again", quiet = true) { talk.older = "" } else Ring()
+                        if (talk.older == "failed") Pill("Look for older messages", quiet = true) { talk.older = "" } else Ring()
                     }
                 }
             }
@@ -232,8 +232,12 @@ private fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attac
         "link" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open link") { app.link(part.to) }.widthIn(min = 200.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.91f))
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Label(remember(part.to) { part.to.substringAfter("://").substringBefore('/') }, size = 13, color = colors.quiet, lines = 1)
-                if (part.name.isNotEmpty()) Label(part.name, size = 15, color = colors.text, lines = 2)
+                val address = remember(part.to) { part.to.substringAfter("://").removePrefix("www.").trimEnd('/') }
+                val site = address.substringBefore('/')
+                // Of a page without a title X tells only the site.
+                val title = part.name.takeUnless { it == site } ?: address.takeIf { it != site }.orEmpty()
+                Label(site, size = 13, color = colors.quiet, lines = 1)
+                if (title.isNotEmpty()) Label(title, size = 15, color = colors.text, lines = 2)
             }
         }
         // A voice note, a file or anything newer plays only on X.
