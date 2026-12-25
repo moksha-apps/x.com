@@ -48,6 +48,12 @@ export function setBadges(data: any) {
   publishSelf();
 }
 
+/** The inbox itself knows this sooner than X counts it again. */
+export function setMessages(unread: number) {
+  badges.messages = unread;
+  publishSelf();
+}
+
 /** X took note that the reader looked at the notifications. It counts them again only much later. */
 export function clearNotifications(data: any) {
   if (!data.user_set_notification_last_seen_cursor) return;

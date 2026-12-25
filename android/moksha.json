@@ -79,6 +79,12 @@
     }
   },
   "commands": {
+    "chat": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
     "setLiked": {
       "context": "primary",
       "actionClass": "toggle",
