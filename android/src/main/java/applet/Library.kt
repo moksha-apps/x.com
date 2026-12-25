@@ -219,13 +219,13 @@ class Library(private val session: Session, private val account: Account) {
         private const val PAGE = 6
         private const val RAIL_MAX = 53_000
 
-        /** The least that names a post: who wrote it, how it starts and where it is. Nothing but its address is kept of one that is not known to be public. */
         /** An older copy can hold the words of a post without saying that it is public. Only its address is kept then. */
         fun open(snapshot: JSONObject): JSONObject {
             val post = Read.post(snapshot)
             return if (post.author.open) snapshot else snapshot(Read.post(Draft.address(post.id, post.at, post.author.handle)))
         }
 
+        /** The least that names a post: who wrote it, how it starts and where it is. Nothing but its address is kept of one that is not known to be public. */
         fun snapshot(post: Post): JSONObject {
             val text = if (post.author.open) post.text.bytes(1_000) else ""
             return JSONObject().put("kind", "post").put("id", post.id).put("at", post.at).put("capturedAt", System.currentTimeMillis())
