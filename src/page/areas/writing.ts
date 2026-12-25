@@ -38,7 +38,13 @@ function slot(index: number): Element | null {
   return block;
 }
 
-const tiles = (index: number) => { const block = slot(index); return block ? all(TILE, block) : []; };
+const tiles = (index: number) => { const block = slot(index); return block ? all<HTMLElement>(TILE, block) : []; };
+/** X gives each picture a name of its own while it holds it. */
+const names = (index: number) => tiles(index).map(tile => tile.dataset.mediaTile ?? "");
+const held = (id: string) => all<HTMLElement>(inside(TILE)).find(tile => tile.dataset.mediaTile === id);
+const SENDS = "Will send on ";
+const box = (at: number) => `${DIALOG} input[aria-label="Choice ${at + 1}"]`;
+const choices = () => [0, 1, 2, 3].flatMap(at => document.querySelector<HTMLInputElement>(box(at)) ?? []).map(input => input.value);
 /** X always draws its button to try again, and can be pressed there only after a failure. */
 const RETRY = 'button[aria-label^="Retry"]:not([inert] *)';
 const state = (tile: Element) =>
@@ -56,12 +62,12 @@ interface Move extends Call {
   do: string;
   /** Which post of the thread. */
   index: number;
-  tile: number;
+  /** X's name for the picture. */
+  tile: string;
   texts: string[];
   text: string;
   files: string[];
   choices: string[];
-  minutes: number;
   at: number;
 }
 
@@ -112,22 +118,21 @@ const ways: Record<string, (move: Move) => Way> = {
       ok: () => tiles(index).length >= before + files.length,
     };
   },
-  detach({ index, tile }) {
-    const held = tiles(index);
-    const target = held[tile]?.querySelector('button[aria-label^="Remove"]');
+  detach({ tile }) {
+    const target = held(tile)?.querySelector('button[aria-label^="Remove"]');
     if (!target) throw new Error("The picture is gone");
     const css = inside(`${TILE} button[aria-label^="Remove"]`);
-    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => tiles(index).length === held.length - 1 };
+    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => !held(tile) };
   },
-  retry({ index, tile }) {
-    const target = tiles(index)[tile]?.querySelector(RETRY);
+  retry({ tile }) {
+    const target = held(tile)?.querySelector(RETRY);
     if (!target) throw new Error("There is nothing to try again");
     const css = inside(`${TILE} ${RETRY}`);
-    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => state(tiles(index)[tile]!) !== "failed" };
+    return { steps: [press(css, { nth: all(css).indexOf(target) })], ok: () => { const now = held(tile); return !!now && state(now) !== "failed"; } };
   },
   /** Opens the words that describe a picture. The first time, X explains itself instead. */
-  describing({ index, tile }) {
-    const target = tiles(index)[tile]?.querySelector('button[aria-label^="Edit"]');
+  describing({ tile }) {
+    const target = held(tile)?.querySelector('button[aria-label^="Edit"]');
     if (!target) throw new Error("The picture is gone");
     const css = inside(`${TILE} button[aria-label^="Edit"]`);
     return {
@@ -160,9 +165,9 @@ const ways: Record<string, (move: Move) => Way> = {
     return { steps: [press(css, { nth: at })], ok: () => all(TAGGED).length > before };
   },
   /** Takes back one of the tagged people, by the place they have in X's list. */
-  untag({ tile }) {
+  untag({ index }) {
     const before = all(TAGGED).length;
-    return { steps: [press(TAGGED, { nth: tile })], ok: () => all(TAGGED).length < before };
+    return { steps: [press(TAGGED, { nth: index })], ok: () => all(TAGGED).length < before };
   },
   /** Leaves the search for GIFs or people. */
   leave() {
@@ -177,18 +182,16 @@ const ways: Record<string, (move: Move) => Way> = {
   mention({ index, text }) {
     return { steps: [cursor(index), type(FIELD, text, index)], ok: () => fields()[index]?.value === text };
   },
-  poll({ choices, minutes }) {
-    const box = (at: number) => `${DIALOG} input[aria-label="Choice ${at + 1}"]`;
-    const held = () => [0, 1, 2, 3].flatMap(at => document.querySelector<HTMLInputElement>(box(at)) ?? []);
-    const now = held();
-    if (!choices.length) return { steps: now.length ? [press(named("Remove poll"))] : [], ok: () => !held().length };
+  poll({ choices: wanted }) {
+    const now = choices();
+    if (!wanted.length) return { steps: now.length ? [press(named("Remove poll"))] : [], ok: () => !choices().length };
     const steps: Step[] = now.length ? [] : [cursor(0), press(named("Add poll"))];
-    for (let extra = now.length; extra > choices.length; extra--) steps.push(press(named(`Remove choice ${extra}`)));
-    choices.forEach((choice, at) => {
+    for (let extra = now.length; extra > wanted.length; extra--) steps.push(press(named(`Remove choice ${extra}`)));
+    wanted.forEach((choice, at) => {
       if (at >= Math.max(2, now.length)) steps.push(press(named("Add choice")));
-      if (now[at]?.value !== choice) steps.push(type(box(at), choice));
+      if (now[at] !== choice) steps.push(type(box(at), choice));
     });
-    return { steps, ok: () => held().map(input => input.value).join("\n") === choices.join("\n") };
+    return { steps, ok: () => choices().join("\n") === wanted.join("\n") };
   },
   /** Opens the days a poll can end on, or a post can be sent on. */
   days({ text }) {
@@ -209,7 +212,7 @@ const ways: Record<string, (move: Move) => Way> = {
     const clock = [time.getHours(), time.getMinutes()].map(part => String(part).padStart(2, "0")).join(":");
     return {
       steps: [...turn(at), press(day(at)), type(`${DIALOG} input[aria-label="Enter a time"]`, clock), button(all(inside("button")).some(element => words(element) === "Update") ? "Update" : "Schedule")],
-      ok: () => !calendar() && all(inside("button")).some(element => words(element).startsWith("Will send on ")),
+      ok: () => !calendar() && all(inside("button")).some(element => words(element).startsWith(SENDS)),
     };
   },
   audience({ text }) {
@@ -236,10 +239,18 @@ const compose: Command<Move> = (_, move) => {
 };
 
 interface Send extends Call {
+  /** The address of the composer this draft was put into. */
+  path: string;
   texts: string[];
-  /** How many pictures each post has. */
-  media: number[];
-  poll: boolean;
+  /** X's names for the pictures of each post, in their order. */
+  media: string[][];
+  /** The post that is answered and the one that is quoted, or nothing. */
+  reply: string;
+  quote: string;
+  /** Who wrote that post. */
+  handle: string;
+  /** The choices of a poll. */
+  poll: string[];
   /** Who can reply, or nothing when X does not ask. */
   audience: string;
   /** When it is to be sent, in seconds. 0 is now. */
@@ -248,41 +259,50 @@ interface Send extends Call {
   scheduled: string;
 }
 
-/** What X has taken of the last thing that was sent. X leaves its composer with its answer, so this is asked for afterwards. */
-let sent = { token: "", ids: [] as string[], whole: false };
+/**
+ * What X has taken of the last thing that was sent. X sends a thread one post at a time, each as a reply to the one
+ * before, so these are always its first posts. X leaves its composer with its answer, so this is asked for afterwards.
+ */
+let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: false };
 const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 const sendPost: Command<Send> = (_, args) => {
-  const { texts, media, at } = args;
+  const { texts, media, reply, quote, at } = args;
   const token = aim(args.target).name;
+  const label = (start: string) => all(inside("button")).map(words).find(name => name.startsWith(start)) ?? "";
   const fits = () => {
     const held = fields();
-    return held.length === texts.length && texts.every((text, index) => held[index]!.value === text && tiles(index).length === media[index]
-      && tiles(index).every(tile => state(tile) === "ready"))
-      && !!document.querySelector(`${DIALOG} input[aria-label="Choice 1"]`) === args.poll
-      && all(inside("button")).some(element => words(element).startsWith("Will send on ")) === at > 0
+    const card = reply || quote ? other() : null;
+    return location.pathname + location.search === args.path
+      && (!(reply || quote) || card?.author.handle.toLowerCase() === args.handle.toLowerCase())
+      && held.length === texts.length && texts.every((text, index) => held[index]!.value === text
+        && names(index).join() === media[index]!.join() && tiles(index).every(tile => state(tile) === "ready"))
+      && choices().join("\n") === args.poll.join("\n")
+      && (at ? Math.abs(Date.parse(label(SENDS).slice(SENDS.length).replace(" at ", " ")) / 1000 - at) < 60 : !label(SENDS))
       && (!args.audience || document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${args.audience}`);
   };
   if (!fits()) throw new Error("X's composer holds something else");
-  const label = ["Post", "Post all", "Reply", "Schedule"].find(labelled);
-  if (!label) throw new Error("X does not offer to send this");
+  const send = ["Post", "Post all", "Reply", "Schedule"].find(labelled);
+  if (!send) throw new Error("X does not offer to send this");
   return {
-    steps: [{ op: "click", target: { css: inside("button"), text: label, exact: true }, timeoutMs: 6_000 }],
+    steps: [{ op: "click", target: { css: inside("button"), text: send, exact: true }, timeoutMs: 6_000 }],
     guard: element => {
       if (!element || !fits()) return false;
-      sent = { token, ids: [], whole: false };
+      sent = { token, ids: [], posts: [], whole: false };
       begin({
         ...pick(args),
         names: asked => at > 0
           ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
-          : texts.some(text => plain(text) === plain(asked.tweet_text)),
+          : plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
+            && (!quote || sent.ids.length > 0 || String(asked.attachment_url).endsWith(`/status/${quote}`)),
         proof: data => {
           const id = args.scheduled && data?.scheduledtweet_put === "Done" ? args.scheduled
             : string(at > 0 ? data?.scheduledtweet_v2_insert?.rest_id : data?.create_tweet?.tweet_results?.rest_id, 20);
           if (!id) return false;
-          if (!sent.ids.includes(id)) sent.ids.push(id);
+          sent.ids.push(id);
           sent.whole = sent.ids.length === (at > 0 ? 1 : texts.length);
-          info("sent", { token, ids: sent.ids, post: at > 0 ? null : post(data.create_tweet.tweet_results.result) });
+          if (!at) sent.posts.push(post(data.create_tweet.tweet_results.result));
+          info("sent", { token, posts: sent.posts });
           return sent.whole;
         },
       });
@@ -297,8 +317,8 @@ const sendPost: Command<Send> = (_, args) => {
 let kept = "";
 
 /** Closes X's composer and keeps what is in it among X's own drafts. */
-const saveDraft: Command<Call & { text: string }> = (_, args) => {
-  if (!fields().length || plain(fields()[0]!.value) !== plain(args.text)) throw new Error("X's composer holds something else");
+const saveDraft: Command<Call & { path: string; text: string }> = (_, args) => {
+  if (location.pathname + location.search !== args.path || fields().length !== 1 || plain(fields()[0]!.value) !== plain(args.text)) throw new Error("X's composer holds something else");
   return {
     steps: [press(named("Close")), button("Save")],
     guard: (element, completed) => {
@@ -376,9 +396,9 @@ function look(page: PageRuntime) {
   if (now !== open) images(page, "composer", open = now);
   if (!now) return info("composer", { open: false });
   info("composer", {
-    open: true, at: location.pathname + location.search, drafts: labelled("Drafts"), scheduled: all(inside("button")).some(element => words(element).startsWith("Will send on ")),
-    other: other(), texts: fields().map(field => field.value.slice(0, 4_000)), media: fields().map((_, index) => tiles(index).map(state)),
-    photos: fields().map((_, index) => tiles(index).map(tile => !!tile.querySelector('img[alt^="Preview of"]'))),
+    open: true, at: location.pathname + location.search, drafts: labelled("Drafts"), scheduled: all(inside("button")).some(element => words(element).startsWith(SENDS)),
+    other: other(), texts: fields().map(field => field.value.slice(0, 4_000)),
+    media: fields().map((_, index) => tiles(index).map(tile => ({ id: tile.dataset.mediaTile ?? "", state: state(tile), photo: !!tile.querySelector('img[alt^="Preview of"]') }))),
   });
   const search = document.querySelector<HTMLInputElement>(GIFS);
   if (search) info("gifs", { words: search.value, gifs: all<HTMLImageElement>(`${DIALOG} button > img[alt="GIF"]`).slice(0, 60).flatMap(picture => {

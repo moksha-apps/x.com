@@ -10,8 +10,8 @@ import java.util.UUID
  * audience, and its own button is pressed once.
  */
 
-/** What became of a draft. [taken] is how many posts of a thread X has, and [post] the first of them. */
-class Sent(val outcome: Outcome, val taken: Int = 0, val post: Post? = null, val reason: String = "")
+/** What became of a draft. [taken] is how many posts of a thread X has, always its first ones, and [posts] are those. */
+class Sent(val outcome: Outcome, val taken: Int = 0, val posts: List<Post> = emptyList(), val reason: String = "")
 
 /** One step in X's composer that sends nothing. True once it is done, also when there was nothing to do. */
 suspend fun Actions.compose(what: String, args: JSONObject = JSONObject()): Boolean {
@@ -28,8 +28,11 @@ suspend fun Live.composer(draft: Draft): JSONObject? {
     }
 }
 
-/** How X's pictures are doing, for each post. */
-fun JSONObject.media(): List<List<String>> = optJSONArray("media")?.let { posts -> List(posts.length()) { at -> posts.getJSONArray(at).let { list -> List(list.length()) { list.getString(it) } } } }.orEmpty()
+/** A picture X's composer holds: X's name for it, how it is doing, and whether it is a photo. */
+class Tile(val id: String, val state: String, val photo: Boolean)
+
+/** The pictures X's composer holds, for each post. */
+fun JSONObject.media(): List<List<Tile>> = optJSONArray("media")?.let { posts -> List(posts.length()) { at -> posts.getJSONArray(at).items { Tile(it.optString("id"), it.optString("state"), it.optBoolean("photo")) } } }.orEmpty()
 
 private fun texts(draft: Draft) = JSONObject().put("texts", JSONArray(draft.parts.map { it.text }))
 
@@ -41,24 +44,30 @@ private suspend fun Live.deliver(draft: Draft): Sent {
     composer(draft) ?: return failed("X didn’t open its composer")
     if (!arrange(draft)) return failed("X didn’t take the text")
     val info = feeds.info("composer")
-    val wanted = draft.parts.map { it.shots.size }
+    val other = draft.replyTo ?: draft.quote
+    // X shows the answered or quoted post a moment after its composer.
+    if (other != null) withTimeoutOrNull(8_000) { while (!info.value?.optJSONObject("other")?.optJSONObject("author")?.optString("handle").equals(other.author.handle, true)) delay(40) }
+        ?: return failed(if (draft.replyTo != null) "X didn’t show the post you’re answering" else "X didn’t show the post you’re quoting")
+    val wanted = draft.parts.map { part -> part.shots.map { it.tile } }
+    val pictures = wanted.any { it.isNotEmpty() }
     // A video can take a while to get ready.
-    val held = withTimeoutOrNull(if (wanted.sum() > 0) 180_000 else 3_000) {
+    val held = withTimeoutOrNull(if (pictures) 180_000 else 3_000) {
         while (true) {
             val media = info.value?.media().orEmpty()
-            if (media.any { "failed" in it }) return@withTimeoutOrNull "failed"
-            if (media.map { it.size } == wanted && media.all { post -> post.all { it == "ready" } }) return@withTimeoutOrNull "ready"
+            if (media.any { post -> post.any { it.state == "failed" } }) return@withTimeoutOrNull "failed"
+            if (media.map { post -> post.map { it.id } } == wanted && media.all { post -> post.all { it.state == "ready" } }) return@withTimeoutOrNull "ready"
             delay(100)
         }
         @Suppress("UNREACHABLE_CODE") ""
     }
-    if (held != "ready") return failed(if (wanted.sum() > 0) "X didn’t take the pictures" else "X still holds pictures from before")
-    draft.parts.forEachIndexed { index, part -> part.shots.forEachIndexed { tile, shot ->
-        val asked = JSONObject().put("index", index).put("tile", tile).put("text", shot.alt)
+    if (held != "ready") return failed(if (pictures) "X didn’t take the pictures" else "X still holds pictures from before")
+    for (shot in draft.parts.flatMap { it.shots }) {
+        val asked = JSONObject().put("tile", shot.tile).put("text", shot.alt)
         if (shot.alt.isNotEmpty() && !(actions.compose("describing", asked) && actions.compose("describe", asked))) return failed("X didn’t take a description")
-    } }
+    }
     val poll = draft.poll
-    if (!actions.compose("poll", JSONObject().put("choices", JSONArray(poll?.choices?.map(String::trim).orEmpty())))) return failed("X didn’t take the poll")
+    val choices = JSONArray(poll?.choices?.map(String::trim).orEmpty())
+    if (!actions.compose("poll", JSONObject().put("choices", choices))) return failed("X didn’t take the poll")
     // X starts with a day.
     if (poll != null && poll.minutes != 1_440 && !pick("poll", "ends", quarter(System.currentTimeMillis() + poll.minutes * 60_000L))) return failed("X didn’t take the poll’s length")
     val open = draft.open
@@ -68,15 +77,17 @@ private suspend fun Live.deliver(draft: Draft): Sent {
         if (!pick("post", "sends", draft.at)) return failed("X didn’t take the time")
     }
     val attempt = UUID.randomUUID().toString()
-    val args = texts(draft).put("media", JSONArray(wanted)).put("poll", poll != null).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
+    // The page looks at all of this once more just before it presses X's button.
+    val args = texts(draft).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
+        .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
     val before = feeds.info("sent")
     val outcome = actions.submit("sendPost", "send $attempt", args)
     // X leaves the composer with its answer, so the page is asked what that answer was.
     val taken = actions.revision("compose", "sent $attempt").toIntOrNull() ?: 0
     withTimeoutOrNull(1_000) { while (taken > 0 && before.value?.optString("token") != attempt) delay(20) }
-    val post = before.value?.takeIf { it.optString("token") == attempt }?.optJSONObject("post")?.let { runCatching { Read.post(it) }.getOrNull() }
+    val posts = before.value?.takeIf { it.optString("token") == attempt }?.optJSONArray("posts").items { Read.post(it) }
     val whole = if (draft.at > 0) 1 else draft.parts.size
-    return if (outcome == Outcome.DONE || taken > whole) Sent(Outcome.DONE, whole, post) else Sent(outcome, taken, post)
+    return if (outcome == Outcome.DONE || taken > whole) Sent(Outcome.DONE, whole, posts) else Sent(outcome, taken, posts)
 }
 
 private suspend fun Live.pick(what: String, choose: String, at: Long) =
@@ -99,7 +110,7 @@ fun App.send(draft: Draft) {
         when {
             sent.outcome == Outcome.DONE -> {
                 live.drafts.remove(draft)
-                val post = sent.post
+                val post = sent.posts.firstOrNull()
                 if (post != null) draft.replyTo?.let { live.feeds.replied(it, post) }
                 when {
                     draft.at > 0 -> tell("Your post will be sent ${date("EEEdMMMjmm", draft.at)}", "View scheduled") { open(UnsentScreen(1)) }
@@ -107,13 +118,12 @@ fun App.send(draft: Draft) {
                     else -> tell("Your post was sent")
                 }
             }
-            // The rest of a thread stays, and the posts X has are not sent twice.
-            sent.taken > 0 -> {
-                repeat(sent.taken.coerceAtMost(draft.parts.size - 1)) { draft.parts.removeAt(0) }
-                val rest = Draft(sent.post).apply { parts.clear(); parts.addAll(draft.parts.map { Piece(it.text) }) }
+            // The rest of a thread stays as it was, to go on below the last post X has.
+            sent.taken > 0 && sent.posts.size == sent.taken -> {
+                val rest = Draft(sent.posts.last()).apply { parts.clear(); parts.addAll(draft.parts.drop(sent.taken)) }
                 live.drafts.remove(draft)
                 live.drafts.keep(rest, Stage.UNSURE)
-                tell("X sent only the first ${sent.taken}", "View post") { sent.post?.let(::post) }
+                tell("X confirmed only the first ${sent.taken}. The rest is in your drafts.", "View post") { post(sent.posts.first()) }
             }
             sent.outcome == Outcome.UNSURE -> {
                 live.drafts.keep(draft, Stage.UNSURE)
@@ -133,7 +143,7 @@ fun App.shelve(draft: Draft) {
         val saved = live.web.at(draft.place) {
             val ready = live.composer(draft) != null && live.arrange(draft)
             val attempt = UUID.randomUUID().toString()
-            val done = ready && (live.actions.submit("saveDraft", "keep $attempt", JSONObject().put("text", draft.text0)) == Outcome.DONE
+            val done = ready && (live.actions.submit("saveDraft", "keep $attempt", JSONObject().put("path", draft.place.path).put("text", draft.text0)) == Outcome.DONE
                 || live.actions.revision("compose", "kept $attempt") == "1")
             live.web.lost()
             done

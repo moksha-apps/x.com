@@ -115,7 +115,7 @@ fun TagPanel(app: App, live: Live, screen: ComposerScreen) {
     }
     if (part.tagged.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
         part.tagged.forEach { author ->
-            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Remove") { change("untag", JSONObject().put("tile", part.tagged.indexOf(author))) { part.tagged -= author } }.padding(vertical = 8.dp)
+            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Remove") { change("untag", JSONObject().put("index", part.tagged.indexOf(author))) { part.tagged -= author } }.padding(vertical = 8.dp)
                 .background(colors.field, CircleShape).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Label("@${author.handle}", size = 15, color = colors.link, lines = 1)
                 Icon(Icons.Close, colors.quiet, size = 14.dp)

@@ -25,8 +25,9 @@ class Upload(kind: String, val picture: ImageBitmap?, val url: String, val ratio
     /** A file without a preview is taken for a video until X shows a photo. */
     var kind by mutableStateOf(kind)
     var state by mutableStateOf("busy")
-    /** X's composer has it, so it can be changed there. */
-    var placed by mutableStateOf(false)
+    /** X's own name for it, once X's composer has it. It can be changed there from then on. */
+    var tile by mutableStateOf("")
+    val placed get() = tile.isNotEmpty()
     var alt by mutableStateOf("")
 }
 

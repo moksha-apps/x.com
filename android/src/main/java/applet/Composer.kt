@@ -40,6 +40,7 @@ import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.runtime.FileFailure
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -100,21 +101,19 @@ class ComposerScreen(val draft: Draft) : Screen {
             if (!here) return@collect
             val media = now!!.media()
             if (!open) {
-                val shots = draft.parts.map { part -> part.shots.count { it.placed } }
+                val shots = draft.parts.map { part -> part.shots.filter { it.placed }.map { it.tile } }
                 // X keeps what was not sent. Pictures of another draft must not go out with this one.
-                val other = media.map { it.size }.dropLastWhile { it == 0 } != shots.dropLastWhile { it == 0 }
+                val other = media.map { post -> post.map { it.id } }.dropLastWhile { it.isEmpty() } != shots.dropLastWhile { it.isEmpty() }
                 val leftover = other || draft.at == 0L && now.optBoolean("scheduled")
                 if (leftover && draft.unsent.isEmpty() && draft.scheduled.isEmpty()) {
-                    if (shots.sum() > 0) { draft.parts.forEach { it.shots.clear(); it.tagged.clear() }; app.tell("X let go of your pictures. Choose them again.") }
+                    if (shots.any { it.isNotEmpty() }) { draft.parts.forEach { it.shots.clear(); it.tagged.clear() }; app.tell("X let go of your pictures. Choose them again.") }
                     live.web.again(place)
                     if (live.feeds.info("composer").value?.media()?.any { it.isNotEmpty() } == true) return@collect
                 }
                 open = true
             }
-            draft.parts.forEachIndexed { index, part -> part.shots.filter { it.placed }.forEachIndexed { at, shot ->
-                media.getOrNull(index)?.getOrNull(at)?.let { shot.state = it }
-                if (shot.kind == "video" && now.optJSONArray("photos")?.optJSONArray(index)?.optBoolean(at) == true) shot.kind = "photo"
-            } }
+            val tiles = media.flatten().associateBy { it.id }
+            for (shot in draft.parts.flatMap { it.shots }) tiles[shot.tile]?.let { shot.state = it.state; if (shot.kind == "video" && it.photo) shot.kind = "photo" }
         }
     }
 
@@ -285,7 +284,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                     if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
                     if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {
                         Label("X couldn’t take this", size = 15, color = Color.White, weight = FontWeight.Bold)
-                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.actions.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("index", index).put("tile", part.shots.indexOf(shot))) } } }
+                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.actions.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("tile", shot.tile)) } } }
                     }
                 }
             } }
@@ -299,12 +298,11 @@ class ComposerScreen(val draft: Draft) : Screen {
     private fun removeShot(app: App, live: Live, index: Int, part: Piece, shot: Upload) {
         if (!shot.placed) return
         app.scope.launch {
-            val tile = part.shots.filter { it.placed }.indexOf(shot)
-            if (tile < 0) return@launch
+            if (shot !in part.shots) return@launch
             part.shots.remove(shot)
             if (part.shots.isEmpty()) part.tagged.clear()
             // Without its answer nobody knows what X still holds, so sending checks the pictures again.
-            if (live.web.at(place) { live.actions.compose("detach", JSONObject().put("index", index).put("tile", tile)) } != true) app.tell("X still holds this picture. Close the draft and start again.")
+            if (live.web.at(place) { live.actions.compose("detach", JSONObject().put("tile", shot.tile)) } != true) app.tell("X still holds this picture. Close the draft and start again.")
         }
     }
 
@@ -333,9 +331,14 @@ class ComposerScreen(val draft: Draft) : Screen {
     suspend fun place(app: App, live: Live, part: Piece, shot: Upload, how: String, args: JSONObject) {
         val taken = live.web.at(place) {
             // X needs the post of a thread before it can hold a picture for it.
-            (!draft.thread || live.arrange(draft)) && live.actions.compose(how, args.put("index", draft.parts.indexOf(part)))
+            if (draft.thread && !live.arrange(draft)) return@at ""
+            val index = draft.parts.indexOf(part)
+            val known = draft.parts.flatMap { it.shots }.map { it.tile }
+            if (!live.actions.compose(how, args.put("index", index))) return@at ""
+            val info = live.feeds.info("composer")
+            withTimeoutOrNull(3_000) { snapshotFlow { info.value?.media()?.getOrNull(index)?.lastOrNull { it.id !in known }?.id }.filterNotNull().first() }
         }
-        if (taken == true) shot.placed = true
+        if (!taken.isNullOrEmpty()) shot.tile = taken
         else { part.shots.remove(shot); app.tell(if (shot.kind == "gif") "X didn’t take this GIF" else "X didn’t take this file. It can be 16 MB at most.") }
     }
 
