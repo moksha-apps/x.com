@@ -236,7 +236,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
         when {
             found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }) { CommunityRow(app, it) } }
             info.value != null -> Message("No results for “$words”", "Try another name.", padding = padding)
-            late -> Message("Something went wrong", "X did not answer in a way this app understands.", "Try again", padding) { late = false; live.actions.scope.launch { live.web.again(place) } }
+            late -> Message("Something went wrong", "X did not answer in a way this app understands.", "Try again", padding) { late = false; live.account.scope.launch { live.web.again(place) } }
             else -> Bones(Modifier.padding(padding), 8, false)
         }
     }

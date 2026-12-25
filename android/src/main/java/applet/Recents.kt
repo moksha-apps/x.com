@@ -3,7 +3,6 @@ package applet
 import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +12,7 @@ import org.json.JSONObject
  * leaves it only when the reader searches for it again.
  */
 @Stable
-class Recents(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
+class Recents(private val session: Session, private val account: Account) {
     var words by mutableStateOf<List<String>>(emptyList())
         private set
     var people by mutableStateOf<List<Author>>(emptyList())
@@ -39,7 +38,7 @@ class Recents(private val session: Session, private val account: Account, privat
     fun forget() { owner = ""; words = emptyList(); people = emptyList() }
 
     private fun keep(change: () -> Unit) {
-        scope.launch {
+        account.scope.launch {
             open()
             if (owner.isEmpty()) return@launch
             change()

@@ -102,7 +102,7 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place) = i
 private fun Live.retry(listing: Listing, place: Place) {
     if (listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place)
     listing.problem = ""
-    actions.scope.launch { reload(place); if (listing.rows.isEmpty() && listing.problem.isEmpty()) listing.problem = "failed" }
+    account.scope.launch { reload(place); if (listing.rows.isEmpty() && listing.problem.isEmpty()) listing.problem = "failed" }
 }
 
 /** Plays the video nearest the middle of the screen once the list is at rest. */
@@ -112,10 +112,10 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val page = LocalPage.current
     LaunchedEffect(scroll) {
         var mine = ""
-        snapshotFlow { Triple(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page) }.collectLatest { (moving, _, top) ->
+        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page, app.live?.account?.shown) }.collectLatest { (moving, _, top) ->
             // Under another page nothing plays, unless that page plays something itself.
-            if (!top) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
-            if (moving || !app.autoplays()) return@collectLatest
+            if (top == false) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
+            if (moving == true || !app.autoplays()) return@collectLatest
             delay(180)
             val layout = scroll.layoutInfo
             val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2

@@ -50,28 +50,30 @@ class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: (
 
 /** What the applet holds while one session is open. */
 @Stable
-class Live(app: App, val session: Session, scope: CoroutineScope) {
-    val account: Account = Account(session, scope, { app.closeWebsite() }) { app.forget() }
-    val web = WebPage(session, account, scope)
-    val feeds = Feeds(session, account, scope)
+class Live(app: App, val session: Session, life: CoroutineScope) {
+    val account = Account(app, session, life)
+    val web = WebPage(session, account, life)
+    val feeds = Feeds(session, account)
     val journal = Journal(session)
-    val recents = Recents(session, account, scope)
-    val drafts = Drafts(session, account, scope)
-    val actions = Actions(session, account, web, feeds, journal, scope, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
+    val recents = Recents(session, account)
+    val drafts = Drafts(session, account, life)
+    val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
-    val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
+    val bookmarks = Bookmarks(app, session, account, library, actions, feeds)
     val rolls = Rolls()
-    val chats = Chats(account, web, feeds, actions, scope)
+    val chats = Chats(account, web, feeds, actions)
     init { web.actions = actions }
 }
 
 @Stable
-class App(val context: Context, val appearance: Appearance, val scope: CoroutineScope) {
-    val images = Images(context.applicationContext, scope)
+class App(val context: Context, val appearance: Appearance, private val life: CoroutineScope) {
+    /** For whatever is done for the person who is signed in, see [Account.scope]. */
+    val scope get() = live?.account?.scope ?: life
+    val images = Images(context.applicationContext, life)
     val pins = Pins(context)
-    val visits = Visits(this, scope)
+    val visits = Visits(this, life)
     val bars = Bars()
-    val playback = Playback(context.applicationContext)
+    val playback = Playback(context.applicationContext) { live?.account?.shown == true }
     var live by mutableStateOf<Live?>(null)
     /** The session ended. Only a new Activity can open another. */
     var ended by mutableStateOf(false)
@@ -88,13 +90,22 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     lateinit var palette: Palette
 
     fun begin(session: Session): Live {
-        val live = Live(this, session, scope)
+        val live = Live(this, session, life)
         this.live = live
         live.account.start()
         live.web.start()
-        scope.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
-        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start(); live.chats.start(); resume(live) } } }
+        life.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
         return live
+    }
+
+    /** Somebody is proven to be signed in, for the first time or in place of another. */
+    fun welcome(self: Self) {
+        val live = live ?: return
+        pins.open(self.id)
+        live.actions.recover()
+        live.bookmarks.start()
+        live.chats.start()
+        scope.launch { resume(live) }
     }
 
     /** What was being written when the applet ended is open again. */
@@ -131,20 +142,20 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     fun back(): Boolean = when {
         question != null -> { question = null; true }
         sheet != null -> { sheet = null; true }
-        drawer.targetValue > 0f -> { scope.launch { drawer.animateTo(0f, Motion.fall()) }; true }
+        drawer.targetValue > 0f -> { closeMenu(); true }
         visits.top.back() -> true
         visits.stack.size == 1 && visits.tab != Tab.HOME -> { bars.show(); visits.select(Tab.HOME); true }
         else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> if (!visits.holds(page.key)) live?.let(page::close) }; moved }
     }
 
-    fun menu() { scope.launch { drawer.animateTo(1f, Motion.rise()) } }
+    fun menu() { life.launch { drawer.animateTo(1f, Motion.rise()) } }
     /** The drawer's drawn width in pixels, so it follows the finger. */
     var menuWidth = 1f
-    fun dragMenu(by: Float) { scope.launch { drawer.snapTo((drawer.value + by / menuWidth).coerceIn(0f, 1f)) } }
+    fun dragMenu(by: Float) { life.launch { drawer.snapTo((drawer.value + by / menuWidth).coerceIn(0f, 1f)) } }
     fun settleMenu(speed: Float) {
-        scope.launch { drawer.animateTo(if (speed > 500 || speed > -500 && drawer.value > .5f) 1f else 0f, Motion.rise()) }
+        life.launch { drawer.animateTo(if (speed > 500 || speed > -500 && drawer.value > .5f) 1f else 0f, Motion.rise()) }
     }
-    fun closeMenu() { scope.launch { drawer.animateTo(0f, Motion.fall()) } }
+    fun closeMenu() { life.launch { drawer.animateTo(0f, Motion.fall()) } }
 
     fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
     fun hide() { sheet = null }
@@ -166,7 +177,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
     /** Signing in happens on X, in the page that already asks for it. */
     fun signIn() {
         val session = live?.session ?: return
-        scope.launch { runCatching { session.showWebsite(PRIMARY, WebsiteSheet("Sign in to X", color = palette.page.argb(), accent = palette.accent.argb())) } }
+        life.launch { runCatching { session.showWebsite(PRIMARY, WebsiteSheet("Sign in to X", color = palette.page.argb(), accent = palette.accent.argb())) } }
     }
 
     suspend fun closeWebsite() { if (away) runCatching { live?.session?.showWebsite(PRIMARY, false) } }
@@ -188,11 +199,12 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.recents?.forget()
         live?.chats?.forget()
         live?.drafts?.forget()
-        pins.keep(emptyList())
+        pins.forget()
         playback.stop()
         sheet = null
         question = null
         toast = null
+        life.launch { drawer.snapTo(0f) }
         visits.clear()
     }
 

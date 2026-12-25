@@ -39,15 +39,14 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int =
 
 /** Makes a folder, then hands it over. It stays as typed when that did not work. */
 @Composable
-private fun NewFolder(library: Library, focus: FocusRequester? = null, hint: String = "New folder", made: (Folder) -> Unit) {
+private fun NewFolder(app: App, library: Library, focus: FocusRequester? = null, hint: String = "New folder", made: (Folder) -> Unit) {
     var name by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val make = {
         if (name.isNotBlank() && !busy) {
             busy = true
-            scope.launch {
+            app.scope.launch {
                 problem = said { made(library.create(name)) }
                 busy = false
                 if (problem.isEmpty()) name = ""
@@ -119,7 +118,7 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
         !ready -> Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { Ring() }
         else -> {
             for (folder in library.folders) Check(folder, folder.id in chosen) { chosen = if (it) chosen + folder.id else chosen - folder.id }
-            NewFolder(library) { chosen = chosen + it.id }
+            NewFolder(app, library) { chosen = chosen + it.id }
             Field(note, "Add a note", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), Library.NOTE_MAX, lines = 5) { note = it }
             Label("Folders and notes are kept on this phone. They are not on X or your other devices.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
         }
@@ -151,7 +150,7 @@ fun NewFolderSheet(app: App, library: Library, made: (Folder) -> Unit) {
     SheetTitle("New folder")
     if (library.shelf == Shelf.FOREIGN) Label(FOREIGN, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 15, colors.quiet)
     else {
-        NewFolder(library, focus, "Folder name") { app.hide(); made(it) }
+        NewFolder(app, library, focus, "Folder name") { app.hide(); made(it) }
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }
@@ -169,9 +168,8 @@ fun FolderMenu(app: App, library: Library, folder: Folder, managed: Boolean = fa
 private fun RenameSheet(app: App, library: Library, folder: Folder) {
     var name by remember { mutableStateOf(folder.name) }
     var problem by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
     val rename = {
-        if (name.isNotBlank()) scope.launch {
+        if (name.isNotBlank()) app.scope.launch {
             problem = said { library.edit(folder, name = name) }
             if (problem.isEmpty()) app.hide()
         }

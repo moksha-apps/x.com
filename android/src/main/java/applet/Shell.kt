@@ -36,10 +36,18 @@ fun Shell(app: App, reconnect: () -> Unit) {
                 Blank("Couldn’t reach your account", "Check the connection, then try again.", action = "Try again") { live.account.retry() }
                 Pill("Open X", Modifier.padding(start = 32.dp), quiet = true, height = 44.dp) { app.signIn() }
             }
-            else -> Signed(app, live)
+            else -> Proven(live.account) { Signed(app, live) }
         }
-        ToastHost(app)
+        if (live?.account?.covered != true) ToastHost(app)
     }
+}
+
+/** What belongs to an account is neither drawn nor reached without a proof. Before the first one there is only an empty Home to see. */
+@Composable
+private fun Proven(account: Account, content: @Composable () -> Unit) {
+    val shown = account.shown
+    Box(Modifier.fillMaxSize().drawWithContent { if (!account.covered) drawContent() }.unreachable(!shown).focusGroup()) { content() }
+    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { if (account.covered) Ring() }
 }
 
 @Composable
@@ -85,7 +93,6 @@ private fun Signed(app: App, live: Live) {
         }
         SheetHost(app)
         AskHost(app)
-        if (live.account.covered) Box(Modifier.fillMaxSize().background(colors.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
     }
 }
 

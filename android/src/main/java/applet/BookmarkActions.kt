@@ -4,7 +4,6 @@ import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -25,10 +24,11 @@ class Choice(val snapshot: JSONObject, val folders: List<String>, val note: Stri
 /** Bookmarks live on X, and folders and notes on this phone. X always comes first, and its answer is never undone here. */
 @Stable
 class Bookmarks(private val app: App, private val session: Session, private val account: Account, private val library: Library,
-                private val actions: Actions, private val feeds: Feeds, private val scope: CoroutineScope) {
+                private val actions: Actions, private val feeds: Feeds) {
+    private val scope get() = account.scope
     /** Choices that did not get all the way, by post. */
     val unfinished = mutableStateMapOf<String, Choice>()
-    private val running = HashSet<String>()
+    private var running = HashSet<String>()
     private val lock = Mutex()
 
     fun start() {
@@ -51,7 +51,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     fun clear() {
         unfinished.clear()
-        running.clear()
+        running = HashSet()
         library.clear()
     }
 
@@ -173,6 +173,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     private fun run(choice: Choice, step: suspend () -> Unit) = run(choice.post.id, step)
 
     private fun run(id: String, step: suspend () -> Unit) {
+        val running = running
         if (!running.add(id)) return
         scope.launch {
             try { step() } catch (_: LibraryError) { app.tell("Couldn’t open your folders") } catch (_: ClientFailure) { app.tell("Couldn’t open your folders") }

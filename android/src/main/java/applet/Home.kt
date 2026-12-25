@@ -30,17 +30,28 @@ import kotlinx.coroutines.launch
 
 private class HomeList(val label: String, val place: Place) { val scroll = LazyListState() }
 
-/** The names on Home's tabs after X's own two, in X's order. They are kept on this phone, so Home starts with them. */
+/** The names on Home's tabs after X's own two, in X's order. They are kept on this phone for each account, so Home starts with them. */
 @Stable
 class Pins(context: Context) {
     private val store = context.getSharedPreferences("home", Context.MODE_PRIVATE)
-    var tabs by mutableStateOf(store.getString("tabs", "").orEmpty().lines().filter { it.isNotEmpty() })
+    private var key = ""
+    var tabs by mutableStateOf(emptyList<String>())
         private set
 
+    // They used to be kept without saying whose they are.
+    init { if ("tabs" in store) store.edit().remove("tabs").apply() }
+
+    fun open(owner: String) {
+        key = ownerKey(owner)
+        tabs = store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
+    }
+
+    fun forget() { key = ""; tabs = emptyList() }
+
     fun keep(next: List<String>) {
-        if (next == tabs) return
+        if (next == tabs || key.isEmpty()) return
         tabs = next
-        store.edit().putString("tabs", next.joinToString("\n")).apply()
+        store.edit().putString(key, next.joinToString("\n")).apply()
     }
 }
 

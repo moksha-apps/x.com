@@ -116,7 +116,8 @@ class Talk(val path: String) {
  * They stay in memory only, and go when the account is no longer proven, unless the applet itself moved the page.
  */
 @Stable
-class Chats(private val account: Account, val web: WebPage, private val feeds: Feeds, val actions: Actions, val scope: CoroutineScope) {
+class Chats(private val account: Account, val web: WebPage, private val feeds: Feeds, val actions: Actions) {
+    val scope get() = account.scope
     val inbox = Inbox(Site.chat)
     val requests = Inbox(Site.requests)
     /** The page X shows in place of Chat: "recovery" asks for the passcode, any other sets Chat up. */

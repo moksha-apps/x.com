@@ -47,7 +47,7 @@ fun App.audience(post: Post, who: String, from: Place) {
     if (who == before || "setAudience" in mark.busy) return
     mark.audience = who
     mark.busy += "setAudience"
-    live.actions.scope.launch {
+    live.account.scope.launch {
         val result = live.actions.press(post, "setAudience", JSONObject().put("on", true).put("who", who), from)
         mark.busy -= "setAudience"
         if (result == Outcome.DONE) tell(audienceLine(who))
@@ -62,7 +62,7 @@ fun App.vote(post: Post, choice: Int, from: Place) {
     if (mark.vote > 0) return
     mark.vote = choice
     mark.busy += "votePoll"
-    live.actions.scope.launch {
+    live.account.scope.launch {
         val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
         mark.busy -= "votePoll"
         if (result != Outcome.DONE) { mark.vote = 0; explain(result, post, "send your vote") }
@@ -76,7 +76,7 @@ fun App.delete(post: Post, from: Place) =
         val mark = live.feeds.mark(post)
         mark.deleted = true
         if (visits.top.key == "post:${post.id}") back()
-        live.actions.scope.launch {
+        live.account.scope.launch {
             val result = live.actions.press(post, "deletePost", JSONObject().put("on", true), from)
             if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Your post was deleted") }
             else { mark.deleted = false; explain(result, post, "delete this post") }

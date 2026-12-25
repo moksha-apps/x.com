@@ -257,7 +257,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         draft.parts.removeAt(index)
         draft.active = (index - 1).coerceAtLeast(0)
         // X has the pictures by the place of their post, so its composer loses that post too.
-        if (held) live.actions.scope.launch { live.web.at(place) { live.actions.compose("remove", JSONObject().put("index", index)) } }
+        if (held) live.account.scope.launch { live.web.at(place) { live.actions.compose("remove", JSONObject().put("index", index)) } }
     }
 
     @Composable
@@ -284,7 +284,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                     if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
                     if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {
                         Label("X couldn’t take this", size = 15, color = Color.White, weight = FontWeight.Bold)
-                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.actions.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("tile", shot.tile)) } } }
+                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.account.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("tile", shot.tile)) } } }
                     }
                 }
             } }

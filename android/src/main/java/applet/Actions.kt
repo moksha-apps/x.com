@@ -29,8 +29,9 @@ enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
  * [submit] and [view] act on the page the website shows now, so call them inside [WebPage.at].
  */
 class Actions(val session: Session, private val account: Account, val web: WebPage, val feeds: Feeds,
-              private val journal: Journal, val scope: CoroutineScope, val tell: (String, String?, () -> Unit) -> Unit,
+              private val journal: Journal, val tell: (String, String?, () -> Unit) -> Unit,
               private val check: (Post) -> Unit) {
+    private val scope get() = account.scope
     private class Wish(var on: Boolean, var job: Job?) { val done = mutableListOf<Pair<Boolean, (Outcome) -> Unit>>() }
     private val wishes = HashMap<String, Wish>()
 
@@ -104,7 +105,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                     held = next
                 }
             } finally {
-                wishes.remove(key)
+                if (wishes[key] === wish) wishes.remove(key)
                 busy(false)
             }
             if (result == Outcome.FAILED || result == Outcome.UNSURE) failed(result, held)

@@ -21,9 +21,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/** Plays one video at a time, muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
+/** Plays one video at a time while that is [allowed], muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
 @Stable
-class Playback(private val context: Context) {
+class Playback(private val context: Context, private val allowed: () -> Boolean) {
     /** What has the screen: the post of a video in a list, or the post and the number of the one in the player. */
     var current by mutableStateOf("")
         private set
@@ -62,7 +62,7 @@ class Playback(private val context: Context) {
     private fun spot(id: String) = if ('/' in id) id else "$id/0"
 
     fun want(id: String, loop: Boolean = true) {
-        if (id == current && !failed) return
+        if (id == current && !failed || !allowed()) return
         stop()
         loops = loop
         going = true
@@ -92,7 +92,7 @@ class Playback(private val context: Context) {
     }
 
     fun play() {
-        if (current.isEmpty()) return
+        if (current.isEmpty() || !allowed()) return
         going = true
         player?.let { if (ready) runCatching { it.start(); pace(it) } }
         hear()

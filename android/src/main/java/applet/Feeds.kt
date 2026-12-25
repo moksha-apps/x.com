@@ -42,7 +42,7 @@ class Listing(val key: String) {
 class Info(val key: String) { var value by mutableStateOf<JSONObject?>(null) }
 
 /** Reads the website's lists into memory. A list is followed for as long as the applet runs, or until [forget]. */
-class Feeds(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
+class Feeds(private val session: Session, private val account: Account) {
     private val listings = HashMap<String, Listing>()
     private val watches = HashMap<String, Job>()
     private val infos = HashMap<String, Info>()
@@ -81,7 +81,7 @@ class Feeds(private val session: Session, private val account: Account, private 
     }
 
     fun follow(key: String): Listing = listings.getOrPut(key) {
-        Listing(key).also { listing -> if (key.startsWith("home:")) home.add(listing); watches[key] = scope.launch { watch(listing) } }
+        Listing(key).also { listing -> if (key.startsWith("home:")) home.add(listing); watches[key] = account.scope.launch { watch(listing) } }
     }
 
     fun forget(key: String) {
@@ -90,7 +90,7 @@ class Feeds(private val session: Session, private val account: Account, private 
     }
 
     /** A record published with `info(key, …)` on the page. Followed until [drop]. */
-    fun info(key: String): Info = infos.getOrPut(key) { Info(key).also { info -> watches["info $key"] = scope.launch { watch(info) } } }
+    fun info(key: String): Info = infos.getOrPut(key) { Info(key).also { info -> watches["info $key"] = account.scope.launch { watch(info) } } }
 
     fun drop(key: String) {
         watches.remove("info $key")?.cancel()

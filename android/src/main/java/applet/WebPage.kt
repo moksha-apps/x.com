@@ -14,18 +14,24 @@ import kotlinx.coroutines.sync.withLock
  * A screen says where it wants the page with [want] and does not wait. An action borrows the page with [at],
  * and the page then returns to where the screen wants it. One lock keeps moves and actions from crossing.
  */
-class WebPage(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
+class WebPage(private val session: Session, private val account: Account, private val life: CoroutineScope) {
     lateinit var actions: Actions
     private val lane = Mutex()
+
+    private suspend inline fun <T> alone(work: () -> T): T = lane.withLock {
+        account.borrowed = true
+        try { work() } finally { account.borrowed = false }
+    }
+
     private val wanted = MutableStateFlow(Site.forYou)
     private var tab = ""
     /** The website's own back entries, oldest first. */
     private val trail = ArrayDeque(listOf(Site.forYou.path))
 
     fun start() {
-        scope.launch {
+        life.launch {
             combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged()) { place, proven -> place to proven }.collect { (place, proven) ->
-                if (proven) lane.withLock { if (wanted.value == place && !account.visiting) go(place) }
+                if (proven) alone { if (wanted.value == place && !account.visiting) go(place) }
             }
         }
     }
@@ -39,7 +45,7 @@ class WebPage(private val session: Session, private val account: Account, privat
      * Reads [place] again from the start, after a failure or a change. X writes a page that is loaded directly into its
      * document, where no reply can be read. So a light page is loaded, which clears what X kept, and X moves on from there.
      */
-    suspend fun again(place: Place) = lane.withLock {
+    suspend fun again(place: Place) = alone {
         account.moving = true
         try { recover("/settings") } finally { account.moving = false }
         // X hears of a move only once it has drawn itself, as the account proof shows.
@@ -47,9 +53,13 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
-    suspend fun <T> at(place: Place, work: suspend () -> T): T? = lane.withLock {
-        try { if (go(place)) work() else null }
-        finally { if (wanted.value != place) scope.launch { lane.withLock { if (!account.visiting) go(wanted.value) } } }
+    suspend fun <T> at(place: Place, work: suspend () -> T): T? = alone {
+        try {
+            val there = go(place)
+            // The account can have changed while this waited or on the way.
+            currentCoroutineContext().ensureActive()
+            if (there) work() else null
+        } finally { if (wanted.value != place) life.launch { alone { if (!account.visiting) go(wanted.value) } } }
     }
 
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
@@ -93,7 +103,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** Shows the real website at [place] until the reader closes it. [ready] can bring the page further first. */
-    suspend fun reveal(place: Place, title: String, palette: Palette, ready: (suspend () -> Unit)? = null): Boolean = lane.withLock {
+    suspend fun reveal(place: Place, title: String, palette: Palette, ready: (suspend () -> Unit)? = null): Boolean = alone {
         if (place.path != trail.last() && !move(place.path)) return false
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
@@ -117,8 +127,8 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     /** The reader may have gone anywhere on the website, so its place is taken as unknown. */
     fun returned() {
-        scope.launch {
-            lane.withLock {
+        life.launch {
+            alone {
                 lost()
                 go(wanted.value)
             }

@@ -27,14 +27,24 @@ enum class Phase { STARTING, SIGN_IN, READY, STUCK }
  * Every move of the website ends the proof. [proof] is 0 without one and a new number with each fresh one, so
  * whatever reads private data collects it and starts again on each number.
  */
-class Account(private val session: Session, private val scope: CoroutineScope, private val signedIn: suspend () -> Unit, private val changed: () -> Unit) {
+class Account(private val app: App, private val session: Session, private val life: CoroutineScope) {
     var phase by mutableStateOf(Phase.STARTING)
         private set
     var self by mutableStateOf<Self?>(null)
         private set
-    /** Private rows are hidden: the reader was away, or on the website, and may have changed account there. */
+    /** Private rows are hidden: the reader may have changed account, or X's page can't say who is signed in. */
     var covered by mutableStateOf(false)
         private set
+    /** The person is known and their rows may be seen and used. */
+    val shown get() = phase == Phase.READY && !covered
+
+    /**
+     * Everything done for the person who is signed in runs here. It ends with them, so what they tapped can neither be
+     * sent nor stored, nor told to the next person, who starts with a new one.
+     */
+    var scope = fresh()
+        private set
+    private fun fresh() = CoroutineScope(life.coroutineContext + SupervisorJob(life.coroutineContext[Job]))
     private val current = MutableStateFlow(0L)
     val proof: StateFlow<Long> = current.asStateFlow()
     private var count = 0L
@@ -44,36 +54,45 @@ class Account(private val session: Session, private val scope: CoroutineScope, p
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false
 
+    /** An action has the page, and X may go elsewhere by itself, as it does once a post is sent. */
+    var borrowed = false
+
     /** The reader is on the website itself, where nothing can be proven until they come back. */
     var visiting = false
 
     fun start() {
         // This watch says nothing about the person. While it is open the host also reports moves the website makes.
-        scope.launch {
+        life.launch {
             session.observe(Query(PRIMARY, "session", emptyMap(), "memory", emptyList(), "memory"), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
                 watch.states.collectLatest { state ->
                     if (state !is FeedState.Rows) return@collectLatest
                     when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {
-                        "ready" -> { if (phase == Phase.SIGN_IN) signedIn(); prove() }
-                        "signin" -> { forget(); phase = Phase.SIGN_IN }
+                        "ready" -> { if (phase == Phase.SIGN_IN) app.closeWebsite(); prove() }
+                        "signin" -> { forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false }
+                        "pending" -> lost()
                     }
                 }
             }
         }
-        scope.launch {
+        life.launch {
             delay(20_000)
             if (phase == Phase.STARTING) phase = Phase.STUCK
         }
+        // Rows stay through a move of the applet's own, but not for long.
+        life.launch { proof.collectLatest { if (it == 0L && shown) { delay(5_000); if (shown) cover() } } }
     }
 
     fun cover() {
         covered = true
         current.value = 0
+        app.playback.stop()
     }
 
     fun lost() {
         current.value = 0
-        if (!moving && !visiting && phase == Phase.READY) scope.launch { prove() }
+        if (visiting || phase != Phase.READY) return
+        if (!moving && !borrowed) cover()
+        if (!moving) life.launch { prove() }
     }
 
     /** Proves the account again and returns whether it is still the same person. */
@@ -89,23 +108,24 @@ class Account(private val session: Session, private val scope: CoroutineScope, p
             null
         }
         if (found == null) {
-            if (phase == Phase.READY && !visiting) phase = Phase.STUCK
+            if (phase == Phase.READY && !visiting) { cover(); phase = Phase.STUCK }
             return false
         }
-        val before = self
-        if (before != null && before.id != found.id) forget()
+        val before = self?.id
+        if (before != null && before != found.id) forget()
         self = found
+        if (before != found.id) app.welcome(found)
         phase = Phase.READY
         covered = false
         current.value = ++count
-        before == null || before.id == found.id
+        before == null || before == found.id
     }
 
     /** Reads the profile line once, then keeps it current until the proof ends. */
     private suspend fun read(): Self? {
         profile?.cancel()
         val first = CompletableDeferred<Self?>()
-        profile = scope.launch {
+        profile = life.launch {
             try {
                 session.observe(Query(PRIMARY, "self", emptyMap(), "account", emptyList(), "private"), Bounds(0, 1)) { self(JSONObject(it)) }.use { watch ->
                     watch.states.collect { state ->
@@ -130,15 +150,17 @@ class Account(private val session: Session, private val scope: CoroutineScope, p
     }
 
     fun retry() {
+        // It stays covered until the proof is in.
         phase = if (self == null) Phase.STARTING else Phase.READY
-        scope.launch { prove() }
+        life.launch { prove() }
     }
 
     /** Someone else is signed in, or nobody. Nothing of the last person may stay. */
     private fun forget() {
         current.value = 0
-        profile?.cancel()
-        if (self != null) changed()
+        scope.cancel()
+        scope = fresh()
+        if (self != null) app.forget()
         self = null
     }
 }

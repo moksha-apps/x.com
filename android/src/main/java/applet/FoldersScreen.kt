@@ -64,12 +64,11 @@ class FoldersScreen : Screen {
 
 @Composable
 fun ColorSheet(app: App, library: Library, folder: Folder) {
-    val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf("") }
     SheetTitle("Folder color")
     for ((name, color) in tints) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(folder.color == name, role = Role.RadioButton) {
-            scope.launch { problem = said { library.edit(folder, color = name) }; if (problem.isEmpty()) app.hide() }
+            app.scope.launch { problem = said { library.edit(folder, color = name) }; if (problem.isEmpty()) app.hide() }
         }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Folder, color ?: colors.strong)
             Label(name.ifEmpty { "none" }.replaceFirstChar { it.uppercase() }, Modifier.padding(start = 16.dp).weight(1f), 16, colors.text)
