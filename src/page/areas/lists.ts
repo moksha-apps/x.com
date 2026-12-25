@@ -180,7 +180,7 @@ const placeCover: Command<Call & { form: string; file: string }> = ({ document }
   };
 };
 
-/** Fills X's form and saves it. A new List's number is told as `made`. */
+/** Fills X's form and saves it. A new List's number is told as `made`, with the write it came from. */
 const saveList: Command<Call & { form: string; name: string; text: string; private: boolean; cover: boolean }> = ({ document }, args) => {
   const [name, text] = [document.querySelector<HTMLInputElement>(NAME), document.querySelector<HTMLTextAreaElement>(TEXT)];
   if (formOf(document.location.pathname) !== args.form || !name || !text) throw new Error("The form is not open");
@@ -199,7 +199,12 @@ const saveList: Command<Call & { form: string; name: string; text: string; priva
       if (name.value !== args.name || text.value !== args.text || checked(document) !== args.private) return false;
       begin({
         ...pick(args), by: args.form === "new" ? "/ListCreate" : "/listEditSlotUpdateMutation", names: sent => sent.name === args.name && (args.form === "new" || sent.listId === args.form),
-        proof: data => (args.form === "new" ? data?.list_create_v2 : data?.list_update_v2)?.name === args.name,
+        proof: data => {
+          const saved = args.form === "new" ? data?.list_create_v2 : data?.list_update_v2;
+          if (saved?.name !== args.name) return false;
+          if (args.form === "new") made(saved.id, args.target);
+          return true;
+        },
       });
       return true;
     },
@@ -209,10 +214,10 @@ const saveList: Command<Call & { form: string; name: string; text: string; priva
   };
 };
 
-function made(data: Json) {
+function made(name: unknown, by: string) {
   try {
-    const id = /^List:(\d{1,20})$/.exec(atob(data.list_create_v2?.id ?? ""))?.[1];
-    if (id) info("made", { id, at: Date.now() });
+    const id = /^List:(\d{1,20})$/.exec(atob(String(name ?? "")))?.[1];
+    if (id) info("made", { id, by, at: Date.now() });
   } catch { /* The reader still finds the new List among their own. */ }
 }
 
@@ -258,7 +263,6 @@ export const lists: Area = {
   },
   values: {
     ListByIdQuery: about,
-    ListCreate: made,
     listAddMemberSlotQuery: (data, response) => {
       const [user, found] = [variable(response, "userId"), memberships(data)];
       if (!user || !found) return;

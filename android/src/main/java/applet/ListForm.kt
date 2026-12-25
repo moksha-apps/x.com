@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.FileFailure
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.UUID
 
@@ -149,9 +151,10 @@ class ListForm(private val about: Roster?) : Screen {
         terms = Terms(terms.name.trim(), terms.text.trim(), terms.hidden)
         saving = true
         app.scope.launch {
+            val target = "list save $form" + if (about == null) " ${UUID.randomUUID()}" else ""
             val args = JSONObject().put("form", form).put("name", terms.name).put("text", terms.text).put("private", terms.hidden).put("cover", cover != null)
             // X leaves its form by itself once it is saved.
-            val result = live.web.at(place) { live.actions.submit("saveList", "list save $form" + if (about == null) " ${UUID.randomUUID()}" else "", args).also { live.web.lost() } } ?: Outcome.FAILED
+            val result = live.web.at(place) { live.actions.submit("saveList", target, args).also { live.web.lost() } } ?: Outcome.FAILED
             saving = false
             if (result == Outcome.FAILED) return@launch app.tell(if (about == null) "Couldn’t create your List" else "Couldn’t save your List")
             live.rolls.changes++
@@ -159,7 +162,10 @@ class ListForm(private val about: Roster?) : Screen {
             if (result == Outcome.UNSURE) app.tell("Not confirmed by X", "Check on X") { app.reveal(Site.lists(live.account.self?.handle ?: return@tell), "Lists") }
             else first = terms
             leave(app)
-            if (result == Outcome.DONE && about == null) live.feeds.info("made").value?.optString("id")?.takeIf { it.isNotEmpty() }?.let { id ->
+            if (result != Outcome.DONE || about != null) return@launch
+            // The number is that of this very List, or none, and the reader then finds it among their own.
+            val made = live.feeds.info("made")
+            withTimeoutOrNull(1_500) { snapshotFlow { made.value }.first { it?.optString("by") == target } }?.optString("id")?.let { id ->
                 live.feeds.drop("made")
                 // X fills in a List it has just made without asking for it, so its page has nothing to read until it is loaded again.
                 live.feeds.follow(Site.list(id, "/members", "members").list).run { known = true; more = false }

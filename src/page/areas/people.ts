@@ -1,4 +1,4 @@
-import type { Command, NetResponse, PageRuntime } from "@moksha/page";
+import type { Command, NetResponse, PageRuntime, Step } from "@moksha/page";
 import { pick, variable, type Area, type Call, type Json } from "../area.ts";
 import { approach } from "../dom.ts";
 import { begin, settled } from "../evidence.ts";
