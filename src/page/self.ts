@@ -8,7 +8,7 @@ const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
 let last = "";
 
-const count = (value: unknown) => (typeof value === "number" && value > 0 ? value : 0);
+const count = (value: unknown, held = 0) => (typeof value === "number" && value >= 0 ? value : held);
 
 export function publishSelf(runtime: PageRuntime | null = page) {
   page = runtime;
@@ -35,8 +35,8 @@ export function setSelf(result: any) {
   if (!current || result.rest_id !== current.id) return;
   profile.name = String(result.core?.name ?? "").slice(0, 80);
   profile.avatar = String(result.avatar?.image_url || profile.avatar);
-  profile.following = count(result.relationship_counts?.following);
-  profile.followers = count(result.relationship_counts?.followers);
+  profile.following = count(result.relationship_counts?.following, profile.following);
+  profile.followers = count(result.relationship_counts?.followers, profile.followers);
   publishSelf();
 }
 

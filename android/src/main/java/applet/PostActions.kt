@@ -59,13 +59,14 @@ fun App.audience(post: Post, who: String, from: Place) {
 fun App.vote(post: Post, choice: Int, from: Place) {
     val live = live ?: return
     val mark = live.feeds.mark(post)
-    if (mark.vote > 0) return
+    if (mark.vote != 0) return
     mark.vote = choice
     mark.busy += "votePoll"
     live.account.scope.launch {
         val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
         mark.busy -= "votePoll"
-        if (result != Outcome.DONE) { mark.vote = 0; explain(result, post, "send your vote") }
+        // Without an answer the poll stays shut here until X shows the vote, since it may be in.
+        if (result != Outcome.DONE) { mark.vote = if (result == Outcome.UNSURE) -1 else 0; explain(result, post, "send your vote") }
     }
 }
 

@@ -160,8 +160,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
         val owner = account.self?.id ?: return Outcome.FAILED
         recalled?.join()
-        // The reader asks for the same thing again, so the earlier one is no longer waited for.
-        held[target]?.let { if (!clear(owner, it)) return Outcome.FAILED }
+        // The reader asks for the same thing again, so the earlier one is no longer waited for. What cannot be taken back is not asked twice.
+        held[target]?.let { if (command in ONCE) return Outcome.UNSURE; if (!clear(owner, it)) return Outcome.FAILED }
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
@@ -170,13 +170,25 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         if (outcome == Outcome.UNSURE) {
             held[target] = identity
             journal.told(owner, identity)
-            while (held.size > HELD_MAX) if (!clear(owner, held.values.first())) break
+            trim(owner)
         } else if (outcome == Outcome.FAILED || confirmed()) clear(owner, identity)
         return outcome
     }
 
+    /**
+     * Keeps the record short, oldest first. A setting is read from X before it is pressed again, so its old answer is
+     * not needed. Something new is only no longer followed here, and Moksha still has it as unanswered.
+     */
+    private suspend fun trim(owner: String) {
+        for (old in held.values.filter { it.command !in ONCE }.dropLast(HELD_MAX)) {
+            if (NEW.containsMatchIn(old.target)) { held.remove(old.target); journal.close(owner, old) }
+            else if (!clear(owner, old)) return
+        }
+    }
+
     private suspend fun perform(identity: Submission, args: JSONObject): String {
-        val leaves = identity.command in LEAVING
+        // Of all that is done in Chat, only deleting a conversation leaves its page.
+        val leaves = identity.command in LEAVING || args.optString("do") == "row" && args.optString("text") == "Delete conversation"
         if (leaves) account.leaving(30_000)
         return try { session.perform(identity, args, Json).await().status } catch (_: ClientFailure) { "uncertain" }
             finally { if (leaves) account.leaving(2_000) }
@@ -361,7 +373,11 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     private companion object {
         const val HELD_MAX = 40
+        /** What X lets nobody take back. Without an answer it is left to the reader to look at on X. */
+        val ONCE = setOf("votePoll")
+        /** The target of something new ends with a name of its own. */
+        val NEW = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
         /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
-        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "chat", "selectTab", "showExplain", "openReport")
+        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport")
     }
 }

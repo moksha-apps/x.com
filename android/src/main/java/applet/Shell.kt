@@ -39,7 +39,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             else -> Proven(live.account) { Signed(app, live) }
         }
         // A message can quote someone, so it needs somebody who may read it.
-        if (live != null && !app.ended && !live.account.covered) ToastHost(app)
+        if (live != null && !app.ended && !live.account.covered && !live.account.resting) ToastHost(app)
     }
 }
 

@@ -38,7 +38,11 @@ class Account(private val app: App, private val session: Session, private val li
     var covered by mutableStateOf(false)
         private set
     /** The person is known and their rows may be seen and used. */
-    val shown get() = phase == Phase.READY && !covered
+    val shown get() = phase == Phase.READY && !covered && !resting
+
+    /** X moved its page by itself, as an action was expected to make it do. The rows stay to look at, but nobody can use them before the next proof. */
+    var resting by mutableStateOf(false)
+        private set
 
     /**
      * Everything done for the person who is signed in runs here. It ends with them, so what they tapped can neither be
@@ -84,19 +88,22 @@ class Account(private val app: App, private val session: Session, private val li
             if (phase == Phase.STARTING) phase = Phase.STUCK
         }
         // Rows stay through a move of the applet's own, but not for long.
-        life.launch { proof.collectLatest { if (it == 0L && shown) { delay(5_000); if (shown) cover() } } }
+        life.launch { proof.collectLatest { if (it == 0L && phase == Phase.READY && !covered) { delay(if (resting) 2_000 else 5_000); if (phase == Phase.READY) cover() } } }
     }
 
     fun cover() {
         covered = true
+        resting = false
         current.value = 0
         app.playback.stop()
     }
 
     fun lost() {
+        if (!moving && !visiting && phase == Phase.READY && !covered) {
+            if (SystemClock.elapsedRealtime() > expected) cover() else { resting = true; app.playback.stop() }
+        }
         current.value = 0
         if (visiting || phase != Phase.READY) return
-        if (!moving && SystemClock.elapsedRealtime() > expected) cover()
         if (!moving) life.launch { prove() }
     }
 
@@ -122,6 +129,7 @@ class Account(private val app: App, private val session: Session, private val li
         if (before != found.id) app.welcome(found)
         phase = Phase.READY
         covered = false
+        resting = false
         current.value = ++count
         before == null || before == found.id
     }
@@ -174,6 +182,7 @@ class Account(private val app: App, private val session: Session, private val li
         // The lists were followed in the scope that just ended, also before anybody was known.
         if (self != null) app.forget() else app.live?.feeds?.clear()
         expected = 0
+        resting = false
         self = null
     }
 }

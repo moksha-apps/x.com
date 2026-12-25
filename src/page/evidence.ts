@@ -57,6 +57,9 @@ function asked(attempt: Attempt, address: string): boolean {
   return ORIGINS.has(origin) && [attempt.by].flat().includes(pathname.replace(/^(\/i\/api)?(\/graphql\/[\w-]+(?=\/\w+$))?/, ""));
 }
 
+/** X did nothing: its answer holds no result at all. */
+const nothing = (data: unknown): boolean => !data || (typeof data === "object" && Object.values(data).every(nothing));
+
 /** Records an answer only when it is to the same request, names the same thing and was sent after the click. */
 export function settle(response: NetResponse) {
   const attempt = active;
@@ -64,7 +67,8 @@ export function settle(response: NetResponse) {
   if (response.sentAt === undefined || response.sentAt < attempt.startedAt) return;
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
-  const refused = Array.isArray(reply?.errors) && reply.errors.length > 0;
+  // An error about another field can come with a result, which then has to prove itself.
+  const refused = Array.isArray(reply?.errors) && reply.errors.length > 0 && nothing(reply.data);
   const accepted = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
   if (!accepted && !refused && response.status !== 403) return;
   active = null;
