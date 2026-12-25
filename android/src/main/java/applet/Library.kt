@@ -39,6 +39,7 @@ class Library(private val session: Session, private val account: Account) {
     /** Grows with every change, so whatever shows local data reads it again. */
     var version by mutableIntStateOf(0)
         private set
+    /** Whose namespace is open, and where it is. Both are set only once it is known to belong to this account. */
     private var owner = ""
     private var base = ""
     private var railSize = 0
@@ -48,17 +49,18 @@ class Library(private val session: Session, private val account: Account) {
         val self = account.self ?: return@withLock
         if (owner == self.id && shelf == Shelf.READY) return@withLock
         shelf = Shelf.LOADING
-        owner = self.id
         shelf = try {
             val stored = session.get(SPACES, ownerKey(self.id), Json)
             val space = stored?.value?.getString("space") ?: "x:${self.handle.lowercase()}"
-            base = "/v1/namespaces/$space"
-            val there = request("GET", "", missing = "NAMESPACE_NOT_FOUND") != null
+            val at = "/v1/namespaces/$space"
+            val there = ask(self.id, "GET", at, missing = "NAMESPACE_NOT_FOUND") != null
             if (stored == null && there) Shelf.FOREIGN
             else {
                 if (stored == null) session.put(SPACES, ownerKey(self.id), JSONObject().put("space", space), null, Json)
-                if (!there) request("PUT", "", JSONObject().put("label", "X"))
-                rail()
+                if (!there) ask(self.id, "PUT", at, JSONObject().put("label", "X"))
+                show(ask(self.id, "GET", at)!!)
+                owner = self.id
+                base = at
                 Shelf.READY
             }
         } catch (_: LibraryError) { Shelf.FAILED } catch (_: ClientFailure) { Shelf.FAILED }
@@ -157,21 +159,25 @@ class Library(private val session: Session, private val account: Account) {
     }
 
     private suspend fun changed() {
-        rail()
+        show(request("GET", "")!!)
         version++
     }
 
-    private suspend fun rail() {
-        val body = request("GET", "")!!
+    private fun show(body: JSONObject) {
         railSize = body.toString().toByteArray().size
         folders = body.getJSONArray("folders").objects().map(::folder)
     }
 
-    /** Null only when the service says [missing]. Everything else that is not a success is thrown. */
+    /** Reaches only a namespace that [open] found to be this account's own. */
     private suspend fun request(method: String, path: String, body: JSONObject? = null, missing: String = ""): JSONObject? {
-        val asker = owner
-        if (asker.isEmpty() || account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
-        val reply = session.call("library", "request", JSONObject().put("method", method).put("path", base + path).put("body", body), Json, Json, 30_000)
+        if (shelf != Shelf.READY) throw LibraryError("NOT_OPEN")
+        return ask(owner, method, base + path, body, missing)
+    }
+
+    /** Null only when the service says [missing]. Everything else that is not a success is thrown. */
+    private suspend fun ask(asker: String, method: String, path: String, body: JSONObject? = null, missing: String = ""): JSONObject? {
+        if (account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
+        val reply = session.call("library", "request", JSONObject().put("method", method).put("path", path).put("body", body), Json, Json, 30_000)
         if (account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
         val status = reply.getInt("status")
         val answer = reply.optJSONObject("body")

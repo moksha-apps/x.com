@@ -89,10 +89,10 @@ private fun SavedRow(app: App, live: Live, item: Saved) {
             Icon(Icons.Note, colors.quiet, Modifier.padding(top = 1.dp), 18.dp, "Note")
             Label(item.note, Modifier.padding(start = 12.dp), 15, colors.text)
         }
-        val left = live.bookmarks.unfinished[item.post.id]
+        val left = live.bookmarks.left(item.post.id)
         val mark = remember(item.post.id, live) { live.feeds.mark(item.post) }
-        if (left != null && left.onX) Left(live, left)
-        else if (mark.known && !mark.saved && mark.busy.isEmpty()) Step("No longer bookmarked on X.") {
+        if (left != null) Left(live, left)
+        else if (mark.known && !mark.saved && mark.busy.isEmpty() && !live.bookmarks.busy(item.post.id)) Step("No longer bookmarked on X.") {
             Pill("Save on X", quiet = true) { app.save(shown, Site.bookmarks) }
             Pill("Remove local copy", Modifier.padding(start = 8.dp), quiet = true) { live.bookmarks.removeCopy(item) }
         }
@@ -100,10 +100,14 @@ private fun SavedRow(app: App, live: Live, item: Saved) {
     }
 }
 
-/** What X has done and this phone has not. */
+/** What X has done and this phone has not, or what X never confirmed. */
 @Composable
-fun Left(live: Live, choice: Choice) = Step(if (choice.remove) "Removed on X, still in your folders." else "Saved on X. Folder not confirmed.") {
-    Pill(if (choice.remove) "Finish removal" else "Finish filing", quiet = true) { if (choice.remove) live.bookmarks.finishRemoval(choice) else live.bookmarks.finish(choice, Site.bookmarks) }
+fun Left(live: Live, choice: Choice) = Step(when {
+    choice.remove -> if (choice.onX) "Removed on X, still in your folders." else "Removal not confirmed by X."
+    else -> if (choice.onX) "Saved on X. Folder not confirmed." else "Not confirmed by X. Your folder choice is kept."
+}) {
+    Pill(if (!choice.onX) "Check again" else if (choice.remove) "Finish removal" else "Finish filing", quiet = true) { if (choice.remove) live.bookmarks.finishRemoval(choice) else live.bookmarks.finish(choice, Site.bookmarks) }
+    if (!choice.onX) Pill(if (choice.remove) "Keep it" else "Discard", Modifier.padding(start = 8.dp), quiet = true) { live.bookmarks.drop(choice) }
 }
 
 @Composable

@@ -2,10 +2,10 @@ import type { Step } from "@moksha/page";
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
-/** The website's own page for a post: the one status link an article holds outside a quoted post. An edited post links its history instead. */
+/** The website's own page for a post: the one status link an article holds outside a quoted post, whose box is itself a link. An edited post links its history instead. */
 function own(article: Element): string {
   for (const link of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
-    if (link.closest("article") !== article) continue;
+    if (link.closest("article") !== article || link.closest('[role="link"]')) continue;
     const id = /^\/\w+\/status\/(\d{1,20})(?:\/history)?$/.exec(link.getAttribute("href") ?? "")?.[1];
     if (id) return id;
   }

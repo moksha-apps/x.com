@@ -70,10 +70,10 @@ class HistoryScreen : Screen {
         list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight))
     }
 
-    /** A post that never reached its folder is in none of them, so it is offered here. */
+    /** A post that never reached its folder is in none of them, so what is left to do is offered here. */
     @Composable
     private fun Unfinished(app: App, live: Live) {
-        val left = live.bookmarks.unfinished.values.firstOrNull { it.onX } ?: return
+        val left = live.bookmarks.left ?: return
         Column(Modifier.clickable { app.open(PostScreen(left.post.id, left.post.author.handle, null)) }.padding(bottom = 4.dp)) {
             Label(listOf("@${left.post.author.handle}", left.post.text.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString("  "), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), 14, colors.text, lines = 1)
             Left(live, left)
