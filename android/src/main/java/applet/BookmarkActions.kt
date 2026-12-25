@@ -213,7 +213,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     private fun choice(json: JSONObject): Choice {
         val folders = json.getJSONArray("folders")
-        return Choice(json.getJSONObject("snapshot"), List(folders.length()) { folders.getString(it) }, json.getString("note"),
+        return Choice(Library.open(json.getJSONObject("snapshot")), List(folders.length()) { folders.getString(it) }, json.getString("note"),
             if (json.isNull("seen")) null else json.getLong("seen"), json.getBoolean("remove"), json.getBoolean("onX"), if (json.isNull("at")) null else json.getLong("at"))
     }
 
