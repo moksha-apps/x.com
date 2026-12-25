@@ -84,6 +84,9 @@ class ComposerScreen(val draft: Draft) : Screen {
             (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.other(it.id, draft) }?.let(draft::fill)
         }
         LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done) live.drafts.keep(draft, Stage.OPEN) } }
+        // Sent right after a start, the page is gone before the keyboard it asked for comes up.
+        val keys = LocalSoftwareKeyboardController.current
+        DisposableEffect(keys) { onDispose { keys?.hide() } }
         LaunchedEffect(asking) { if (asking) { asking = false; focus.clearFocus(); leaving(app, live) } }
         Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().navigationBarsPadding().imePadding()) {
             when (panel) {
