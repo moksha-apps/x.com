@@ -1,5 +1,6 @@
 package applet
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,8 @@ class Account(private val app: App, private val session: Session, private val li
     val proof: StateFlow<Long> = current.asStateFlow()
     private var count = 0L
     private val proving = Mutex()
+    /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
+    private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
     private var profile: Job? = null
 
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
@@ -145,7 +148,10 @@ class Account(private val app: App, private val session: Session, private val li
         val value = record.optJSONObject("value") ?: return null
         val id = value.optString("id")
         if (id.isEmpty()) return null
-        return Self(id, value.optString("handle"), value.optString("name").ifEmpty { value.optString("handle") }, value.optString("avatar"),
+        val key = ownerKey(id)
+        val name = value.optString("name").ifEmpty { names.getString(key, "").orEmpty() }
+        if (name.isNotEmpty() && name != names.getString(key, "")) names.edit().putString(key, name).apply()
+        return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar"),
             value.optLong("following"), value.optLong("followers"), value.optInt("notifications"), value.optInt("messages"))
     }
 
