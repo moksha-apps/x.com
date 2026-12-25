@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -177,34 +178,36 @@ private fun Gallery(app: App, post: Post, modifier: Modifier, start: Dp) {
     val shape = RoundedCornerShape(12.dp)
     val first = post.media[0]
     val ratio = if (first.width > 0 && first.height > 0) first.width.toFloat() / first.height else 1.5f
-    Box(modifier) {
-        if (post.media.size == 1) BoxWithConstraints {
-            val width = constraints.maxWidth
-            val spot = remember { Spot() }
-            Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)).spot(spot).clip(shape).border(1.dp, colors.divider, shape)
-                .then(if (veiled) Modifier else Modifier.clickable(onClickLabel = "Open") { app.media(post, 0, spot.bounds) })) {
-                Picture(first.image, width, Modifier.fillMaxSize(), label = first.alt.ifEmpty { if (first.type == "photo") "Photo" else "Video" })
-                if (first.type != "photo" && !veiled) Video(app, post, first)
-                else if (first.alt.isNotEmpty() && !veiled) AltTag(app, first.alt, Modifier.align(Alignment.BottomStart))
-            }
-        } else Row(Modifier.bleed(start, 12.dp).nestedScroll(Kept).horizontalScroll(rememberScrollState()).padding(start = start, end = 12.dp), Arrangement.spacedBy(4.dp)) {
-            val height = if (ratio >= 1.2f) 224.dp else if (ratio >= .9f) 248.dp else 288.dp
-            post.media.forEachIndexed { index, media ->
-                val shape = RoundedCornerShape(8.dp)
-                val width = height * (if (media.height > 0) media.width.toFloat() / media.height else 1f).coerceIn(.68f, 1.2f)
-                val spot = remember { Spot() }
-                Box(Modifier.size(width, height).spot(spot).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, index, spot.bounds) }) {
-                    Picture(media.image, with(LocalDensity.current) { width.roundToPx() }, Modifier.fillMaxSize(), label = media.alt.ifEmpty { "Photo ${index + 1} of ${post.media.size}" })
-                    if (media.type != "photo") Icon(Icons.Play, Color.White, Modifier.align(Alignment.Center).background(colors.accent, CircleShape).padding(12.dp), 28.dp, "Video")
-                    else if (media.alt.isNotEmpty()) AltTag(app, media.alt, Modifier.align(Alignment.BottomStart))
-                }
-            }
+    val tall = if (ratio >= 1.2f) 224.dp else if (ratio >= .9f) 248.dp else 288.dp
+    // The pictures are not drawn at all until the reader asks for them. The warning takes the room they will need.
+    if (veiled) return Veil(modifier.then(if (post.media.size == 1) Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)) else Modifier.fillMaxWidth().height(tall)).clip(shape)) { veiled = false }
+    if (post.media.size == 1) BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val spot = remember { Spot() }
+        Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.75f, 2.6f)).spot(spot).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, 0, spot.bounds) }) {
+            Picture(first.image, width, Modifier.fillMaxSize(), label = first.alt.ifEmpty { if (first.type == "photo") "Photo" else "Video" })
+            if (first.type != "photo") Video(app, post, first)
+            else if (first.alt.isNotEmpty()) AltTag(app, first.alt, Modifier.align(Alignment.BottomStart))
         }
-        if (veiled) Column(Modifier.matchParentSize().clip(shape).background(colors.field).padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Label("Content warning: sensitive content", Modifier.padding(bottom = 12.dp), 15, colors.strong, FontWeight.Bold)
-            Pill("Show", quiet = true) { veiled = false }
+    } else Row(modifier.bleed(start, 12.dp).nestedScroll(Kept).horizontalScroll(rememberScrollState()).padding(start = start, end = 12.dp), Arrangement.spacedBy(4.dp)) {
+        post.media.forEachIndexed { index, media ->
+            val shape = RoundedCornerShape(8.dp)
+            val width = tall * (if (media.height > 0) media.width.toFloat() / media.height else 1f).coerceIn(.68f, 1.2f)
+            val spot = remember { Spot() }
+            Box(Modifier.size(width, tall).spot(spot).clip(shape).border(1.dp, colors.divider, shape).clickable(onClickLabel = "Open") { app.media(post, index, spot.bounds) }) {
+                Picture(media.image, with(LocalDensity.current) { width.roundToPx() }, Modifier.fillMaxSize(), label = media.alt.ifEmpty { "Photo ${index + 1} of ${post.media.size}" })
+                if (media.type != "photo") Icon(Icons.Play, Color.White, Modifier.align(Alignment.Center).background(colors.accent, CircleShape).padding(12.dp), 28.dp, "Video")
+                else if (media.alt.isNotEmpty()) AltTag(app, media.alt, Modifier.align(Alignment.BottomStart))
+            }
         }
     }
+}
+
+/** Stands where sensitive pictures will be. */
+@Composable
+private fun Veil(modifier: Modifier, show: () -> Unit) = Column(modifier.background(colors.field).padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Label("Content warning: sensitive content", Modifier.padding(bottom = 12.dp), 15, colors.strong, FontWeight.Bold, align = TextAlign.Center)
+    Pill("Show", quiet = true, action = show)
 }
 
 /** A swipe over the pictures stays theirs. What is left of it at the last one does not turn to the next tab. */

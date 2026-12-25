@@ -384,9 +384,10 @@ fun Grid(app: App, live: Live, listing: Listing, scroll: LazyListState, place: P
 private fun RowScope.Square(app: App, shot: Shot, width: Int) {
     val film = shot.media.type != "photo"
     val spot = remember { Spot() }
-    val name = shot.media.alt.ifEmpty { if (film) "Video" else "Photo" }
-    Box(Modifier.weight(1f).aspectRatio(1f).spot(spot).clickable(onClickLabel = "Open") { if (film) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
-        if (shot.post.sensitive) Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Label("Sensitive content", size = 13, color = colors.quiet) }
+    val hidden = shot.post.sensitive
+    val name = if (hidden) "Sensitive content" else shot.media.alt.ifEmpty { if (film) "Video" else "Photo" }
+    Box(Modifier.weight(1f).aspectRatio(1f).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
+        if (hidden) Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Label("Sensitive content", size = 13, color = colors.quiet) }
         else Picture(shot.media.image, width, Modifier.fillMaxSize())
         if (film && shot.media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart).padding(5.dp))
         else if (film) Tag(length(shot.media.ms), Modifier.align(Alignment.BottomStart).padding(5.dp))
