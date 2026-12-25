@@ -102,7 +102,7 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
     private var wanted by mutableStateOf(Wanted.read(words))
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).systemBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val now = wanted
         val text = now.text
         val long = text.length > WORDS_MAX

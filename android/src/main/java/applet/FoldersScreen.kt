@@ -33,7 +33,7 @@ class FoldersScreen : Screen {
     override suspend fun top(app: App) = scroll.animateScrollToItem(0)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val library = live.library
         val scope = rememberCoroutineScope()
         val create = { app.show { NewFolderSheet(app, library) { } } }

@@ -32,7 +32,7 @@ class PeopleSetting(private val blocked: Boolean) : Screen {
     override fun close(live: Live) = live.feeds.forget(place.list)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, sections[0].label)
         val end: @Composable (Author) -> Unit = { author ->
             val bond = remember(author.id, live) { live.feeds.bond(author) }
@@ -60,7 +60,7 @@ class MutedWordsScreen : Screen {
     private fun visit(app: App, place: Place, title: String) { visited = true; app.reveal(place, title) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val info = remember(live, live.account.self?.id) { live.feeds.info("words") }
         val scope = rememberCoroutineScope()
         var late by remember { mutableStateOf(false) }

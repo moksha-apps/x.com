@@ -41,7 +41,7 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
             val said = tabs.value?.optJSONArray("tabs") ?: return@LaunchedEffect
             List(said.length()) { said.getString(it) }.filter { it in all }.takeIf { it.isNotEmpty() }?.let { shown = it }
         }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, author.name) { Tap(Icons.PersonAdd, "Find people to follow") { app.suggestions() } }
             Sections(app, live, pager) { shown.map(all::getValue) }
         }
@@ -62,7 +62,7 @@ class SuggestionsScreen : Screen {
     override fun close(live: Live) { for (circle in circles) live.feeds.forget(circle.place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Follow")
         Sections(app, live, pager) { circles }
     }

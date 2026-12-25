@@ -86,7 +86,7 @@ class TimelinesScreen : Screen {
     private suspend fun shut(live: Live) { live.web.at(HOME) { live.actions.view("showTimelines", "shut home", JSONObject().put("on", false)) } }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val offers = live.feeds.info("offers")
         val tabs = live.feeds.info("tabs").value?.optJSONArray("pins")?.let { pins -> List(pins.length()) { pins.getString(it) } }.orEmpty()
         // The tabs know a new order at once, and X's list of offers only after its page was loaded anew.

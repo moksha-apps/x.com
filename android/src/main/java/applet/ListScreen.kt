@@ -89,7 +89,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
         AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
         // The name moves into the bar once it has left the page.
         val passed by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > height } }
-        Box(Modifier.fillMaxSize().background(colors.page).nestedScroll(pull)) {
+        Box(Modifier.fillMaxSize().nestedScroll(pull)) {
             LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }, scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)) {
                 item("about", "about") { About(app, about, roll, own) }
                 when {
@@ -200,7 +200,7 @@ class RosterPeople(private val about: Roster, opened: Int) : Screen {
     override fun close(live: Live) { for (section in sections) live.feeds.forget(section.place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, about.name) { if (about.owner?.id == live.account.self?.id) Tap(Icons.PersonAdd, "Manage members") { app.open(RosterScreen(about.id, about.name)) } }
         Sections(app, live, pager) { sections }
     }
@@ -224,7 +224,7 @@ class RosterScreen(private val id: String, private val name: String) : Screen {
     override fun close(live: Live) { for (section in sections + listOfNotNull(found)) live.feeds.forget(section.place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         LaunchedEffect(typed) {
             val words = typed.trim()
             if (words.isNotEmpty()) delay(500)

@@ -187,7 +187,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
             if (read < 0) read = changes
             if (own && top && read != changes) { delay(400); read = changes; live.reload(place) }
         }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (own) Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tap(Icons.Back, "Back") { app.back() }
                 SearchBox("", Modifier.padding(horizontal = 4.dp).weight(1f), "Search for Lists") { app.open(SearchScreen(opened = 4)) }
@@ -210,7 +210,7 @@ class ListedScreen(handle: String) : Screen {
     override fun close(live: Live) = live.feeds.forget(place.list)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Lists you’re on")
         Sections(app, live, pager) { listOf(section) }
     }
@@ -227,7 +227,7 @@ class MoreListsScreen : Screen {
     override fun close(live: Live) = live.feeds.forget(place.list)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Suggested Lists")
         Sections(app, live, pager) { listOf(section) }
     }
@@ -246,7 +246,7 @@ class EnlistScreen(private val person: Author) : Screen {
     override fun close(live: Live) = live.feeds.drop("member:${person.id}")
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val info = remember(live) { live.feeds.info("member:${person.id}") }
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }

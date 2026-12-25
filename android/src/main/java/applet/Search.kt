@@ -107,7 +107,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     }
 
     @Composable
-    private fun Typing(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+    private fun Typing(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
         val go = { search(live, typed.text) }

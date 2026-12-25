@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +74,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
     private suspend fun read(url: String, width: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val bytes = fetching.withPermit { fetch(url) } ?: return@withContext null
-        decoding.withPermit { runCatching { decode(bytes, width).asImageBitmap() }.getOrNull() }
+        decoding.withPermit { runCatching { decode(bytes, width).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
     }
 
     private suspend fun fetch(url: String): ByteArray? {
@@ -140,7 +139,9 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
             shown.animateTo(1f, Motion.quick())
         }
     }
-    Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape).background(back)) {
+    Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape)) {
+        // A picture that hides all of its bed is drawn without one.
+        if (!(shown.value == 1f && picture.value?.asAndroidBitmap()?.hasAlpha() == false)) drawRect(back)
         small?.let { if (shown.value < 1f) fill(it, 1f) }
         picture.value?.let { fill(it, shown.value) }
     }

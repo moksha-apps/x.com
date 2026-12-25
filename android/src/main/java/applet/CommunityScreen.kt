@@ -111,7 +111,7 @@ class CommunityScreen(private val id: String) : Screen {
             Column(Modifier.background(colors.page)) { Sections(app, live, pager) { sections } }
             Header(app, about, roll, drag)
             Strip(app, about, roll, status)
-        }, Modifier.fillMaxSize().background(colors.page).clipToBounds()) { parts, limits ->
+        }, Modifier.fillMaxSize().clipToBounds()) { parts, limits ->
             val wide = Constraints.fixedWidth(limits.maxWidth)
             val header = parts[1].measure(wide)
             val strip = parts[2].measure(wide)
@@ -263,7 +263,7 @@ class CommunityPeople(private val about: Community) : Screen {
     override fun close(live: Live) { for (section in sections) live.feeds.forget(section.place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, about.name)
         Sections(app, live, pager) { sections }
     }

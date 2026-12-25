@@ -28,7 +28,7 @@ class EngagementsScreen(post: Post, reposts: Boolean) : Screen {
     override fun close(live: Live) { for (part in parts) live.feeds.forget(part.place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Post activity")
         Sections(app, live, pager) { parts }
     }
@@ -45,7 +45,7 @@ class HiddenScreen(post: Post) : Screen {
     override fun close(live: Live) { live.feeds.forget(place.list) }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Hidden replies")
         Sections(app, live, pager) { parts }
     }

@@ -169,7 +169,7 @@ class ProfileScreen(private val handle: String) : Screen {
             Header(app, live, author, bond, profile, own, gone, drag)
             if (open) Tabs(scope, drag) else Spacer(Modifier)
             Strip(app, live, author, bond, profile, own, status)
-        }, Modifier.fillMaxSize().background(colors.page).nestedScroll(pull).nestedScroll(link)) { parts, limits ->
+        }, Modifier.fillMaxSize().nestedScroll(pull).nestedScroll(link)) { parts, limits ->
             val wide = Constraints.fixedWidth(limits.maxWidth)
             val header = parts[1].measure(wide)
             val tabs = parts[2].measure(wide)

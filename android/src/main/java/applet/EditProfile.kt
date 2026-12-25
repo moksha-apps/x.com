@@ -108,7 +108,7 @@ class EditProfileScreen(private val self: Self) : Screen {
             leaving = false
             app.ask("Discard changes?", "Your profile will stay as it was.", "Discard") { leave(app) }
         }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Word("Cancel", true) { app.back() }
                 Label("Edit profile", Modifier.weight(1f).semantics { heading() }, 17, colors.strong, FontWeight.Bold, 1, TextAlign.Center)

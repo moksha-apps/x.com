@@ -66,7 +66,7 @@ class TalkScreen(override val place: Place) : Screen {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         var height by remember { mutableIntStateOf(0) }
         val room = with(LocalDensity.current) { height.toDp() }
-        Box(Modifier.fillMaxSize().background(colors.page).padding(bottom = bottom).consumeWindowInsets(PaddingValues(bottom = bottom)).imePadding()) {
+        Box(Modifier.fillMaxSize().padding(bottom = bottom).consumeWindowInsets(PaddingValues(bottom = bottom)).imePadding()) {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top + 72.dp, bottom = room + 4.dp), reverseLayout = true) {
                 items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel) }
                 items(rows, { it.key }, { it.kind }) { item ->

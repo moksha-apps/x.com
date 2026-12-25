@@ -93,7 +93,7 @@ class SettingsScreen : Screen {
     override suspend fun top(app: App) = scroll.animateScrollToItem(0)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val focus = LocalFocusManager.current
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { app.back() }
@@ -137,7 +137,7 @@ private class SettingsPage(private val title: String, private val rows: List<Set
 /** A page of settings: its name, and what is on it. */
 @Composable
 fun SettingsBody(app: App, title: String, scroll: ScrollState, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, title)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = BarHeight).navigationBarsPadding(), content = content)
     }

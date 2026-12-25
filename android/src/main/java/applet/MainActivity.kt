@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
     private lateinit var app: App
     private var session: Session? = null
+    /** The applet's view fills the window, so nothing shows the window's own background. */
+    private var filled = false
+        set(value) { field = value; back() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +44,8 @@ class MainActivity : ComponentActivity() {
             setContent {
                 val palette = appearance.palette(LocalConfiguration.current.night)
                 val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
+                // Its own opaque background is the only one the graphics chip has to paint.
+                SideEffect { setBackgroundColor(palette.page.argb()) }
                 LaunchedEffect(palette, tall) { paint(palette, tall) }
                 val screen = LocalDensity.current
                 Themed(palette) { CompositionLocalProvider(LocalImages provides app.images, LocalDensity provides Density(screen.density, screen.fontScale * TEXT[appearance.text])) { Shell(app, ::recreate) } }
@@ -58,9 +63,11 @@ class MainActivity : ComponentActivity() {
                 val live = app.begin(opened)
                 opened.onSignal { signal -> scope.launch { react(live, signal) } }
                 opened.mount(PRIMARY, root, screen, app.palette.page.argb()) { }
-                opened.failure.collect { if (it != null) app.end() }
+                filled = true
+                opened.failure.collect { if (it != null) { filled = false; app.end() } }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
+                filled = false
                 app.end()
                 if (screen.parent == null) root.addView(screen)
             }
@@ -90,8 +97,10 @@ class MainActivity : ComponentActivity() {
         app.palette = palette
         val bars = if (palette.dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
         enableEdgeToEdge(if (tall) SystemBarStyle.dark(0) else bars, bars)
-        window.setBackgroundDrawable(ColorDrawable(palette.page.argb()))
+        back()
     }
+
+    private fun back() = window.setBackgroundDrawable(if (filled) null else ColorDrawable(app.palette.page.argb()))
 
     override fun onStart() {
         super.onStart()

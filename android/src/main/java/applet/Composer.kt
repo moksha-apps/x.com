@@ -88,7 +88,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         val keys = LocalSoftwareKeyboardController.current
         DisposableEffect(keys) { onDispose { keys?.hide() } }
         LaunchedEffect(asking) { if (asking) { asking = false; focus.clearFocus(); leaving(app, live) } }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             when (panel) {
                 "gifs" -> GifPanel(app, live, this@ComposerScreen)
                 "people" -> TagPanel(app, live, this@ComposerScreen)

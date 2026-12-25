@@ -21,7 +21,7 @@ class AboutScreen(private val handle: String, private val own: Boolean) : Screen
     override fun close(live: Live) = live.feeds.drop(key)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, if (own) "About your account" else "About this account")
         val info = remember(live, live.account.self?.id) { live.feeds.info(key) }
         val author = remember(info.value) { info.value?.let { Read.author(it.getJSONObject("author")) } } ?: remember(live) { live.feeds.person(handle) }

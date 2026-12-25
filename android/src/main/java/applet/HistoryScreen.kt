@@ -32,7 +32,7 @@ class HistoryScreen : Screen {
     override suspend fun top(app: App) = (if (likes) liked.scroll else shelves[chip]?.scroll ?: saved.scroll).animateScrollToItem(0)
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val library = live.library
         val folder = library.folders.find { it.id == chip }
         // A folder that was deleted leaves its chip.

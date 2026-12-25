@@ -53,7 +53,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         // The reply field waits one frame, so the post itself answers the tap sooner.
         var settled by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { withFrameNanos { }; settled = true }
-        Box(Modifier.fillMaxSize().background(colors.page)) {
+        Box(Modifier.fillMaxSize()) {
             val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
             LaunchedEffect(listing, near, listing.rows.size, listing.loading, listing.problem) {
                 if (near && listing.rows.isNotEmpty() && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)

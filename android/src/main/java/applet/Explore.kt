@@ -130,7 +130,7 @@ class StoryScreen(private val id: String, private val name: String) : Screen {
         LaunchedEffect(Unit) {
             snapshotFlow { fold.shift < fold.range }.collect { open -> if (open) sections.forEachIndexed { index, section -> if (index != pager.currentPage) section.scroll.requestScrollToItem(0) } }
         }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "") { Tap(Icons.Share, "Share") { app.share(Site.story(id, "top")) } }
             Layout({
                 Header(live, Modifier.nestedScroll(link).scrollable(rememberScrollableState { by -> -sections[pager.currentPage].scroll.dispatchRawDelta(-by) }, Orientation.Vertical))

@@ -64,7 +64,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         var late by remember(tab) { mutableStateOf(false) }
         LaunchedEffect(tab, said == null, late) { if (said == null && !late) { delay(12_000); late = true } }
         val all = here.filter { it.stage != Stage.SENDING }.map { it.token } + posts.map { it.id }
-        Column(Modifier.fillMaxSize().background(colors.page).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (editing) Word("Cancel") { stop() } else Tap(Icons.Back, "Back") { app.back() }
                 Label(if (editing) "" else "Drafts", Modifier.padding(start = 8.dp).weight(1f), 20, colors.strong, FontWeight.Bold, 1)

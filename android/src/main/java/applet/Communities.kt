@@ -208,7 +208,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
     }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { if (asked.isEmpty()) focus.requestFocus() }
         LaunchedEffect(typed) {

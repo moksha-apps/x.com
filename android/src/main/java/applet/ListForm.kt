@@ -73,7 +73,7 @@ class ListForm(private val about: Roster?) : Screen {
             leaving = false
             app.ask("Discard changes?", if (about == null) "Your List won’t be created." else "Your List will stay as it was.", "Discard") { leave(app) }
         }
-        Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Word("Cancel", true) { app.back() }
                 Label(if (about == null) "Create your List" else "Edit List", Modifier.weight(1f).semantics { heading() }, 17, colors.strong, FontWeight.Bold, 1, TextAlign.Center)

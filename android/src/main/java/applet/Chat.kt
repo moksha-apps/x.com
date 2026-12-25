@@ -264,7 +264,7 @@ class NewMessageScreen(private val words: String = "") : Screen {
     override fun close(live: Live) { live.chats.people = null; live.chats.scope.launch { live.chats.view(Site.chat, "nobody") } }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).systemBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
         val focus = remember { FocusRequester() }
         var failed by remember { mutableStateOf(false) }
@@ -324,7 +324,7 @@ class GifScreen(private val talk: Talk) : Screen {
     }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).systemBarsPadding().imePadding()) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
         val focus = remember { FocusRequester() }
         var failed by remember { mutableStateOf(false) }

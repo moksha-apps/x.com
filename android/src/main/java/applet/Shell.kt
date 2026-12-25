@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 fun Shell(app: App, reconnect: () -> Unit) {
     app.bars.travel = with(LocalDensity.current) { (BarHeight + TabsHeight).toPx() }
     val live = app.live
-    Box(Modifier.fillMaxSize().background(colors.page)) {
+    Box(Modifier.fillMaxSize()) {
         when {
             app.ended -> Blank("X was disconnected", "Reconnect to go on.", Modifier.align(Alignment.Center), "Reconnect", reconnect)
             live == null -> Opening()
@@ -72,6 +72,8 @@ private fun Signed(app: App, live: Live) {
                 key(page) {
                     val upper = index == pages.lastIndex && pages.size > 1
                     val under = index < pages.lastIndex
+                    // The view behind all pages has this colour already. Only a page that moves over another one paints its own.
+                    val paper = colors.page
                     // Covered, it cannot be reached. It is still drawn when the page above lets it through.
                     val covered by remember(under) { derivedStateOf { under && visits.leaving == null && visits.cover.value == 1f } }
                     Box(Modifier.fillMaxSize().graphicsLayer {
@@ -79,7 +81,7 @@ private fun Signed(app: App, live: Live) {
                         else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
                         else if (upper) translationX = (1f - visits.cover.value) * size.width
                         else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.unreachable(true).focusGroup() else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
+                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.unreachable(true).focusGroup() else Modifier).drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                 }
             }
         }
