@@ -5,6 +5,7 @@ import { begin, settled } from "../evidence.ts";
 import { images } from "../network.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
 import { setSelf } from "../self.ts";
+import { source } from "../source.ts";
 import { info } from "../store.ts";
 
 // Handles are written in any case, so lists and records are named by their lower case.
@@ -151,13 +152,14 @@ function look(page: PageRuntime) {
 
 const FOLLOW = ["Follow", "Follow back", "Unfollow", "Cancel follow request for", "Unblock"];
 
-/** The button that says how the reader stands to `handle`. X draws the same one on a profile, in lists and beside a post. */
-function followButton(doc: Document, handle: string): HTMLButtonElement | null {
+/** The person X drew a button for, by number. A handle can pass from one person to another. */
+const drawnFor = (button: Element) => source(button, props => props.user?.rest_id);
+
+/** The button that says how the reader stands to one person. X draws the same one on a profile, in lists and beside a post. */
+function followButton(doc: Document, { id, handle }: Pick<Person, "id" | "handle">): HTMLButtonElement | null {
   const names = new Set(FOLLOW.map(word => `${word} @${handle}`.toLowerCase()));
-  for (const button of doc.querySelectorAll<HTMLButtonElement>("button[aria-label]")) {
-    if (names.has(button.getAttribute("aria-label")!.toLowerCase())) return button;
-  }
-  return null;
+  return [...doc.querySelectorAll<HTMLButtonElement>("button[aria-label]")]
+    .find(button => names.has(button.getAttribute("aria-label")!.toLowerCase()) && drawnFor(button) === id) ?? null;
 }
 
 type Standing = "off" | "on" | "asked" | "blocked";
@@ -167,9 +169,15 @@ function standing(button: Element): Standing {
   return label.startsWith("unfollow") ? "on" : label.startsWith("cancel") ? "asked" : label.startsWith("unblock") ? "blocked" : "off";
 }
 
-/** The menu a profile's header holds, never one of a post below it. */
-const menuButton = (doc: Document) => [...doc.querySelectorAll('button[aria-haspopup="menu"][aria-label="More"]')]
-  .find(button => !button.closest('article, [role="article"]')) ?? null;
+const MORE = 'button[aria-haspopup="menu"][aria-label="More"]';
+
+/** The menu in the header of one person's profile, never one of a post below it. */
+const menuButton = (doc: Document, { id, handle }: Pick<Person, "id" | "handle">) =>
+  (doc.location.pathname.split("/")[1]?.toLowerCase() === handle.toLowerCase()
+    ? [...doc.querySelectorAll(MORE)].find(button => !button.closest('article, [role="article"]') && drawnFor(button) === id) : null) ?? null;
+
+/** Views name a person as `<id>/<handle>`. */
+const named = (name: string) => { const [id = "", handle = ""] = name.split("/"); return { id, handle }; };
 
 interface Person extends Call {
   id: string;
@@ -178,8 +186,8 @@ interface Person extends Call {
 }
 
 /** Every one of these writes names the person by number and answers with that person. */
-const record = (args: Person) => begin({
-  ...pick(args), names: sent => sent.user_id === args.id, proof: (_, __, reply) => reply?.id_str === args.id,
+const record = (args: Person, by: string) => begin({
+  ...pick(args), by, names: sent => sent.user_id === args.id, proof: (_, __, reply) => reply?.id_str === args.id,
 });
 
 const checked = ({ id, handle }: Person) => {
@@ -192,22 +200,25 @@ export const answerButton = (text: string) => ({ css: '[role="dialog"] button, [
 
 const setFollowing: Command<Person> = ({ document }, args) => {
   checked(args);
-  const button = followButton(document, args.handle);
+  const button = followButton(document, args);
   if (!button) throw new Error("The person is not on the page");
   const now = standing(button);
   if (now === "blocked") throw new Error("The person is blocked");
   if ((now !== "off") === args.on) return { satisfied: true };
   const css = `button[aria-label="${CSS.escape(button.getAttribute("aria-label")!)}"]`;
+  const nth = [...document.querySelectorAll(css)].indexOf(button);
   const first = approach(button);
   return {
-    steps: [...first, { op: "click", target: { css, nth: 0 } },
+    steps: [...first, { op: "click", target: { css, nth } },
       ...(args.on ? [] : [{ op: "click" as const, target: answerButton(now === "asked" ? "Discard" : "Unfollow"), timeoutMs: SLOW }])],
     guard: (element, done) => {
       const completed = done - first.length;
       if (completed < 0) return true;
       if (!element) return false;
-      if (completed === 0 && (element !== followButton(document, args.handle) || standing(element) !== now)) return false;
-      if (completed === (args.on ? 0 : 1)) record(args);
+      if (completed === 0 && (element !== followButton(document, args) || standing(element) !== now)) return false;
+      // X asks only about the person whose button was pressed, and takes the question away with that button.
+      if (completed === 1 && !followButton(document, args)) return false;
+      if (completed === (args.on ? 0 : 1)) record(args, `/1.1/friendships/${args.on ? "create" : now === "asked" ? "cancel" : "destroy"}.json`);
       return true;
     },
     until: () => settled(args.submissionId),
@@ -218,21 +229,22 @@ const setFollowing: Command<Person> = ({ document }, args) => {
 /** The two presses that choose [name] in the profile's menu, how many steps come [before] them, and whether an element is the one to press. */
 function menuChoice(document: Document, args: Person, name: string) {
   checked(args);
-  const trigger = menuButton(document);
-  if (!trigger || document.location.pathname.split("/")[1]?.toLowerCase() !== args.handle.toLowerCase()) throw new Error("The profile is not open");
-  const css = 'button[aria-haspopup="menu"][aria-label="More"]';
+  const trigger = menuButton(document, args);
+  if (!trigger) throw new Error("The profile is not open");
   const first = approach(trigger);
   return {
     before: first.length,
     steps: [
       ...first,
-      { op: "click" as const, target: { css, nth: [...document.querySelectorAll(css)].indexOf(trigger) } },
+      { op: "click" as const, target: { css: MORE, nth: [...document.querySelectorAll(MORE)].indexOf(trigger) } },
       { op: "click" as const, target: { css: '[role="menu"] [role="menuitem"]', text: `${name} @${args.handle}`, exact: true }, timeoutMs: SLOW },
     ],
     fits: (element: Element, completed: number) => {
-      if (completed === 0) return element === menuButton(document);
       // X may draw the button anew while it loads the menu, so the menu is held against the button of now.
-      return completed !== 1 || element.closest('[role="menu"]')?.getAttribute("aria-labelledby") === menuButton(document)?.id;
+      const now = menuButton(document, args);
+      if (!now) return false;
+      if (completed === 0) return element === now;
+      return completed !== 1 || element.closest('[role="menu"]')?.getAttribute("aria-labelledby") === now.id;
     },
   };
 }
@@ -252,7 +264,7 @@ const openReport: Command<Person> = ({ document }, args) => {
 const reporting = (doc: Document) => /^\/i\/(report|safety)\//.test(doc.location.pathname) && !!doc.querySelector('[role="dialog"]');
 
 /** Mute and Block sit in the profile's menu. Blocking and undoing it are asked about once more. */
-const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Person> => ({ document }, args) => {
+const fromMenu = (word: { on: string; off: string }, asks: boolean, by: string): Command<Person> => ({ document }, args) => {
   const name = args.on ? word.on : word.off;
   const { steps, fits, before } = menuChoice(document, args, name);
   const last = asks ? 2 : 1;
@@ -262,7 +274,7 @@ const fromMenu = (word: { on: string; off: string }, asks: boolean): Command<Per
       const completed = done - before;
       if (completed < 0) return true;
       if (!element || !fits(element, completed)) return false;
-      if (completed === last) record(args);
+      if (completed === last) record(args, `${by}/${args.on ? "create" : "destroy"}.json`);
       return true;
     },
     until: () => settled(args.submissionId),
@@ -330,7 +342,7 @@ const saveProfile: Command<Edit> = ({ document }, args) => {
       if (completed < last) return true;
       if (Object.entries(words).some(([name, value]) => blank(document, name)?.value !== value)) return false;
       begin({
-        ...pick(args),
+        ...pick(args), by: "/1.1/account/update_profile.json",
 // Moksha hides what is sent to account addresses, so the answer alone has to prove it.
         names: () => true,
         // X sends the photos first and answers this last request with the whole profile, so a photo it did not take shows here.
@@ -372,17 +384,17 @@ export const people: Area = {
   },
   views: {
     /** 1 when a button for this person is on the page and following is off, 2 when it is on or asked for. */
-    follow: (doc, handle) => {
-      const button = followButton(doc, handle);
+    follow: (doc, name) => {
+      const button = followButton(doc, named(name));
       return button ? (/^(on|asked)$/.test(standing(button)) ? 2 : 1) : 0;
     },
     /** 2 when X's button offers to unblock this person, 1 when it says anything else. */
-    block: (doc, handle) => {
-      const button = followButton(doc, handle);
+    block: (doc, name) => {
+      const button = followButton(doc, named(name));
       return button ? (standing(button) === "blocked" ? 2 : 1) : 0;
     },
     /** The profile's menu is there to be opened. */
-    menu: (doc, handle) => Number(doc.location.pathname.split("/")[1]?.toLowerCase() === handle.toLowerCase() && !!menuButton(doc)),
+    menu: (doc, name) => Number(!!menuButton(doc, named(name))),
     report: doc => Number(reporting(doc)),
     photo: chosen,
     saves: () => saves,
@@ -394,8 +406,8 @@ export const people: Area = {
     "/1.1/account/update_profile.json"],
   commands: {
     setFollowing,
-    setMuted: fromMenu({ on: "Mute", off: "Unmute" }, false),
-    setBlocked: fromMenu({ on: "Block", off: "Unblock" }, true),
+    setMuted: fromMenu({ on: "Mute", off: "Unmute" }, false, "/1.1/mutes/users"),
+    setBlocked: fromMenu({ on: "Block", off: "Unblock" }, true, "/1.1/blocks"),
     openReport,
     placePhoto,
     saveProfile,

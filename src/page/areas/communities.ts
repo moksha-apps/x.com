@@ -74,7 +74,7 @@ const setCommunityJoined: Command<Change> = ({ document }, args) => {
       if (!element) return false;
       if (completed === 0) return element === button(document, args.id, from);
       begin({
-        ...pick(args), names: sent => sent.communityId === args.id,
+        ...pick(args), by: args.on ? "/communityJoinButtonJoinMutation" : "/communityJoinButtonLeaveMutation", names: sent => sent.communityId === args.id,
         proof: data => (args.on ? data?.community_join : data?.community_leave)?.__typename === "Community",
       });
       return true;
@@ -96,7 +96,7 @@ const setCommunityPinned: Command<Change> = ({ document }, args) => {
     guard: element => {
       if (!element || element !== button(document, args.id, from)) return false;
       begin({
-        ...pick(args), names: sent => sent.communityId === args.id,
+        ...pick(args), by: args.on ? "/pinCommunityButtonPinMutation" : "/pinCommunityButtonUnpinMutation", names: sent => sent.communityId === args.id,
         proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
       });
       return true;

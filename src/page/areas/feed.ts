@@ -115,7 +115,7 @@ const setTimeline: Command<Call & { id: string; kind: string; name: string; on: 
       if (!element) return false;
       if (completed === steps.length - 2) {
         begin({
-          ...pick(args), names: sent => (sent.strId ?? sent.communityId ?? sent.id) === args.id,
+          ...pick(args), by: args.on ? "/pinButtonMutation" : "/unpinButtonMutation", names: sent => (sent.strId ?? sent.communityId ?? sent.id) === args.id,
           proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
         });
       }
@@ -138,7 +138,7 @@ const votePoll: Command<Call & { id: string; choice: number }> = ({ document }, 
     guard: (element: Element | null) => {
       if (!element || element !== find()) return false;
       begin({
-        ...pick(args),
+        ...pick(args), by: "/capi/passthrough",
         names: sent => sent["twitter:long:original_tweet_id"] === args.id && sent["twitter:string:selected_choice"] === String(args.choice),
         proof: (_data, _id, reply) => reply?.card?.binding_values?.selected_choice?.string_value === String(args.choice),
       });

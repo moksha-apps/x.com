@@ -43,9 +43,9 @@ function fromMenu(document: Document, id: string, presses: Press[], record: () =
   };
 }
 
-/** One change from a post's menu. `presses` and the proof depend on which way it goes. */
-const change = <T extends OnPost>(presses: (args: T) => Press[], proof: (args: T) => Attempt["proof"]): Command<T> => ({ document }, args) => ({
-  ...fromMenu(document, args.id, presses(args), () => begin({ ...pick(args), names: args.id, proof: proof(args) })),
+/** One change from a post's menu. `presses`, the request and its proof depend on which way it goes. */
+const change = <T extends OnPost>(presses: (args: T) => Press[], by: (args: T) => string, proof: (args: T) => Attempt["proof"]): Command<T> => ({ document }, args) => ({
+  ...fromMenu(document, args.id, presses(args), () => begin({ ...pick(args), by: by(args), names: args.id, proof: proof(args) })),
   until: () => settled(args.submissionId),
   deadlineMs: 14_000,
 });
@@ -58,7 +58,7 @@ const undoButtons = (doc: Document) => [...doc.querySelectorAll("button")].filte
 /** X answers this request with nothing, so its status proves it. */
 const hidePost: Command<OnPost & { ad: boolean }> = ({ document }, args) => {
   const record = () => begin({
-    ...pick(args), names: sent => sent.feedback_type === "DontLike" && sent.undo === String(!args.on), proof: () => true,
+    ...pick(args), by: "/2/timeline/feedback.json", names: sent => sent.feedback_type === "DontLike" && sent.undo === String(!args.on), proof: () => true,
   });
   const end = { until: () => settled(args.submissionId), deadlineMs: 14_000 };
   if (args.on) {
@@ -104,16 +104,20 @@ export const actions: Area = {
     hidePost,
     setConversationMuted: change(
       ({ on }) => [row(`${on ? "Mute" : "Unmute"} this conversation`)],
+      ({ on }) => `/1.1/mutes/conversations/${on ? "create" : "destroy"}.json`,
       () => (_, id, reply) => reply?.id_str === id),
     setPinned: change(
       ({ on }) => (on ? [row("Pin to your profile"), answerButton("Pin")] : [row("Unpin from profile"), answerButton("Unpin")]),
+      ({ on }) => (on ? "/pinTweetMutation" : "/unpinTweetMutation"),
       ({ on }) => data => (on ? data?.pin_tweet : data?.unpin_tweet)?.success === true),
     /** `who` is X's own wording of the choice. */
     setAudience: change<OnPost & { who: string }>(
       ({ who }) => [row("Change who can reply"), { css: '[role="menuitemradio"]', text: who, exact: true }],
+      ({ who }) => (who === "Everyone" ? "/changeConversationControlDeleteMutation" : "/changeConversationControlPutMutation"),
       ({ who }) => data => (who === "Everyone" ? data?.tweet_conversation_control_delete : data?.tweet_conversation_control_put) === "Done"),
     deletePost: change(
       () => [row("Delete"), answerButton("Delete")],
+      () => "/deleteTweetMutation",
       () => (data, id) => data?.delete_tweet?.tweet_results?.rest_id === id),
     openDialog,
   },

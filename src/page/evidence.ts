@@ -9,6 +9,8 @@ export interface Attempt {
   target: string;
   submissionId: string;
   attemptId: string;
+  /** Address fragments of the one request X sends for this change. Undoing it is another request. */
+  by: string | string[];
   /** What the request must name: the id of a post, or a check of its variables. */
   names: string | ((variables: Record<string, any>) => boolean);
   /** The reply field that proves it, and the value the field must have. */
@@ -46,10 +48,16 @@ function named(attempt: Attempt, body: string | undefined): boolean {
   return attempt.names === (sent.tweetId ?? sent.tweet_id ?? sent.source_tweet_id ?? sent.sourceTweetId);
 }
 
-/** Records an answer only when it names the same thing and was sent after the click. */
+/** The request went to X itself, and is the one this change makes. */
+function asked(attempt: Attempt, address: string): boolean {
+  const { protocol, hostname, pathname } = new URL(address, "https://x.com");
+  return protocol === "https:" && /^(\w+\.)?x\.com$/.test(hostname) && [attempt.by].flat().some(part => pathname.includes(part));
+}
+
+/** Records an answer only when it is to the same request, names the same thing and was sent after the click. */
 export function settle(response: NetResponse) {
   const attempt = active;
-  if (!attempt || response.method !== "POST" || !named(attempt, response.requestBody)) return;
+  if (!attempt || response.method !== "POST" || !asked(attempt, response.url) || !named(attempt, response.requestBody)) return;
   if (response.sentAt !== undefined && response.sentAt < attempt.startedAt - 50) return;
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
@@ -87,7 +95,7 @@ export function viewEvidence(doc: Document, args: unknown) {
 
 /**
  * What one button of one post says now, for a target like `bookmark 123`. The revision is 0 when the post is not on
- * the page or lies under one of X's bars, 1 when the button is off and 2 when it is on. Kotlin asks before a write, so
+ * the page, lies under one of X's bars or does not say its state, 1 when the button is off and 2 when it is on. Kotlin asks before a write, so
  * a post that is already as wanted or not there never becomes a write.
  */
 export function postEvidence(doc: Document, args: unknown) {
@@ -96,6 +104,7 @@ export function postEvidence(doc: Document, args: unknown) {
   const [action = "", id = ""] = target.split(" ");
   if (!/^(like|bookmark|retweet)$/.test(action) || !/^\d{1,20}$/.test(id)) return null;
   const button = reachable(doc, id) ? control(doc, id, action) : null;
-  const revision = button ? (pressed(button) ? 2 : 1) : 0;
+  const now = button && pressed(button);
+  const revision = now === null ? 0 : now ? 2 : 1;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
 }

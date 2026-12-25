@@ -291,6 +291,7 @@ const sendPost: Command<Send> = (_, args) => {
       sent = { token, ids: [], posts: [], whole: false };
       begin({
         ...pick(args),
+        by: at === 0 ? "/CreateTweet" : args.scheduled ? "scheduleTweetUpdateMutation" : "scheduleTweetCreateMutation",
         names: asked => at > 0
           ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
           : plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
@@ -324,7 +325,7 @@ const saveDraft: Command<Call & { path: string; text: string }> = (_, args) => {
     guard: (element, completed) => {
       if (!element) return false;
       if (completed === 1) begin({
-        ...pick(args),
+        ...pick(args), by: "saveDraftTweet",
         names: asked => plain(asked.post_tweet_request?.status) === plain(args.text),
         proof: data => {
           const taken = !!data?.drafttweet_v2_insert?.rest_id || data?.drafttweet_put === "Done";
@@ -355,7 +356,7 @@ const deleteUnsent: Command<Call & { ids: string[]; scheduled: boolean }> = (_, 
       if (!element) return false;
       if (completed < ids.length + 3) return true;
       begin({
-        ...pick(args),
+        ...pick(args), by: scheduled ? "deleteScheduledTweetMutation" : "deleteDraftTweetsMutation",
         names: asked => (scheduled ? ids.includes(asked.scheduled_tweet_id) && (left.delete(asked.scheduled_tweet_id), true)
           : asked.draft_tweet_ids?.length === ids.length && ids.every(id => asked.draft_tweet_ids.includes(id))),
         proof: data => (scheduled ? data?.scheduledtweet_delete === "Done" && !left.size : data?.draft_tweets_batch_delete === "Done"),

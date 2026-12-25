@@ -52,14 +52,17 @@ function read(response: NetResponse) {
   }
 }
 
+/** The error itself can quote what someone wrote, so only the name of the reply is told. */
+const unread = (name: string) => console.warn(`X: the reply to ${name} did not read`);
+
 export function startNetwork(page: PageRuntime) {
   const take = (response: NetResponse) => {
-    try { read(response); } catch (error) { console.warn("X: a reply did not read", operation(response.url), error); }
+    try { read(response); } catch { unread(operation(response.url)); }
   };
   page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
   page.net.tap([POSTED], take, { requestBody: true });
   for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
-    try { if (response.status === 200) use(JSON.parse(response.body)); } catch (error) { console.warn("X: a reply did not read", part, error); }
+    try { if (response.status === 200) use(JSON.parse(response.body)); } catch { unread(part); }
   });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "UnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",

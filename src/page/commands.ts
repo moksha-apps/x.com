@@ -1,6 +1,6 @@
 import type { Command, CommandContext } from "@moksha/page";
 import { byText, clearing, control, currentList, live, locate, pressed, reachable, retryButton } from "./dom.ts";
-import { begin, settled } from "./evidence.ts";
+import { begin, settled, type Attempt } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
@@ -11,7 +11,7 @@ interface Toggle extends Call {
 }
 
 /** Clicks one control of one post, and records the attempt only at the moment of the click. */
-function toggle(action: string, proofs: { on: (data: any, id: string) => boolean; off: (data: any, id: string) => boolean }): Command<Toggle> {
+function toggle(action: string, ways: Record<"on" | "off", Pick<Attempt, "by" | "proof">>): Command<Toggle> {
   return ({ document }: CommandContext, args: Toggle) => {
     const button = control(document, args.id, action);
     if (!button) throw new Error("The post is not on the page");
@@ -22,7 +22,7 @@ function toggle(action: string, proofs: { on: (data: any, id: string) => boolean
       steps: [{ op: "click", target: locate(document, action, button) }],
       guard: (element: Element | null) => {
         if (element !== control(document, args.id, action) || !element || pressed(element) !== now) return false;
-        begin({ ...pick(args), names: args.id, proof: args.on ? proofs.on : proofs.off });
+        begin({ ...pick(args), names: args.id, ...(args.on ? ways.on : ways.off) });
         return true;
       },
       until: answered(document, action, args),
@@ -51,12 +51,12 @@ function answered(doc: Document, action: string, args: Toggle) {
 
 export const commands: Record<string, Command> = {
   setLiked: toggle("like", {
-    on: data => data?.favorite_tweet === "Done",
-    off: data => data?.unfavorite_tweet === "Done",
+    on: { by: "/FavoriteTweet", proof: data => data?.favorite_tweet === "Done" },
+    off: { by: ["UnfavoriteMutation", "/UnfavoriteTweet"], proof: data => data?.unfavorite_tweet === "Done" },
   }),
   setSaved: toggle("bookmark", {
-    on: data => data?.tweet_bookmark_put === "Done",
-    off: data => data?.tweet_bookmark_delete === "Done",
+    on: { by: ["/BookmarkAdd", "/CreateBookmark"], proof: data => data?.tweet_bookmark_put === "Done" },
+    off: { by: ["/BookmarkDelete", "/DeleteBookmark"], proof: data => data?.tweet_bookmark_delete === "Done" },
   }),
 
   /** Repost sits behind a menu. The first step only opens it, and the second is the one that changes something. */
@@ -73,7 +73,7 @@ export const commands: Record<string, Command> = {
         if (!element || !trigger || pressed(trigger) !== now) return false;
         if (completed === 0) return element === trigger;
         if (element.closest('[role="menu"]')?.getAttribute("aria-labelledby") !== trigger.id) return false;
-        begin({ ...pick(args), names: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
+        begin({ ...pick(args), by: args.on ? "/CreateRetweet" : ["UnretweetMutation", "/DeleteRetweet"], names: args.id, proof: data => !!(args.on ? data?.create_retweet?.retweet_results : data?.unretweet?.source_tweet_results) });
         return true;
       },
       until: answered(document, "retweet", args),

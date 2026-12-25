@@ -5,6 +5,7 @@ import { begin, settled } from "../evidence.ts";
 import { viewer } from "../identity.ts";
 import { images } from "../network.ts";
 import { author, https, string } from "../post.ts";
+import { source } from "../source.ts";
 import { info } from "../store.ts";
 import { answerButton, SLOW } from "./people.ts";
 
@@ -36,13 +37,10 @@ function memberships(data: Json) {
 /** What X's dialog was drawn from, by the person it is about. */
 const offered = new Map<string, NonNullable<ReturnType<typeof memberships>>>();
 
-/** The button that puts a person on one of the reader's Lists or takes them off. The rows carry only names, which two Lists can share. */
-function memberButton(doc: Document, user: string, id: string): HTMLButtonElement | null {
-  if (doc.location.pathname !== "/i/lists/add_member" || new URLSearchParams(doc.location.search).get("user_id") !== user) return null;
-  const lists = offered.get(user) ?? [];
-  const buttons = [...doc.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].filter(button => /^(Add|Remove)$/.test(button.textContent?.trim() ?? ""));
-  return buttons.length === lists.length ? buttons[lists.findIndex(list => list.id === id)] ?? null : null;
-}
+/** The button that puts a person on one of the reader's Lists or takes them off. Two Lists can share a name, so the row is known by the numbers it was drawn from. */
+const memberButton = (doc: Document, user: string, id: string) =>
+  [...doc.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => /^(Add|Remove)$/.test(button.textContent?.trim() ?? "")
+    && source(button, props => (props.list?.rest_id && props.userId ? props.list.rest_id === id && props.userId === user : null))) ?? null;
 
 /** A click on a button known by its words, scrolled clear of X's bars first. */
 function press(doc: Document, css: string, button: Element): Step[] {
@@ -65,7 +63,7 @@ const setListMember: Command<Change & { user: string }> = ({ document }, args) =
       if (completed < steps.length - 1) return true;
       if (!element || element !== memberButton(document, args.user, args.id)) return false;
       begin({
-        ...pick(args), names: sent => sent.listId === args.id && sent.userId === args.user,
+        ...pick(args), by: args.on ? "/ListMemberAdd" : "/setListMembershipRemoveMutation", names: sent => sent.listId === args.id && sent.userId === args.user,
         proof: data => (args.on ? data?.list_member_add_v4?.__typename === "AddListMemberSuccessResult" : !!data?.list_member_remove_v3?.id),
       });
       return true;
@@ -94,7 +92,8 @@ const setListFollowed: Command<Change> = ({ document }, args) => {
       if (completed < steps.length - 1) return true;
       if (!element || (element.textContent?.trim() === "Following") === args.on) return false;
       // The answer still says how it was before, so its name is the proof.
-      begin({ ...pick(args), names: sent => sent.listId === args.id, proof: data => !!(args.on ? data?.list_subscribe_v3 : data?.list_unsubscribe_v3)?.id });
+      begin({ ...pick(args), by: args.on ? "/followListButtonSubscribeMutation" : "/followListButtonUnsubscribeMutation",
+        names: sent => sent.listId === args.id, proof: data => !!(args.on ? data?.list_subscribe_v3 : data?.list_unsubscribe_v3)?.id });
       return true;
     },
     until: () => settled(args.submissionId),
@@ -121,7 +120,7 @@ const setListPinned: Command<Change> = ({ document }, args) => {
       if (completed < steps.length - 1) return true;
       if (!element || element !== pinButton(document, args.id)) return false;
       begin({
-        ...pick(args), names: sent => sent.listId === args.id,
+        ...pick(args), by: args.on ? "/pinListButtonPinMutation" : "/pinListButtonUnpinMutation", names: sent => sent.listId === args.id,
         proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
       });
       return true;
@@ -199,7 +198,7 @@ const saveList: Command<Call & { form: string; name: string; text: string; priva
       if (completed < steps.length - 1) return true;
       if (name.value !== args.name || text.value !== args.text || checked(document) !== args.private) return false;
       begin({
-        ...pick(args), names: sent => sent.name === args.name && (args.form === "new" || sent.listId === args.form),
+        ...pick(args), by: args.form === "new" ? "/ListCreate" : "/listEditSlotUpdateMutation", names: sent => sent.name === args.name && (args.form === "new" || sent.listId === args.form),
         proof: data => (args.form === "new" ? data?.list_create_v2 : data?.list_update_v2)?.name === args.name,
       });
       return true;
@@ -226,7 +225,7 @@ const deleteList: Command<Call & { id: string }> = ({ document }, args) => {
       { op: "click", target: { css: '[role="alertdialog"] button', text: "Delete", exact: true }, timeoutMs: SLOW }],
     guard: (element, completed) => {
       if (!element || document.location.pathname !== path) return false;
-      if (completed === 1) begin({ ...pick(args), names: sent => sent.listId === args.id, proof: data => data?.list_delete === "Done" });
+      if (completed === 1) begin({ ...pick(args), by: "/listEditSlotDeleteMutation", names: sent => sent.listId === args.id, proof: data => data?.list_delete === "Done" });
       return true;
     },
     until: () => settled(args.submissionId),

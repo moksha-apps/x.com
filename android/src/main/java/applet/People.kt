@@ -82,7 +82,7 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
     // The same button is in lists and on the profile. The page the reader is on is tried first.
     for (place in listOf(from, Site.profile(author.handle, list = "posts")).distinct()) {
         val result = web.at(place) {
-            when (seen("follow ${author.handle}")) {
+            when (seen("follow ${author.id}/${author.handle}")) {
                 0 -> null
                 if (next) 2 else 1 -> Outcome.DONE
                 else -> submit("setFollowing", "follow ${author.id}", named(author, next))
@@ -121,7 +121,7 @@ private fun App.change(author: Author, command: String, on: Boolean, word: Strin
             // X's own button says whether it took. It has none for muting, so the last known state stands.
             val button = when (command) { "setFollowing" -> "follow"; "setBlocked" -> "block"; else -> "" }
             val place = Site.profile(author.handle, list = "posts")
-            val now = if (button.isEmpty()) 0 else live.actions.web.at(place) { live.actions.seen("$button ${author.handle}") } ?: 0
+            val now = if (button.isEmpty()) 0 else live.actions.web.at(place) { live.actions.seen("$button ${author.id}/${author.handle}") } ?: 0
             show(bond, if (now > 0) now == 2 else held)
             tell("Not confirmed by X", "Check on X") { reveal(Site.profile(author.handle), "@${author.handle}") }
         }
@@ -132,14 +132,14 @@ private fun App.change(author: Author, command: String, on: Boolean, word: Strin
 fun App.report(author: Author) {
     val actions = live?.actions ?: return
     reveal(Site.profile(author.handle), "Report") {
-        if (actions.seen("menu ${author.handle}") > 0) actions.view("openReport", "report ${author.id}", named(author, true))
+        if (actions.seen("menu ${author.id}/${author.handle}") > 0) actions.view("openReport", "report ${author.id}", named(author, true))
     }
 }
 
 /** Mute and Block are in the menu of the person's profile. */
 private suspend fun Actions.fromMenu(command: String, author: Author, on: Boolean): Outcome =
     web.at(Site.profile(author.handle, list = "posts")) {
-        if (seen("menu ${author.handle}") == 0) null else submit(command, "$command ${author.id}", named(author, on))
+        if (seen("menu ${author.id}/${author.handle}") == 0) null else submit(command, "$command ${author.id}", named(author, on))
     } ?: Outcome.FAILED
 
 private fun named(author: Author, on: Boolean) = JSONObject().put("id", author.id).put("handle", author.handle).put("on", on)
