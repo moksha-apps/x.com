@@ -47,6 +47,9 @@ class TalkScreen(override val place: Place) : Screen {
     private var anchor: Pair<String, Int>? = null
 
     override suspend fun top(app: App) = scroll.animateScrollToItem(0)
+    // The messages come one frame after the screen, so that a tap is answered at once.
+    private var drawn by mutableStateOf(false)
+
     // X's page lets go of the files as well when it leaves the conversation.
     override fun close(live: Live) = live.chats.talk(place.path).shots.clear()
 
@@ -58,13 +61,14 @@ class TalkScreen(override val place: Place) : Screen {
         val newest = rows.firstOrNull()?.key
         val last = remember(talk.items) { talk.items.lastOrNull { it.kind == "message" }?.takeIf { it.mine }?.key }
         val group = talk.name.isNotEmpty() && !PAIR.containsMatchIn(place.path)
-        Follow(live, talk, newest)
+        LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
+        if (drawn) Follow(live, talk, newest)
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         var height by remember { mutableIntStateOf(0) }
         val room = with(LocalDensity.current) { height.toDp() }
         Box(Modifier.fillMaxSize().background(colors.page).padding(bottom = bottom).consumeWindowInsets(PaddingValues(bottom = bottom)).imePadding()) {
-            LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top + 72.dp, bottom = room + 4.dp), reverseLayout = true) {
+            if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top + 72.dp, bottom = room + 4.dp), reverseLayout = true) {
                 items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel) }
                 items(rows, { it.key }, { it.kind }) { item ->
                     if (item.key !in talk.gone) when (item.kind) {
