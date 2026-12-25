@@ -30,6 +30,8 @@ interface Screen {
     val clear: Boolean get() = false
     /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
     val tall: Boolean get() = false
+    /** The bottom bar stays while the list moves. */
+    val steady: Boolean get() = false
     /** Back closes something inside the page first. False when there is nothing to close. */
     fun back(): Boolean = false
     /** The same tab was tapped again at its first page. */
@@ -59,6 +61,7 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
     val rolls = Rolls()
+    val chats = Chats(account, web, feeds, actions, scope)
     init { web.actions = actions }
 }
 
@@ -90,7 +93,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live.account.start()
         live.web.start()
         scope.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
-        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start(); resume(live) } } }
+        scope.launch { snapshotFlow { live.account.phase }.collect { if (it == Phase.READY) { live.actions.recover(); live.bookmarks.start(); live.chats.start(); resume(live) } } }
         return live
     }
 
@@ -183,6 +186,7 @@ class App(val context: Context, val appearance: Appearance, val scope: Coroutine
         live?.bookmarks?.clear()
         live?.feeds?.clear()
         live?.recents?.forget()
+        live?.chats?.forget()
         live?.drafts?.forget()
         pins.keep(emptyList())
         playback.stop()
@@ -205,7 +209,7 @@ enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: P
     EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { ExploreScreen() }),
     GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
     NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, { NotificationsScreen() }),
-    CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, null)
+    CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, { ChatScreen() })
 }
 
 /** Each tab's own pages. The page under the top one stays composed, so Back has nothing to build. */

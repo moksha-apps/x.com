@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -57,7 +58,7 @@ private fun Signed(app: App, live: Live) {
             if (shut) { left = visits.top.takeIf { behind.saveFocusedChild() }; focus.clearFocus() }
             else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
         }
-        Box(Modifier.fillMaxSize().nestedScroll(app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
+        Box(Modifier.fillMaxSize().nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
             pages.forEachIndexed { index, page ->
                 key(page) {
                     val upper = index == pages.lastIndex && pages.size > 1
@@ -88,12 +89,18 @@ private fun Signed(app: App, live: Live) {
     }
 }
 
+/** Lets a list move without the bars. */
+private object Still : NestedScrollConnection
+
 /** Keeps the keyboard's focus and TalkBack out while [shut]. It goes before a focusGroup. */
 private fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }
 
-/** The blue button for a new post. It shows on Home and drops with the bottom bar. */
+/** The blue button for a new post, or in Chat for a new message. It shows on a tab's first page and drops with the bottom bar. */
 @Composable
-private fun Compose(app: App) { if (app.visits.stack.size == 1) Fab(app, Icons.Plus, "New post") { app.compose() } }
+private fun Compose(app: App) {
+    if (app.visits.stack.size > 1) return
+    if (app.visits.tab == Tab.CHAT) Fab(app, Icons.Edit, "New message") { app.open(NewMessageScreen()) } else Fab(app, Icons.Plus, "New post") { app.compose() }
+}
 
 /** The round button above the bottom bar, for the one thing a page is there to make. */
 @Composable

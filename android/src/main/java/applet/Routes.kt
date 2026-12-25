@@ -15,7 +15,9 @@ import org.json.JSONObject
 // People
 fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle)) } }
 fun App.suggestions() = open(SuggestionsScreen())
-fun App.message(author: Author) = reveal(Site.profile(author.handle), "@${author.handle}")
+fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site.talk(self.id, author.id) }?.let { talk(it.path, author.name, author.avatar) } } }
+/** [name] and [avatar] stand at the top until X shows its own. */
+fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path) }?.let { live?.chats?.talk(path)?.introduce(name, avatar); open(TalkScreen(it)) } }
 
 fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
