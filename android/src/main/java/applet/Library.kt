@@ -52,13 +52,22 @@ class Library(private val session: Session, private val account: Account) {
         shelf = try {
             val stored = session.get(SPACES, ownerKey(self.id), Json)
             val space = stored?.value?.getString("space") ?: "x:${self.handle.lowercase()}"
+            // Until the namespace is seen to carry this mark, another account may have made it in the meantime.
+            val mark = if (stored == null) "X ${UUID.randomUUID()}" else stored.value.optString("mark")
             val at = "/v1/namespaces/$space"
-            val there = ask(self.id, "GET", at, missing = "NAMESPACE_NOT_FOUND") != null
-            if (stored == null && there) Shelf.FOREIGN
+            var there = ask(self.id, "GET", at, missing = "NAMESPACE_NOT_FOUND")
+            if (stored == null && there != null) Shelf.FOREIGN
             else {
-                if (stored == null) session.put(SPACES, ownerKey(self.id), JSONObject().put("space", space), null, Json)
-                if (!there) ask(self.id, "PUT", at, JSONObject().put("label", "X"))
-                show(ask(self.id, "GET", at)!!)
+                if (stored == null) session.put(SPACES, ownerKey(self.id), JSONObject().put("space", space).put("mark", mark), null, Json)
+                if (there == null) {
+                    ask(self.id, "PUT", at, JSONObject().put("label", mark.ifEmpty { "X" }))
+                    there = ask(self.id, "GET", at)!!
+                }
+                if (mark.isNotEmpty()) {
+                    if (there.getJSONObject("namespace").getString("label") != mark) return@withLock run { shelf = Shelf.FOREIGN }
+                    session.put(SPACES, ownerKey(self.id), JSONObject().put("space", space), session.get(SPACES, ownerKey(self.id), Json)?.revision, Json)
+                }
+                show(there)
                 owner = self.id
                 base = at
                 Shelf.READY
@@ -192,7 +201,9 @@ class Library(private val session: Session, private val account: Account) {
     private fun saved(json: JSONObject): Saved {
         val snapshot = json.getJSONObject("snapshot")
         val folders = json.getJSONArray("folderIds")
-        return Saved(Read.post(snapshot), snapshot, json.getString("note"), List(folders.length()) { folders.getString(it) }, json.getLong("revision"), json.getLong("savedAtMs"))
+        // An older copy can hold the words of a post without saying that it is public.
+        val post = Read.post(snapshot).let { if (it.author.open) it else Read.post(Draft.address(it.id, it.at, it.author.handle)) }
+        return Saved(post, if (post.author.open) snapshot else snapshot(post), json.getString("note"), List(folders.length()) { folders.getString(it) }, json.getLong("revision"), json.getLong("savedAtMs"))
     }
 
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }

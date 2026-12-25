@@ -57,8 +57,11 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     /** The plain tap. */
     fun toggle(post: Post, from: Place) {
-        if (!feeds.mark(post).saved) actions.save(post, true, from) {
-            if (it == Outcome.DONE) app.tell("Post added to your Bookmarks", "Add to folder", Icons.Check) { choose(post, from) }
+        if (!feeds.mark(post).saved) run(post.id) {
+            if (ask(post, true, from) != Outcome.DONE) return@run
+            // A removal that was cut off is no longer wanted.
+            unfinished[post.id]?.takeIf { it.remove }?.let { store(it, gone = true) }
+            app.tell("Post added to your Bookmarks", "Add to folder", Icons.Check) { choose(post, from) }
         } else run(post.id) {
             // Without the library there is nothing known here to lose, and X can still be asked.
             val held = local(post.id)
