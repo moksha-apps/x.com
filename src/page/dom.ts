@@ -16,13 +16,19 @@ const outer = (article: Element) => !article.parentElement?.closest("article");
 
 const sized = (element: Element) => element.getBoundingClientRect().height > 0;
 
-/** Each post on the page. After a load X can leave a dead copy of its page before the live one, which then counts. */
+/** X gives a button that it leaves out, or no longer uses, no size. */
+export const hasSize = (button: Element) => { const { width, height } = button.getBoundingClientRect(); return width > 0 && height > 0; };
+
+/** Each post on the page. After a load X can leave a dead copy of its page before the live one, and only the last one counts, also while it is still empty. */
 export function articles(doc: Document): Map<string, Element> {
   const found = new Map<string, Element>();
+  const page = [...doc.querySelectorAll("main")].at(-1);
   for (const article of doc.querySelectorAll("article")) {
+    const main = article.closest("main");
+    if (main && main !== page) continue;
     const id = outer(article) ? own(article) : "";
     const first = found.get(id);
-    if (id && (!first || (first.closest("main") !== article.closest("main") || !sized(first)) && sized(article))) found.set(id, article);
+    if (id && (!first || (first.closest("main") !== main || !sized(first)) && sized(article))) found.set(id, article);
   }
   return found;
 }

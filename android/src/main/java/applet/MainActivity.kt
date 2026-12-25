@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (!app.back()) finish() }
         })
+        // A session that ends takes this view out of the window, so the screen that offers to start again needs it back.
+        fun ended() {
+            filled = false
+            app.end()
+            if (screen.parent == null) root.addView(screen)
+        }
         scope.launch {
             try {
                 val opened = Session.open(this@MainActivity, Bindings.CONFIG, Bindings.MODULE)
@@ -64,13 +70,9 @@ class MainActivity : ComponentActivity() {
                 opened.onSignal { signal -> scope.launch { react(live, signal) } }
                 opened.mount(PRIMARY, root, screen, app.palette.page.argb()) { }
                 filled = true
-                opened.failure.collect { if (it != null) { filled = false; app.end() } }
+                opened.failure.collect { if (it != null) ended() }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
-                filled = false
-                app.end()
-                if (screen.parent == null) root.addView(screen)
-            }
+            catch (_: Exception) { ended() }
         }
     }
 

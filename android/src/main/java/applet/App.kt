@@ -220,6 +220,7 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
 
     fun end() {
         live = null
+        away = false
         ended = true
         playback.stop()
     }
