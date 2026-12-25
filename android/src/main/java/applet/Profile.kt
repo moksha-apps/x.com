@@ -348,7 +348,7 @@ class ProfileScreen(private val handle: String) : Screen {
             for (part in Part.entries) {
                 val chosen = pager.currentPage == part.ordinal
                 Row(Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) {
-                    scope.launch { if (chosen) lists.getValue(part).animateScrollToItem(0) else pager.animateScrollToPage(part.ordinal) }
+                    scope.launch { if (chosen) lists.getValue(part).animateScrollToItem(0) else pager.turn(part.ordinal) }
                 }.semantics { selected = chosen; contentDescription = part.label }, Arrangement.Center, Alignment.CenterVertically) {
                     Icon(part.glyph, if (chosen) colors.strong else colors.quiet, size = 21.dp)
                     if (chosen) Label(part.label, Modifier.padding(start = 7.dp).clearAndSetSemantics { }, 15, colors.strong, FontWeight.Bold, 1)

@@ -272,7 +272,7 @@ fun Heart(mark: Mark, modifier: Modifier, size: Dp = 18.dp, rest: Color = colors
     val ring = remember(mark) { Animatable(1f) }
     LaunchedEffect(mark.burst) {
         if (mark.burst == seen) return@LaunchedEffect
-        launch { ring.snapTo(0f); ring.animateTo(1f, tween(280)) }
+        launch { ring.snapTo(0f); ring.animateTo(1f, Motion.lasting(280)) }
         swell.animateTo(1f, keyframes { durationMillis = 280; .3f at 0; 1.28f at 150; .94f at 220 })
     }
     val burst = colors.like

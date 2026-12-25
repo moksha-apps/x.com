@@ -107,7 +107,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         val edge = colors.divider
         Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
             Box(Modifier.weight(1f)) {
-                WordTabs(lists.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) top(app) else pager.animateScrollToPage(index) } }
+                WordTabs(lists.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) top(app) else pager.turn(index) } }
             }
             Tap(Icons.Plus, "Manage timelines", tint = colors.quiet, size = 20.dp) { app.timelines() }
         }

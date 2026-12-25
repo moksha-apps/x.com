@@ -37,10 +37,13 @@ import kotlinx.coroutines.launch
 
 object Motion {
     val ease = CubicBezierEasing(.2f, 0f, 0f, 1f)
-    fun <T> page(): TweenSpec<T> = tween(220, easing = ease)
-    fun <T> rise(): TweenSpec<T> = tween(240, easing = ease)
-    fun <T> fall(): TweenSpec<T> = tween(180, easing = ease)
-    fun <T> quick(): TweenSpec<T> = tween(160, easing = ease)
+    /** The reader wants less of it, so everything here arrives at once. */
+    var calm by mutableStateOf(false)
+    fun <T> page(): TweenSpec<T> = lasting(220)
+    fun <T> rise(): TweenSpec<T> = lasting(240)
+    fun <T> fall(): TweenSpec<T> = lasting(180)
+    fun <T> quick(): TweenSpec<T> = lasting(160)
+    fun <T> lasting(ms: Int): TweenSpec<T> = tween(if (calm) 0 else ms, easing = ease)
 }
 
 /** A soft tint on press and focus. Clip the target before making it clickable. */
@@ -176,7 +179,7 @@ fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = tru
     val fill = colors.field
     @Composable fun bar(width: Float, height: Dp, top: Dp) =
         Spacer(Modifier.padding(top = top).fillMaxWidth(width).height(height).background(fill, RoundedCornerShape(4.dp)))
-    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Loading" }.graphicsLayer { alpha = shown.value * pulse.value }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Loading" }.graphicsLayer { alpha = shown.value * if (Motion.calm) 1f else pulse.value }) {
         repeat(count) { index ->
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 12.dp)) {
                 Spacer(Modifier.size(48.dp).background(fill, CircleShape))

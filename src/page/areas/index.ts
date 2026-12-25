@@ -11,7 +11,7 @@ import { writing } from "./writing.ts";
 
 export const areas: Area[] = [feed, actions, writing, people, discover, lists, communities, places, chat];
 
-type Table = "lists" | "values" | "items" | "views" | "commands";
+type Table = "lists" | "values" | "replies" | "items" | "views" | "commands";
 
 const tables = new Map<Table, unknown>();
 

@@ -61,7 +61,7 @@ fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Gr
 }
 
 // Places
-fun App.settings() = reveal(Site.settings, "Settings")
+fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
 fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
 fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }

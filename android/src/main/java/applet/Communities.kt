@@ -89,7 +89,7 @@ class CommunitiesScreen(private val handle: String) : Screen {
     /** X has no page for someone in no community: it sends them to Explore. */
     private val none = Section("Home", home.place, "", draw = { app, _, padding ->
         val scope = rememberCoroutineScope()
-        Message("You’re not in a Community yet", "Find one to join, and its posts show up here.", "Explore Communities", padding) { scope.launch { pager.animateScrollToPage(1) } }
+        Message("You’re not in a Community yet", "Find one to join, and its posts show up here.", "Explore Communities", padding) { scope.launch { pager.turn(1) } }
     })
     private val explored = HashMap<String, Section>()
     private var topic by mutableStateOf("")

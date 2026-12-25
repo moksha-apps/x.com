@@ -25,6 +25,8 @@ export interface Area {
   lists?: Record<string, (response: NetResponse) => Target | Target[] | null>;
   /** GraphQL operation → what else to do with a reply. Usually ends in `info(key, value)`. */
   values?: Record<string, (data: Json, response: NetResponse) => void>;
+  /** Address fragment of a reply that is not GraphQL → what to do with it. */
+  replies?: Record<string, (data: Json) => void>;
   /** `__typename` of a timeline item → the row to draw. Posts are read already. */
   items?: Record<string, (content: Json) => { kind: string; data: Json } | null>;
   /** Address fragments of the requests that change something. They are read with their request, for `begin`. */

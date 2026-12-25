@@ -115,7 +115,7 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
         snapshotFlow { Triple(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page) }.collectLatest { (moving, _, top) ->
             // Under another page nothing plays, unless that page plays something itself.
             if (!top) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
-            if (moving) return@collectLatest
+            if (moving || !app.autoplays()) return@collectLatest
             delay(180)
             val layout = scroll.layoutInfo
             val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2

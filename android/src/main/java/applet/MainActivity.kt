@@ -12,7 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Density
 import computer.nirvana.moksha.client.SessionSignal
 import computer.nirvana.moksha.runtime.DebugControls
 import computer.nirvana.moksha.sdk.Session
@@ -40,7 +42,8 @@ class MainActivity : ComponentActivity() {
                 val palette = appearance.palette(LocalConfiguration.current.night)
                 val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
                 LaunchedEffect(palette, tall) { paint(palette, tall) }
-                Themed(palette) { CompositionLocalProvider(LocalImages provides app.images) { Shell(app, ::recreate) } }
+                val screen = LocalDensity.current
+                Themed(palette) { CompositionLocalProvider(LocalImages provides app.images, LocalDensity provides Density(screen.density, screen.fontScale * TEXT[appearance.text])) { Shell(app, ::recreate) } }
             }
         }
         root.addView(screen)

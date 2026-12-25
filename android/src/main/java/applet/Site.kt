@@ -36,6 +36,11 @@ object Site {
     val unsent = Place("/compose/post/unsent/drafts")
     val scheduled = Place("/compose/post/unsent/scheduled")
     val settings = Place("/settings")
+    val blocked = Place("/settings/blocked/all", "blocked")
+    val muted = Place("/settings/muted/all", "muted")
+    val mutedWords = Place("/settings/muted_keywords")
+    val newMutedWord = Place("/settings/add_muted_keyword")
+    fun mutedWord(id: String): Place { require(number.matches(id)); return Place("/settings/muted_keywords/$id") }
 
     private val name = Regex("[A-Za-z0-9_]{1,15}")
     private val number = Regex("[0-9]{1,20}")

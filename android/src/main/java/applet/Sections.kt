@@ -53,7 +53,7 @@ class Section(val label: String, val place: Place, val empty: String, val detail
 fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-    if (sections().size > 1) WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.animateScrollToPage(index) } }
+    if (sections().size > 1) WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) } }
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
 
@@ -67,7 +67,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
-        WordTabs(sections.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.animateScrollToPage(index) } }
+        WordTabs(sections.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
     }
 }
 
@@ -102,6 +102,9 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
         }
     }
 }
+
+/** Slides to a page, or is simply there when the reader wants less motion. */
+suspend fun PagerState.turn(page: Int) = if (Motion.calm) scrollToPage(page) else animateScrollToPage(page)
 
 /** Says something in place of a list. It scrolls, so it can be pulled down as the list can. */
 @Composable

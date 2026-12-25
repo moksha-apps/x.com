@@ -228,7 +228,7 @@ class Feeds(private val session: Session, private val account: Account, private 
         return if (offer < 0) join(rows, below) else join(join(rows.take(offer), below), rows.drop(offer + 1))
     }
 
-    private companion object { val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities") }
+    private companion object { val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted") }
 
     private fun query(feed: String, key: String) = Query(PRIMARY, feed, mapOf("feedKey" to key), "account", emptyList(), "private")
 

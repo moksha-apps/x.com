@@ -58,6 +58,9 @@ export function startNetwork(page: PageRuntime) {
   };
   page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
   page.net.tap([POSTED], take, { requestBody: true });
+  for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
+    try { if (response.status === 200) use(JSON.parse(response.body)); } catch (error) { console.warn("X: a reply did not read", part, error); }
+  });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "UnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
     "/DeleteBookmark", "/CreateRetweet", "UnretweetMutation", "/DeleteRetweet",
