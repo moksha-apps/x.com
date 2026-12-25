@@ -160,7 +160,7 @@ fun NewFolderSheet(app: App, library: Library, made: (Folder) -> Unit) {
 fun FolderMenu(app: App, library: Library, folder: Folder, managed: Boolean = false) {
     SheetTitle(folder.name)
     SheetRow("Rename folder", Icons.Edit) { app.show { RenameSheet(app, library, folder) } }
-    SheetRow("Change color", Icons.Folder, tint(folder.color) ?: colors.strong) { app.show { ColorSheet(app, library, folder) } }
+    SheetRow("Change color", Icons.Folder) { app.show { ColorSheet(app, library, folder) } }
     if (!managed) SheetRow("Manage folders", Icons.Settings) { app.hide(); app.open(FoldersScreen()) }
     SheetRow("Delete folder", Icons.Trash, colors.danger) { app.show { DeleteSheet(app, library, folder) } }
 }

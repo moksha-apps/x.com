@@ -103,6 +103,16 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     }
 }
 
+/** A reader at the first row stays there when newer ones join above it. */
+@Composable
+fun Stay(live: Live, section: Section) {
+    val first = remember(live, live.account.self?.id) { live.feeds.follow(section.place.list) }.rows.firstOrNull()?.key
+    DisposableEffect(first) {
+        if (!section.scroll.canScrollBackward) section.scroll.requestScrollToItem(0)
+        onDispose {}
+    }
+}
+
 /** Slides to a page, or is simply there when the reader wants less motion. */
 suspend fun PagerState.turn(page: Int) = if (Motion.calm) scrollToPage(page) else animateScrollToPage(page)
 

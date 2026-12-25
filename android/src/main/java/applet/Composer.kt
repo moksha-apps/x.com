@@ -164,7 +164,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             draft.parts.forEachIndexed { index, part ->
                 key(part) {
                     val asked = requesters.getOrPut(part) { FocusRequester() }
-                    LaunchedEffect(draft.part === part) { if (draft.part === part && typing) asked.requestFocus() }
+                    LaunchedEffect(draft.part === part, app.sheet == null) { if (draft.part === part && typing && app.sheet == null) asked.requestFocus() }
                     PartRow(app, live, self, index, part, asked)
                 }
             }

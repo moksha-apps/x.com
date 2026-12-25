@@ -71,7 +71,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
-        wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { press(post, command, button, it, from) }, done) { result, held ->
+        wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { press(post, command, button, it, from) }, {
+            if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
+            done(it)
+        }) { result, held ->
             if (result == Outcome.FAILED) { show(held); tell("Couldn’t $word this post", null) {} }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }

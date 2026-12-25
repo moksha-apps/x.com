@@ -52,6 +52,9 @@ class Feeds(private val session: Session, private val account: Account, private 
     private val people = HashMap<String, Author>()
     private val reading = Semaphore(2)
 
+    /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
+    val changed = HashSet<String>()
+
     /** New Home posts are waiting, for the dot on the Home tab. */
     val waiting: Boolean get() = home.any { it.waiting.isNotEmpty() }
     private val home = androidx.compose.runtime.mutableStateListOf<Listing>()

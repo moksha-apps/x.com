@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.*
@@ -26,11 +25,11 @@ class HistoryScreen : Screen {
     private var likes by mutableStateOf(false)
     private var chip by mutableStateOf(ALL)
     override val place get() = if (likes) Site.likes else Site.bookmarks
-    private val saved = LazyListState()
-    private val liked = LazyListState()
+    private val saved = Section("Bookmarks", Site.bookmarks, "Save posts for later", "Bookmark posts to easily find them again in the future.")
+    private val liked = Section("Likes", Site.likes, "No likes yet", "Tap the heart on any post to show it some love. When you do, it’ll show up here.")
     private val shelves = HashMap<String, Shelved>()
 
-    override suspend fun top(app: App) = (if (likes) liked else shelves[chip]?.scroll ?: saved).animateScrollToItem(0)
+    override suspend fun top(app: App) = (if (likes) liked.scroll else shelves[chip]?.scroll ?: saved.scroll).animateScrollToItem(0)
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
@@ -48,7 +47,7 @@ class HistoryScreen : Screen {
             Part("Likes", Icons.Heart, likes) { likes = true }
         }
         Divider()
-        if (likes) return@Column Posts(app, live, Site.likes, liked, "No likes yet", "Tap the heart on any post to show it some love. When you do, it’ll show up here.")
+        if (likes) return@Column Posts(app, live, liked)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).selectableGroup(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip("All", chip == ALL) { chip = ALL }
             for (each in library.folders) Chip(each.name, chip == each.id, { app.show { FolderMenu(app, library, each) } }, tint(each.color)) { chip = each.id }
@@ -57,10 +56,29 @@ class HistoryScreen : Screen {
         }
         Divider()
         Trouble(live)
-        if (chip == ALL) Posts(app, live, Site.bookmarks, saved, "Save posts for later", "Bookmark posts to easily find them again in the future.")
+        if (chip == ALL) { Unfinished(app, live); Posts(app, live, saved) }
         else ShelfList(app, live, shelves.getOrPut(chip) { Shelved(library, if (chip == NOTES) "" else chip, chip == NOTES, "") },
             if (chip == NOTES) "No notes yet" else "Nothing here yet",
             if (chip == NOTES) "Hold the bookmark on any post to add a note." else "Hold the bookmark on any post to add it to this folder.")
+    }
+
+    /** One of X's own lists. It is read again when a post was added or taken away since, and stays on screen meanwhile. */
+    @Composable
+    private fun Posts(app: App, live: Live, list: Section) {
+        LaunchedEffect(list, live) { if (live.feeds.changed.remove(list.place.list) && live.feeds.follow(list.place.list).known) app.scope.launch { live.reload(list.place) } }
+        Stay(live, list)
+        list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight))
+    }
+
+    /** A post that never reached its folder is in none of them, so it is offered here. */
+    @Composable
+    private fun Unfinished(app: App, live: Live) {
+        val left = live.bookmarks.unfinished.values.firstOrNull { it.onX } ?: return
+        Column(Modifier.clickable { app.open(PostScreen(left.post.id, left.post.author.handle, null)) }.padding(bottom = 4.dp)) {
+            Label(listOf("@${left.post.author.handle}", left.post.text.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString("  "), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), 14, colors.text, lines = 1)
+            Left(live, left)
+        }
+        Divider()
     }
 
     /** The folders can fail while the website works, and the other way round. */
@@ -89,17 +107,3 @@ private fun RowScope.Part(label: String, glyph: Glyph, chosen: Boolean, choose: 
         }
         if (chosen) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(colors.strong))
     }
-
-/** One of the website's own lists, with what to say when it is empty or did not load. */
-@Composable
-private fun Posts(app: App, live: Live, place: Place, scroll: LazyListState, empty: String, detail: String) {
-    val listing = remember(live, live.account.self?.id, place) { live.feeds.follow(place.list) }
-    val scope = rememberCoroutineScope()
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-    when {
-        listing.rows.isNotEmpty() -> Timeline(app, live, listing, scroll, place, PaddingValues(bottom = bottom))
-        !listing.known -> Bones()
-        listing.problem.isNotEmpty() -> Blank("Something went wrong", "X did not answer in a way this app understands.", action = "Try again") { scope.launch { live.web.again(place) } }
-        else -> Blank(empty, detail)
-    }
-}

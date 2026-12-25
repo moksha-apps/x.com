@@ -40,16 +40,6 @@ class NotificationsScreen : Screen {
             }
         }
     }
-
-    /** A reader at the first row stays there when newer ones join above it. */
-    @Composable
-    private fun Stay(live: Live, section: Section) {
-        val first = remember(live, live.account.self?.id) { live.feeds.follow(section.place.list) }.rows.firstOrNull()?.key
-        DisposableEffect(first) {
-            if (!section.scroll.canScrollBackward) section.scroll.requestScrollToItem(0)
-            onDispose {}
-        }
-    }
 }
 
 /** Shades a row the reader has not seen before. */

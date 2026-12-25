@@ -9,11 +9,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,7 +48,16 @@ private fun Signed(app: App, live: Live) {
         val leaving = visits.leaving
         // The page below stays composed, so Back shows it at once.
         val pages = visits.stack.takeLast(if (leaving == null) 2 else 1) + listOfNotNull(leaving)
-        Box(Modifier.fillMaxSize().nestedScroll(app.bars)) {
+        // While a sheet, a question or the menu is open, neither a keyboard nor TalkBack reaches what is behind it.
+        val shut by remember { derivedStateOf { app.sheet != null || app.question != null || app.drawer.value == 1f } }
+        val behind = remember { FocusRequester() }
+        val focus = LocalFocusManager.current
+        var left by remember { mutableStateOf<Screen?>(null) }
+        LaunchedEffect(shut) {
+            if (shut) { left = visits.top.takeIf { behind.saveFocusedChild() }; focus.clearFocus() }
+            else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
+        }
+        Box(Modifier.fillMaxSize().nestedScroll(app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
             pages.forEachIndexed { index, page ->
                 key(page) {
                     val upper = index == pages.lastIndex && pages.size > 1
@@ -57,15 +69,15 @@ private fun Signed(app: App, live: Live) {
                         else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
                         else if (upper) translationX = (1f - visits.cover.value) * size.width
                         else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { }.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
+                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.unreachable(true).focusGroup() else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                 }
             }
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         if (!visits.top.bare && !visits.top.tall) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
         if (!visits.top.bare) {
-            Compose(app)
-            Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().unreachable(shut).focusGroup(), Alignment.BottomCenter) {
+                Compose(app)
                 BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() })
             }
             Drawer(app, live.account.self)
@@ -75,6 +87,9 @@ private fun Signed(app: App, live: Live) {
         if (live.account.covered) Box(Modifier.fillMaxSize().background(colors.page).pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
     }
 }
+
+/** Keeps the keyboard's focus and TalkBack out while [shut]. It goes before a focusGroup. */
+private fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }
 
 /** The blue button for a new post. It shows on Home and drops with the bottom bar. */
 @Composable

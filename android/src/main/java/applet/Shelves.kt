@@ -91,14 +91,19 @@ private fun SavedRow(app: App, live: Live, item: Saved) {
         }
         val left = live.bookmarks.unfinished[item.post.id]
         val mark = remember(item.post.id, live) { live.feeds.mark(item.post) }
-        if (left != null && left.onX) Step(if (left.remove) "Removed on X, still in your folders." else "Saved on X. Folder not confirmed.") {
-            Pill(if (left.remove) "Finish removal" else "Finish filing", quiet = true) { if (left.remove) live.bookmarks.finishRemoval(left) else live.bookmarks.finish(left, Site.bookmarks) }
-        } else if (mark.known && !mark.saved && mark.busy.isEmpty()) Step("No longer bookmarked on X.") {
+        if (left != null && left.onX) Left(live, left)
+        else if (mark.known && !mark.saved && mark.busy.isEmpty()) Step("No longer bookmarked on X.") {
             Pill("Save on X", quiet = true) { app.save(shown, Site.bookmarks) }
             Pill("Remove local copy", Modifier.padding(start = 8.dp), quiet = true) { live.bookmarks.removeCopy(item) }
         }
         Divider()
     }
+}
+
+/** What X has done and this phone has not. */
+@Composable
+fun Left(live: Live, choice: Choice) = Step(if (choice.remove) "Removed on X, still in your folders." else "Saved on X. Folder not confirmed.") {
+    Pill(if (choice.remove) "Finish removal" else "Finish filing", quiet = true) { if (choice.remove) live.bookmarks.finishRemoval(choice) else live.bookmarks.finish(choice, Site.bookmarks) }
 }
 
 @Composable
