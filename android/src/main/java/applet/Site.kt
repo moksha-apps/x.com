@@ -73,7 +73,7 @@ object Site {
     /** [tab] is how X names the kind of results in the address, and [list] how the page names their list. */
     fun search(words: String, tab: String = "", list: String = "top"): Place {
         val asked = words.trim().take(WORDS_MAX).trim()
-        return Place("/search?q=" + URLEncoder.encode(asked, "UTF-8").replace("+", "%20") + if (tab.isEmpty()) "" else "&f=$tab", "search:$list:$asked")
+        return Place("/search?q=" + coded(asked) + if (tab.isEmpty()) "" else "&f=$tab", "search:$list:$asked")
     }
 
     /** X's own search among the bookmarks. Its words are not in the address, so they are typed in there. */
@@ -101,6 +101,21 @@ object Site {
     }
     /** X's dialog with the reader's own Lists, for putting one person on them. */
     fun listing(person: String): Place { require(number.matches(person)); return Place("/i/lists/add_member?user_id=$person") }
+
+    /** Posts from the reader's own communities. */
+    fun communities(handle: String) = Place(profile(handle, "/communities").path, "communities")
+    /** Posts from communities anyone can read, about one [topic] when it is given. */
+    fun communitiesAbout(handle: String, topic: String) = Place(profile(handle, "/communities/explore").path + if (topic.isEmpty()) "" else "?topic=$topic", "communities:topic:$topic")
+    /** [kind] is "suggested" for communities by name, or "top" and "latest" for the posts in all of them. */
+    fun communitySearch(words: String, kind: String) = Place("/i/communities/$kind?q=${coded(words)}", "communities:${if (kind == "suggested") "" else "$kind:"}${words.trim()}")
+    /** [part] is a page of the community, and [list] what that page lists. */
+    fun community(id: String, part: String = "", list: String = "community"): Place {
+        require(number.matches(id))
+        return Place("/i/communities/$id$part", if (list.isEmpty()) "" else "$list:$id")
+    }
+    fun inCommunity(id: String, words: String) = Place(community(id).path + "/search?q=${coded(words)}", "community:words:$id:${words.trim()}")
+
+    private fun coded(words: String) = URLEncoder.encode(words.trim(), "UTF-8").replace("+", "%20")
 
     fun address(place: Place) = ORIGIN + place.path
 

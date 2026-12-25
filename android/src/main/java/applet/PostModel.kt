@@ -94,7 +94,7 @@ class Counts(val reply: Long, val repost: Long, val like: Long, val quote: Long,
 class Post(val id: String, val author: Author, val at: Long, val words: Words, val more: Boolean,
            val counts: Counts, val liked: Boolean?, val reposted: Boolean?, val saved: Boolean?, val media: List<Media>,
            val quote: Post?, val quoteGone: Boolean, val card: Card?, val poll: Ballot?, val article: Cover?, val translation: Translation?, val replyTo: String, val repostedBy: String,
-           val context: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
+           val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String) {
     val text get() = words.text
 }
@@ -177,7 +177,7 @@ object Read {
                 it.optLong("ends"), it.optBoolean("final"), it.optInt("chosen")) },
             article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview")) },
             translation = json.optJSONObject("translation")?.let { Translation(it.optString("from"), words(it), it.optBoolean("more")) },
-            replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), pinned = json.optBoolean("pinned"),
+            replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
             quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"))

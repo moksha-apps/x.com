@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 // X's Lists of accounts: the reader's own, someone else's, the ones X suggests, and which of them a person is on.
 
-/** How the reader stands to one List. Every row and page of that List shares it. */
+/** How the reader stands to one List or community. Every row and page of it shares this. */
 @Stable
 class Roll {
     var follows by mutableStateOf(false)
@@ -59,6 +59,8 @@ class Rolls {
     val members = mutableStateMapOf<String, Boolean>()
     /** Counts the changes after which the reader's own Lists have to be read again. */
     var changes by mutableIntStateOf(0)
+    /** The same for the communities the reader joined or left. */
+    var joins by mutableIntStateOf(0)
 
     operator fun get(id: String) = all.getOrPut(id) { Roll() }
 }

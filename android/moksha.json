@@ -151,6 +151,18 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "setCommunityJoined": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "setCommunityPinned": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "setListMember": {
       "context": "primary",
       "actionClass": "toggle",

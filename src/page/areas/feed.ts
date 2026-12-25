@@ -62,7 +62,7 @@ function turn(list: string) {
 }
 
 /** X never says which tab a number belongs to, so the first request with it goes to the tab that was open as it left. */
-function pinnedList(id: string, response: NetResponse) {
+export function pinnedList(id: string, response: NetResponse) {
   const free = (list?: string) => !!list?.startsWith(PIN) && ![...pinned.values()].includes(list);
   const key = pinned.get(id) ?? [turns.findLast(({ at }) => at <= (response.sentAt ?? Date.now()))?.list, currentList(document)].find(free);
   if (!key) return null;
@@ -74,6 +74,8 @@ function pinnedList(id: string, response: NetResponse) {
 function offer(item: Json) {
   if (item.tag) return { id: String(item.tag), kind: "topic", name: item.name, tab: item.tab_label || item.name, icon: item.icon_name ?? "" };
   if (item.list?.rest_id) return { id: String(item.list.rest_id), kind: "list", name: item.list.name, tab: item.list.name, icon: "" };
+  const community = item.community_results?.result;
+  if (community?.rest_id) return { id: String(community.rest_id), kind: "community", name: community.name, tab: community.name, icon: "" };
   return null;
 }
 
@@ -99,13 +101,13 @@ const showExplain: Command<Call & { id: string }> = ({ document }, { id }) => {
   return { steps: [{ op: "click", target: { css: EXPLAIN, nth } }], until: () => GROK.test(document.location.pathname), deadlineMs: 5_000 };
 };
 
+/** What opens the whole of a part in X's sheet. It shows only its first few topics, and no list or community, until it is asked. */
+const PART: Record<string, { css: string; text?: string }> = { list: inSheet('button[aria-label="Expand Lists"]'), community: inSheet('button[aria-label="Expand Communities"]'), topic: { ...inSheet("section button"), text: "See " } };
+
 /** Adds a tab to Home or takes it away, with the button X has for it in its sheet. */
 const setTimeline: Command<Call & { id: string; kind: string; name: string; on: boolean }> = ({ document }, args) => {
   const change = inSheet(`button[aria-label=${JSON.stringify(`${args.on ? "Pin" : "Unpin"} ${args.name}`)}]`);
-  const way: Step = args.on
-    // X shows only its first few topics, and none of the lists, until it is asked.
-    ? { op: "click", target: args.kind === "list" ? inSheet('button[aria-label="Expand Lists"]') : { ...inSheet("section button"), text: "See " }, timeoutMs: SLOW }
-    : { op: "click", target: { ...inSheet("section button"), text: "Edit" }, timeoutMs: SLOW };
+  const way: Step = { op: "click", target: args.on ? PART[args.kind] : { ...inSheet("section button"), text: "Edit" }, timeoutMs: SLOW };
   const steps: Step[] = [...(sheet(document) ? [closeSheet] : []), openSheet, way, { op: "click", target: change, timeoutMs: SLOW }, closeSheet];
   return {
     steps,
@@ -113,7 +115,7 @@ const setTimeline: Command<Call & { id: string; kind: string; name: string; on: 
       if (!element) return false;
       if (completed === steps.length - 2) {
         begin({
-          ...pick(args), names: sent => (sent.strId ?? sent.id) === args.id,
+          ...pick(args), names: sent => (sent.strId ?? sent.communityId ?? sent.id) === args.id,
           proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
         });
       }

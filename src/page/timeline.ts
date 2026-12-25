@@ -67,8 +67,11 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
   const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus });
   if (!value) return { key, kind: "gone", group };
   if (content.promotedMetadata) value.ad = true;
-  const context = content.social_context?.text;
-  if (typeof context === "string" && !value.repostedBy) value.context = context.slice(0, 120);
+  const context = content.social_context;
+  if (typeof context?.text === "string" && !value.repostedBy) {
+    value.context = context.text.slice(0, 120);
+    value.contextOf = context.context_type === "Pin" ? "pin" : /\/i\/communities\/(\d{1,20})$/.exec(context.landing_url?.url ?? "")?.[1] ?? "";
+  }
   return { key, kind: "post", post: value, group };
 }
 

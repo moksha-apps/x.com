@@ -34,6 +34,8 @@ class Section(val label: String, val place: Place, val empty: String, val detail
               val pictures: Boolean = false, val action: String = "", val scroll: LazyListState = LazyListState(),
               /** Draws a list the website does not have, in place of the one at [place]. */
               val draw: (@Composable (App, Live, PaddingValues) -> Unit)? = null, val link: NestedScrollConnection? = null,
+              /** Shows above the first row, and scrolls away with the rows. */
+              val head: (@Composable () -> Unit)? = null,
               val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
     internal var pull: Pull? = null
@@ -70,7 +72,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
 }
 
 @Composable
-private fun Section.Draw(app: App, live: Live, padding: PaddingValues) = draw?.invoke(app, live, padding) ?: SectionList(app, live, this, padding)
+internal fun Section.Draw(app: App, live: Live, padding: PaddingValues) = draw?.invoke(app, live, padding) ?: SectionList(app, live, this, padding)
 
 @Composable
 private fun SectionList(app: App, live: Live, section: Section, padding: PaddingValues) {
@@ -87,15 +89,15 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
             when {
                 listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)
-                listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding)
+                listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding, head = section.head)
                 (listing.problem.isNotEmpty() || late) && !trying -> Message("Something went wrong",
-                    if (listing.problem == "limit") "X is limiting how much you can read for now. Try again in a few minutes." else "X did not answer in a way this app understands.", "Try again", padding) {
+                    if (listing.problem == "limit") "X is limiting how much you can read for now. Try again in a few minutes." else "X did not answer in a way this app understands.", "Try again", padding, section.head) {
                     late = false
                     trying = true
                     scope.launch { try { live.reload(place) } finally { trying = false } }
                 }
-                trying || !listing.known -> Bones(Modifier.padding(padding), 8, section.pictures)
-                else -> Message(section.empty, section.detail, section.action, padding, section.run)
+                trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures) }
+                else -> Message(section.empty, section.detail, section.action, padding, section.head, section.run)
             }
         }
     }
@@ -103,8 +105,8 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
 
 /** Says something in place of a list. It scrolls, so it can be pulled down as the list can. */
 @Composable
-fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), run: () -> Unit = {}) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { Blank(title, text, action = action, run = run) }
+fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, run: () -> Unit = {}) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { head?.invoke(); Blank(title, text, action = action, run = run) }
 
 /** Loads the website's page again, until its list has started over. False when it did not. */
 suspend fun Live.reload(place: Place): Boolean {

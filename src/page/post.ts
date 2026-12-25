@@ -67,6 +67,8 @@ export interface Post {
   thread?: string;
   repostedBy?: string;
   context?: string;
+  /** What the context is about: "pin", or the number of the community the post is in. */
+  contextOf?: string;
   /** The person keeps this post at the top of their profile. */
   pinned?: boolean;
   ad?: boolean;

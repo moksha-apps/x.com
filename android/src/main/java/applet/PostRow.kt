@@ -58,8 +58,9 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     }.padding(top = 12.dp)) {
         val pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:")
         val reason = if (pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
-        if (reason.isNotEmpty()) Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (pinned) Icons.Pin else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
+        val community = post.contextOf.takeIf { !pinned && post.repostedBy.isEmpty() && it.isNotEmpty() && it != "pin" }
+        if (reason.isNotEmpty()) Row(Modifier.then(if (community == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { app.community(community) }).padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (pinned || post.repostedBy.isEmpty() && post.contextOf == "pin") Icons.Pin else if (community != null) Icons.Communities else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
             Label(if (!pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
         }
         Row(Modifier.fillMaxWidth().drawBehind {

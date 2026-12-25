@@ -25,14 +25,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A topic, or one of the reader's lists, that can have a tab on Home. */
+/** A topic, one of the reader's lists, or a community they are in, that can have a tab on Home. */
 class Offer(row: JSONObject) {
     val id: String = row.getString("id")
-    val list = row.getString("kind") == "list"
+    val kind: String = row.getString("kind")
+    val list = kind != "topic"
+    val word = when (kind) { "list" -> "List"; "community" -> "Community"; else -> "Topic" }
     val name: String = row.getString("name")
     /** What its tab on Home says. */
     val tab: String = row.optString("tab")
-    val glyph = if (list) Icons.Lists else TopicIcons.of(row.optString("icon"))
+    val glyph = if (kind == "list") Icons.Lists else if (list) Icons.Communities else TopicIcons.of(row.optString("icon"))
 }
 
 private val HOME = Place("/home")
@@ -57,7 +59,7 @@ class TimelinesScreen : Screen {
 
     private fun set(app: App, live: Live, offer: Offer, on: Boolean) {
         val target = "setTimeline ${offer.id}"
-        val args = { now: Boolean -> JSONObject().put("id", offer.id).put("kind", if (offer.list) "list" else "topic").put("name", offer.name).put("on", now) }
+        val args = { now: Boolean -> JSONObject().put("id", offer.id).put("kind", offer.kind).put("name", offer.name).put("on", now) }
         live.actions.wish(target, on, { if (it) busy[offer.id] = true else busy.remove(offer.id) }, { wanted[offer.id] = it },
             { live.actions.write("setTimeline", target, args(it), HOME) }) { result, held ->
             shut(live)
@@ -121,7 +123,8 @@ class TimelinesScreen : Screen {
         val fits = { offer: Offer -> offer.name.contains(typed.trim(), true) }
         val (on, off) = all.partition { wanted[it.id] ?: (it.id in was) }
         val mine = on.filter(fits)
-        val (lists, topics) = off.filter(fits).partition { it.list }
+        val (others, topics) = off.filter(fits).partition { it.list }
+        val parts = others.groupBy { it.word }
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = bottom)) {
             item("search") { Search() }
@@ -134,15 +137,15 @@ class TimelinesScreen : Screen {
                     }
                 }
                 items(mine, { "row ${it.id}" }) { offer ->
-                    OfferRow(offer, Modifier.animateItem(), if (offer.list) "List" else "Topic", editing, Icons.Minus, colors.danger, "Unpin") { set(app, live, offer, false) }
+                    OfferRow(offer, Modifier.animateItem(), offer.word, editing, Icons.Minus, colors.danger, "Unpin") { set(app, live, offer, false) }
                 }
                 if (editing && on.size > 1) item("order") {
                     Label("Change the order on X", Modifier.fillMaxWidth().clickable(role = Role.Button) { reorder(app, live) }.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
                 }
             }
-            if (lists.isNotEmpty()) {
-                item("lists") { Head("Lists") }
-                items(lists, { "row ${it.id}" }) { offer -> OfferRow(offer, Modifier.animateItem(), "", true, Icons.Plus, colors.repost, "Pin") { set(app, live, offer, true) } }
+            for ((word, some) in parts) {
+                item("part $word") { Head(if (word == "List") "Lists" else "Communities") }
+                items(some, { "row ${it.id}" }) { offer -> OfferRow(offer, Modifier.animateItem(), "", true, Icons.Plus, colors.repost, "Pin") { set(app, live, offer, true) } }
             }
             if (topics.isNotEmpty()) {
                 item("topics") {
@@ -154,7 +157,7 @@ class TimelinesScreen : Screen {
                     OfferRow(offer, Modifier.animateItem(), "", true, Icons.Plus, colors.repost, "Pin") { set(app, live, offer, true) }
                 }
             }
-            if (mine.isEmpty() && lists.isEmpty() && topics.isEmpty()) item("none") { Blank("No timelines found", "Try another word.") }
+            if (mine.isEmpty() && others.isEmpty() && topics.isEmpty()) item("none") { Blank("No timelines found", "Try another word.") }
         }
     }
 

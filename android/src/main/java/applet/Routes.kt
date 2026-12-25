@@ -64,6 +64,8 @@ fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Gr
 fun App.settings() = reveal(Site.settings, "Settings")
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
 fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
+fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
+fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
 /** The reader's Lists, to put this person on them or take them off. */
 fun App.enlist(author: Author) = open(EnlistScreen(author))
 
@@ -82,6 +84,7 @@ fun App.link(address: String) {
         inside != null -> person(inside.path.drop(1))
         LIST.matches(address) -> list(LIST.find(address)!!.groupValues[1])
         address.endsWith("/i/lists/suggested") -> open(MoreListsScreen())
+        COMMUNITY.matches(address) -> community(COMMUNITY.find(address)!!.groupValues[1])
         LISTS.matches(address) -> lists(LISTS.find(address)!!.groupValues[1])
         address.startsWith("https://") -> {
             val session = live?.session ?: return
@@ -94,6 +97,7 @@ fun App.link(address: String) {
 fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
 
 private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
+private val COMMUNITY = Regex("https://(?:x|twitter)\\.com/i/communities/([0-9]{1,20})")
 private val LISTS = Regex("https://(?:x|twitter)\\.com/(\\w{2,15})/lists")
 private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()
