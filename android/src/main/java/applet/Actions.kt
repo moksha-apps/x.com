@@ -164,6 +164,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     private suspend fun reviewed(identity: Submission): Boolean {
         repeat(10) {
             if (runCatching { session.markReviewed(identity) }.isSuccess) return true
+            // One that was cut off before it began is unknown to Moksha, so there is nothing to clear.
+            if (runCatching { session.lookup(identity) }.let { it.isSuccess && it.getOrNull() == null }) return true
             delay(100)
         }
         return false
@@ -178,16 +180,21 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return done
     }
 
+    /** Set apart at each start, so that a view an earlier run left without an answer cannot hold back the same one now. */
+    private val run = " ~" + System.currentTimeMillis().toString(36)
+
     /** Moves the website without changing anything there, so a lost answer needs no care. */
-    suspend fun view(command: String, target: String, args: JSONObject): Boolean {
+    suspend fun view(command: String, name: String, args: JSONObject): Boolean {
         val owner = account.self?.id ?: return false
+        val target = name + run
         stuck[target]?.let { if (!clear(owner, it)) return false }
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
-        // Noted beside the work, since a view that a restart cuts off would hold back its target for good.
+        // Noted beside the work, so that the next start can clear it.
         val noted = scope.launch { journal.open(owner, identity, view = true) }
         val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
-        if (status == "confirmed") scope.launch { noted.join(); journal.close(owner, identity) }
+        // Moksha keeps a finished one until it is cleared, and takes no more once it holds too many.
+        if (status == "confirmed") scope.launch { noted.join(); clear(owner, identity) }
         else { noted.join(); clear(owner, identity) }
         return status == "confirmed"
     }

@@ -78,7 +78,8 @@ export function writeEvidence(_: Document, args: unknown) {
 export function viewEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
-  const [kind, name] = [target.slice(0, target.indexOf(" ")), target.slice(target.indexOf(" ") + 1)];
+  // Kotlin ends the target of a move with a mark of its own run.
+  const [, kind = "", name = ""] = /^(\S+) (.*?)(?: ~\w+)?$/s.exec(target) ?? [];
   const revision = kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0 
     : kind === "tab" ? Number(currentList(doc) === name) : all("views")[kind]?.(doc, name) ?? 0;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };

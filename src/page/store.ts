@@ -72,7 +72,8 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
   if (restart === false && !current?.batches && batch.rows.length === 0) return;
   const ids = batch.rows.flatMap(row => (row.post ? [row.post.id] : []));
   if (current?.batches) {
-    if (batch.append || batch.top < current.bottom || (batch.top === current.bottom && batch.top > 0n)) {
+    // The next page may start at the very place the last one ended, and its own top mark is one above that.
+    if (batch.append || batch.top < current.bottom || (batch.top <= current.bottom + 1n && batch.top > 0n)) {
       current.replies++;
       current.problem = "";
       // The website answered with the same place again, so asking once more would not move on.
@@ -86,7 +87,8 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
     }
     if (batch.rows.length === 0) {
       current.replies++;
-      if (!batch.bottom && (!POLLED.test(key) || (batch.top > 0n && batch.top < current.top))) current.more = false;
+      // Nothing below the last place held is the end too.
+      if (batch.bottom ? batch.bottom === current.bottom : !POLLED.test(key) || (batch.top > 0n && batch.top < current.top)) current.more = false;
       return announce(key, current);
     }
     if (batch.bottom ? batch.bottom >= current.top : batch.low > current.top) {
