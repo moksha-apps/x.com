@@ -15,6 +15,8 @@ export interface Row {
   below?: boolean;
   /** The first row of a conversation module or a post on its own. */
   group: string;
+  /** The row stands in for what the website sent before under this key or group. */
+  instead?: string;
 }
 
 export interface Batch {
@@ -147,6 +149,18 @@ export function timeline(data: unknown, focus = ""): Batch | null {
       rows.push(row);
     }
   };
+  const replace = (entry: Json, old: string) => {
+    if (entry.content?.__typename === "TimelineTimelineCursor") return add(entry);
+    const key = String(entry.entry_id ?? "");
+    const found = entryRows(entry, focus);
+    // What cannot be read any more takes the old row away all the same.
+    const next: Row[] = (found.length ? found : [{ key, kind: "gone", group: key }]).map(row => ({ ...row, instead: old }));
+    const at = rows.findIndex(row => row.key === old || row.group === old);
+    const rest = rows.filter(row => row.key !== old && row.group !== old);
+    rest.splice(at < 0 ? rest.length : at, 0, ...next);
+    rows.splice(0, rows.length, ...rest);
+    for (const row of next) seen.add(row.key);
+  };
   for (const step of steps) {
     switch (step.__typename) {
       case "TimelinePinEntry": {
@@ -167,7 +181,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
         break;
       case "TimelineReplaceEntry":
         known = append = true;
-        if (step.entry) add(step.entry);
+        if (step.entry) replace(step.entry, String(step.entry_id_to_replace ?? step.entry.entry_id ?? ""));
         break;
       case "TimelineTerminateTimeline":
         if (step.direction !== "Top") ended = true;

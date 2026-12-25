@@ -196,7 +196,15 @@ class Feeds(private val session: Session, private val account: Account) {
         if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
-        val below = (held until batches).flatMap { read("${listing.key}/$run/$it") }
+        var below = emptyList<Entry>()
+        for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
+            val next = swap(below, old, rows)
+            val shown = if (fresh) null else swap(listing.rows, old, rows)
+            val waits = if (fresh) null else swap(listing.waiting, old, rows)
+            if (shown != null) listing.rows = shown
+            if (waits != null) listing.waiting = waits
+            below = next ?: if (shown == null && waits == null) below + rows else below
+        }
         val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
         val part = listing.key.substringBefore(':')
         val steady = listing.rows.isNotEmpty() && !listing.asked
@@ -243,6 +251,12 @@ class Feeds(private val session: Session, private val account: Account) {
         }
         for (row in rows) row.person?.let(::meet)
         rows
+    }
+
+    /** X sent [rows] in place of what it sent before as [old]. Null when that is not among [held]. */
+    private fun swap(held: List<Entry>, old: String, rows: List<Entry>): List<Entry>? {
+        val at = if (old.isEmpty()) -1 else held.indexOfFirst { it.key == old || it.group == old }
+        return if (at < 0) null else held.take(at) + rows + held.drop(at).filter { it.key != old && it.group != old }
     }
 
     private fun follows(held: List<Entry>, rows: List<Entry>): Boolean {
