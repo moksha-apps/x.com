@@ -17,6 +17,8 @@ export interface Author {
   square: boolean;
   badge: string;
   locked: boolean;
+  /** X says that anybody can read this person's posts. False when it does not say. */
+  open: boolean;
   following: boolean | null;
 }
 
@@ -122,6 +124,7 @@ export function author(result: any): Author | null {
     square: result.profile_image_shape === "Square",
     badge: https(result.identity_profile_labels_highlighted_label?.label?.badge?.url),
     locked: result.privacy?.protected === true,
+    open: result.privacy?.protected === false,
     following: flag(result.relationship_perspectives?.following),
   };
 }

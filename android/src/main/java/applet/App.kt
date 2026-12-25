@@ -56,7 +56,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val feeds = Feeds(session, account)
     val journal = Journal(session)
     val recents = Recents(session, account)
-    val drafts = Drafts(session, account, life)
+    val drafts = Drafts(session, account, life) { app.tell(it) }
     val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds)
@@ -102,10 +102,13 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
     fun welcome(self: Self) {
         val live = live ?: return
         pins.open(self.id)
-        live.actions.recover()
+        live.actions.recall()
         live.bookmarks.start()
         live.chats.start()
-        scope.launch { resume(live) }
+        scope.launch {
+            resume(live)
+            live.drafts.settle(live.actions.recover(live.drafts::ended))
+        }
     }
 
     /** What was being written when the applet ended is open again. */

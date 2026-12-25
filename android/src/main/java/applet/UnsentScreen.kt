@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -138,17 +137,9 @@ class UnsentScreen(first: Int = 0) : Screen {
         }
     }
 
-    /** The post [id] that a draft answers or quotes. X's composer shows one that was not seen here yet, and the id of a post holds its time. */
-    private suspend fun Live.other(id: String, draft: Draft): Post? = feeds.post(id) ?: web.at(draft.place) {
-        val info = feeds.info("composer")
-        composer(draft)
-        val shown = withTimeoutOrNull(4_000) { while (info.value?.optJSONObject("other") == null) delay(40); info.value?.optJSONObject("other") }
-        shown?.put("id", id)?.put("at", (id.toLong() shr 22) + 1_288_834_974_657)?.let(Read::post)
-    }
-
     private fun delete(app: App, live: Live, theirs: List<String>) {
         val asked = ticked.filter { it in theirs }
-        live.drafts.list.filter { it.token in ticked }.forEach(live.drafts::remove)
+        live.drafts.list.filter { it.token in ticked }.forEach(live::discard)
         val scheduled = tab == 1
         val from = place
         stop()

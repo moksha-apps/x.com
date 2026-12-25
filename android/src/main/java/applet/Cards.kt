@@ -154,6 +154,7 @@ fun QuoteCard(app: App, post: Post, modifier: Modifier) =
                 Avatar(post.author.avatar, 20.dp, square = post.author.square)
                 Byline(post, Modifier.padding(start = 6.dp).weight(1f), small = true)
             }
+            if (post.bare) Unread(Modifier)
             if (post.text.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
                 if (media != null) Glimpse(post, media, Modifier.padding(top = 4.dp, end = 10.dp).size(92.dp).clip(RoundedCornerShape(8.dp)))
                 Linked(post.words, 16, 21f, lines = 5)
@@ -164,6 +165,10 @@ fun QuoteCard(app: App, post: Post, modifier: Modifier) =
         if (media == null && image.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2.5f)) { Picture(image, constraints.maxWidth, Modifier.fillMaxSize()) }
         (post.article?.title ?: post.card?.title)?.takeIf { it.isNotEmpty() }?.let { Label(it, Modifier.padding(12.dp), 15, colors.strong, FontWeight.Bold, 2) }
     }
+
+/** Stands for a post that this phone only knows the address of. */
+@Composable
+fun Unread(modifier: Modifier) = Label("Open the post to read it", modifier.padding(vertical = 4.dp), 15, colors.quiet)
 
 /** The first picture of a quoted post. */
 @Composable

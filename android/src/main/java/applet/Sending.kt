@@ -28,6 +28,14 @@ suspend fun Live.composer(draft: Draft): JSONObject? {
     }
 }
 
+/** The post [id] that [draft] answers or quotes. X's composer shows one that was not seen here yet, and the id of a post holds its time. */
+suspend fun Live.other(id: String, draft: Draft): Post? = feeds.post(id) ?: web.at(draft.place) {
+    val info = feeds.info("composer")
+    composer(draft)
+    val shown = withTimeoutOrNull(4_000) { while (info.value?.optJSONObject("other") == null) delay(40); info.value?.optJSONObject("other") }
+    shown?.put("id", id)?.put("at", (id.toLong() shr 22) + 1_288_834_974_657)?.let(Read::post)
+}
+
 /** A picture X's composer holds: X's name for it, how it is doing, and whether it is a photo. */
 class Tile(val id: String, val state: String, val photo: Boolean)
 
@@ -38,8 +46,8 @@ private fun texts(draft: Draft) = JSONObject().put("texts", JSONArray(draft.part
 
 suspend fun Live.arrange(draft: Draft) = actions.compose("texts", texts(draft))
 
-/** Call inside [WebPage.at]. X leaves its composer once it has sent. */
-private suspend fun Live.deliver(draft: Draft): Sent {
+/** Call inside [WebPage.at]. X leaves its composer once it has sent. [kept] is whether the draft is stored, with the name of this attempt. */
+private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
     val failed = { reason: String -> Sent(Outcome.FAILED, reason = reason) }
     composer(draft) ?: return failed("X didn’t open its composer")
     if (!arrange(draft)) return failed("X didn’t take the text")
@@ -76,14 +84,15 @@ private suspend fun Live.deliver(draft: Draft): Sent {
         if (draft.at < System.currentTimeMillis() + 60_000) return failed("The time you chose has passed")
         if (!pick("post", "sends", draft.at)) return failed("X didn’t take the time")
     }
-    val attempt = UUID.randomUUID().toString()
+    if (!kept.await()) return failed("Not sent, because your draft couldn’t be saved on this phone")
+    val attempt = draft.attempt.substringAfter(' ')
     // The page looks at all of this once more just before it presses X's button.
     val args = texts(draft).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
         .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
     val before = feeds.info("sent")
-    val outcome = actions.submit("sendPost", "send $attempt", args)
+    val outcome = actions.submit("sendPost", draft.attempt, args) { drafts.remove(draft).await() }
     // X leaves the composer with its answer, so the page is asked what that answer was.
-    val taken = actions.revision("compose", "sent $attempt").toIntOrNull() ?: 0
+    val taken = actions.answer("compose", "sent $attempt").toIntOrNull() ?: 0
     withTimeoutOrNull(1_000) { while (taken > 0 && before.value?.optString("token") != attempt) delay(20) }
     val posts = before.value?.takeIf { it.optString("token") == attempt }?.optJSONArray("posts").items { Read.post(it) }
     val whole = if (draft.at > 0) 1 else draft.parts.size
@@ -102,14 +111,17 @@ private fun quarter(at: Long) = (at + 450_000) / 900_000 * 900_000
  */
 fun App.send(draft: Draft) {
     val live = live ?: return
-    live.drafts.keep(draft, Stage.SENDING)
+    live.dismiss(draft)
+    draft.attempt = "send ${UUID.randomUUID()}"
+    val kept = live.drafts.keep(draft, Stage.SENDING)
     tell("Sending your post")
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        val sent = live.web.at(draft.place) { live.deliver(draft).also { live.web.lost() } } ?: Sent(Outcome.FAILED, reason = "X couldn’t be reached")
+        val sent = live.web.at(draft.place) { live.deliver(draft, kept).also { live.web.lost() } } ?: Sent(Outcome.FAILED, reason = "X couldn’t be reached")
         val edit = { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
         when {
             sent.outcome == Outcome.DONE -> {
-                live.drafts.remove(draft)
+                // X's page can say that it was sent although the answer was lost.
+                if (live.drafts.remove(draft).await()) live.dismiss(draft)
                 val post = sent.posts.firstOrNull()
                 if (post != null) draft.replyTo?.let { live.feeds.replied(it, post) }
                 when {
@@ -121,8 +133,7 @@ fun App.send(draft: Draft) {
             // The rest of a thread stays as it was, to go on below the last post X has.
             sent.taken > 0 && sent.posts.size == sent.taken -> {
                 val rest = Draft(sent.posts.last()).apply { parts.clear(); parts.addAll(draft.parts.drop(sent.taken)) }
-                live.drafts.remove(draft)
-                live.drafts.keep(rest, Stage.UNSURE)
+                if (live.drafts.keep(rest, Stage.UNSURE).await() && live.drafts.remove(draft).await()) live.dismiss(draft)
                 tell("X confirmed only the first ${sent.taken}. The rest is in your drafts.", "View post") { post(sent.posts.first()) }
             }
             sent.outcome == Outcome.UNSURE -> {
@@ -134,23 +145,38 @@ fun App.send(draft: Draft) {
     }
 }
 
+/** The reader has decided about [draft], so an attempt that X never confirmed is no longer waited for. */
+private fun Live.dismiss(draft: Draft) {
+    val attempt = draft.attempt.ifEmpty { return }
+    account.scope.launch { actions.review(attempt) }
+}
+
+/** The reader no longer wants [draft]. */
+fun Live.discard(draft: Draft) { drafts.remove(draft); dismiss(draft) }
+
 /** Puts [draft] among X's own drafts. What X cannot keep stays on this phone. */
 fun App.shelve(draft: Draft) {
     val live = live ?: return
-    live.drafts.keep(draft, Stage.KEPT)
-    if (draft.thread || draft.poll != null || draft.at > 0) return tell("Draft saved on this phone", "View") { open(UnsentScreen()) }
+    live.dismiss(draft)
+    val here = draft.thread || draft.poll != null || draft.at > 0
+    draft.attempt = if (here) "" else "keep ${UUID.randomUUID()}"
+    val kept = live.drafts.keep(draft, Stage.KEPT)
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (here) return@launch shelved(draft, kept.await())
         val saved = live.web.at(draft.place) {
             val ready = live.composer(draft) != null && live.arrange(draft)
-            val attempt = UUID.randomUUID().toString()
-            val done = ready && (live.actions.submit("saveDraft", "keep $attempt", JSONObject().put("path", draft.place.path).put("text", draft.text0)) == Outcome.DONE
-                || live.actions.revision("compose", "kept $attempt") == "1")
+            val done = ready && (live.actions.submit("saveDraft", draft.attempt, JSONObject().put("path", draft.place.path).put("text", draft.text0)) { live.drafts.remove(draft).await() } == Outcome.DONE
+                || live.actions.answer("compose", "kept ${draft.attempt.substringAfter(' ')}") == "1")
             live.web.lost()
             done
         }
-        if (saved == true) { live.drafts.remove(draft); tell("Draft saved", "View") { open(UnsentScreen()) } }
-        else tell("Draft saved on this phone", "View") { open(UnsentScreen()) }
+        if (saved == true) { if (live.drafts.remove(draft).await()) live.dismiss(draft); tell("Draft saved", "View") { open(UnsentScreen()) } }
+        else shelved(draft, kept.await())
     }
 }
+
+private fun App.shelved(draft: Draft, kept: Boolean) =
+    if (kept) tell("Draft saved on this phone", "View") { open(UnsentScreen()) }
+    else tell("Your draft couldn’t be saved on this phone", "Edit") { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
 
 private val Draft.text0 get() = parts[0].text

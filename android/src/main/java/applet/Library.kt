@@ -210,11 +210,11 @@ class Library(private val session: Session, private val account: Account) {
         private const val PAGE = 6
         private const val RAIL_MAX = 53_000
 
-        /** The least that names a post: who wrote it, how it starts and where it is. Nothing is kept of a protected one but its address. */
+        /** The least that names a post: who wrote it, how it starts and where it is. Nothing but its address is kept of one that is not known to be public. */
         fun snapshot(post: Post): JSONObject {
-            val text = if (post.author.locked) "" else post.text.bytes(1_000)
+            val text = if (post.author.open) post.text.bytes(1_000) else ""
             return JSONObject().put("kind", "post").put("id", post.id).put("at", post.at).put("capturedAt", System.currentTimeMillis())
-                .put("author", JSONObject().put("handle", post.author.handle).put("name", if (post.author.locked) "" else post.author.name.points(60)).put("locked", post.author.locked))
+                .put("author", JSONObject().put("handle", post.author.handle).put("name", if (post.author.open) post.author.name.points(60) else "").put("locked", post.author.locked).put("open", post.author.open))
                 .put("text", text).put("more", text != post.text)
         }
     }

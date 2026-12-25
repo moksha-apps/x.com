@@ -73,12 +73,16 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     /** An empty one leaves nothing behind. */
-    override fun close(live: Live) { if (!done) live.drafts.remove(draft) }
+    override fun close(live: Live) { if (!done) live.discard(draft) }
 
     @Composable
     override fun Draw(app: App, live: Live) {
         val focus = LocalFocusManager.current
         LaunchedEffect(live) { settle(app, live) }
+        LaunchedEffect(live) {
+            if (draft.bereft) { draft.bereft = false; app.tell("X let go of your pictures. Choose them again.") }
+            (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.other(it.id, draft) }?.let(draft::fill)
+        }
         LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done) live.drafts.keep(draft, Stage.OPEN) } }
         LaunchedEffect(asking) { if (asking) { asking = false; focus.clearFocus(); leaving(app, live) } }
         Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -129,7 +133,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         app.ask("Save post?", said, "Save", "Delete", { drop(app, live) }) { done = true; app.back(); app.shelve(draft) }
     }
 
-    private fun drop(app: App, live: Live) { done = true; live.drafts.remove(draft); app.back() }
+    private fun drop(app: App, live: Live) { done = true; live.discard(draft); app.back() }
 
     private fun send(app: App) {
         if (done || !draft.ready) return
@@ -158,7 +162,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                 Icon(Icons.Calendar, colors.quiet, size = 16.dp)
                 Label("Will send on ${date("EEEdMMMyyyyjmm", draft.at)}", Modifier.padding(start = 8.dp), 14, colors.quiet)
             }
-            draft.replyTo?.let { Parent(it) }
+            draft.replyTo?.let { Parent(app, it) }
             val requesters = remember { HashMap<Piece, FocusRequester>() }
             draft.parts.forEachIndexed { index, part ->
                 key(part) {
@@ -196,14 +200,14 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     @Composable
-    private fun Parent(post: Post) {
+    private fun Parent(app: App, post: Post) {
         val line = colors.line
         Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(31.dp.toPx(), 56.dp.toPx()), Size(2.dp.toPx(), size.height - 56.dp.toPx())) }.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
             Row {
                 Avatar(post.author.avatar, 40.dp, square = post.author.square)
                 Column(Modifier.padding(start = 8.dp).weight(1f)) {
                     Byline(post, Modifier.fillMaxWidth(), small = true)
-                    Row {
+                    if (post.bare) Unread(Modifier.clickable(role = Role.Button) { app.post(post) }) else Row {
                         Linked(post.words, 16, 21f, Modifier.weight(1f), lines = 12)
                         post.media.firstOrNull()?.let { Picture(it.image, with(LocalDensity.current) { 80.dp.roundToPx() }, Modifier.padding(start = 8.dp).size(80.dp), RoundedCornerShape(12.dp), it.alt.ifEmpty { "Picture" }) }
                     }

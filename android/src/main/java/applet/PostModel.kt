@@ -25,7 +25,9 @@ fun Color.argb() = toArgb()
 
 @Immutable
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
-             val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean)
+             val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean,
+             /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
+             val open: Boolean = false)
 
 /** Text with links in it. */
 @Immutable
@@ -97,6 +99,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String) {
     val text get() = words.text
+    /** Only its address is known here. */
+    val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
 }
 
 @Immutable
@@ -184,7 +188,7 @@ object Read {
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
-        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"))
+        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"), json.optBoolean("open"))
 
     fun words(json: JSONObject?) = Words(json?.optString("text").orEmpty(),
         json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })

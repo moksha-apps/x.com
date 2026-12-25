@@ -8,8 +8,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -52,7 +57,11 @@ enum class Stage { OPEN, KEPT, SENDING, FAILED, UNSURE }
 
 /** What the reader is writing: a post, a reply, a quote or a thread. */
 @Stable
-class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: String = "", val scheduled: String = "", val token: String = UUID.randomUUID().toString()) {
+class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "", val scheduled: String = "", val token: String = UUID.randomUUID().toString()) {
+    var replyTo by mutableStateOf(replyTo)
+        private set
+    var quote by mutableStateOf(quote)
+        private set
     val parts = mutableStateListOf(Piece())
     var active by mutableIntStateOf(0)
     var poll by mutableStateOf<Poll?>(null)
@@ -62,6 +71,16 @@ class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: Stri
     var audience by mutableStateOf(EVERYONE)
     var stage by mutableStateOf(Stage.OPEN)
     var changed = System.currentTimeMillis()
+    /** The write that last tried to bring this to X, by its target. */
+    var attempt = ""
+    /** Whose it is, from the first time it is kept. */
+    var owner = ""
+    /** It had pictures before the applet was closed. */
+    var bereft = false
+    /** The applet ended while this was on its way. */
+    var cut = false
+    /** It could not be stored the last time, which is said once. */
+    var failing = false
 
     val part get() = parts[active.coerceIn(parts.indices)]
     val thread get() = parts.size > 1
@@ -72,8 +91,11 @@ class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: Stri
     val ready get() = parts.all { it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" || !shot.placed } && (!it.empty || quote != null && !thread) } &&
         poll?.let { it.choices.all(String::isNotBlank) && parts[0].text.isNotBlank() } != false
 
+    /** X shows the answered or quoted post, which was only kept by its address. */
+    fun fill(post: Post) { if (replyTo?.id == post.id) replyTo = post; if (quote?.id == post.id) quote = post }
+
     /** Pictures are left out. They were only lent, and X forgets them when the applet closes. */
-    fun json(): JSONObject = JSONObject().put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", at).put("audience", audience)
+    fun json(): JSONObject = JSONObject().put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", at).put("audience", audience).put("attempt", attempt)
         .put("unsent", unsent).put("scheduled", scheduled).put("texts", JSONArray(parts.map { it.text })).put("shots", parts.sumOf { it.shots.size })
         .put("replyTo", replyTo?.let(::record)).put("quote", quote?.let(::record))
         .put("poll", poll?.let { JSONObject().put("choices", JSONArray(it.choices.toList())).put("minutes", it.minutes) })
@@ -81,7 +103,7 @@ class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: Stri
     companion object {
         const val EVERYONE = "Everyone"
 
-        fun read(json: JSONObject) = Draft(json.optJSONObject("replyTo")?.let(Read::post), json.optJSONObject("quote")?.let(Read::post),
+        fun read(json: JSONObject) = Draft(json.optJSONObject("replyTo")?.let(::source), json.optJSONObject("quote")?.let(::source),
             json.optString("unsent"), json.optString("scheduled"), json.getString("token")).apply {
             val texts = json.getJSONArray("texts")
             parts.clear()
@@ -91,15 +113,79 @@ class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: Stri
             at = json.optLong("at")
             audience = json.optString("audience", EVERYONE)
             changed = json.optLong("changed")
+            attempt = json.optString("attempt")
+            bereft = json.optInt("shots") > 0
             stage = Stage.valueOf(json.getString("stage"))
             poll = json.optJSONObject("poll")?.let { poll -> Poll(poll.getJSONArray("choices").let { list -> List(list.length()) { list.getString(it) } }, poll.getInt("minutes")) }
         }
 
-        /** As much of a post as the composer shows. */
-        private fun record(post: Post): JSONObject = JSONObject().put("id", post.id).put("author", record(post.author)).put("at", post.at).put("text", post.text)
-            .put("spans", JSONArray(post.words.spans.map { JSONObject().put("start", it.start).put("end", it.end).put("kind", it.kind).put("to", it.to) }))
-            .put("media", JSONArray(post.media.take(1).map { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt) }))
+        /** As much of a public post as the composer shows. Of any other one only its address, and X is asked for it again. */
+        private fun record(post: Post): JSONObject {
+            if (!post.author.open) return address(post.id, post.at, post.author.handle)
+            val text = post.text.bytes(4_000)
+            return JSONObject().put("id", post.id).put("author", record(post.author)).put("at", post.at).put("text", text)
+                .put("spans", JSONArray(post.words.spans.filter { it.end <= text.length }.map { JSONObject().put("start", it.start).put("end", it.end).put("kind", it.kind).put("to", it.to) }))
+                .put("media", JSONArray(post.media.take(1).map { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt.bytes(1_000)) }))
+        }
+
+        private fun address(id: String, at: Long, handle: String) = JSONObject().put("id", id).put("at", at).put("author", JSONObject().put("handle", handle))
+
+        /** An older record does not say that its post is public, so nothing but its address is used. */
+        private fun source(json: JSONObject): Post = Read.post(json).let { if (it.author.open) it else Read.post(address(it.id, it.at, it.author.handle)) }
     }
+}
+
+/** The stored drafts of one account, each in a document of its own. The place of one that is gone is used again. */
+private class Records(private val session: Session, private val owner: String) {
+    private val lock = Mutex()
+    private val texts = HashMap<String, String>()
+    private val places = HashMap<String, Int>()
+    private val free = ArrayDeque<Int>()
+    private var size = 0
+    var loaded = false
+        private set
+
+    suspend fun all(): List<JSONObject> = lock.withLock { load(); texts.values.map(::JSONObject) }
+
+    /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
+    suspend fun put(token: String, text: String?): Boolean = lock.withLock {
+        try {
+            load()
+            if (texts[token] == text) return true
+            val place = places[token] ?: free.firstOrNull() ?: size
+            write("$owner-$place", text ?: "{}")
+            if (place == size) size++
+            free.remove(place)
+            if (text != null) { texts[token] = text; places[token] = place }
+            else { texts.remove(token); places.remove(token); free += place }
+            true
+        } catch (_: ClientFailure) { false }
+    }
+
+    private suspend fun load() {
+        if (loaded) return
+        texts.clear(); places.clear(); free.clear(); size = 0
+        while (true) {
+            val stored = session.get(COLLECTION, "$owner-$size", Json)?.value ?: break
+            val token = stored.optString("token")
+            if (token.isEmpty()) free += size else { texts[token] = stored.toString(); places[token] = size }
+            size++
+        }
+        // They used to share one document.
+        val old = session.get(COLLECTION, owner, Json)?.value?.optJSONArray("drafts").items { it }
+        for (draft in old) {
+            val token = draft.optString("token")
+            if (token.isEmpty() || token in places) continue
+            write("$owner-$size", draft.toString())
+            texts[token] = draft.toString(); places[token] = size++
+        }
+        if (old.isNotEmpty()) write(owner, "{}")
+        loaded = true
+    }
+
+    private suspend fun write(key: String, text: String) { session.put(COLLECTION, key, JSONObject(text), session.get(COLLECTION, key, Json)?.revision, Json) }
+
+    private companion object { const val COLLECTION = "drafts" }
 }
 
 /**
@@ -107,55 +193,77 @@ class Draft(val replyTo: Post? = null, val quote: Post? = null, val unsent: Stri
  * X's. Here stay the open one, those X cannot keep, and those whose sending did not work out.
  */
 @Stable
-class Drafts(private val session: Session, private val account: Account, private val scope: CoroutineScope) {
+class Drafts(private val session: Session, private val account: Account, private val life: CoroutineScope, private val tell: (String) -> Unit) {
     val list = mutableStateListOf<Draft>()
+    private val records = HashMap<String, Records>()
     private var owner = ""
-    private var saved = ""
 
     /** Reads what was left. Gives back the one that was still open. */
     suspend fun start(): Draft? {
         val id = account.self?.id ?: return null
         if (owner == id) return null
-        val stored = try { session.get(COLLECTION, ownerKey(id), Json)?.value } catch (_: ClientFailure) { return null }
-        val found = stored?.optJSONArray("drafts").items { runCatching { Draft.read(it) }.getOrNull() }.filterNotNull()
-        // The applet ended while X was answering, so nobody knows whether it went out.
-        found.forEach { if (it.stage == Stage.SENDING) it.stage = Stage.UNSURE }
-        list.removeAll { true }
-        list.addAll(found)
         owner = id
+        val mine = records.getOrPut(id) { Records(session, ownerKey(id)) }
+        var stored: List<JSONObject>? = null
+        for (wait in listOf(300L, 1_500L, 0L)) {
+            stored = try { mine.all() } catch (_: ClientFailure) { delay(wait); null }
+            if (stored != null) break
+        }
+        if (stored == null) { tell("Couldn’t open the drafts on this phone"); return null }
+        val found = stored.mapNotNull { runCatching { Draft.read(it) }.getOrNull() }.filter { one -> list.none { it.token == one.token } }.sortedByDescending { it.changed }
+        found.forEach {
+            it.owner = id
+            // The applet ended while X was answering, so nobody knows whether it went out.
+            if (it.stage == Stage.SENDING) { it.cut = true; it.stage = Stage.UNSURE }
+        }
+        list.addAll(found)
         val open = found.firstOrNull { it.stage == Stage.OPEN }
         found.forEach { if (it !== open && it.stage == Stage.OPEN) it.stage = Stage.KEPT }
         return open
     }
 
-    fun keep(draft: Draft, stage: Stage) {
+    /** The answer is whether it is stored. */
+    fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
+        if (stage == Stage.OPEN && draft.empty) return remove(draft)
         draft.stage = stage
         draft.changed = System.currentTimeMillis()
-        list.removeAll { it === draft || it.token == draft.token }
-        if (!draft.empty || stage != Stage.OPEN) list.add(0, draft)
-        while (list.size > MAX) list.removeAt(list.lastIndex)
-        store()
+        list.removeAll { it.token == draft.token }
+        list.add(0, draft)
+        return store(draft, draft.json().toString())
     }
 
-    fun remove(draft: Draft) { list.removeAll { it.token == draft.token }; store() }
+    fun remove(draft: Draft): Deferred<Boolean> { list.removeAll { it.token == draft.token }; return store(draft, null) }
+
+    /** How a write of an earlier run ended. True once that is stored. A draft the reader went on with is theirs. */
+    suspend fun ended(attempt: String, outcome: Outcome): Boolean {
+        if (records[owner]?.loaded != true) return false
+        val draft = list.firstOrNull { it.attempt == attempt && it.stage != Stage.OPEN } ?: return true
+        if (outcome == Outcome.DONE) {
+            if (!remove(draft).await()) return false
+            if (attempt.startsWith("send ")) tell("Your post was sent")
+        } else if (draft.stage == Stage.UNSURE) {
+            if (outcome == Outcome.FAILED && !draft.thread) draft.stage = Stage.FAILED
+            return store(draft, draft.json().toString()).await()
+        }
+        return true
+    }
+
+    /** A write goes on record before it starts. So a draft that was cut off without one in [recorded] never went out. */
+    suspend fun settle(recorded: Set<String>) = list.filter { it.cut && it.attempt.isNotEmpty() && it.attempt !in recorded }.forEach { ended(it.attempt, Outcome.FAILED) }
 
     /** Another account is signed in. */
-    fun forget() { owner = ""; saved = ""; list.clear() }
+    fun forget() { owner = ""; list.clear() }
 
-    private fun store() {
-        val id = owner.ifEmpty { return }
-        val value = JSONObject().put("drafts", JSONArray(list.map(Draft::json)))
-        val text = value.toString()
-        if (text == saved) return
-        saved = text
-        scope.launch {
-            // Only the newest is written when several wait.
-            if (saved !== text || owner != id) return@launch
-            try { session.put(COLLECTION, ownerKey(id), value, session.get(COLLECTION, ownerKey(id), Json)?.revision, Json) } catch (_: ClientFailure) { if (saved === text) saved = "" }
+    private fun store(draft: Draft, text: String?): Deferred<Boolean> {
+        if (draft.owner.isEmpty()) draft.owner = owner
+        val mine = records[draft.owner]?.takeIf { draft.owner == owner } ?: return CompletableDeferred(false)
+        return life.async {
+            mine.put(draft.token, text).also { stored ->
+                if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
+                draft.failing = !stored
+            }
         }
     }
-
-    private companion object { const val COLLECTION = "drafts"; const val MAX = 30 }
 }
 
 /** How much of X's 280 the text takes. A link always counts 23, an emoji 2, and so does a letter of most scripts beyond the alphabets. */

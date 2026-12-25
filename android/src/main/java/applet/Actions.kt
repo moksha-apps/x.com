@@ -23,7 +23,8 @@ enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
  *
  * A toggle such as Like shows at once, then runs in the background. The website is asked first what the button says,
  * so a post that is already as wanted, or is not on the page, never becomes a write. A write whose answer was lost is
- * never sent again: the reader is told and can check on X.
+ * never sent again: the reader is told and can check on X. It stays on record until X's own page shows how it ended or
+ * the reader decides what happens to it.
  *
  * Each part of the applet adds its own actions as extensions in its own file, over [write], [submit], [view] and [revision].
  * [submit] and [view] act on the page the website shows now, so call them inside [WebPage.at].
@@ -57,7 +58,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     private suspend fun shown(post: Post, button: String, from: Place): Boolean? {
         for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
             val state = web.at(place) { find(button, post.id) } ?: 0
-            if (state > 0) return state == 2
+            if (state > 0) { review("$button ${post.id}"); return state == 2 }
         }
         return null
     }
@@ -148,39 +149,61 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     suspend fun write(command: String, target: String, args: JSONObject, place: Place): Outcome =
         web.at(place) { submit(command, target, args) } ?: Outcome.FAILED
 
-    /** Sends one write once. Its identity is stored first, so a restart can still learn how it ended. */
-    suspend fun submit(command: String, target: String, args: JSONObject): Outcome {
+    /**
+     * Sends one write once. Its identity is stored first, so a restart can still learn how it ended. [confirmed] keeps
+     * what follows from X's answer, and the write stays on record until that is true.
+     */
+    suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
         val owner = account.self?.id ?: return Outcome.FAILED
+        recalled?.join()
+        // The reader asks for the same thing again, so the earlier one is no longer waited for.
+        held[target]?.let { if (!clear(owner, it)) return Outcome.FAILED }
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
         val status = try { session.perform(identity, args.put("owner", owner), Json).await().status } catch (_: ClientFailure) { "uncertain" }
-        val outcome = when (status) {
-            "confirmed" -> Outcome.DONE
-            "cancelled", "rejected" -> Outcome.FAILED
-            else -> Outcome.UNSURE
-        }
-        clear(owner, identity)
+        val outcome = outcome(status)
+        if (outcome == Outcome.UNSURE) {
+            held[target] = identity
+            journal.told(owner, identity)
+            while (held.size > HELD_MAX) if (!clear(owner, held.values.first())) break
+        } else if (outcome == Outcome.FAILED || confirmed()) clear(owner, identity)
         return outcome
+    }
+
+    /** One that Moksha does not know was cut off before it began. */
+    private fun outcome(status: String?) = when (status) {
+        "confirmed" -> Outcome.DONE
+        "cancelled", "rejected", null -> Outcome.FAILED
+        else -> Outcome.UNSURE
+    }
+
+    /** It is known by now how the write to [target] ended, or the reader has decided about it. */
+    suspend fun review(target: String) {
+        val owner = account.self?.id ?: return
+        recalled?.join()
+        held[target]?.let { clear(owner, it) }
     }
 
     /** Clears a finished write, which would otherwise hold back the next one for its target. While X moves its page, the account has to be proven again first. */
     private suspend fun reviewed(identity: Submission): Boolean {
         repeat(10) {
             if (runCatching { session.markReviewed(identity) }.isSuccess) return true
-            // One that was cut off before it began is unknown to Moksha, so there is nothing to clear.
+            // Moksha does not know one that was cut off before it began, so there is nothing to clear.
             if (runCatching { session.lookup(identity) }.let { it.isSuccess && it.getOrNull() == null }) return true
             delay(100)
         }
         return false
     }
 
-    /** Finished ones that could not be cleared yet, by target. */
-    private val stuck = HashMap<String, Submission>()
+    /** Those without an answer, and those that could not be cleared yet, by target. */
+    private val held = LinkedHashMap<String, Submission>()
 
     private suspend fun clear(owner: String, identity: Submission): Boolean {
         val done = reviewed(identity)
-        if (done) { stuck.remove(identity.target); journal.close(owner, identity) } else stuck[identity.target] = identity
+        val target = identity.target
+        if (!done) held[target] = identity
+        else { if (held[target]?.submissionId == identity.submissionId) held.remove(target); journal.close(owner, identity) }
         return done
     }
 
@@ -191,7 +214,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     suspend fun view(command: String, name: String, args: JSONObject): Boolean {
         val owner = account.self?.id ?: return false
         val target = name + run
-        stuck[target]?.let { if (!clear(owner, it)) return false }
+        held[target]?.let { if (!clear(owner, it)) return false }
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         // Noted beside the work, so that the next start can clear it.
@@ -206,6 +229,12 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** The evidence for [target] now: a write's last answer, or what an area's `views` says. Empty when unknown. */
     suspend fun revision(command: String, target: String): String =
         try { session.actionRevision(PRIMARY, command, target) } catch (_: ClientFailure) { "" }
+
+    /** The same just after a write, when X moves its page and the account has to be proven again first. */
+    suspend fun answer(command: String, target: String): String {
+        repeat(30) { revision(command, target).ifEmpty { null }?.let { return it }; delay(100) }
+        return ""
+    }
 
     suspend fun selectTab(list: String): Boolean {
         val target = "tab $list"
@@ -270,22 +299,44 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return done
     }
 
-    /** After a restart: writes that never got an answer here are looked up once, and only an unknown one is mentioned. */
-    fun recover() {
+    private var recalled: Deferred<List<Left>>? = null
+
+    /** Reads what earlier runs left without an answer. New writes wait for it. */
+    fun recall() {
         val owner = account.self?.id ?: return
-        scope.launch {
-            var unknown = 0
-            for ((identity, view) in journal.left(owner)) {
-                val status = try { session.lookup(identity)?.status } catch (_: ClientFailure) { continue }
-                if (status == "uncertain" && !view) unknown++
-                clear(owner, identity)
-            }
-            if (unknown > 0) tell("Your last action was not confirmed by X", null) {}
+        recalled = scope.async {
+            journal.left(owner).filter { !it.identity.target.endsWith(run) }.onEach { if (!it.view) held[it.identity.target] = it.identity }
         }
+    }
+
+    /**
+     * Looks up how each of those ended. [ended] applies that for a write, and one that is answered and applied is
+     * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them.
+     */
+    suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String> {
+        val owner = account.self?.id ?: return emptySet()
+        var unknown = false
+        val recorded = recalled?.await().orEmpty()
+        for (left in recorded) {
+            val identity = left.identity
+            if (left.view) { clear(owner, identity); continue }
+            // It was dealt with in the meantime.
+            if (held[identity.target] !== identity) continue
+            val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { continue }
+            val applied = ended(identity.target, outcome)
+            if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) }
+            else if (!left.told) { unknown = true; journal.told(owner, identity) }
+        }
+        if (unknown) tell("Your last action was not confirmed by X", null) {}
+        return recorded.mapTo(HashSet()) { it.identity.target }
     }
 
     fun stop() {
         wishes.values.forEach { it.job?.cancel() }
         wishes.clear()
+        recalled = null
+        held.clear()
     }
+
+    private companion object { const val HELD_MAX = 40 }
 }

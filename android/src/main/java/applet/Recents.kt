@@ -54,4 +54,4 @@ class Recents(private val session: Session, private val account: Account) {
 /** A person as [Read.author] reads them back. */
 fun record(author: Author): JSONObject = JSONObject().put("id", author.id).put("name", author.name).put("handle", author.handle)
     .put("avatar", author.avatar).put("verified", author.verified).put("square", author.square).put("badge", author.badge)
-    .put("locked", author.locked).put("following", author.following)
+    .put("locked", author.locked).put("following", author.following).put("open", author.open)
