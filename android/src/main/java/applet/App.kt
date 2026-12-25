@@ -130,7 +130,7 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         when {
             tab.make == null -> reveal(tab.place, tab.label)
             tab != visits.tab -> { bars.show(); visits.select(tab) }
-            visits.stack.size > 1 -> { bars.show(); visits.reset() }
+            visits.stack.size > 1 -> { bars.show(); release(visits.reset()) }
             else -> scope.launch { bars.show(); visits.top.top(this@App) }
         }
     }
@@ -148,8 +148,11 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         drawer.targetValue > 0f -> { closeMenu(); true }
         visits.top.back() -> true
         visits.stack.size == 1 && visits.tab != Tab.HOME -> { bars.show(); visits.select(Tab.HOME); true }
-        else -> { val moved = visits.pop(); if (moved) bars.show(); visits.leaving?.let { page -> if (!visits.holds(page.key)) live?.let(page::close) }; moved }
+        else -> { val left = visits.pop(); if (left.isNotEmpty()) bars.show(); release(left); left.isNotEmpty() }
     }
+
+    /** Pages the reader left let go of what they read, unless the same page is open somewhere else too. */
+    private fun release(left: List<Screen>) { val live = live ?: return; for (page in left) if (!visits.holds(page.key)) page.close(live) }
 
     fun menu() { life.launch { drawer.animateTo(1f, Motion.rise()) } }
     /** The drawer's drawn width in pixels, so it follows the finger. */
@@ -252,25 +255,25 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         }
     }
 
-    fun pop(): Boolean {
-        if (stack.size < 2) return false
+    /** Takes the top page away, and says which one it was. The first page stays. */
+    fun pop(): List<Screen> {
+        if (stack.size < 2) return emptyList()
         motion?.cancel()
-        leaving = stack.removeAt(stack.lastIndex)
+        val left = stack.removeAt(stack.lastIndex)
+        leaving = left
         motion = scope.launch {
             cover.animateTo(0f, Motion.page())
             leaving = null
             cover.snapTo(1f)
         }
-        return true
+        return listOf(left)
     }
 
     /** The same page is open further down, and still needs what it reads. */
     fun holds(key: String) = stacks.values.any { stack -> stack.any { it.key == key } }
 
-    fun reset() {
-        while (stack.size > 2) stack.removeAt(1)
-        pop()
-    }
+    /** Goes back to the first page, and says which ones were taken away. */
+    fun reset(): List<Screen> = List(maxOf(0, stack.size - 2)) { stack.removeAt(1) } + pop()
 
     fun select(next: Tab) { leaving = null; tab = next }
 

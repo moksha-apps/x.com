@@ -73,7 +73,7 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     /** An empty one leaves nothing behind. */
-    override fun close(live: Live) { if (!done) live.discard(draft) }
+    override fun close(live: Live) { if (!done && draft.empty) live.discard(draft) }
 
     @Composable
     override fun Draw(app: App, live: Live) {
