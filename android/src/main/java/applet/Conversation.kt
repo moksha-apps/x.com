@@ -231,7 +231,7 @@ private fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attac
         }
         "link" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open link") { app.link(part.to) }.widthIn(min = 200.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.91f))
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.Center) {
                 val address = remember(part.to) { part.to.substringAfter("://").removePrefix("www.").trimEnd('/') }
                 val site = address.substringBefore('/')
                 // Of a page without a title X tells only the site.

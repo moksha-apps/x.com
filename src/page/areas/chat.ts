@@ -262,10 +262,11 @@ function readTalk() {
   const head = one(id("dm-conversation-back-button"))?.parentElement ?? null;
   const name = words(one(id("dm-conversation-username")), 80);
   const avatar = picture(one(id("dm-conversation-avatar")));
+  // X calls everybody "Member", without a picture of their own, until it knows them.
+  const stranger = name === "Member" && !/\/profile_images\/\d/.test(avatar);
   const profile = all<HTMLAnchorElement>("a[href]", head).map(link => /^https:\/\/x\.com\/(\w{1,15})$/.exec(link.href)?.[1]).find(Boolean) ?? "";
   info("chat:talk", {
-    // X calls everybody "Member" until it knows them.
-    at: path, name: name === "Member" && !avatar ? "" : name, avatar, handle: profile, items: shows,
+    at: path, name: stranger ? "" : name, avatar: stranger ? "" : avatar, handle: profile, items: shows,
     first: shows[0]?.t === "head", last: bottom && shows.at(-1) === items.at(-1),
     // X takes its field away while there is no connection.
     writes: !!one(FIELD) || !navigator.onLine,
