@@ -13,6 +13,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     val name = "@${author.handle}"
     SheetRow("Share", Icons.Share) { app.hide(); app.share(place) }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
+    SheetRow("Send via Chat", Icons.Chat) { app.open(NewMessageScreen(Site.address(place))) }
     if (own || bond == null) return
     SheetRow("About this account", Icons.Info) { app.about(author.handle) }
     SheetRow("Add/remove from Lists", Icons.Lists) { app.enlist(author) }

@@ -50,6 +50,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     }
     // X offers this only on the page of the post itself.
     if (from.list.startsWith("post:${post.id}")) row("View hidden replies", Icons.Reply) { app.hiddenReplies(post) }
+    row("Send via Chat", Icons.Chat) { app.open(NewMessageScreen(Site.address(Site.post(post.author.handle, post.id)))) }
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }
     row("Embed post", Icons.Link) { app.website(post, "Embed post", "Embed post") }
     Gap()
