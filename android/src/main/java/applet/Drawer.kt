@@ -28,7 +28,7 @@ private val main = listOf(
     site("Premium", Icons.SealLine) { Place("/i/premium_sign_up") },
     site("Communities", Icons.Communities) { Site.profile(it.handle, "/communities") },
     DrawerRow("History", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
-    site("Lists", Icons.Lists) { Site.profile(it.handle, "/lists") },
+    DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
     site("Creator Studio", Icons.Rocket) { Place("/i/jf/creators/studio") },
 )
 

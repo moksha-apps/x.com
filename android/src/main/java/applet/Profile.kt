@@ -366,7 +366,7 @@ private class Shot(val post: Post, val index: Int, val media: Media)
 fun Grid(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues) {
     val rows = remember(listing.rows) { listing.rows.mapNotNull { it.post }.flatMap { post -> post.media.mapIndexed { index, media -> Shot(post, index, media) } }.chunked(3) }
     val count by rememberUpdatedState(rows.size)
-    Ahead(live, listing, place) { count - scroll.firstVisibleItemIndex < 10 }
+    Ahead(app, live, listing, place) { count - scroll.firstVisibleItemIndex < 10 }
     val width = with(LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp / 3).roundToPx() }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
         items(rows, { "${it[0].post.id} ${it[0].index}" }, { "shots" }) { row ->

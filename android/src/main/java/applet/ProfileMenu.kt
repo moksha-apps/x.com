@@ -6,7 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
 
-/** The menu of a profile. Lists and reports have no native screen, so they open X. */
+/** The menu of a profile. Reports have no native screen, so they open X. */
 @Composable
 fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     val place = Site.profile(author.handle)
@@ -15,7 +15,8 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     if (own || bond == null) return
     SheetRow("About this account", Icons.Info) { app.about(author.handle) }
-    SheetRow("Add/remove from Lists", Icons.Lists) { app.reveal(place, name) }
+    SheetRow("Add/remove from Lists", Icons.Lists) { app.enlist(author) }
+    SheetRow("View Lists", Icons.Lists) { app.lists(author.handle) }
     SheetRow(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.mute(author, !bond.muting) }
     SheetRow(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.hide(); app.block(author, !bond.blocking) }
     SheetRow("Report $name", Icons.Flag) { app.report(author) }

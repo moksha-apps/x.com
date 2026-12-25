@@ -155,7 +155,10 @@ export const feed: Area = {
       return tag ? pinnedList(tag, response) : { key: "home:for-you" };
     },
     /** A list's own page asks for the same thing. */
-    ListTimeline: response => (location.pathname === "/home" ? pinnedList(variable(response, "listId"), response) : null),
+    ListTimeline: response => {
+      const id = variable(response, "listId");
+      return location.pathname === "/home" ? pinnedList(id, response) : id ? { key: `list:${id}`, fresh: first(response) } : null;
+    },
     tweetRetweetersQuery: response => {
       const id = variable(response, "tweetId");
       return id ? { key: `reposts:${id}`, fresh: first(response) } : null;

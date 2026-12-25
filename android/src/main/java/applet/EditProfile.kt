@@ -38,7 +38,7 @@ private val Header = 148.dp
 private data class Texts(val name: String = "", val bio: String = "", val place: String = "", val site: String = "")
 
 /** A photo that X's form holds. Moksha can't show one over 4 MB beforehand, though X takes it. */
-private class Chosen(val picture: ImageBitmap?)
+internal class Chosen(val picture: ImageBitmap?)
 
 /** A save that X confirmed. */
 private class Change(val id: String, val before: Texts, val after: Texts) {
@@ -245,27 +245,27 @@ private suspend fun Actions.saveProfile(id: String, args: JSONObject, place: Pla
 }
 
 @Composable
-private fun Word(text: String, enabled: Boolean, action: () -> Unit) =
+internal fun Word(text: String, enabled: Boolean, action: () -> Unit) =
     Box(Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = 12.dp), Alignment.Center) {
         Label(text, size = 16, color = if (enabled) colors.strong else colors.quiet, weight = if (text == "Done") FontWeight.Bold else FontWeight.Normal, lines = 1)
     }
 
 /** The photo that was just chosen, or a sign for it. */
 @Composable
-private fun New(chosen: Chosen) {
+internal fun New(chosen: Chosen) {
     if (chosen.picture != null) Image(chosen.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     else Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Icon(Icons.Photo, colors.accent, size = 28.dp) }
 }
 
 /** The camera over a picture that can be changed, or a ring while a new one is on its way. */
 @Composable
-private fun Camera(busy: Boolean, modifier: Modifier) = Box(modifier.background(Color.Black.copy(alpha = .35f)), Alignment.Center) {
+internal fun Camera(busy: Boolean, modifier: Modifier) = Box(modifier.background(Color.Black.copy(alpha = .35f)), Alignment.Center) {
     if (busy) Ring() else Icon(Icons.CameraPlus, Color.White, size = 28.dp)
 }
 
 /** A name with the words behind it, which can be typed over. */
 @Composable
-private fun Line(name: String, value: String, hint: String, max: Int, enabled: Boolean, lines: Int = 1, address: Boolean = false, change: (String) -> Unit) {
+internal fun Line(name: String, value: String, hint: String, max: Int, enabled: Boolean, lines: Int = 1, address: Boolean = false, change: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = if (lines > 1) 92.dp else 50.dp).padding(horizontal = 12.dp, vertical = 14.dp)) {
         Label(name, Modifier.width(96.dp).clearAndSetSemantics { }, 15, colors.strong, FontWeight.Bold)
         BasicTextField(value, { change(it.points(max)) }, Modifier.weight(1f).semantics { contentDescription = name }, enabled = enabled, textStyle = style(15, colors.link),

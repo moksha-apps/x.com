@@ -25,7 +25,7 @@ private const val AHEAD = 20
 /** A list of posts that asks the website for more as the reader nears the end. */
 @Composable
 fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier) {
-    Ahead(live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
+    Ahead(app, live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
     AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         posts(app, live, listing, listing.rows, place)
@@ -35,8 +35,10 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
 
 /** Asks for the next rows while [near] says the reader gets close to the end. */
 @Composable
-fun Ahead(live: Live, listing: Listing, place: Place, near: () -> Boolean) {
-    val close by remember(listing) { derivedStateOf(near) }
+fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Boolean) {
+    val page = LocalPage.current
+    // The page below stays drawn, but the website belongs to the one on top.
+    val close by remember(listing, page) { derivedStateOf { app.visits.top === page && near() } }
     LaunchedEffect(listing, close, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
         if (close && listing.rows.isNotEmpty() && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
     }
@@ -55,7 +57,8 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
     "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
-    "list" -> row.data?.let { ListRow(app, it) } ?: Unit
+    "note" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 15, colors.quiet)
+    "list" -> row.data?.let { ListRow(app, live, it) } ?: Unit
     "trend" -> row.data?.let { TrendRow(app, it, place) } ?: Unit
     "story" -> row.data?.let { StoryRow(app, it) } ?: Unit
     "event" -> row.data?.let { EventRow(app, it) } ?: Unit

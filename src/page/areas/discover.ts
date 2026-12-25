@@ -43,7 +43,7 @@ function list(content: Json) {
   return { kind: "list", data: {
     id, name: string(about.name, 80), members: string(about.members_context, 60), followers: string(about.followers_context, 120),
     faces: (about.facepile_urls ?? []).map(https).filter(Boolean).slice(0, 3), cover: https(cover?.original_img_url),
-    owner: author(about.owner_results?.result),
+    owner: author(about.owner_results?.result), following: about.following === true, pinned: about.pinning === true, private: about.accessibility === "Private", at: Date.now(),
   } };
 }
 

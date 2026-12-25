@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,7 +57,7 @@ private fun Signed(app: App, live: Live) {
                         else if (upper && page.rises) translationY = (1f - visits.cover.value) * size.height
                         else if (upper) translationX = (1f - visits.cover.value) * size.width
                         else if (under && !pages.last().rises && !pages.last().clear) translationX = -visits.cover.value * size.width * .2f
-                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { } else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
+                    }.drawWithContent { if (!covered || pages.last().clear) drawContent() }.then(if (covered) Modifier.clearAndSetSemantics { }.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier).then(if (page.clear) Modifier else Modifier.background(colors.page))) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                 }
             }
         }
@@ -77,15 +78,15 @@ private fun Signed(app: App, live: Live) {
 
 /** The blue button for a new post. It shows on Home and drops with the bottom bar. */
 @Composable
-private fun Compose(app: App) {
-    if (app.visits.stack.size > 1) return
+private fun Compose(app: App) { if (app.visits.stack.size == 1) Fab(app, Icons.Plus, "New post") { app.compose() } }
+
+/** The round button above the bottom bar, for the one thing a page is there to make. */
+@Composable
+fun Fab(app: App, glyph: Glyph, label: String, action: () -> Unit) =
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 16.dp, bottom = BarHeight + 16.dp), Alignment.BottomEnd) {
         Box(Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, CircleShape).size(56.dp).clip(CircleShape).background(colors.action)
-            .clickable(role = Role.Button) { app.compose() }.semantics { contentDescription = "New post" }, Alignment.Center) {
-            Icon(Icons.Plus, colors.onAction, size = 24.dp)
-        }
+            .clickable(role = Role.Button, onClick = action).semantics { contentDescription = label }, Alignment.Center) { Icon(glyph, colors.onAction, size = 24.dp) }
     }
-}
 
 /** The first moment, before the session answers. It already looks like Home. */
 @Composable

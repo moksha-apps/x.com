@@ -145,7 +145,7 @@ private suspend fun Actions.fromMenu(command: String, author: Author, on: Boolea
 private fun named(author: Author, on: Boolean) = JSONObject().put("id", author.id).put("handle", author.handle).put("on", on)
 
 /** What an area's `views` says about the page now. The website draws a moment after it has moved, so 0 is asked again. */
-private suspend fun Actions.seen(target: String): Int {
+internal suspend fun Actions.seen(target: String): Int {
     repeat(20) {
         revision("loadMore", target).toIntOrNull()?.let { if (it > 0) return it }
         delay(120)
@@ -168,6 +168,9 @@ fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Mo
         fill = if (bond.blocking) colors.danger else colors.follow, ink = if (bond.blocking) colors.page else colors.onFollow, height = height, wide = wide) { app.follow(author, from) }
 }
 
+/** What stands at the end of a person's row in place of the follow button, where a page offers something else. */
+val LocalEnd = staticCompositionLocalOf<(@Composable (Author) -> Unit)?> { null }
+
 /** One person in a list. [from] is the website page that shows the same list. */
 @Composable
 fun PersonRow(app: App, live: Live, person: Person, from: Place) {
@@ -187,7 +190,9 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
                             if (person.back) FollowsYou(Modifier.padding(start = 6.dp))
                         }
                     }
-                    if (author.id != live.account.self?.id) FollowButton(app, live, author, from, Modifier.padding(start = 12.dp))
+                    val end = LocalEnd.current
+                    if (end != null) end(author)
+                    else if (author.id != live.account.self?.id) FollowButton(app, live, author, from, Modifier.padding(start = 12.dp))
                 }
                 if (person.bio.text.isNotEmpty()) Linked(person.brief, 15, 20f, Modifier.padding(top = 2.dp), 2)
             }

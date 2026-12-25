@@ -20,7 +20,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     val muteConversation = @Composable {
         row(if (mark.quieted) "Unmute this conversation" else "Mute this conversation", if (mark.quieted) Icons.SoundOn else Icons.SoundOff) { app.quietConversation(post, !mark.quieted, from) }
     }
-    val lists = @Composable { row("Add/remove from Lists", Icons.Lists) { app.website(post, "Add/remove from Lists", "Lists") } }
+    val lists = @Composable { row("Add/remove from Lists", Icons.Lists) { app.enlist(post.author) } }
     if (post.author.id == live.account.self?.id) {
         row(if (mark.kept) "Unpin from profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept, from) }
         row("Highlight on your profile", Icons.Spark) { app.reveal(Site.post(post.author.handle, post.id), "Post") }

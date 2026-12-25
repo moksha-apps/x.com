@@ -133,10 +133,7 @@ private fun Check(name: String, on: Boolean, change: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Checkbox, onValueChange = change).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Folder, colors.strong)
         Label(name, Modifier.padding(horizontal = 16.dp).weight(1f), 16, colors.strong, FontWeight.Medium, 2)
-        val shape = RoundedCornerShape(5.dp)
-        Box(Modifier.size(22.dp).then(if (on) Modifier.background(colors.accent, shape) else Modifier.border(2.dp, colors.quiet, shape)), Alignment.Center) {
-            if (on) Icon(Icons.Check, colors.page, size = 16.dp)
-        }
+        Tick(on)
     }
 
 /** Asked only when a note would be lost with the bookmark. */

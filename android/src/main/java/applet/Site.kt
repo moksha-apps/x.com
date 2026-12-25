@@ -88,6 +88,20 @@ object Site {
         return Place("/i/trending/$id", "story:$id:$side")
     }
 
+    /** The Lists someone made or follows. */
+    fun lists(handle: String) = profile(handle, "/lists", "lists")
+    /** The Lists someone was put on. */
+    fun listsOn(handle: String) = profile(handle, "/lists/memberships", "lists:on")
+    val moreLists = Place("/i/lists/suggested", "lists:discover")
+    val newList = Place("/i/lists/create")
+    /** [part] is a page of the List, and [list] what that page lists. */
+    fun list(id: String, part: String = "", list: String = "list"): Place {
+        require(number.matches(id))
+        return Place("/i/lists/$id$part", if (list.isEmpty()) "" else "$list:$id")
+    }
+    /** X's dialog with the reader's own Lists, for putting one person on them. */
+    fun listing(person: String): Place { require(number.matches(person)); return Place("/i/lists/add_member?user_id=$person") }
+
     fun address(place: Place) = ORIGIN + place.path
 
     /** The place an address on X names, or null when it leads anywhere else. */

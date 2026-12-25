@@ -125,6 +125,26 @@ fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fi
         }
     }
 
+/** The box of a choice that can be on or off beside others. */
+@Composable
+fun Tick(on: Boolean) = RoundedCornerShape(5.dp).let { shape ->
+    Box(Modifier.size(22.dp).then(if (on) Modifier.background(colors.accent, shape) else Modifier.border(2.dp, colors.quiet, shape)), Alignment.Center) {
+        if (on) Icon(Icons.Check, colors.page, size = 16.dp)
+    }
+}
+
+/** The switch of a setting. The row around it takes the tap. */
+@Composable
+fun Knob(on: Boolean) {
+    val at = androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, Motion.quick(), label = "knob")
+    val (off, full) = colors.quiet to colors.accent
+    Spacer(Modifier.size(50.dp, 30.dp).drawBehind {
+        val half = size.height / 2
+        drawRoundRect(androidx.compose.ui.graphics.lerp(off.copy(alpha = .55f), full, at.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(half))
+        drawCircle(Color.White, half - 3.dp.toPx(), Offset(half + (size.width - size.height) * at.value, half))
+    })
+}
+
 /** What a screen says when it has nothing to list, with the next step when there is one. */
 @Composable
 fun Blank(title: String, detail: String = "", modifier: Modifier = Modifier, action: String = "", run: () -> Unit = {}) =

@@ -33,16 +33,16 @@ import org.json.JSONObject
 
 /**
  * One search: what is typed, and the results in tabs. It starts at the keyboard when there are no [words] yet, with [start]
- * in the field. When [saved], it looks through the reader's bookmarks, folders and notes instead of all of X.
+ * in the field. When [saved], it looks through the reader's bookmarks, folders and notes instead of all of X. [opened] is the tab that shows first.
  */
 @Stable
-class SearchScreen(words: String = "", start: String = "", private val saved: Boolean = false) : Screen {
+class SearchScreen(words: String = "", start: String = "", private val saved: Boolean = false, private val opened: Int = 0) : Screen {
     override val key = "search:${++made}"
     private var asked by mutableStateOf(words.trim())
     private var typed by mutableStateOf(if (asked.isEmpty()) TextFieldValue(start, TextRange(start.length)) else TextFieldValue(asked, TextRange(0, asked.length)))
     private var typing by mutableStateOf(asked.isEmpty())
     private var sections by mutableStateOf(sections(asked))
-    private val pager = PagerState { sections.size }
+    private val pager = PagerState(opened) { sections.size }
     override val place get() = if (asked.isEmpty()) (if (saved) Site.bookmarks else Site.explore) else sections[pager.settledPage].place
 
     private fun sections(words: String): List<Section> {
@@ -74,7 +74,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         forget(live)
         asked = next
         sections = sections(next)
-        pager.requestScrollToPage(0)
+        pager.requestScrollToPage(opened)
     }
 
     private fun edit() {
@@ -228,32 +228,11 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
 
 /** Looks like the field and opens it. */
 @Composable
-fun SearchBox(words: String, modifier: Modifier = Modifier, open: () -> Unit) =
+fun SearchBox(words: String, modifier: Modifier = Modifier, hint: String = "Search", open: () -> Unit) =
     Row(modifier.clip(CircleShape).background(colors.field).clickable(onClickLabel = "Search", role = Role.Button, onClick = open).heightIn(min = 40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Search, colors.quiet, size = 18.dp)
-        Label(words.ifEmpty { "Search" }, Modifier.padding(start = 10.dp), 16, if (words.isEmpty()) colors.quiet else colors.text, lines = 1)
+        Label(words.ifEmpty { hint }, Modifier.padding(start = 10.dp), 16, if (words.isEmpty()) colors.quiet else colors.text, lines = 1)
     }
-
-/** A List of accounts among the results. */
-@Composable
-fun ListRow(app: App, data: JSONObject) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open List") { app.list(data.optString("id"), data.optString("name")) }) {
-    val faces = remember(data) { data.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        with(androidx.compose.ui.platform.LocalDensity.current) { Picture(data.optString("cover"), 96.dp.roundToPx(), Modifier.size(48.dp), RoundedCornerShape(12.dp)) }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label(data.optString("name"), Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-                Label(" · ${data.optString("members")}", size = 15, color = colors.quiet, lines = 1)
-            }
-            val followers = data.optString("followers")
-            if (followers.isNotEmpty()) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Faces(faces, 18.dp, Modifier.padding(end = 6.dp))
-                Label(followers, size = 14, color = colors.quiet, lines = 2)
-            }
-        }
-    }
-    Divider()
-}
 
 /** Small faces, each a little over the one before. */
 @Composable

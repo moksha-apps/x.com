@@ -58,6 +58,7 @@ class Live(app: App, val session: Session, scope: CoroutineScope) {
     val actions = Actions(session, account, web, feeds, journal, scope, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions, feeds, scope)
+    val rolls = Rolls()
     init { web.actions = actions }
 }
 

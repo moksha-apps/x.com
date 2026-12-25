@@ -167,7 +167,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
         if (step.entry) add(step.entry);
         break;
       case "TimelineTerminateTimeline":
-        if (step.direction !== "Top") { more = false; ended = true; }
+        if (step.direction !== "Top") ended = true;
         break;
     }
   }
@@ -177,6 +177,6 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     append = true;
   }
   // A reply with a cursor and no posts is how the website ends a list.
-  if (rows.length === 0) more = false;
+  if (rows.length === 0 || ended) more = false;
   return { rows, top, bottom, low, more, append, into };
 }

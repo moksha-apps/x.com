@@ -62,7 +62,10 @@ fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Gr
 
 // Places
 fun App.settings() = reveal(Site.settings, "Settings")
-fun App.list(id: String, name: String) = reveal(Place("/i/lists/$id"), name)
+fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
+fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
+/** The reader's Lists, to put this person on them or take them off. */
+fun App.enlist(author: Author) = open(EnlistScreen(author))
 
 // Links
 fun App.link(span: Span) = when (span.kind) {
@@ -77,7 +80,9 @@ fun App.link(address: String) {
     when {
         post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], live?.feeds?.post(post)))
         inside != null -> person(inside.path.drop(1))
-        LIST.matches(address) -> list(LIST.find(address)!!.groupValues[1], "List")
+        LIST.matches(address) -> list(LIST.find(address)!!.groupValues[1])
+        address.endsWith("/i/lists/suggested") -> open(MoreListsScreen())
+        LISTS.matches(address) -> lists(LISTS.find(address)!!.groupValues[1])
         address.startsWith("https://") -> {
             val session = live?.session ?: return
             scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
@@ -89,5 +94,6 @@ fun App.link(address: String) {
 fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
 
 private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
+private val LISTS = Regex("https://(?:x|twitter)\\.com/(\\w{2,15})/lists")
 private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()
