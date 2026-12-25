@@ -14,11 +14,15 @@ function own(article: Element): string {
 
 const outer = (article: Element) => !article.parentElement?.closest("article");
 
+const sized = (element: Element) => element.getBoundingClientRect().height > 0;
+
+/** Each post on the page. After a load X can leave a dead copy of its page before the live one, which then counts. */
 export function articles(doc: Document): Map<string, Element> {
   const found = new Map<string, Element>();
   for (const article of doc.querySelectorAll("article")) {
     const id = outer(article) ? own(article) : "";
-    if (id && !found.has(id)) found.set(id, article);
+    const first = found.get(id);
+    if (id && (!first || (first.closest("main") !== article.closest("main") || !sized(first)) && sized(article))) found.set(id, article);
   }
   return found;
 }
@@ -64,10 +68,10 @@ export function byText(doc: Document, css: string, button: Element) {
 
 const REACH = '[data-engagement-action="like"], [data-engagement-action="retweet"], [data-engagement-action="bookmark"], button[aria-label="More"]';
 
-/** Whether every button of post `id` can be clicked, after a scroll at most. */
+/** Whether post `id` is drawn and every button of it can be clicked, after a scroll at most. */
 export function reachable(doc: Document, id: string): boolean {
   const article = articles(doc).get(id);
-  return !!article && ![...article.querySelectorAll(REACH)].some(button => button.closest("article") === article && covered(button));
+  return !!article && sized(article) && ![...article.querySelectorAll(REACH)].some(button => button.closest("article") === article && covered(button));
 }
 
 /** How far down the page post `id` has to be for all its buttons to be clear of X's bars. */

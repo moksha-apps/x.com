@@ -117,5 +117,5 @@ export function postEvidence(doc: Document, args: unknown) {
   const button = reachable(doc, id) ? control(doc, id, action) : null;
   const now = button && pressed(button);
   const revision = now === null ? (absent(doc, id) ? 3 : 0) : now ? 2 : 1;
-  return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
+  return { target, submissionId, attemptId, revision: String(revision), accepted: revision === 1 || revision === 2 };
 }

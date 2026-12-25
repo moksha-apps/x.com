@@ -89,7 +89,7 @@ fun App.delete(post: Post, from: Place) =
 fun App.website(post: Post, row: String, title: String) {
     val actions = live?.actions ?: return
     reveal(Site.post(post.author.handle, post.id), title) {
-        if (actions.bring(post.id)) actions.view("openDialog", "dialog ${post.id}", JSONObject().put("id", post.id).put("row", row))
+        if (actions.bring(post.id, last = true)) actions.view("openDialog", "dialog ${post.id}", JSONObject().put("id", post.id).put("row", row))
     }
 }
 
@@ -106,8 +106,9 @@ private fun App.explain(result: Outcome, post: Post, word: String) =
 
 /** One choice from the menu X draws for the post, where the reader sees it or else on its own page. */
 private suspend fun Actions.press(post: Post, command: String, args: JSONObject, from: Place): Outcome {
-    for (place in listOf(from, Site.post(post.author.handle, post.id)).distinct()) {
-        web.at(place) { if (bring(post.id)) submit(command, "$command ${post.id}", args.put("id", post.id)) else null }?.let { return it }
+    val own = Site.post(post.author.handle, post.id)
+    for (place in listOf(from, own).distinct()) {
+        web.at(place) { if (bring(post.id, last = place == own)) submit(command, "$command ${post.id}", args.put("id", post.id)) else null }?.let { return it }
     }
     return Outcome.FAILED
 }
