@@ -32,6 +32,11 @@ class Listing(val key: String) {
     var problem by mutableStateOf("")
     /** The reader pulled to refresh, so new posts may go straight to the top. */
     internal var asked = false
+    /** For a Home list, all that the website holds of it now. The [rows] can be from before it started again. */
+    internal var site = emptyList<Entry>()
+    /** The website started again too far on to meet the [rows], so nothing it sends can follow them. */
+    var apart by mutableStateOf(false)
+        internal set
     /** The row for more replies that was pressed last, until its answer is in. */
     var opening by mutableStateOf("")
     internal var run = ""
@@ -138,6 +143,7 @@ class Feeds(private val session: Session, private val account: Account) {
         for (listing in listings.values) {
             if (listing.rows.any { it.post?.id == id }) listing.rows = listing.rows.filter { it.post?.id != id }
             if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
+            listing.site = listing.site.filter { it.post?.id != id }
         }
         posts.remove(id)
     }
@@ -147,9 +153,34 @@ class Feeds(private val session: Session, private val account: Account) {
         for (other in posts.values) if (other.author.id == post.author.id && other.id != post.id) marks[other.id]?.kept = false
     }
 
+    /** Shows a Home list as the website has it now. */
     fun show(listing: Listing) {
-        listing.rows = join(listing.waiting, listing.rows)
+        if (listing.site.isEmpty()) return
+        // Rows further down than the website has read stay, as long as nothing above them changed.
+        if (listing.site.indices.any { listing.rows.getOrNull(it)?.key != listing.site[it].key }) listing.rows = listing.site
         listing.waiting = emptyList()
+        listing.apart = false
+    }
+
+    /** Puts the [rows] of a Home list back that were shown before. What the website has above them waits. */
+    fun restore(listing: Listing, rows: List<Entry>) = keep(listing, rows.filter { it.post == null || it.post.id in posts })
+
+    /** For you has no order, so what the website has now can as well follow the end of what was there. */
+    fun carry(listing: Listing) {
+        listing.rows = join(listing.rows, listing.site)
+        listing.waiting = emptyList()
+        listing.apart = false
+    }
+
+    /** Leaves [rows] where the reader has them. Of the website's list, what comes before the first row they share waits, and the rest joins at the end. */
+    private fun keep(listing: Listing, rows: List<Entry>) {
+        val now = listing.site.associateBy { it.key }
+        val known = rows.mapTo(HashSet()) { it.key }
+        val meet = listing.site.indexOfFirst { it.key in known }
+        val kept = rows.map { now[it.key] ?: it }
+        listing.apart = meet < 0 && listing.site.isNotEmpty()
+        listing.rows = if (meet < 0) kept else join(kept, listing.site.drop(meet))
+        listing.waiting = if (meet < 0) listing.site else listing.site.take(meet)
     }
 
     private suspend fun watch(listing: Listing) = watch("timeline", listing.key, { listing.problem = "failed" }) { state ->
@@ -205,6 +236,8 @@ class Feeds(private val session: Session, private val account: Account) {
         if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
+        val part = listing.key.substringBefore(':')
+        if (part == "home") { home(listing, "${listing.key}/$run", held until batches, seen until newer, fresh); return settle(listing, meta, fresh || newer > seen) }
         var below = emptyList<Entry>()
         for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
             val next = swap(below, old, rows)
@@ -215,14 +248,8 @@ class Feeds(private val session: Session, private val account: Account) {
             below = next ?: if (shown == null && waits == null) below + rows else below
         }
         val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
-        val part = listing.key.substringBefore(':')
         val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
-            // The website started this list again by itself. The reader keeps their place and the new posts wait.
-            fresh && steady && part == "home" -> {
-                val known = listing.rows.mapTo(HashSet()) { it.key }
-                listing.waiting = join(above + below.filter { it.key !in known }, listing.waiting)
-            }
             // Notifications have no button for new ones, so they join at the top at once. A new start that meets none of the rows held replaces them.
             part == "notifications" && !fresh -> listing.rows = join(above, join(listing.rows, below))
             fresh && steady && part == "notifications" && below.any { row -> listing.rows.any { it.key == row.key } } -> listing.rows = join(join(above, below), listing.rows)
@@ -237,13 +264,44 @@ class Feeds(private val session: Session, private val account: Account) {
                 if (listing.asked) listing.waiting = emptyList() else if (above.isNotEmpty()) listing.waiting = join(above, listing.waiting)
             }
         }
-        if (fresh || above.isNotEmpty()) listing.asked = false
-        listing.run = run
+        settle(listing, meta, fresh || above.isNotEmpty())
+    }
+
+    /** What [meta] says is in the list by now. [moved] when it started again or has new rows at its top. */
+    private fun settle(listing: Listing, meta: JSONObject, moved: Boolean) {
+        val batches = meta.getInt("batches")
+        if (moved) listing.asked = false
+        listing.run = meta.getString("run")
         listing.held = batches
-        listing.newer = newer
+        listing.newer = meta.getInt("newer")
         listing.more = meta.optBoolean("more")
         listing.problem = meta.optString("problem")
         listing.known = batches > 0 || listing.problem.isNotEmpty()
+    }
+
+    /** Home never moves by itself: the reader keeps their place, and [show] brings what is new. Nothing changes before all of it is read. */
+    private suspend fun home(listing: Listing, path: String, batches: IntRange, news: IntRange, fresh: Boolean) {
+        val pages = batches.map { read("$path/$it") }
+        val above = news.reversed().flatMap { read("$path/new$it") }
+        var site = if (fresh) emptyList() else listing.site
+        var rows = listing.rows
+        var added = emptyList<Entry>()
+        for (page in pages) for ((old, next) in page.groupBy { it.instead }) {
+            val held = swap(site, old, next)
+            val shown = swap(rows, old, next)
+            if (shown != null) rows = shown
+            if (held != null) site = held else if (shown == null) { site = join(site, next); added = added + next }
+        }
+        listing.site = join(above, site)
+        when {
+            rows.isEmpty() -> { listing.rows = listing.site; listing.waiting = emptyList() }
+            fresh || listing.apart -> keep(listing, rows)
+            else -> {
+                listing.rows = join(rows, added)
+                val known = rows.mapTo(HashSet()) { it.key }
+                listing.waiting = listing.site.takeWhile { it.key !in known }
+            }
+        }
     }
 
     private suspend fun read(key: String): List<Entry> = reading.withPermit {

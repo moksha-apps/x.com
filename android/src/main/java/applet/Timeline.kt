@@ -24,13 +24,13 @@ private const val AHEAD = 20
 
 /** A list of posts that asks the website for more as the reader nears the end. */
 @Composable
-fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier, head: (@Composable () -> Unit)? = null) {
+fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier, newest: () -> Unit = {}, head: (@Composable () -> Unit)? = null) {
     Ahead(app, live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
     AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         if (head != null) item("head", "head") { head() }
         posts(app, live, listing, listing.rows, place)
-        foot(app, live, listing, place)
+        foot(app, live, listing, place, newest)
     }
 }
 
@@ -41,7 +41,7 @@ fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Bool
     // The page below stays drawn, but the website belongs to the one on top.
     val close by remember(listing, page) { derivedStateOf { app.visits.top === page && near() } }
     LaunchedEffect(listing, close, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
-        if (close && listing.rows.isNotEmpty() && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+        if (close && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
     }
 }
 
@@ -85,13 +85,14 @@ private fun ShowReplies(row: Entry, busy: Boolean, open: () -> Unit) {
 }
 
 /** The end of a list: more is coming, it stopped, or there is nothing left. */
-fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place) = item("foot", "foot") {
+fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, newest: () -> Unit = {}) = item("foot", "foot") {
     Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), Alignment.Center) {
         when {
             listing.problem.isNotEmpty() -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(if (listing.problem == "limit") "X is limiting how much you can read for now" else "Something went wrong. Try loading again.", size = 15, color = colors.quiet)
                 Pill("Retry", fill = colors.action, ink = colors.onAction) { live.retry(listing, place) }
             }
+            listing.apart -> Pill("Show newest posts", fill = colors.action, ink = colors.onAction, action = newest)
             listing.more -> Ring()
             else -> Spacer(Modifier.size(5.dp).background(colors.divider, androidx.compose.foundation.shape.CircleShape))
         }
