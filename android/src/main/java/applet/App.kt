@@ -1,6 +1,6 @@
 package applet
 
-import android.content.Context
+import android.app.Activity
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.ColumnScope
@@ -70,7 +70,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
 }
 
 @Stable
-class App(val context: Context, val appearance: Appearance, private val life: CoroutineScope) {
+class App(val context: Activity, val appearance: Appearance, private val life: CoroutineScope) {
     /** For whatever is done for the person who is signed in, see [Account.scope]. */
     val scope get() = live?.account?.scope ?: life
     val images = Images(context.applicationContext, life)

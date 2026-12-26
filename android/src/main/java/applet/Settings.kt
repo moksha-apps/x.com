@@ -56,7 +56,7 @@ private val tree = listOf(
     Setting("Explore", "/settings/explore", Icons.Search, "trends location"),
     Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
-    Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay") { it.open(AccessibilityScreen()) },
+    Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay debug diagnostics reports") { it.open(AccessibilityScreen()) },
     Setting("Appearance", glyph = Icons.Edit, about = "theme dark mode black dim white moksha color display") { it.open(AppearanceScreen()) },
     Setting("Bookmark folders", glyph = Icons.Folder, about = "history order color rename delete notes") { it.open(FoldersScreen()) },
     Setting("Languages", "/settings/languages", Icons.Globe, "translate content"),
