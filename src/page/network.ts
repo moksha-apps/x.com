@@ -31,10 +31,12 @@ const values: NonNullable<Area["values"]> = {
 /** This request says only in its body which of Home's lists it is for. */
 const POSTED = "/HomeTimeline";
 
-const operation = (url: string) => /\/graphql\/[^/]+\/(\w+)/.exec(url)?.[1] ?? "";
+function apiPath(address: string): string {
+  const { origin, pathname } = new URL(address, location.origin);
+  return origin === "https://x.com" || origin === "https://api.x.com" ? pathname : "";
+}
 
-function read(response: NetResponse) {
-  const name = operation(response.url);
+function read(response: NetResponse, name: string) {
   const found = (lists[name] ?? all("lists")[name])?.(response);
   const targets = Array.isArray(found) ? found : found ? [found] : [];
   const value = values[name] ?? all("values")[name];
@@ -57,13 +59,17 @@ function read(response: NetResponse) {
 const unread = (name: string) => console.warn(`X: the reply to ${name} did not read`);
 
 export function startNetwork(page: PageRuntime) {
+  if (!page.net.supported) return;
   const take = (response: NetResponse) => {
-    try { read(response); } catch { unread(operation(response.url)); }
+    const name = /^(?:\/i\/api)?\/graphql\/[\w-]+\/(\w+)\/?$/.exec(apiPath(response.url))?.[1];
+    if (!name) return;
+    try { read(response, name); } catch { unread(name); }
   };
   page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
   page.net.tap([POSTED], take, { requestBody: true });
   for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
-    try { if (response.status === 200) use(JSON.parse(response.body)); } catch { unread(part); }
+    if (response.status !== 200 || !apiPath(response.url).endsWith(part)) return;
+    try { use(JSON.parse(response.body)); } catch { unread(part); }
   });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
