@@ -155,11 +155,34 @@ class Mark {
         held?.let { if (busy.isEmpty()) held = null; take(it) }
     }
 
-    fun take(post: Post) {
-        if (busy.isNotEmpty()) held = post
+    /** Whether X said while this was [busy] that it is on. */
+    fun told(command: String): Boolean? = held?.takeIf { newer(command, it) }?.let {
+        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; "setReposted" -> it.reposted; else -> null }
+    }
+
+    /** Before X is asked for a change, the count starts from what X said in the meantime. The button stays as the reader left it. */
+    fun recount(command: String) {
+        val on = told(command) ?: return
+        val counts = held?.counts ?: return
+        fun from(count: Long, now: Boolean) = (count + (if (now) 1 else 0) - if (on) 1 else 0).coerceAtLeast(0)
+        when (command) {
+            "setLiked" -> likes = from(counts.like, liked)
+            "setSaved" -> saves = from(counts.bookmark, saved)
+            "setReposted" -> reposts = from(counts.repost + counts.quote, reposted)
+        }
+    }
+
+    /** Whether X was asked for [post] after the last write of this [command] ended. */
+    private fun newer(command: String, post: Post): Boolean {
+        val end = ended[command] ?: return true
         // An end that is still to come was noted before the clock was set back. Then only what was not heard before counts.
         val now = System.currentTimeMillis()
-        fun free(command: String) = command !in busy && ended[command].let { it == null || post.asked > it || it > now && post.asked <= now && post.asked !in heard }
+        return post.asked > end || end > now && post.asked <= now && post.asked !in heard
+    }
+
+    fun take(post: Post) {
+        if (busy.isNotEmpty()) held = post
+        fun free(command: String) = command !in busy && newer(command, post)
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
         if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }

@@ -89,15 +89,21 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         // What X's own button said just before it was pressed last, and whether X may have changed anything since the tap.
         var was: Boolean? = null
         var changed = false
-        wish("$command ${post.id}", on, { mark.busy(command, it, changed) }, show, { wanted ->
+        // What X said about it in the meantime, which counts when its button was not found.
+        var told: Boolean? = null
+        wish("$command ${post.id}", on, { if (!it && !changed) told = mark.told(command); mark.busy(command, it, changed) }, show, { wanted ->
             val before = changed
             was = null
-            press(post, command, button, wanted, from) { was = it; changed = changed || it != wanted }.also { if (it == Outcome.FAILED) changed = before }
+            press(post, command, button, wanted, from) {
+                if (!changed) mark.recount(command)
+                was = it
+                changed = changed || it != wanted
+            }.also { if (it == Outcome.FAILED) changed = before }
         }, {
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
             done(it)
         }, first) { result, held ->
-            if (result == Outcome.FAILED) { show(was ?: held); tell("Couldn’t $word this post", null) {} }
+            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("Couldn’t $word this post", null) {} }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }
     }
