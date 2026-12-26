@@ -98,7 +98,7 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val quote: Post?, val quoteGone: Boolean, val card: Card?, val poll: Ballot?, val article: Cover?, val translation: Translation?, val replyTo: String, val repostedBy: String,
            val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String,
-           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean) {
+           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long) {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -110,7 +110,7 @@ class Entry(val key: String, val kind: String, val post: Post?, val above: Boole
 
 /**
  * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
- * While [busy] a button shows what was asked for, and new data from the website does not replace it.
+ * While [busy] a button shows what was asked for, and new data from the website does not replace it. Neither does what X was asked for before that ended.
  */
 @Stable
 class Mark {
@@ -126,6 +126,9 @@ class Mark {
     /** Counts likes made here, so the burst plays for a tap and never while scrolling. */
     var burst by mutableStateOf(0)
     var busy by mutableStateOf(emptySet<String>())
+        private set
+    /** When the last write of each command ended. */
+    private val ended = HashMap<String, Long>()
     /** The reader is not interested, so a note stands in its place. */
     var hidden by mutableStateOf(false)
     var deleted by mutableStateOf(false)
@@ -140,13 +143,19 @@ class Mark {
 
     fun said(on: Boolean) { saved = on; known = true }
 
+    fun busy(command: String, on: Boolean) {
+        busy = if (on) busy + command else busy - command
+        if (!on) ended[command] = System.currentTimeMillis()
+    }
+
     fun take(post: Post) {
-        if ("setLiked" !in busy) { post.liked?.let { liked = it }; likes = post.counts.like }
-        if ("setSaved" !in busy) { post.saved?.let(::said); saves = post.counts.bookmark }
-        if ("setReposted" !in busy) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
-        if ("setConversationMuted" !in busy) quieted = post.quieted
-        if ("setPinned" !in busy) kept = post.kept
-        if ("setAudience" !in busy) audience = audience(post.audience)
+        fun free(command: String) = command !in busy && post.asked >= (ended[command] ?: 0)
+        if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
+        if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
+        if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
+        if (free("setConversationMuted")) quieted = post.quieted
+        if (free("setPinned")) kept = post.kept
+        if (free("setAudience")) audience = audience(post.audience)
         // Nobody can take a vote back, so an older answer does not either.
         if ("votePoll" !in busy) post.poll?.let { if (it.chosen > 0) vote = it.chosen }
     }
@@ -185,7 +194,7 @@ object Read {
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
-            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"))
+            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"))
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),

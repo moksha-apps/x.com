@@ -59,6 +59,8 @@ export interface Post {
   liked: boolean | null;
   reposted: boolean | null;
   saved: boolean | null;
+  /** When X was asked for it, in ms. */
+  asked?: number;
   media: Media[];
   quote?: Post | { gone: true };
   /** `ratio` is how much wider than high its picture is. */
