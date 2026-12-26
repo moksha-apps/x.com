@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REVISION = '420235b67d9574da7beefe202f899b95e004c58c';
+const REVISION = 'd7bc73ca0a488e96ed6699c9b64ea80385e80bd2';
 const applet = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = process.env.MOKSHA_HOME || resolve(applet, '../../..');
 const service = resolve(process.env.MOKSHA_SERVELETS_DIR || resolve(applet, '../../servelets'), 'bookmarks');
