@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.Bounds
 import computer.nirvana.moksha.contracts.FailureCode
@@ -32,6 +33,19 @@ class Listing(val key: String) {
     var problem by mutableStateOf("")
     /** The reader pulled to refresh, so new posts may go straight to the top. */
     internal var asked = false
+    /** The website could not read the list since the reader asked. */
+    internal var refused = false
+    /** For a Home list, all that the website holds of it now. The [rows] can be from before it started again. */
+    internal var site by mutableStateOf(emptyList<Entry>())
+    /** For a Home list, the rows that can be brought back. What the website takes away or replaces changes here too. */
+    internal var past = emptyList<Entry>()
+    /** The website started again too far on to meet the [rows], so nothing it sends can follow them. */
+    var apart by mutableStateOf(false)
+        internal set
+    /** When the website read the top of a Home list as a whole. What has joined it since is newer. */
+    internal var read by mutableStateOf<Moment?>(null)
+    /** What an earlier run kept of a Home list, until the website has read it. */
+    internal var saved by mutableStateOf<Front?>(null)
     /** The row for more replies that was pressed last, until its answer is in. */
     var opening by mutableStateOf("")
     internal var run = ""
@@ -111,6 +125,34 @@ class Feeds(private val session: Session, private val account: Account) {
         infos.remove(key)
     }
 
+    /** The Home list whose first posts are kept for the next start. */
+    var front by mutableStateOf("")
+    /** The one that is kept now. */
+    private var kept = ""
+
+    /** What may be kept of it now. Before the website has read it, that is what is left of the last time. */
+    fun front(): Front? {
+        // Until the website has read the list the reader is on, the one from before stays kept.
+        val listing = home.find { it.key == front && it.read != null } ?: home.find { it.key == kept } ?: return null
+        kept = listing.key
+        val now = listing.read?.let { Front(listing.key, it, listing.site.take(SavedHome.MOST)) } ?: listing.saved ?: return null
+        return Front(now.list, now.at, now.rows.filter { row ->
+            val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
+            val seen = listOfNotNull(row.post, row.post?.quote).mapNotNull { marks[it.id] }
+            SavedHome.lasting(row) && people.none { it.muting || it.blocking } && seen.none { it.hidden || it.deleted }
+        })
+    }
+
+    /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
+    fun start(saved: Lately) {
+        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); bond(post.author) }
+        kept = saved.list
+        follow(saved.list).let { it.rows = saved.rows; it.saved = Front(saved.list, saved.at, saved.rows) }
+    }
+
+    /** Waits until the website has read list [key], but not for long. */
+    suspend fun settled(key: String) { withTimeoutOrNull(8_000) { snapshotFlow { follow(key).known }.first { it } } }
+
     fun clear() {
         watches.values.forEach { it.cancel() }
         watches.clear()
@@ -122,6 +164,7 @@ class Feeds(private val session: Session, private val account: Account) {
         people.clear()
         posts.clear()
         unsure.clear()
+        kept = ""
     }
 
     /** The reader's own new [reply] stands first under the post it answers, until the website reads that page again. */
@@ -138,6 +181,9 @@ class Feeds(private val session: Session, private val account: Account) {
         for (listing in listings.values) {
             if (listing.rows.any { it.post?.id == id }) listing.rows = listing.rows.filter { it.post?.id != id }
             if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
+            listing.site = listing.site.filter { it.post?.id != id }
+            listing.past = listing.past.filter { it.post?.id != id }
+            listing.saved = listing.saved?.run { Front(list, at, rows.filter { it.post?.id != id }) }
         }
         posts.remove(id)
     }
@@ -147,9 +193,34 @@ class Feeds(private val session: Session, private val account: Account) {
         for (other in posts.values) if (other.author.id == post.author.id && other.id != post.id) marks[other.id]?.kept = false
     }
 
+    /** Shows a Home list as the website has it now. */
     fun show(listing: Listing) {
-        listing.rows = join(listing.waiting, listing.rows)
+        if (listing.site.isEmpty()) return
+        // Rows further down than the website has read stay, as long as nothing above them changed.
+        if (listing.site.indices.any { listing.rows.getOrNull(it)?.key != listing.site[it].key }) listing.rows = listing.site
         listing.waiting = emptyList()
+        listing.apart = false
+    }
+
+    /** Puts the [Listing.past] rows back. What the website has above them waits. */
+    fun restore(listing: Listing) = keep(listing, listing.past)
+
+    /** For you has no order, so what the website has now can as well follow the end of what was there. */
+    fun carry(listing: Listing) {
+        listing.rows = join(listing.rows, listing.site)
+        listing.waiting = emptyList()
+        listing.apart = false
+    }
+
+    /** Leaves [rows] where the reader has them. Of the website's list, what comes before the first row they share waits, and the rest joins at the end. */
+    private fun keep(listing: Listing, rows: List<Entry>) {
+        val now = listing.site.associateBy { it.key }
+        val known = rows.mapTo(HashSet()) { it.key }
+        val meet = listing.site.indexOfFirst { it.key in known }
+        val kept = rows.map { now[it.key] ?: it }
+        listing.apart = meet < 0 && listing.site.isNotEmpty()
+        listing.rows = if (meet < 0) kept else join(kept, listing.site.drop(meet))
+        listing.waiting = if (meet < 0) listing.site else listing.site.take(meet)
     }
 
     private suspend fun watch(listing: Listing) = watch("timeline", listing.key, { listing.problem = "failed" }) { state ->
@@ -201,10 +272,29 @@ class Feeds(private val session: Session, private val account: Account) {
         val batches = meta.getInt("batches")
         val newer = meta.getInt("newer")
         val fresh = run != listing.run
+        // With new rows, a problem is what is left of an earlier try at the end of the list.
+        if (meta.optString("problem").isNotEmpty() && if (fresh) batches == 0 else batches <= listing.held && newer <= listing.newer) listing.refused = true
         // Reading the list again did not work. The rows from before are better than none.
-        if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
+        if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) {
+            listing.asked = false
+            // Rows from an earlier run have nothing below them yet, so their end says what went wrong.
+            if (!listing.known) listing.problem = meta.optString("problem")
+            return
+        }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
+        val part = listing.key.substringBefore(':')
+        if (part == "home") {
+            home(listing, "${listing.key}/$run", held until batches, seen until newer, fresh)
+            settle(listing, meta, fresh || newer > seen)
+            if (batches > 0 && held == 0 || newer > seen) {
+                // [front] notices what the reader does with a post only when that has a place already.
+                for (post in listing.site.take(SavedHome.MOST).flatMap { listOfNotNull(it.post, it.post?.quote) }) { mark(post); bond(post.author) }
+                // Its other rows stay as old as they are, however often a new one joins them.
+                if (batches > 0 && held == 0) { listing.read = Moment(); listing.saved = null }
+            }
+            return
+        }
         var below = emptyList<Entry>()
         for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
             val next = swap(below, old, rows)
@@ -215,14 +305,8 @@ class Feeds(private val session: Session, private val account: Account) {
             below = next ?: if (shown == null && waits == null) below + rows else below
         }
         val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
-        val part = listing.key.substringBefore(':')
         val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
-            // The website started this list again by itself. The reader keeps their place and the new posts wait.
-            fresh && steady && part == "home" -> {
-                val known = listing.rows.mapTo(HashSet()) { it.key }
-                listing.waiting = join(above + below.filter { it.key !in known }, listing.waiting)
-            }
             // Notifications have no button for new ones, so they join at the top at once. A new start that meets none of the rows held replaces them.
             part == "notifications" && !fresh -> listing.rows = join(above, join(listing.rows, below))
             fresh && steady && part == "notifications" && below.any { row -> listing.rows.any { it.key == row.key } } -> listing.rows = join(join(above, below), listing.rows)
@@ -237,13 +321,45 @@ class Feeds(private val session: Session, private val account: Account) {
                 if (listing.asked) listing.waiting = emptyList() else if (above.isNotEmpty()) listing.waiting = join(above, listing.waiting)
             }
         }
-        if (fresh || above.isNotEmpty()) listing.asked = false
-        listing.run = run
+        settle(listing, meta, fresh || above.isNotEmpty())
+    }
+
+    /** What [meta] says is in the list by now. [moved] when it started again or has new rows at its top. */
+    private fun settle(listing: Listing, meta: JSONObject, moved: Boolean) {
+        val batches = meta.getInt("batches")
+        if (moved) listing.asked = false
+        listing.run = meta.getString("run")
         listing.held = batches
-        listing.newer = newer
+        listing.newer = meta.getInt("newer")
         listing.more = meta.optBoolean("more")
         listing.problem = meta.optString("problem")
         listing.known = batches > 0 || listing.problem.isNotEmpty()
+    }
+
+    /** Home never moves by itself: the reader keeps their place, and [show] brings what is new. Nothing changes before all of it is read. */
+    private suspend fun home(listing: Listing, path: String, batches: IntRange, news: IntRange, fresh: Boolean) {
+        val pages = batches.map { read("$path/$it") }
+        val above = news.reversed().flatMap { read("$path/new$it") }
+        var site = if (fresh) emptyList() else listing.site
+        var rows = listing.rows
+        var added = emptyList<Entry>()
+        for (page in pages) for ((old, next) in page.groupBy { it.instead }) {
+            val held = swap(site, old, next)
+            listing.past = swap(listing.past, old, next) ?: listing.past
+            val shown = swap(rows, old, next)
+            if (shown != null) rows = shown
+            if (held != null) site = held else if (shown == null) { site = join(site, next); added = added + next }
+        }
+        listing.site = join(above, site)
+        when {
+            rows.isEmpty() -> { listing.rows = listing.site; listing.waiting = emptyList() }
+            fresh || listing.apart -> keep(listing, rows)
+            else -> {
+                listing.rows = join(rows, added)
+                val known = rows.mapTo(HashSet()) { it.key }
+                listing.waiting = listing.site.takeWhile { it.key !in known }
+            }
+        }
     }
 
     private suspend fun read(key: String): List<Entry> = reading.withPermit {
@@ -290,7 +406,7 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** The website can send the same place in the list twice. The first one stays where it is. */
     private fun join(first: List<Entry>, second: List<Entry>): List<Entry> {
-        val keys = first.mapTo(HashSet()) { it.key }
-        return first + second.filter { keys.add(it.key) }
+        val keys = HashSet<String>()
+        return (first + second).filter { keys.add(it.key) }
     }
 }

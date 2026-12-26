@@ -1,5 +1,6 @@
 package applet
 
+import computer.nirvana.moksha.runtime.DebugControls
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -89,6 +90,7 @@ class AccessibilityScreen : Screen {
         Switched("Reduce motion", "Pages, tabs and buttons change without moving.", Motion.calm, appearance::calm)
         SettingRow("Video autoplay", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
+        SettingRow("App shortcuts") { DebugControls.showSettings(app.context) }
         SettingRow("More accessibility settings", detail = "Contrast and image description reminders, on X") { app.reveal(address, "Accessibility") }
     }
 }

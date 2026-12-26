@@ -48,6 +48,14 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
+    /** Sends a like from before the account was proven. The heart is full at once, and the website gets the time to read [from] first. */
+    fun liked(post: Post, from: Place) {
+        val mark = feeds.mark(post)
+        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list) }) { on ->
+            if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
+        }
+    }
+
     fun repost(post: Post, from: Place) {
         val mark = feeds.mark(post)
         toggle(post, "setReposted", "retweet", !mark.reposted, from, "repost") { on ->
@@ -76,23 +84,37 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
-        wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { press(post, command, button, it, from) }, {
+        // What X's own button said just before it was pressed last, and whether X may have changed anything since the tap.
+        var was: Boolean? = null
+        var changed = false
+        // What X said about it in the meantime, which counts when its button was not found.
+        var told: Boolean? = null
+        wish("$command ${post.id}", on, { if (!it && !changed) told = mark.told(command); mark.busy(command, it, changed) }, show, { wanted ->
+            val before = changed
+            was = null
+            press(post, command, button, wanted, from) {
+                if (!changed) mark.recount(command)
+                was = it
+                changed = changed || it != wanted
+            }.also { if (it == Outcome.FAILED) changed = before }
+        }, {
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
             done(it)
-        }) { result, held ->
-            if (result == Outcome.FAILED) { show(held); tell("Couldn’t $word this post", null) {} }
+        }, first) { result, held ->
+            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("Couldn’t $word this post", null) {} }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }
     }
 
     /**
      * Shows [on] at once and then brings the website to it with [press]. [busy] is told while an answer is awaited.
-     * When it did not work out, [failed] gets the result and the last state X confirmed.
+     * With a [first] it waits for that, and what the website had before is not known yet, so it is asked even after taps
+     * back and forth. When it did not work out, [failed] gets the result and the last state X confirmed.
      */
     fun wish(key: String, on: Boolean, busy: (Boolean) -> Unit, show: (Boolean) -> Unit, press: suspend (Boolean) -> Outcome,
-             done: (Outcome) -> Unit = {}, failed: suspend (Outcome, Boolean) -> Unit) {
+             done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, failed: suspend (Outcome, Boolean) -> Unit) {
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
         wishes[key]?.let { it.on = on; it.done += on to done; return }
@@ -104,11 +126,14 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             var held = !on
             var result = Outcome.DONE
             try {
-                while (wish.on != held) {
+                first?.invoke()
+                var known = first == null
+                while (!known || wish.on != held) {
                     val next = wish.on
                     result = press(next)
                     if (result != Outcome.DONE) break
                     held = next
+                    known = true
                 }
             } finally {
                 if (wishes[key] === wish) wishes.remove(key)
@@ -119,11 +144,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private suspend fun press(post: Post, command: String, button: String, on: Boolean, from: Place): Outcome {
+    /** [found] is told what X's button says before it is pressed. */
+    private suspend fun press(post: Post, command: String, button: String, on: Boolean, from: Place, found: (Boolean) -> Unit): Outcome {
         val own = Site.post(post.author.handle, post.id)
         for (place in listOf(from, own).distinct()) {
             val result = web.at(place) {
                 val state = find(button, post.id, last = place == own)
+                if (state > 0) found(state == 2)
                 when (state) {
                     0 -> null
                     if (on) 2 else 1 -> Outcome.DONE
@@ -340,10 +367,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Reads a Home list again from the top. Returns when the new rows are in, or it has failed. */
     suspend fun refresh(listing: Listing, place: Place): Boolean {
         listing.asked = true
-        val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
-        if (done) withTimeoutOrNull(2_000) { while (listing.asked) delay(30) } else web.doubt()
-        listing.asked = false
-        return done
+        listing.refused = false
+        try {
+            // X has answered once this is true. Without anything new nothing arrives here, which is no failure.
+            val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
+            if (done) withTimeoutOrNull(2_000) { while (listing.asked && !listing.refused) delay(30) } else web.doubt()
+            return done && !listing.refused
+        } finally { listing.asked = false }
     }
 
     private var recalled: Deferred<List<Left>?>? = null

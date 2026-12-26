@@ -15,10 +15,10 @@ if (git('status', '--porcelain', '--', '.')) throw Error('Build bookmarks from a
 if (git('rev-parse', 'HEAD') !== REVISION) throw Error('Unexpected bookmarks source revision.');
 
 execFileSync(process.execPath, [resolve(workspace, 'cli/moksha/bin/moksha.mjs'), 'servelet', 'check', service], { stdio: 'inherit' });
-const assets = resolve(applet, 'android/build/generated/services/moksha-services');
+const assets = resolve(applet, 'build/generated/services/moksha-services');
 mkdirSync(assets, { recursive: true });
 const module = resolve(service, 'dist/servelet.wasm');
 copyFileSync(module, resolve(assets, 'library.wasm'));
 writeFileSync(resolve(assets, 'library.wasm.sha256'), createHash('sha256').update(readFileSync(module)).digest('hex'));
 // Gradle packs only a module that was built from this revision.
-writeFileSync(resolve(applet, 'android/build/generated/services-revision'), REVISION);
+writeFileSync(resolve(applet, 'build/generated/services-revision'), REVISION);

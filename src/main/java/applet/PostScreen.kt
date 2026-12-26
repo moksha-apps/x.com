@@ -103,8 +103,8 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         }
         Column(Modifier.padding(horizontal = 12.dp)) {
             Spacer(Modifier.height(10.dp))
-            if (post.translation != null) Translated(live, post, post.translation)
-            val words = spoken(live, post)
+            if (post.translation != null) Translated(mark, post.translation)
+            val words = spoken(mark, post)
             if (words.text.isNotEmpty()) Linked(words, 17, 23f, Modifier.fillMaxWidth(), open = app::link)
             Extras(app, live, post, place, Modifier, 12.dp, whole = true)
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp)) {

@@ -26,21 +26,20 @@ private val Corners = RoundedCornerShape(12.dp)
 
 /** The words to show: X's translation when there is one, until the reader asks for the author's own. */
 @Composable
-fun spoken(live: Live, post: Post): Words {
+fun spoken(mark: Mark, post: Post): Words {
     val translation = post.translation ?: return post.words
-    return if (live.feeds.mark(post).original) post.words else translation.words
+    return if (mark.original) post.words else translation.words
 }
 
 /** The words [spoken] gives are not all of them. */
 @Composable
-fun clipped(live: Live, post: Post): Boolean {
+fun clipped(mark: Mark, post: Post): Boolean {
     val translation = post.translation ?: return post.more
-    return if (live.feeds.mark(post).original) post.more else translation.more
+    return if (mark.original) post.more else translation.more
 }
 
 @Composable
-fun Translated(live: Live, post: Post, translation: Translation) {
-    val mark = live.feeds.mark(post)
+fun Translated(mark: Mark, translation: Translation) {
     val language = remember(translation) { Locale.forLanguageTag(translation.from).displayLanguage.takeIf { it != translation.from } }
     FlowRow(Modifier.padding(end = 12.dp).fillMaxWidth().clickable(role = Role.Button) { mark.original = !mark.original }.semantics(mergeDescendants = true) { }.padding(vertical = 4.dp),
         Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {

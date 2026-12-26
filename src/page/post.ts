@@ -59,6 +59,8 @@ export interface Post {
   liked: boolean | null;
   reposted: boolean | null;
   saved: boolean | null;
+  /** When X was asked for it, in ms. */
+  asked?: number;
   media: Media[];
   quote?: Post | { gone: true };
   /** `ratio` is how much wider than high its picture is. */
@@ -90,6 +92,8 @@ export interface Post {
   kept?: boolean;
   /** X's name for who can reply. Absent when everyone can. */
   audience?: string;
+  /** Nothing that X says about the post keeps anybody from reading it. */
+  anyone?: boolean;
 }
 
 export const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -108,6 +112,11 @@ export function unwrap(result: any): Json | null {
   const tweet = result?.__typename === "TweetWithVisibilityResults" ? result.tweet : result;
   return tweet && typeof tweet.rest_id === "string" && /^\d{1,20}$/.test(tweet.rest_id) && tweet.details ? tweet : null;
 }
+
+/** Parts of a post that only some people get to read. */
+const CLOSED = /communit|exclusiv|trusted|super_follow|subscri|scopes/i;
+const anyone = (result: any, by: Author) =>
+  result?.__typename === "Tweet" && by.open && ![...Object.entries(result), ...Object.entries(result.legacy ?? {})].some(([name, value]) => !!value && CLOSED.test(name));
 
 export function author(result: any): Author | null {
   const handle = string(result?.core?.screen_name, 20);
@@ -370,6 +379,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (Array.isArray(kept) && kept.includes(tweet.rest_id)) value.kept = true;
   const audience = string(details.conversation_control?.policy, 40);
   if (audience) value.audience = audience;
+  if (!inner && anyone(result, by)) value.anyone = true;
   if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
   else if (!options.nested && quotedId) value.quote = { gone: true };
   if (article && string(article.title)) {

@@ -46,10 +46,10 @@ fun App.audience(post: Post, who: String, from: Place) {
     val before = mark.audience
     if (who == before || "setAudience" in mark.busy) return
     mark.audience = who
-    mark.busy += "setAudience"
+    mark.busy("setAudience", true)
     live.account.scope.launch {
         val result = live.actions.press(post, "setAudience", JSONObject().put("on", true).put("who", who), from)
-        mark.busy -= "setAudience"
+        mark.busy("setAudience", false)
         if (result == Outcome.DONE) tell(audienceLine(who))
         else { mark.audience = before; explain(result, post, "change who can reply") }
     }
@@ -61,10 +61,10 @@ fun App.vote(post: Post, choice: Int, from: Place) {
     val mark = live.feeds.mark(post)
     if (mark.vote != 0) return
     mark.vote = choice
-    mark.busy += "votePoll"
+    mark.busy("votePoll", true)
     live.account.scope.launch {
         val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
-        mark.busy -= "votePoll"
+        mark.busy("votePoll", false)
         // Without an answer the poll stays shut here until X shows the vote, since it may be in.
         if (result == Outcome.UNSURE) live.feeds.shut(post.id) else if (result != Outcome.DONE) mark.vote = 0
         if (result != Outcome.DONE) explain(result, post, "send your vote")
@@ -97,7 +97,7 @@ fun App.website(post: Post, row: String, title: String) {
 private fun App.change(post: Post, command: String, on: Boolean, from: Place, word: String, show: (Boolean) -> Unit, made: () -> Unit = {}, press: suspend Actions.(Boolean) -> Outcome) {
     val live = live ?: return
     val mark = live.feeds.mark(post)
-    live.actions.wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { live.actions.press(it) },
+    live.actions.wish("$command ${post.id}", on, { mark.busy(command, it) }, show, { live.actions.press(it) },
         { if (it == Outcome.DONE) made() }) { result, held -> show(held); explain(result, post, word) }
 }
 

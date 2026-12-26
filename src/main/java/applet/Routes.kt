@@ -39,8 +39,12 @@ fun App.hiddenReplies(post: Post) = open(HiddenScreen(post))
 
 // Media
 /** [start] is where the picture is on screen now. */
-fun App.media(post: Post, index: Int, start: Rect? = null) =
-    if (post.media[index].type == "photo") open(ViewerScreen(post.frames(), index, post, visits.top.place, start)) else play(post, index)
+fun App.media(post: Post, index: Int, start: Rect? = null) = when {
+    post.media[index].type == "photo" -> open(ViewerScreen(post.frames(), index, post, visits.top.place, start))
+    // A post from an earlier run is kept without the address of its video.
+    post.media[index].video.isEmpty() -> post(post)
+    else -> play(post, index)
+}
 fun App.play(post: Post, index: Int) = open(PlayerScreen(post, index, visits.top.place))
 
 // Writing
