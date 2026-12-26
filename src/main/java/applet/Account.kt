@@ -75,7 +75,7 @@ class Account(private val app: App, private val session: Session, private val li
             // It ends when the session does, which can be while it is still being opened. Only a session that lives on is watched again.
             while (session.failure.value == null) {
                 try {
-                    session.observe(Query(PRIMARY, "session", emptyMap(), "memory", emptyList(), "memory"), Bounds(0, 1)) { JSONObject(it) }.use { watch ->
+                    session.observeObjects(Query(PRIMARY, "session", emptyMap(), "memory", emptyList(), "memory"), Bounds(0, 1)).use { watch ->
                         watch.states.takeWhile { it !is FeedState.Closed && it !is FeedState.Failed }.collectLatest { state ->
                             if (state !is FeedState.Rows) return@collectLatest
                             when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {

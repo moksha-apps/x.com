@@ -185,7 +185,7 @@ private object Vault {
         // The time since the phone started says nothing once it has started again.
         val at = Moment(wall, if (json.getInt("boot") == boot) json.getLong("up") else SystemClock.elapsedRealtime())
         val list = json.getString("list")
-        val rows = Read.rows(json.getJSONArray("rows").items { it.getString("key") to it.toString() }).filter(SavedHome::lasting)
+        val rows = Read.rows(json.getJSONArray("rows").items { it.getString("key") to it }).filter(SavedHome::lasting)
         return if (recent(at) && SystemClock.elapsedRealtime() >= at.up && list in LISTS && rows.isNotEmpty() && rows.distinctBy { it.key }.size == rows.size)
             Lately(json.getString("owner"), list, at, rows) else null
     }

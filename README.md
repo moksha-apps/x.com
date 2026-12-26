@@ -12,6 +12,8 @@ A tap saves the post on X. Add a folder or note and the applet keeps those detai
 
 ## Build the Dev APK
 
+The Kotlin feeds require a Moksha checkout that includes `Session.observeObjects` from commit `3d0645c3`.
+
 Use a prepared Moksha checkout, Go, JDK 17 and Android SDK 37. Set `ANDROID_HOME` to the SDK and `MOKSHA_HOME` to the platform checkout. Build local packages there with `npm run build:local`.
 
 ### Prepare the bookmark service

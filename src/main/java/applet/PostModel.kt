@@ -196,8 +196,7 @@ class Mark {
 }
 
 object Read {
-    fun rows(records: List<Pair<String, String>>): List<Entry> = records.mapNotNull { (id, json) ->
-        val record = JSONObject(json)
+    fun rows(records: List<Pair<String, JSONObject>>): List<Entry> = records.mapNotNull { (id, record) ->
         val value = record.optJSONObject("value") ?: record
         val kind = value.optString("kind")
         val data = value.optJSONObject("data")
