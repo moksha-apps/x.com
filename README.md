@@ -21,7 +21,7 @@ Clone [Generic bookmarks](https://github.com/moksha-apps/servelet.generic-bookma
 ```sh
 export MOKSHA_SERVELETS_DIR="$HOME/moksha-bookmarks"
 git clone https://github.com/moksha-apps/servelet.generic-bookmarks.git "$MOKSHA_SERVELETS_DIR"
-git -C "$MOKSHA_SERVELETS_DIR" switch --detach 9597d55030f97fc5ba3ce8aff7470a01834aca79
+git -C "$MOKSHA_SERVELETS_DIR" switch --detach d7bc73ca0a488e96ed6699c9b64ea80385e80bd2
 ```
 
 Already have a checkout? Point the variable at a clean worktree at the revision in [the packaging script](tools/service.mjs). If the check fails, compare `git -C "$MOKSHA_SERVELETS_DIR" rev-parse HEAD` with the pin. Keep local service edits in another worktree. The build verifies the source before packaging the module and digest.

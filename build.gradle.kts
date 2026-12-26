@@ -12,8 +12,8 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "app.moksha.a7f7ed12dfe7af503db4f"
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         minSdk = 26
         targetSdk = 37
         manifestPlaceholders["labelSuffix"] = ""
@@ -60,10 +60,10 @@ tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets")) d
 androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
 
 dependencies {
-    implementation("computer.nirvana.moksha:diagnostics:0.11.0")
-    add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:0.11.0")
-    add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:0.11.0")
-    implementation("computer.nirvana.moksha:sdk-kotlin:0.11.0")
+    implementation("computer.nirvana.moksha:diagnostics:0.12.0")
+    add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:0.12.0")
+    add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:0.12.0")
+    implementation("computer.nirvana.moksha:sdk-kotlin:0.12.0")
     implementation(libs.androidx.activity)
     implementation(libs.compose.foundation)
 }
