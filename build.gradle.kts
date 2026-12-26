@@ -44,7 +44,7 @@ android {
 }
 // The website works without the bookmarks service, so a package that lacks it would only be noticed by the reader.
 val checkServices by tasks.registering {
-    val tool = file("../tools/service.mjs")
+    val tool = file("tools/service.mjs")
     val module = file("build/generated/services/moksha-services/library.wasm")
     val digest = file("build/generated/services/moksha-services/library.wasm.sha256")
     val revision = file("build/generated/services-revision")
