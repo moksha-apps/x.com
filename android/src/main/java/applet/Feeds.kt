@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.Bounds
 import computer.nirvana.moksha.contracts.FailureCode
@@ -37,6 +38,8 @@ class Listing(val key: String) {
     /** The website started again too far on to meet the [rows], so nothing it sends can follow them. */
     var apart by mutableStateOf(false)
         internal set
+    /** When the website last read the top of a Home list. */
+    internal var read by mutableStateOf<Moment?>(null)
     /** The row for more replies that was pressed last, until its answer is in. */
     var opening by mutableStateOf("")
     internal var run = ""
@@ -115,6 +118,29 @@ class Feeds(private val session: Session, private val account: Account) {
         watches.remove("info $key")?.cancel()
         infos.remove(key)
     }
+
+    /** The Home list whose first posts are kept for the next start. */
+    var front by mutableStateOf("")
+
+    /** What may be kept of it now. Null before the website has read it. */
+    fun front(): Front? {
+        val listing = home.find { it.key == front } ?: return null
+        val read = listing.read ?: return null
+        return Front(listing.key, read, listing.site.take(SavedHome.MOST).filter { row ->
+            val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
+            val seen = listOfNotNull(row.post, row.post?.quote).mapNotNull { marks[it.id] }
+            SavedHome.lasting(row) && people.none { it.muting || it.blocking } && seen.none { it.hidden || it.deleted }
+        })
+    }
+
+    /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
+    fun start(saved: Lately) {
+        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) posts[post.id] = post
+        follow(saved.list).rows = saved.rows
+    }
+
+    /** Waits until the website has read list [key], but not for long. */
+    suspend fun settled(key: String) { withTimeoutOrNull(8_000) { snapshotFlow { follow(key).known }.first { it } } }
 
     fun clear() {
         watches.values.forEach { it.cancel() }
@@ -233,11 +259,25 @@ class Feeds(private val session: Session, private val account: Account) {
         val newer = meta.getInt("newer")
         val fresh = run != listing.run
         // Reading the list again did not work. The rows from before are better than none.
-        if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) { listing.asked = false; return }
+        if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) {
+            listing.asked = false
+            // Rows from an earlier run have nothing below them yet, so their end says what went wrong.
+            if (!listing.known) listing.problem = meta.optString("problem")
+            return
+        }
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
         val part = listing.key.substringBefore(':')
-        if (part == "home") { home(listing, "${listing.key}/$run", held until batches, seen until newer, fresh); return settle(listing, meta, fresh || newer > seen) }
+        if (part == "home") {
+            home(listing, "${listing.key}/$run", held until batches, seen until newer, fresh)
+            settle(listing, meta, fresh || newer > seen)
+            if (batches > 0 && held == 0 || newer > seen) {
+                // [front] notices what the reader does with a post only when that has a place already.
+                for (post in listing.site.take(SavedHome.MOST).flatMap { listOfNotNull(it.post, it.post?.quote) }) { mark(post); bond(post.author) }
+                listing.read = Moment()
+            }
+            return
+        }
         var below = emptyList<Entry>()
         for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
             val next = swap(below, old, rows)

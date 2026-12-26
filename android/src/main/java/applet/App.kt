@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
@@ -75,6 +76,7 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
     val images = Images(context.applicationContext, life)
     val pins = Pins(context)
     val visits = Visits(this, life)
+    val saved = SavedHome(context.applicationContext, life) { visits.clear() }
     val bars = Bars()
     val playback = Playback(context.applicationContext) { live?.account?.shown == true }
     var live by mutableStateOf<Live?>(null)
@@ -98,6 +100,14 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         live.account.start()
         live.web.start()
         life.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
+        life.launch {
+            snapshotFlow { live.account.self?.id?.takeIf { live.account.shown }?.let { it to live.feeds.front() } }.collectLatest { now ->
+                val (id, front) = now ?: return@collectLatest
+                // The first answers come close together.
+                delay(500)
+                if (front != null) saved.keep(id, front)
+            }
+        }
         return live
     }
 
@@ -106,6 +116,11 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         val live = live ?: return
         pins.open(self.id)
         live.actions.recall()
+        saved.claim(self.id)?.let { held ->
+            live.feeds.start(held)
+            val from = if (held.list == Site.following.list) Site.following else Site.forYou
+            for (post in held.liked) live.actions.liked(post, from)
+        }
         live.bookmarks.start()
         live.chats.start()
         scope.launch {
@@ -203,6 +218,7 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
 
     /** Another person, or nobody, is signed in. Nothing of the last one stays. */
     fun forget() {
+        saved.purge()
         live?.actions?.stop()
         live?.bookmarks?.clear()
         live?.feeds?.clear()
@@ -220,6 +236,7 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
 
     fun end() {
         live = null
+        saved.close()
         away = false
         ended = true
         playback.stop()
@@ -243,6 +260,7 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
     private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { tab.make?.let { add(it(app)) } } }
     val stack get() = stacks.getValue(tab)
     val top get() = stack.last()
+    val home get() = stacks.getValue(Tab.HOME).first() as HomeScreen
     /** The page sliding away after Back. */
     var leaving by mutableStateOf<Screen?>(null)
         private set

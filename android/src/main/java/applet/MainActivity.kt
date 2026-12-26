@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         DebugControls.install(this)
         val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE))
         app = App(this, appearance, scope)
+        app.saved.open { app.visits.home.lead(it.list) }
         paint(appearance.palette(resources.configuration.night))
         val root = FrameLayout(this)
         setContentView(root)
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.saved.check()
         val account = app.live?.account ?: return
         if (app.away) return
         // While the applet was away the page could not prove anything, which says nothing about the connection.

@@ -48,6 +48,14 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
+    /** Sends a like from before the account was proven. The heart is full at once, and the website gets the time to read [from] first. */
+    fun liked(post: Post, from: Place) {
+        val mark = feeds.mark(post)
+        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list) }) { on ->
+            if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
+        }
+    }
+
     fun repost(post: Post, from: Place) {
         val mark = feeds.mark(post)
         toggle(post, "setReposted", "retweet", !mark.reposted, from, "repost") { on ->
@@ -76,12 +84,12 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: suspend () -> Unit = {}, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         wish("$command ${post.id}", on, { mark.busy = if (it) mark.busy + command else mark.busy - command }, show, { press(post, command, button, it, from) }, {
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
             done(it)
-        }) { result, held ->
+        }, first) { result, held ->
             if (result == Outcome.FAILED) { show(held); tell("Couldn’t $word this post", null) {} }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }
@@ -89,10 +97,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     /**
      * Shows [on] at once and then brings the website to it with [press]. [busy] is told while an answer is awaited.
-     * When it did not work out, [failed] gets the result and the last state X confirmed.
+     * It waits for [first]. When it did not work out, [failed] gets the result and the last state X confirmed.
      */
     fun wish(key: String, on: Boolean, busy: (Boolean) -> Unit, show: (Boolean) -> Unit, press: suspend (Boolean) -> Outcome,
-             done: (Outcome) -> Unit = {}, failed: suspend (Outcome, Boolean) -> Unit) {
+             done: (Outcome) -> Unit = {}, first: suspend () -> Unit = {}, failed: suspend (Outcome, Boolean) -> Unit) {
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
         wishes[key]?.let { it.on = on; it.done += on to done; return }
@@ -104,6 +112,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             var held = !on
             var result = Outcome.DONE
             try {
+                first()
                 while (wish.on != held) {
                     val next = wish.on
                     result = press(next)

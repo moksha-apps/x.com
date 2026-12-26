@@ -89,12 +89,17 @@ class Account(private val app: App, private val session: Session, private val li
                 delay(500)
             }
         }
-        life.launch {
-            delay(20_000)
-            if (phase == Phase.STARTING) phase = Phase.STUCK
-        }
+        patience()
         // Rows stay through a move of the applet's own, but not for long.
         life.launch { proof.collectLatest { if (it == 0L && phase == Phase.READY && !covered) { delay(if (resting && !moving) 2_000 else 5_000); if (phase == Phase.READY) cover() } } }
+    }
+
+    private var waiting: Job? = null
+
+    /** The first proof can take a while, but the reader is not left waiting for good. */
+    private fun patience() {
+        waiting?.cancel()
+        waiting = life.launch { delay(20_000); if (phase == Phase.STARTING) phase = Phase.STUCK }
     }
 
     fun cover() {
@@ -183,6 +188,7 @@ class Account(private val app: App, private val session: Session, private val li
     fun retry() {
         // It stays covered until the proof is in.
         phase = if (self == null) Phase.STARTING else Phase.READY
+        if (phase == Phase.STARTING) patience()
         life.launch { prove() }
     }
 
@@ -192,7 +198,7 @@ class Account(private val app: App, private val session: Session, private val li
         scope.cancel()
         scope = fresh()
         // The lists were followed in the scope that just ended, also before anybody was known.
-        if (self != null) app.forget() else app.live?.feeds?.clear()
+        if (self != null) app.forget() else { app.live?.feeds?.clear(); app.saved.purge() }
         expected = 0
         resting = false
         self = null

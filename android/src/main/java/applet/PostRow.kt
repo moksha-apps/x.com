@@ -56,12 +56,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     if (mark.deleted || from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
     if (mark.hidden) return Dismissed(app, post, from)
     val palette = colors
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }.drawBehind {
-        val x = 32.dp.toPx()
-        val width = 2.dp.toPx()
-        if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
-        if (edge && !entry.below) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
-    }.padding(top = 12.dp)) {
+    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }.edges(entry, palette, edge).padding(top = 12.dp)) {
         val pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:")
         val reason = if (pinned) "Pinned" else post.repostedBy.ifEmpty { post.context }
         val community = post.contextOf.takeIf { !pinned && post.repostedBy.isEmpty() && it.isNotEmpty() && it != "pin" }
@@ -69,10 +64,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
             Box(Modifier.width(56.dp), Alignment.CenterEnd) { Icon(if (pinned || post.repostedBy.isEmpty() && post.contextOf == "pin") Icons.Pin else if (community != null) Icons.Communities else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, palette.quiet, size = 14.dp) }
             Label(if (!pinned && post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else reason, Modifier.padding(start = 8.dp, end = 12.dp), 13, palette.quiet, FontWeight.Bold, 1)
         }
-        Row(Modifier.fillMaxWidth().drawBehind {
-            val from = 52.dp.toPx()
-            if (entry.below) drawRect(palette.line, Offset(31.dp.toPx(), from), Size(2.dp.toPx(), size.height - from))
-        }.padding(start = 8.dp)) {
+        Threaded(entry) {
             // Pictures pass under the face when they are swiped sideways.
             Avatar(post.author.avatar, 48.dp, Modifier.zIndex(1f).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open profile") { app.person(post.author.handle) }, post.author.square)
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
@@ -83,6 +75,29 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
         }
     }
 }
+
+/** The lines above and below a post. */
+private fun Modifier.edges(entry: Entry, palette: Palette, edge: Boolean) = drawBehind {
+    val x = 32.dp.toPx()
+    val width = 2.dp.toPx()
+    if (entry.above) drawRect(palette.line, Offset(x - width / 2, 0f), Size(width, 8.dp.toPx()))
+    if (edge && !entry.below) drawRect(palette.divider, Offset(0f, size.height - 1f), Size(size.width, 1f))
+}
+
+/** Holds the face and the text beside it, with the line that leads from the face to the next post. */
+@Composable
+private fun Threaded(entry: Entry, content: @Composable RowScope.() -> Unit) {
+    val line = colors.line
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val from = 52.dp.toPx()
+        if (entry.below) drawRect(line, Offset(31.dp.toPx(), from), Size(2.dp.toPx(), size.height - from))
+    }.padding(start = 8.dp), content = content)
+}
+
+/** The room of a [PostRow] that takes no taps. */
+@Composable
+fun RowFrame(entry: Entry, content: @Composable RowScope.() -> Unit) =
+    Box(Modifier.fillMaxWidth().edges(entry, colors, true).padding(top = 12.dp)) { Threaded(entry, content) }
 
 /** Stands where a post was that the reader is not interested in. */
 @Composable
@@ -147,26 +162,28 @@ fun Seals(author: Author, size: Dp = 17.dp) {
     if (author.badge.isNotEmpty()) Picture(author.badge, 48, Modifier.padding(start = 3.dp).size(size - 1.dp), RoundedCornerShape(3.dp))
 }
 
+/** The text of a post and what hangs below it. Without [live] nobody is known to read it yet. */
 @Composable
-private fun Body(app: App, live: Live, entry: Entry, post: Post, from: Place) {
+fun Body(app: App, live: Live?, entry: Entry, post: Post, from: Place) {
     // The line from the post above already says whom this answers.
     if (post.replyTo.isNotEmpty() && !entry.above) Row {
         Label("Replying to ", size = 15, color = colors.quiet)
         Label("@${post.replyTo}", size = 15, color = colors.link, lines = 1)
     }
-    val words = spoken(live, post)
-    if (post.translation != null) Translated(live, post, post.translation)
-    if (words.text.isNotEmpty()) Linked(words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, tail = if (clipped(live, post)) "Show\u00A0more" else "", open = app::link)
+    val mark = remember(post.id, live) { live?.feeds?.mark(post) ?: Mark() }
+    val words = spoken(mark, post)
+    if (post.translation != null) Translated(mark, post.translation)
+    if (words.text.isNotEmpty()) Linked(words, 16, 21f, Modifier.padding(end = 12.dp), lines = 24, tail = if (clipped(mark, post)) "Show\u00A0more" else "", open = app::link)
     Extras(app, live, post, from, Modifier.padding(end = 12.dp), Indent)
 }
 
 /** What hangs below a post's text: pictures, a video, a link, a poll or a quoted post. [start] is the room to its left on the screen, and the [whole] of it is on the post's own page. */
 @Composable
-fun Extras(app: App, live: Live, post: Post, from: Place, modifier: Modifier, start: Dp, whole: Boolean = false) {
+fun Extras(app: App, live: Live?, post: Post, from: Place, modifier: Modifier, start: Dp, whole: Boolean = false) {
     if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), start)
     post.article?.let { ArticleCard(it, modifier.padding(top = 8.dp)) { app.article(post) } }
     post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url) } else LinkLine(it, modifier) { app.link(it.url) } }
-    post.poll?.let { PollBox(app, live, post, it, from, modifier.padding(top = 8.dp)) }
+    post.poll?.let { if (live != null) PollBox(app, live, post, it, from, modifier.padding(top = 8.dp)) }
     post.quote?.let { QuoteCard(app, it, modifier.padding(top = 8.dp)) }
     if (post.quoteGone) Label("This post is unavailable.", modifier.padding(top = 8.dp).fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(12.dp)).padding(12.dp), 15, colors.quiet)
     post.note?.let { NoteCard(app, it, modifier.padding(top = 8.dp), whole) }

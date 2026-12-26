@@ -86,6 +86,10 @@ class HomeScreen(private val pins: Pins) : Screen {
     /** Only the last change can be undone, for a few seconds and as long as the reader stays on that list. */
     private var before by mutableStateOf<Before?>(null)
 
+    /** Opens on the list that was kept from the last time, and gives its place on the screen, which stays the same once the account is proven. */
+    fun lead(list: String) { own.indexOfFirst { it.place.list == list }.let { if (it >= 0) pager.requestScrollToPage(it) } }
+    fun reading(list: String) = (own.find { it.place.list == list } ?: own[0]).scroll
+
     override suspend fun top(app: App) { app.live?.let { newest(app, it, current) } }
 
     /** Goes to the top of a list, with what the website has there by now if posts wait or the reader [asked] for it. */
@@ -127,6 +131,7 @@ class HomeScreen(private val pins: Pins) : Screen {
             pins.keep(next)
             for (gone in pinned.keys - next.toSet()) pinned.remove(gone)?.let { live.feeds.forget(it.place.list) }
         }
+        LaunchedEffect(live, pager.settledPage) { own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list } }
         LaunchedEffect(pager.targetPage) { lists.getOrNull(pager.targetPage)?.let { app.bars.over(it.scroll) } }
         Box(Modifier.fillMaxSize().nestedScroll(swipe)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { lists[it].place.list }) { page ->

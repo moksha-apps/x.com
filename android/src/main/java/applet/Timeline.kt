@@ -40,8 +40,8 @@ fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Bool
     val page = LocalPage.current
     // The page below stays drawn, but the website belongs to the one on top.
     val close by remember(listing, page) { derivedStateOf { app.visits.top === page && near() } }
-    LaunchedEffect(listing, close, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
-        if (close && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+    LaunchedEffect(listing, close, listing.known, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
+        if (close && listing.known && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
     }
 }
 
@@ -101,9 +101,9 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, new
 
 /** Asks for the next rows, or for the whole list when it has not even begun. */
 private fun Live.retry(listing: Listing, place: Place) {
-    if (listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place)
+    if (listing.known && listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place)
     listing.problem = ""
-    account.scope.launch { reload(place); if (listing.rows.isEmpty() && listing.problem.isEmpty()) listing.problem = "failed" }
+    account.scope.launch { reload(place); if ((listing.rows.isEmpty() || !listing.known) && listing.problem.isEmpty()) listing.problem = "failed" }
 }
 
 /** Plays the video nearest the middle of the screen once the list is at rest. */
