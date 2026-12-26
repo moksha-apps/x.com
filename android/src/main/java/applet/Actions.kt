@@ -349,10 +349,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Reads a Home list again from the top. Returns when the new rows are in, or it has failed. */
     suspend fun refresh(listing: Listing, place: Place): Boolean {
         listing.asked = true
-        val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
-        if (done) withTimeoutOrNull(2_000) { while (listing.asked) delay(30) } else web.doubt()
-        listing.asked = false
-        return done
+        listing.refused = false
+        try {
+            // X has answered once this is true. Without anything new nothing arrives here, which is no failure.
+            val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
+            if (done) withTimeoutOrNull(2_000) { while (listing.asked && !listing.refused) delay(30) } else web.doubt()
+            return done && !listing.refused
+        } finally { listing.asked = false }
     }
 
     private var recalled: Deferred<List<Left>?>? = null

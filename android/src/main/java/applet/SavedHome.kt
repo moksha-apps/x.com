@@ -12,12 +12,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.security.KeyStore
-import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,7 +38,7 @@ class Lately(val owner: String, val list: String, val at: Moment, val rows: List
     fun like(post: Post) = with(mark(post)) { liked = !liked; likes = (likes + if (liked) 1 else -1).coerceAtLeast(0); if (liked) burst++ }
 
     /** The posts that were liked before anybody could tell X. */
-    val liked get() = rows.mapNotNull { it.post }.filter { mark(it).liked }
+    val liked get() = rows.mapNotNull { it.post }.distinctBy { it.id }.filter { mark(it).liked }
 }
 
 /**
@@ -55,47 +56,70 @@ class SavedHome(private val context: Context, private val life: CoroutineScope, 
     /** The [ownerKey] of who is signed in, once that is proven. */
     private var owner = ""
     private var last: Front? = null
+    /** The [Vault.turn] this window's account belongs to. Another window may find out first that somebody signed out. */
+    private var turn = Vault.turn.value
 
     /** Reads what is kept. An answer that comes after the proof only shows whether it may stay. */
     fun open(shown: (Lately) -> Unit) {
-        val turn = Vault.turn.get()
+        life.launch { Vault.turn.collect { if (it != turn) close() } }
         life.launch {
+            val began = turn
             val found = withContext(Vault.lane) { Vault.read(context) } ?: return@launch
-            if (turn != Vault.turn.get()) return@launch
-            if (owner.isEmpty()) { shown(found); view = found } else if (found.owner != owner) purge()
+            if (began != Vault.turn.value) return@launch
+            if (owner.isNotEmpty()) { if (found.owner != owner) drop(); return@launch }
+            shown(found)
+            view = found
+            delay(Vault.left(found.at))
+            check()
         }
     }
 
     /** The person with this [id] is signed in. Gives back what was kept for them, which is then no longer apart from the rest. */
     fun claim(id: String): Lately? {
+        check()
+        if (turn != Vault.turn.value) close()
+        turn = Vault.turn.value
         owner = ownerKey(id)
         val held = view ?: return null
-        if (held.owner != owner) { purge(); return null }
+        if (held.owner != owner) { drop(); return null }
         view = null
         return held
     }
 
     /** Keeps [front] in place of what was kept before. */
     fun keep(id: String, front: Front) {
+        if (turn != Vault.turn.value || owner != ownerKey(id)) return
         val before = last
         if (before != null && before.at === front.at && before.list == front.list && before.rows == front.rows) return
         last = front
-        val turn = Vault.turn.get()
-        Vault.scope.launch { Vault.write(context, turn, ownerKey(id), front) }
+        val (now, whose) = turn to owner
+        Vault.scope.launch { Vault.write(context, now, whose, front) }
     }
 
     /** Nothing of it stays, neither here nor on the phone. */
     fun purge() {
         owner = ""
+        drop()
+    }
+
+    /** The same, while whoever is signed in now stays so. */
+    private fun drop() {
         last = null
         // Whatever is being written now is out of date from here on.
-        Vault.turn.incrementAndGet()
+        turn = Vault.turn.updateAndGet { it + 1 }
+        // At once, in case the applet is ended before the rest is done.
+        Vault.delete(context)
         Vault.scope.launch { Vault.clear(context) }
         close()
     }
 
     /** It is too old by now to be shown any longer. */
-    fun check() { if (view?.let { !Vault.recent(it.at) } == true) purge() }
+    fun check() {
+        if (view?.let { Vault.recent(it.at) } != false) return
+        close()
+        // Reading deletes what is too old. By now another window may have kept something newer.
+        Vault.scope.launch { Vault.read(context) }
+    }
 
     fun close() { if (view != null) { view = null; dropped() } }
 
@@ -120,7 +144,7 @@ private object Vault {
     val lane = Dispatchers.IO.limitedParallelism(1)
     val scope = CoroutineScope(SupervisorJob() + lane)
     /** Moves on with every purge, so that nothing from before it is written or shown after it. */
-    val turn = AtomicInteger()
+    val turn = MutableStateFlow(0)
 
     private const val KEY = "saved-home"
     private const val STORE = "AndroidKeyStore"
@@ -133,6 +157,9 @@ private object Vault {
 
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "saved-home"))
 
+    fun delete(context: Context) = file(context).delete()
+
+    fun left(at: Moment) = DAY - maxOf(System.currentTimeMillis() - at.wall, SystemClock.elapsedRealtime() - at.up)
     fun recent(at: Moment) = System.currentTimeMillis() - at.wall in 0 until DAY && SystemClock.elapsedRealtime() - at.up < DAY
 
     private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
@@ -164,7 +191,7 @@ private object Vault {
     }
 
     fun write(context: Context, turn: Int, owner: String, front: Front) {
-        if (turn != this.turn.get()) return
+        if (turn != this.turn.value) return
         // The website has a new list, so an older one is not shown again just because none of the new one can be kept.
         if (front.rows.isEmpty() || front.list !in LISTS) return file(context).delete()
         try {
@@ -180,7 +207,7 @@ private object Vault {
                 out.write(cipher.iv.size)
                 out.write(cipher.iv)
                 out.write(sealed)
-                if (turn == this.turn.get()) file.finishWrite(out) else file.failWrite(out)
+                if (turn == this.turn.value) file.finishWrite(out) else file.failWrite(out)
             } catch (failed: Exception) { file.failWrite(out); throw failed }
         } catch (_: Exception) { }
     }

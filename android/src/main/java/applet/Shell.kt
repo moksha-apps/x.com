@@ -34,7 +34,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live == null -> Opening()
             live.account.phase == Phase.SIGN_IN -> SignIn(app)
             live.account.phase == Phase.STUCK -> Column(Modifier.align(Alignment.Center)) {
-                Blank("Couldn’t reach your account", "Check the connection, then try again.", action = "Try again") { live.account.retry() }
+                Blank("Couldn’t reach your account", "Check the connection, then try again.", action = "Try again") { app.reconnect() }
                 Pill("Open X", Modifier.padding(start = 32.dp), quiet = true, height = 44.dp) { app.signIn() }
             }
             else -> Proven(live.account) { Signed(app, live) }

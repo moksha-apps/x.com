@@ -98,8 +98,9 @@ class HomeScreen(private val pins: Pins) : Screen {
         val rows = listing.rows
         val was = if (rows.isEmpty()) null else Before(list, listing, listing.waiting.isNotEmpty() || asked)
         if (listing.waiting.isNotEmpty() || asked) live.feeds.show(listing)
-        val away = list.scroll.firstVisibleItemIndex > 0
-        if (was != null && (listing.rows !== rows || away)) before = was
+        // A few lines are not a place worth going back to.
+        val away = list.scroll.run { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > layoutInfo.viewportSize.height / 3 }
+        if (was != null && (listing.rows !== rows || away)) { listing.past = was.rows; before = was }
         app.bars.show()
         glide(list.scroll)
     }
@@ -107,7 +108,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     private suspend fun undo(live: Live) {
         val was = before ?: return
         before = null
-        live.feeds.restore(was.listing, was.rows)
+        live.feeds.restore(was.listing)
         was.go(was.listing.rows)
     }
 
@@ -173,11 +174,16 @@ class HomeScreen(private val pins: Pins) : Screen {
                 val done = if (list in own) live.actions.refresh(listing, list.place) else live.reload(list.place)
                 // A reader who has moved on in the meantime keeps their place, and the new posts wait.
                 if (!done) { if (listing.rows.isNotEmpty()) app.tell("Couldn’t load new posts") }
-                else if (current === list && app.visits.top === this@HomeScreen && list.scroll.firstVisibleItemIndex == 0) newest(app, live, list, asked = true)
+                else if (current === list && app.visits.top === this@HomeScreen && !list.scroll.canScrollBackward) newest(app, live, list, asked = true)
             }
         }
         var late by remember(listing) { mutableStateOf(false) }
-        LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
+        LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) {
+            delay(20_000)
+            late = true
+            // Posts from an earlier run stay, and their end offers another try.
+            if (listing.rows.isNotEmpty()) listing.problem = "failed"
+        } }
         val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
         val ringTop = padding.calculateTopPadding()
         Box(Modifier.fillMaxSize().nestedScroll(pull)) {

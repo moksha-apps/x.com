@@ -57,6 +57,9 @@ class WebPage(private val session: Session, private val account: Account, privat
         account.prove() && go(place)
     }
 
+    /** Loads X from the start, for a page that never arrived. The account is proven once it does. */
+    fun reload() { life.launch { alone { recover(Site.forYou.path) } } }
+
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
     suspend fun <T> at(place: Place, work: suspend () -> T): T? = alone {
         try {

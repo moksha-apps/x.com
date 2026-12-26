@@ -112,9 +112,9 @@ export function unwrap(result: any): Json | null {
 }
 
 /** Parts of a post that only some people get to read. */
-const CLOSED = /communit|exclusiv|trusted|super_follow|subscri/i;
+const CLOSED = /communit|exclusiv|trusted|super_follow|subscri|scopes/i;
 const anyone = (result: any, by: Author) =>
-  result?.__typename === "Tweet" && by.open && !Object.entries(result).some(([name, value]) => !!value && CLOSED.test(name));
+  result?.__typename === "Tweet" && by.open && ![...Object.entries(result), ...Object.entries(result.legacy ?? {})].some(([name, value]) => !!value && CLOSED.test(name));
 
 export function author(result: any): Author | null {
   const handle = string(result?.core?.screen_name, 20);

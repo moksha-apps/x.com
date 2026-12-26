@@ -205,6 +205,9 @@ class App(val context: Context, val appearance: Appearance, private val life: Co
         life.launch { runCatching { session.showWebsite(PRIMARY, WebsiteSheet("Sign in to X", color = palette.page.argb(), accent = palette.accent.argb())) } }
     }
 
+    /** The reader asks for another try after X could not be reached. */
+    fun reconnect() { val live = live ?: return; live.web.reload(); live.account.retry() }
+
     suspend fun closeWebsite() { if (away) runCatching { live?.session?.showWebsite(PRIMARY, false) } }
 
     fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }

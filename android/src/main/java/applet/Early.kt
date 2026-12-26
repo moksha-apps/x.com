@@ -38,10 +38,10 @@ fun Early(app: App, saved: Lately) {
             Box(Modifier.fillMaxWidth().height(BarHeight), Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp, label = "X") }
             val edge = colors.divider
             Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(if (stuck) "Still can’t reach X" else "Saved posts · Checking account", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, 15, colors.quiet, lines = 1)
+                Label(if (stuck) "Still can’t reach X" else "Saved posts · Checking account", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, 15, colors.quiet, lines = 2)
                 if (stuck) {
                     Pill("Open X", Modifier.padding(end = 8.dp), quiet = true) { app.signIn() }
-                    Pill("Try again", fill = colors.action, ink = colors.onAction) { app.live?.account?.retry() }
+                    Pill("Try again", fill = colors.action, ink = colors.onAction) { app.reconnect() }
                 }
             }
         }
@@ -69,7 +69,7 @@ private fun EarlyRow(app: App, saved: Lately, entry: Entry, stuck: Boolean) {
                     Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.weight(1f)) { }
                     Act(Icons.Repost, "Repost", mark.reposts, colors.quiet, Modifier.weight(1f)) { }
                 }
-                Heart(mark, Modifier.weight(2f)) { if (!stuck) saved.like(post) }
+                Heart(mark, Modifier.weight(2f).then(if (stuck) Modifier.still() else Modifier)) { saved.like(post) }
                 Row(Modifier.weight(2f).still()) {
                     Spacer(Modifier.weight(1f))
                     Act(Icons.Bookmark, "Bookmark", 0, colors.quiet, Modifier.weight(1f)) { }

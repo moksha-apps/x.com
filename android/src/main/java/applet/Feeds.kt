@@ -33,8 +33,12 @@ class Listing(val key: String) {
     var problem by mutableStateOf("")
     /** The reader pulled to refresh, so new posts may go straight to the top. */
     internal var asked = false
+    /** The website could not read the list since the reader asked. */
+    internal var refused = false
     /** For a Home list, all that the website holds of it now. The [rows] can be from before it started again. */
-    internal var site = emptyList<Entry>()
+    internal var site by mutableStateOf(emptyList<Entry>())
+    /** For a Home list, the rows that can be brought back. What the website takes away or replaces changes here too. */
+    internal var past = emptyList<Entry>()
     /** The website started again too far on to meet the [rows], so nothing it sends can follow them. */
     var apart by mutableStateOf(false)
         internal set
@@ -170,6 +174,7 @@ class Feeds(private val session: Session, private val account: Account) {
             if (listing.rows.any { it.post?.id == id }) listing.rows = listing.rows.filter { it.post?.id != id }
             if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
             listing.site = listing.site.filter { it.post?.id != id }
+            listing.past = listing.past.filter { it.post?.id != id }
         }
         posts.remove(id)
     }
@@ -188,8 +193,8 @@ class Feeds(private val session: Session, private val account: Account) {
         listing.apart = false
     }
 
-    /** Puts the [rows] of a Home list back that were shown before. What the website has above them waits. */
-    fun restore(listing: Listing, rows: List<Entry>) = keep(listing, rows.filter { it.post == null || it.post.id in posts })
+    /** Puts the [Listing.past] rows back. What the website has above them waits. */
+    fun restore(listing: Listing) = keep(listing, listing.past)
 
     /** For you has no order, so what the website has now can as well follow the end of what was there. */
     fun carry(listing: Listing) {
@@ -258,6 +263,8 @@ class Feeds(private val session: Session, private val account: Account) {
         val batches = meta.getInt("batches")
         val newer = meta.getInt("newer")
         val fresh = run != listing.run
+        // With new rows, a problem is what is left of an earlier try at the end of the list.
+        if (meta.optString("problem").isNotEmpty() && if (fresh) batches == 0 else batches <= listing.held && newer <= listing.newer) listing.refused = true
         // Reading the list again did not work. The rows from before are better than none.
         if (fresh && batches == 0 && listing.rows.isNotEmpty() && meta.optString("problem").isNotEmpty()) {
             listing.asked = false
@@ -328,6 +335,7 @@ class Feeds(private val session: Session, private val account: Account) {
         var added = emptyList<Entry>()
         for (page in pages) for ((old, next) in page.groupBy { it.instead }) {
             val held = swap(site, old, next)
+            listing.past = swap(listing.past, old, next) ?: listing.past
             val shown = swap(rows, old, next)
             if (shown != null) rows = shown
             if (held != null) site = held else if (shown == null) { site = join(site, next); added = added + next }
@@ -388,7 +396,7 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** The website can send the same place in the list twice. The first one stays where it is. */
     private fun join(first: List<Entry>, second: List<Entry>): List<Entry> {
-        val keys = first.mapTo(HashSet()) { it.key }
-        return first + second.filter { keys.add(it.key) }
+        val keys = HashSet<String>()
+        return (first + second).filter { keys.add(it.key) }
     }
 }
