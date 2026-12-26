@@ -59,7 +59,7 @@ const setListMember: Command<Change & { user: string }> = ({ document }, args) =
   const steps = press(document, '[role="dialog"] button', button);
   return {
     steps,
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (completed < steps.length - 1) return true;
       if (!element || element !== memberButton(document, args.user, args.id)) return false;
       begin({
@@ -88,7 +88,7 @@ const setListFollowed: Command<Change> = ({ document }, args) => {
   const steps = press(document, "main button", button);
   return {
     steps,
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (completed < steps.length - 1) return true;
       if (!element || (element.textContent?.trim() === "Following") === args.on) return false;
       // The answer still says how it was before, so its name is the proof.
@@ -116,7 +116,7 @@ const setListPinned: Command<Change> = ({ document }, args) => {
   steps.unshift(...approach(button));
   return {
     steps,
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (completed < steps.length - 1) return true;
       if (!element || element !== pinButton(document, args.id)) return false;
       begin({
@@ -193,7 +193,7 @@ const saveList: Command<Call & { form: string; name: string; text: string; priva
   ];
   return {
     steps,
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (!element) return false;
       if (completed < steps.length - 1) return true;
       if (name.value !== args.name || text.value !== args.text || checked(document) !== args.private) return false;
@@ -228,7 +228,7 @@ const deleteList: Command<Call & { id: string }> = ({ document }, args) => {
   return {
     steps: [{ op: "click", target: answerButton("Delete List"), timeoutMs: SLOW },
       { op: "click", target: { css: '[role="alertdialog"] button', text: "Delete", exact: true }, timeoutMs: SLOW }],
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (!element || document.location.pathname !== path) return false;
       if (completed === 1) begin({ ...pick(args), by: "/listEditSlotDeleteMutation", names: sent => sent.listId === args.id, proof: data => data?.list_delete === "Done" });
       return true;

@@ -17,4 +17,4 @@
 
 ## Page adapter
 
-- [ ] Check the page adapter with strict TypeScript settings. Resolve the 26 implicit parameter types and one assignment mismatch found during the root migration.
+- [x] Check the page adapter with strict TypeScript settings against the workspace SDK and ES2023 libraries.

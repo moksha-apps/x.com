@@ -211,7 +211,7 @@ const setFollowing: Command<Person> = ({ document }, args) => {
   return {
     steps: [...first, { op: "click", target: { css, nth } },
       ...(args.on ? [] : [{ op: "click" as const, target: answerButton(now === "asked" ? "Discard" : "Unfollow"), timeoutMs: SLOW }])],
-    guard: (element, done) => {
+    guard: (element: Element | null, done: number) => {
       const completed = done - first.length;
       if (completed < 0) return true;
       if (!element) return false;
@@ -254,7 +254,7 @@ const openReport: Command<Person> = ({ document }, args) => {
   const { steps, fits, before } = menuChoice(document, args, "Report");
   return {
     steps,
-    guard: (element, done) => done < before || !!element && fits(element, done - before),
+    guard: (element: Element | null, done: number) => done < before || !!element && fits(element, done - before),
     until: () => reporting(document),
     deadlineMs: 10_000,
   };
@@ -270,7 +270,7 @@ const fromMenu = (word: { on: string; off: string }, asks: boolean, by: string):
   const last = asks ? 2 : 1;
   return {
     steps: [...steps, ...(asks ? [{ op: "click" as const, target: answerButton(name), timeoutMs: SLOW }] : [])],
-    guard: (element, done) => {
+    guard: (element: Element | null, done: number) => {
       const completed = done - before;
       if (completed < 0) return true;
       if (!element || !fits(element, completed)) return false;
@@ -348,7 +348,7 @@ const saveProfile: Command<Edit> = ({ document }, args) => {
       ...changed.map(([name, value]) => ({ op: "fill" as const, target: { css: `[role="dialog"] [name="${name}"]` }, value })),
       { op: "click", target: answerButton("Save"), timeoutMs: 2_000 },
     ],
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (!element) return false;
       if (completed < last) return true;
       if (!photosFit() || Object.entries(words).some(([name, value]) => blank(document, name)?.value !== value)) return false;
