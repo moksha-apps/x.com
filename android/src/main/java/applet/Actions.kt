@@ -51,7 +51,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Sends a like from before the account was proven. The heart is full at once, and the website gets the time to read [from] first. */
     fun liked(post: Post, from: Place) {
         val mark = feeds.mark(post)
-        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list) }) { on ->
+        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list); shown(post, "like", from) }) { on ->
             if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
         }
     }
@@ -84,7 +84,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Boolean?)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         wish("$command ${post.id}", on, { mark.busy(command, it) }, show, { press(post, command, button, it, from) }, {
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
@@ -97,11 +97,11 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     /**
      * Shows [on] at once and then brings the website to it with [press]. [busy] is told while an answer is awaited.
-     * With a [first] it waits for that, and what the website had before is not known yet, so it is asked even after taps
-     * back and forth. When it did not work out, [failed] gets the result and the last state X confirmed.
+     * What the website had before is not always the opposite of [on]. Then [first] finds it out, and without an answer the
+     * website is pressed even after taps back and forth. When it did not work out, [failed] gets the result and the last state X confirmed.
      */
     fun wish(key: String, on: Boolean, busy: (Boolean) -> Unit, show: (Boolean) -> Unit, press: suspend (Boolean) -> Outcome,
-             done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, failed: suspend (Outcome, Boolean) -> Unit) {
+             done: (Outcome) -> Unit = {}, first: (suspend () -> Boolean?)? = null, failed: suspend (Outcome, Boolean) -> Unit) {
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
         wishes[key]?.let { it.on = on; it.done += on to done; return }
@@ -113,8 +113,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             var held = !on
             var result = Outcome.DONE
             try {
-                first?.invoke()
-                var known = first == null
+                val was = first?.invoke()
+                if (was != null) held = was
+                var known = first == null || was != null
                 while (!known || wish.on != held) {
                     val next = wish.on
                     result = press(next)

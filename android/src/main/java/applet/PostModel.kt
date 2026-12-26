@@ -149,9 +149,9 @@ class Mark {
     }
 
     fun take(post: Post) {
-        // An end that is still to come was noted before the clock was set back, so it says nothing any more.
+        // An end that is still to come was noted before the clock was set back. Then only an answer from after that counts.
         val now = System.currentTimeMillis()
-        fun free(command: String) = command !in busy && ended[command].let { it == null || post.asked > it || it > now }
+        fun free(command: String) = command !in busy && ended[command].let { it == null || post.asked > it || it > now && post.asked <= now }
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
         if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }

@@ -127,10 +127,14 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** The Home list whose first posts are kept for the next start. */
     var front by mutableStateOf("")
+    /** The one that is kept now. */
+    private var kept = ""
 
     /** What may be kept of it now. Before the website has read it, that is what is left of the last time. */
     fun front(): Front? {
-        val listing = home.find { it.key == front } ?: return null
+        // Until the website has read the list the reader is on, the one from before stays kept.
+        val listing = home.find { it.key == front && it.read != null } ?: home.find { it.key == kept } ?: return null
+        kept = listing.key
         val now = listing.read?.let { Front(listing.key, it, listing.site.take(SavedHome.MOST)) } ?: listing.saved ?: return null
         return Front(now.list, now.at, now.rows.filter { row ->
             val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
@@ -142,7 +146,7 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
     fun start(saved: Lately) {
         for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); bond(post.author) }
-        front = saved.list
+        kept = saved.list
         follow(saved.list).let { it.rows = saved.rows; it.saved = Front(saved.list, saved.at, saved.rows) }
     }
 
@@ -160,6 +164,7 @@ class Feeds(private val session: Session, private val account: Account) {
         people.clear()
         posts.clear()
         unsure.clear()
+        kept = ""
     }
 
     /** The reader's own new [reply] stands first under the post it answers, until the website reads that page again. */
