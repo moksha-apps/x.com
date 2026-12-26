@@ -859,3 +859,13 @@ Leaving the app
 | Camera, Live, photo cropping, ALT editor | needs camera or personal photos |
 | Joining a Space or Community, creating a List, calls, voice notes | would involve other people |
 | Bookmark folders, Premium features | not opened, or not available on a free account |
+
+## Home after a break and after a refresh
+
+Seen in 12.54.3 on the same phone, 26 December 2026.
+
+- **[O]** Coming back after about a minute keeps the place. New posts wait behind a pill at the top.
+- **[O]** After the process ended, opening the app online starts at the top with new posts. The place is lost.
+- **[O]** Pulling to refresh replaces the list. Nothing offers the old one back.
+- **[O]** The first opening after a long break showed older posts first, with a "Scroll to top" pill.
+- **[X]** Opening the app without a connection.
