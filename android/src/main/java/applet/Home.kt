@@ -85,6 +85,14 @@ class HomeScreen(private val pins: Pins) : Screen {
     override val place get() = lists.getOrElse(pager.settledPage) { own[0] }.place
     /** Only the last change can be undone, for a few seconds and as long as the reader stays on that list. */
     private var before by mutableStateOf<Before?>(null)
+    /** Counts what was undone, so that a pull from before it no longer moves the list. */
+    private var undone = 0
+
+    /** Nothing of the last change is kept from here on. */
+    private fun settle() {
+        before?.listing?.past = emptyList()
+        before = null
+    }
 
     /** Opens on the list that was kept from the last time, and gives its place on the screen, which stays the same once the account is proven. */
     fun lead(list: String) { own.indexOfFirst { it.place.list == list }.let { if (it >= 0) pager.requestScrollToPage(it) } }
@@ -100,15 +108,16 @@ class HomeScreen(private val pins: Pins) : Screen {
         if (listing.waiting.isNotEmpty() || asked) live.feeds.show(listing)
         // A few lines are not a place worth going back to.
         val away = list.scroll.run { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > layoutInfo.viewportSize.height / 3 }
-        if (was != null && (listing.rows !== rows || away)) { listing.past = was.rows; before = was }
+        if (was != null && (listing.rows !== rows || away)) { settle(); listing.past = was.rows; before = was }
         app.bars.show()
         glide(list.scroll)
     }
 
     private suspend fun undo(live: Live) {
         val was = before ?: return
-        before = null
+        undone++
         live.feeds.restore(was.listing)
+        settle()
         was.go(was.listing.rows)
     }
 
@@ -170,11 +179,12 @@ class HomeScreen(private val pins: Pins) : Screen {
         val scope = rememberCoroutineScope()
         val pull = remember(live, listing) {
             Pull(scope) {
+                val began = undone
                 // Only X's own two tabs read their list again when they are pressed.
                 val done = if (list in own) live.actions.refresh(listing, list.place) else live.reload(list.place)
                 // A reader who has moved on in the meantime keeps their place, and the new posts wait.
                 if (!done) { if (listing.rows.isNotEmpty()) app.tell("Couldn’t load new posts") }
-                else if (current === list && app.visits.top === this@HomeScreen && !list.scroll.canScrollBackward) newest(app, live, list, asked = true)
+                else if (began == undone && current === list && app.visits.top === this@HomeScreen && !list.scroll.canScrollBackward) newest(app, live, list, asked = true)
             }
         }
         var late by remember(listing) { mutableStateOf(false) }
@@ -238,9 +248,9 @@ class HomeScreen(private val pins: Pins) : Screen {
         val time = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(UNDO, containsIcons = true, containsText = true, containsControls = true) ?: UNDO
         LaunchedEffect(was, here) {
             if (was != null && was.list === here) delay(time)
-            if (before === was) before = null
+            if (before === was) settle()
         }
-        DisposableEffect(live) { onDispose { before = null } }
+        DisposableEffect(live) { onDispose { settle() } }
         val shown = remember { Animatable(0f) }
         var last by remember { mutableStateOf<Before?>(null) }
         LaunchedEffect(was) {

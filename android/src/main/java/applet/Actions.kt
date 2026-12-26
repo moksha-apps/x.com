@@ -84,7 +84,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: suspend () -> Unit = {}, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         wish("$command ${post.id}", on, { mark.busy(command, it) }, show, { press(post, command, button, it, from) }, {
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
@@ -97,10 +97,11 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     /**
      * Shows [on] at once and then brings the website to it with [press]. [busy] is told while an answer is awaited.
-     * It waits for [first]. When it did not work out, [failed] gets the result and the last state X confirmed.
+     * With a [first] it waits for that, and what the website had before is not known yet, so it is asked even after taps
+     * back and forth. When it did not work out, [failed] gets the result and the last state X confirmed.
      */
     fun wish(key: String, on: Boolean, busy: (Boolean) -> Unit, show: (Boolean) -> Unit, press: suspend (Boolean) -> Outcome,
-             done: (Outcome) -> Unit = {}, first: suspend () -> Unit = {}, failed: suspend (Outcome, Boolean) -> Unit) {
+             done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, failed: suspend (Outcome, Boolean) -> Unit) {
         show(on)
         // A second tap while the first is on its way changes what is wanted. Taps back and forth cancel out.
         wishes[key]?.let { it.on = on; it.done += on to done; return }
@@ -112,12 +113,14 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             var held = !on
             var result = Outcome.DONE
             try {
-                first()
-                while (wish.on != held) {
+                first?.invoke()
+                var known = first == null
+                while (!known || wish.on != held) {
                     val next = wish.on
                     result = press(next)
                     if (result != Outcome.DONE) break
                     held = next
+                    known = true
                 }
             } finally {
                 if (wishes[key] === wish) wishes.remove(key)

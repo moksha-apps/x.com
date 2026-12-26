@@ -42,8 +42,10 @@ class Listing(val key: String) {
     /** The website started again too far on to meet the [rows], so nothing it sends can follow them. */
     var apart by mutableStateOf(false)
         internal set
-    /** When the website last read the top of a Home list. */
+    /** When the website read the top of a Home list as a whole. What has joined it since is newer. */
     internal var read by mutableStateOf<Moment?>(null)
+    /** What an earlier run kept of a Home list, until the website has read it. */
+    internal var saved by mutableStateOf<Front?>(null)
     /** The row for more replies that was pressed last, until its answer is in. */
     var opening by mutableStateOf("")
     internal var run = ""
@@ -126,11 +128,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** The Home list whose first posts are kept for the next start. */
     var front by mutableStateOf("")
 
-    /** What may be kept of it now. Null before the website has read it. */
+    /** What may be kept of it now. Before the website has read it, that is what is left of the last time. */
     fun front(): Front? {
         val listing = home.find { it.key == front } ?: return null
-        val read = listing.read ?: return null
-        return Front(listing.key, read, listing.site.take(SavedHome.MOST).filter { row ->
+        val now = listing.read?.let { Front(listing.key, it, listing.site.take(SavedHome.MOST)) } ?: listing.saved ?: return null
+        return Front(now.list, now.at, now.rows.filter { row ->
             val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
             val seen = listOfNotNull(row.post, row.post?.quote).mapNotNull { marks[it.id] }
             SavedHome.lasting(row) && people.none { it.muting || it.blocking } && seen.none { it.hidden || it.deleted }
@@ -139,8 +141,9 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
     fun start(saved: Lately) {
-        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) posts[post.id] = post
-        follow(saved.list).rows = saved.rows
+        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); bond(post.author) }
+        front = saved.list
+        follow(saved.list).let { it.rows = saved.rows; it.saved = Front(saved.list, saved.at, saved.rows) }
     }
 
     /** Waits until the website has read list [key], but not for long. */
@@ -175,6 +178,7 @@ class Feeds(private val session: Session, private val account: Account) {
             if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
             listing.site = listing.site.filter { it.post?.id != id }
             listing.past = listing.past.filter { it.post?.id != id }
+            listing.saved = listing.saved?.run { Front(list, at, rows.filter { it.post?.id != id }) }
         }
         posts.remove(id)
     }
@@ -281,7 +285,8 @@ class Feeds(private val session: Session, private val account: Account) {
             if (batches > 0 && held == 0 || newer > seen) {
                 // [front] notices what the reader does with a post only when that has a place already.
                 for (post in listing.site.take(SavedHome.MOST).flatMap { listOfNotNull(it.post, it.post?.quote) }) { mark(post); bond(post.author) }
-                listing.read = Moment()
+                // Its other rows stay as old as they are, however often a new one joins them.
+                if (batches > 0 && held == 0) { listing.read = Moment(); listing.saved = null }
             }
             return
         }
