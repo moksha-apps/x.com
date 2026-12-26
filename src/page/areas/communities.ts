@@ -70,7 +70,7 @@ const setCommunityJoined: Command<Change> = ({ document }, args) => {
   scrollTo(0, 0);
   return {
     steps: [{ op: "click", target: at(document, press) }, { op: "click", target: answerButton(args.on ? "Agree and join" : "Leave"), timeoutMs: SLOW }],
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (!element) return false;
       if (completed === 0) return element === button(document, args.id, from);
       begin({
@@ -93,7 +93,7 @@ const setCommunityPinned: Command<Change> = ({ document }, args) => {
   scrollTo(0, 0);
   return {
     steps: [{ op: "click", target: at(document, press) }],
-    guard: element => {
+    guard: (element: Element | null) => {
       if (!element || element !== button(document, args.id, from)) return false;
       begin({
         ...pick(args), by: args.on ? "/pinCommunityButtonPinMutation" : "/pinCommunityButtonUnpinMutation", names: sent => sent.communityId === args.id,

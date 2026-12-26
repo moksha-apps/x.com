@@ -283,7 +283,7 @@ const sendPost: Command<Send> = (_, args) => {
   if (!send) throw new Error("X does not offer to send this");
   return {
     steps: [{ op: "click", target: { css: inside("button"), text: send, exact: true }, timeoutMs: 6_000 }],
-    guard: element => {
+    guard: (element: Element | null) => {
       if (!element || !fits()) return false;
       sent = { token, ids: [], posts: [], whole: false };
       begin({
@@ -322,7 +322,7 @@ const saveDraft: Command<Call & Aimed & { path: string; text: string; media: str
   if (!fits()) throw new Error("X's composer holds something else");
   return {
     steps: [press(named("Close")), button("Save")],
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       // X keeps the composer below its question.
       if (!element || !fits()) return false;
       if (completed === 1) begin({
@@ -353,7 +353,7 @@ const deleteUnsent: Command<Call & { ids: string[]; scheduled: boolean }> = (_, 
     steps: [button("Edit"), ...ids.map(id => press(tick(id))), button("Delete"),
       { op: "wait", for: { target: { css: `${DIALOG}, [role="alertdialog"]`, text: "Discard unsent posts" }, state: "attached" }, timeoutMs: SLOW },
       { op: "click", target: { css: '[role="alertdialog"] button, [role="dialog"] button', text: "Delete", exact: true, nth: -1 }, timeoutMs: SLOW }],
-    guard: (element, completed) => {
+    guard: (element: Element | null, completed: number) => {
       if (!element) return false;
       if (completed < ids.length + 3) return true;
       begin({
