@@ -224,7 +224,7 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun watch(listing: Listing) = watch("timeline", listing.key, { listing.problem = "failed" }) { state ->
-        state.items.singleOrNull()?.let { JSONObject(it.value).optJSONObject("value") }?.let { update(listing, it) }
+        state.items.singleOrNull()?.let { it.value.optJSONObject("value") }?.let { update(listing, it) }
     }
 
     private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
@@ -241,7 +241,7 @@ class Feeds(private val session: Session, private val account: Account) {
         val value = withContext(Dispatchers.Default) {
             val names = state.items.map { it.id.split('/') }
             val whole = names.isNotEmpty() && names.all { it[0] == names[0][0] && it[2].toInt() == names.size }
-            if (whole) JSONObject(state.items.joinToString("") { part -> JSONObject(part.value).let { it.optJSONObject("value") ?: it }.getString("text") }) else null
+            if (whole) JSONObject(state.items.joinToString("") { part -> part.value.let { it.optJSONObject("value") ?: it }.getString("text") }) else null
         }
         value?.let(take)
     }
@@ -251,12 +251,12 @@ class Feeds(private val session: Session, private val account: Account) {
      * website moves, so each new proof opens it again. One that ends or cannot be opened while the proof holds is tried
      * again after a pause, and [fail] is told once that did not help either.
      */
-    private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<String>) -> Unit) = account.proof.collectLatest { proof ->
+    private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<JSONObject>) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
         var tries = 0
         while (true) {
             try {
-                session.observe(query(feed, key), Bounds(0, ROWS)) { it }.use { watch ->
+                session.observeObjects(query(feed, key), Bounds(0, ROWS)).use { watch ->
                     watch.states.takeWhile { it !is FeedState.Failed && it !is FeedState.Closed }.collectLatest { state ->
                         if (state is FeedState.Rows) { take(state); tries = 0 }
                     }
@@ -364,7 +364,7 @@ class Feeds(private val session: Session, private val account: Account) {
 
     private suspend fun read(key: String): List<Entry> = reading.withPermit {
         val rows = withTimeoutOrNull(5_000) {
-            session.observe(query("batch", key), Bounds(0, ROWS)) { it }.use { watch ->
+            session.observeObjects(query("batch", key), Bounds(0, ROWS)).use { watch ->
                 val state = watch.states.first { it is FeedState.Failed || it is FeedState.Closed || it is FeedState.Rows && it.complete && it.items.size == it.total }
                 (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
             }
