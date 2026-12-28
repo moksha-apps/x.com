@@ -33,7 +33,7 @@ import org.json.JSONObject
 
 /**
  * One search: what is typed, and the results in tabs. It starts at the keyboard when there are no [words] yet, with [start]
- * in the field. When [saved], it looks through the reader's bookmarks, folders and notes instead of all of X. [opened] is the tab that shows first.
+ * in the field. When [saved], it looks through the reader's bookmarks, categories and notes instead of all of X. [opened] is the tab that shows first.
  */
 @Stable
 class SearchScreen(words: String = "", start: String = "", private val saved: Boolean = false, private val opened: Int = 0) : Screen {
@@ -59,8 +59,8 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     private fun shelf(words: String, empty: String): Section {
         val scroll = LazyListState()
         var found: Shelved? = null
-        return Section("Folders and notes", Site.saved(words), empty, scroll = scroll, draw = { app, live, padding ->
-            ShelfList(app, live, found ?: Shelved(live.library, "", false, words, scroll).also { found = it }, empty, HERE, padding.calculateTopPadding())
+        return Section("On this phone", Site.saved(words), empty, scroll = scroll, draw = { app, live, padding ->
+            ShelfList(app, live, found ?: Shelved(live.library, "", false, words, scroll).also { found = it }, top = padding.calculateTopPadding()) { Blank(empty, HERE, art = Art.RINGS) }
         })
     }
 
@@ -163,13 +163,13 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         if (saved) Here(app, live, words) else if (words.isEmpty() || words == asked) Recent(app, live) else Offers(app, live, words)
     }
 
-    /** The folders and notes on this phone answer while the words are typed. */
+    /** The categories and notes on this phone answer while the words are typed. */
     @Composable
     private fun Here(app: App, live: Live, words: String) {
         var settled by remember { mutableStateOf(words) }
         LaunchedEffect(words) { delay(200); settled = words }
-        if (settled.isEmpty()) Blank("Search what you saved", "This looks through your posts, folders and notes on this phone.", art = Art.STILL)
-        else ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }, "Nothing in your folders and notes", "Press Search to look through your bookmarks on X.")
+        if (settled.isEmpty()) Blank("Search what you saved", "This looks through your saved posts, categories and notes on this phone.", art = Art.STILL)
+        else ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }) { Blank("Nothing on this phone", "Press Search to look through your bookmarks on X.", art = Art.RINGS) }
     }
 
     /** What X offers for the typed words. The last answer stays until the next one is here. */
@@ -266,7 +266,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         Divider()
     }
 
-    private companion object { const val HERE = "This looks through the posts in your folders and your notes on this phone."; var made = 0 }
+    private companion object { const val HERE = "This looks through what you saved on this phone, with your notes."; var made = 0 }
 }
 
 /** Small faces, each a little over the one before. */

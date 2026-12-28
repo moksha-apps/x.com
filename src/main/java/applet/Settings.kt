@@ -93,7 +93,7 @@ private val tree = listOf(
     page("Spaces", "/settings/spaces", glyph = Icons.Mic, about = "live audio listening"),
     Setting("Accessibility and display", Icons.Reach, about = "text size font theme dark light mode color reduce motion animation video autoplay picture descriptions alt contrast data saver") { it.open(AccessibilityScreen()) },
     page("Languages", "/settings/languages", glyph = Icons.Globe, about = "translate translations read"),
-    Setting("Saved and categories", Icons.Bookmark, head = "This applet", about = "folder library bookmarks import export backup copy notes delete") { it.open(SavedSettingsScreen()) },
+    Setting("Saved settings", Icons.Bookmark, head = "This applet", about = "saved categories category folder library bookmarks import export backup copy notes delete") { it.open(SavedSettingsScreen()) },
     Setting("Storage on this phone", Icons.Storage, about = "cache clear pictures space drafts") { it.open(StorageScreen()) },
     Setting("About and help", Icons.Info, about = "version report problem original page licences terms privacy moksha browser diagnostics") { it.open(HelpScreen()) },
 )

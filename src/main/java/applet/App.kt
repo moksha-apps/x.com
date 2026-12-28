@@ -45,9 +45,9 @@ interface Screen {
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
 /** Something to be sure about before it happens. */
-class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val run: () -> Unit) {
+class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val run: () -> Unit) {
     /** Saying yes takes something away. */
-    val harm = yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
+    val harm = !even && yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
 }
 
 class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
@@ -64,6 +64,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions)
+    val transfer = Transfer(app, this)
     val rolls = Rolls()
     internal val chatDrafts = ChatDrafts(app.context.applicationContext)
     val chats = Chats(account, web, feeds, actions)
@@ -182,7 +183,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 
     private fun close(): Boolean = when {
         question != null -> { question = null; true }
-        sheet != null -> { sheet = null; true }
+        sheet != null -> { inner?.let { inner = null; it() } ?: run { sheet = null }; true }
         drawer.targetValue > 0f -> { closeMenu(); true }
         visits.top.back() -> true
         visits.stack.size == 1 && visits.tab != Tab.HOME -> { bars.show(); visits.select(Tab.HOME); true }
@@ -201,10 +202,15 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     }
     fun closeMenu() { life.launch { drawer.animateTo(0f, Motion.fall()) } }
 
-    fun show(content: @Composable ColumnScope.() -> Unit) { sheet = content }
-    fun hide() { sheet = null }
+    /** Set while a sheet shows a step of its own, which Back leaves first. */
+    var inner: (() -> Unit)? = null
+
+    fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheet = content }
+    fun hide() { inner = null; sheet = null }
     /** [no] is the other choice. Touching beside the box chooses nothing. */
-    fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) { sheet = null; question = Question(title, text, yes, no, refuse, run) }
+    fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, run = run) }
+    /** Two answers of the same weight, each over the whole width. */
+    fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, true, run) }
     fun answered() { question = null }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, run) }
@@ -233,8 +239,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
     fun share(post: Post) = share(Site.post(post.author.handle, post.id))
-    fun share(place: Place) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Site.address(place))
+    fun share(place: Place) = shareWords(Site.address(place))
+    fun shareWords(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         context.startActivity(Intent.createChooser(send, null))
     }
 
@@ -242,6 +249,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun forget() {
         saved.purge()
         live?.actions?.stop()
+        live?.transfer?.forget()
         live?.bookmarks?.clear()
         live?.feeds?.clear()
         live?.recents?.forget()

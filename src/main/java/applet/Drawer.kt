@@ -24,8 +24,8 @@ private fun site(label: String, glyph: Glyph, place: Place) = DrawerRow(label, g
 /** What the menu leads to. Each opens a native screen, or X while there is none. */
 private val rows = listOf(
     DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.handle) },
-    DrawerRow("Saved", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
-    DrawerRow("Likes", Icons.Heart) { app, _ -> app.open(HistoryScreen(onLikes = true)) },
+    DrawerRow("Saved", Icons.Bookmark) { app, _ -> app.open(SavedScreen()) },
+    DrawerRow("Likes", Icons.Heart) { app, _ -> app.open(OnXScreen(true)) },
     DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
     DrawerRow("Spaces", Icons.Mic) { app, _ -> app.open(SearchScreen("filter:spaces", opened = 1)) },

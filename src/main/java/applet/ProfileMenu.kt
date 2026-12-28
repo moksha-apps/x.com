@@ -29,7 +29,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     SheetRow("Send via Chat", Icons.Chat) { app.live?.let { app.passOn(it, null, Site.address(place)) } }
     if (own) {
-        SheetRow("My likes", Icons.Heart) { app.open(HistoryScreen(onLikes = true)) }
+        SheetRow("My likes", Icons.Heart) { app.open(OnXScreen(true)) }
         SheetRow("Edit profile", Icons.Edit) { app.editProfile() }
         return
     }

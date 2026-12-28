@@ -154,7 +154,7 @@ fun ToastHost(app: App) {
         if (current != null) {
             last = current
             shown.animateTo(1f, Motion.rise())
-            delay(if (current.action == null) 3_000 else 6_000)
+            delay(if (current.action == null) 3_000 else 5_000)
             app.quiet(current)
         } else {
             shown.animateTo(0f, Motion.fall())

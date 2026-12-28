@@ -131,15 +131,15 @@ internal class ThreadSaves(
                 if (visible() && app.visits.top === screen) {
                     app.back()
                     if (batch == null) app.tell("Pending selection discarded")
-                    else app.tell(screen.summary(), "Saved") { app.open(HistoryScreen()) }
+                    else app.tell(screen.summary(), "Saved") { app.open(SavedScreen()) }
                 }
             } catch (error: LibraryError) {
                 screen.problem = when (error.code) {
                     "TOO_MUCH_TEXT" -> "Too much text for one save. Choose fewer posts."
-                    "FOLDER_NOT_FOUND" -> "That folder is gone. Choose another folder."
-                    "MEMBERSHIP_LIMIT" -> "A post can belong to 20 folders. Choose another folder or save without adding one."
+                    "FOLDER_NOT_FOUND" -> "That category is gone. Choose another."
+                    "MEMBERSHIP_LIMIT" -> "A post can be in up to 20 categories. Choose another, or none."
                     "PAUSED" -> "Paused. Review the remaining posts before continuing."
-                    else -> "Saving stopped. Check the folder and remaining posts before retrying."
+                    else -> "Saving stopped. Check the category and the posts that are left before retrying."
                 }
             } catch (_: JSONException) {
                 screen.problem = "Couldn’t read this save. Check the copies in Saved."

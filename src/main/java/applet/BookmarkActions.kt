@@ -76,21 +76,23 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         val held = library.item(post.id)
         val pending = unfinished[post.id]
         when {
-            pending != null -> app.open(HistoryScreen())
+            pending != null -> app.open(SavedScreen())
             held != null -> removeCopy(held)
             preferences.ask -> choose(post, from)
             else -> settle(Choice(Library.snapshot(post), preferences.initial(library), "", null, local = true), from)
         }
     }
 
-    fun choose(post: Post, from: Place) = app.show { FolderSheet(app, library, this@Bookmarks, post, from) }
+    /** [filed] is a post that was saved before, so only its categories are asked for. */
+    fun choose(post: Post, from: Place, filed: Boolean = false) = app.show { CategorySheet(app, library, this@Bookmarks, post, from, filed) }
 
-    fun file(choice: Choice, from: Place) = run(choice) { settle(choice, from) }
+    /** [label] is what the reader hears once it is done, when that is something more exact than that it was saved. */
+    fun file(choice: Choice, from: Place, label: String = "") = run(choice) { settle(choice, from, label) }
 
     /** Explicitly changing a website bookmark leaves every local copy and note alone. */
     fun website(post: Post, on: Boolean, from: Place) {
         if (busy(post.id) || unfinished.containsKey(post.id)) {
-            app.tell("Finish the pending save first", "Saved") { app.open(HistoryScreen()) }
+            app.tell("Finish the pending save first", "Saved") { app.open(SavedScreen()) }
             return
         }
         actions.save(post, on, from) {
@@ -110,27 +112,25 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         }
     }
 
-    private suspend fun settle(choice: Choice, from: Place) {
+    private suspend fun settle(choice: Choice, from: Place, said: String = "") {
         store(choice)
         try {
             library.keep(choice.snapshot, choice.folders, choice.note, choice.seen, choice.at)
             store(choice, gone = true)
-            val label = when {
-                choice.at != null -> "Saved post restored"
-                choice.seen != null -> "Saved post updated"
-                choice.folders.isNotEmpty() -> "Saved in ${choice.folders.size} " + if (choice.folders.size == 1) "folder" else "folders"
-                else -> "Saved on this phone"
-            }
-            val post = app.live?.feeds?.post(choice.post.id)
+            preferences.used(choice.folders)
+            val fresh = choice.seen == null && choice.at == null
+            val names = joined(choice.folders.mapNotNull(library::name))
+            val label = said.ifEmpty { if (choice.at != null) "Back in saved" else if (names.isNotEmpty()) "Saved to $names" else if (fresh) "Saved" else "In no category now" }
             val live = app.live
-            if (choice.seen == null && choice.at == null && post != null && live != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.Bookmark) { app.reviewThread(live, from, post) }
-            else if (preferences.offer && choice.seen == null && choice.at == null && choice.local && post != null &&
-                app.live?.feeds?.mark(post)?.saved == false) {
-                app.tell(label, "Bookmark on X", Icons.Bookmark) { website(post, true, from) }
-            } else app.tell(label, "Edit folders and note", Icons.Bookmark) { choose(choice.post, from) }
+            val post = live?.feeds?.post(choice.post.id)
+            if (fresh && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
+            else if (said.isNotEmpty() || choice.at != null) app.tell(label, null, Icons.BookmarkFill)
+            else app.tell(label, if (names.isEmpty()) "Add to category" else "Change", Icons.BookmarkFill) { choose(choice.post, from) }
+            // X keeps its own copy only for someone who asked for both, and says itself when that did not work.
+            if (fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved) actions.save(post, true, from) {}
         } catch (error: LibraryError) {
             if (error.code !in setOf("REVISION_CONFLICT", "FOLDER_NOT_FOUND")) return interrupted(choice, from)
-            app.tell("Saved details changed. Review your choices.", "Review") { choose(choice.post, from) }
+            app.tell("This post changed here in the meantime", "Look again") { choose(choice.post, from) }
         } catch (_: ClientFailure) { interrupted(choice, from) }
     }
 
@@ -139,21 +139,21 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         authorThread(post.id, feeds.follow(from.list).rows, feeds::unavailable).posts.let { it.size > 1 && it.first().id == post.id }
 
     private fun interrupted(choice: Choice, from: Place) =
-        app.tell("Local save interrupted", "Review") { choose(choice.post, from) }
+        app.tell("This post wasn’t saved yet", "Look again") { choose(choice.post, from) }
 
-    private fun unconfirmed(choice: Choice, from: Place) = app.tell("X didn’t confirm the save. Your choices are kept.", "Check again") { finish(choice, from) }
-    private fun unfiled(choice: Choice, from: Place) = app.tell("Saved on X. Folder not confirmed.", "Finish filing") { finish(choice, from) }
+    private fun unconfirmed(choice: Choice, from: Place) = app.tell("X didn’t confirm this. Your choices are kept.", "Check again") { finish(choice, from) }
+    private fun unfiled(choice: Choice, from: Place) = app.tell("Saved on X. Its categories aren’t confirmed.", "Finish") { finish(choice, from) }
 
     /** Ends a removal that was cut off, by what both sides say now. A post that X still has keeps its copy here. */
     fun finishRemoval(choice: Choice): Unit = run(choice) {
         val from = Site.post(choice.post.author.handle, choice.post.id)
         when (actions.saved(choice.post, from)) {
             null -> app.tell("Couldn’t check this post on X", "Try again") { finishRemoval(choice) }
-            true -> { store(choice, gone = true); app.tell("This post is saved on X, so its folders and note were kept.") }
+            true -> { store(choice, gone = true); app.tell("This post is saved on X, so its categories and note were kept.") }
             false -> {
                 val held = library.item(choice.post.id)
                 if (held == null) { store(choice, gone = true); app.tell("Removed") }
-                else if (held.revision != choice.seen) { store(choice, gone = true); app.tell("This post changed here, so its folders and note were kept.") }
+                else if (held.revision != choice.seen) { store(choice, gone = true); app.tell("This post changed here, so its categories and note were kept.") }
                 else { store(choice, gone = true); removeCopy(held) }
             }
         }
@@ -163,18 +163,26 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     fun drop(choice: Choice): Unit = run(choice) { store(choice, gone = true) }
 
     private fun unremoved(choice: Choice) =
-        app.tell("Removal interrupted. Your local copy is still here.", "Review") { finishRemoval(choice) }
+        app.tell("This post wasn’t removed yet. Your copy is still here.", "Look again") { finishRemoval(choice) }
 
+    /** Only what cannot be seen at a glance, a note or categories, is asked about first. */
     fun removeCopy(held: Saved) {
-        app.ask("Remove this saved post?", "This removes the copy, its note and all folder memberships on this phone. Your bookmark on X stays as it is.", "Remove") {
-            run(held.post.id) {
-                library.remove(held.post.id, held.revision)
-                app.tell("Removed from this phone", "Undo", Icons.Bookmark) {
-                    val folders = held.folders.filter { library.name(it) != null }
-                    file(Choice(held.snapshot, folders, held.note, null, at = held.at, local = true), Site.bookmarks)
-                }
+        fun remove() = run(held.post.id) {
+            library.remove(held.post.id, held.revision)
+            app.tell("Removed from saved", "Undo", Icons.Bookmark) {
+                val folders = held.folders.filter { library.name(it) != null }
+                file(Choice(held.snapshot, folders, held.note, null, at = held.at, local = true), Site.bookmarks)
             }
         }
+        val count = held.folders.size
+        val place = if (count == 0) "" else "in ${if (count == 1) library.name(held.folders[0]) ?: "1 category" else "$count categories"}"
+        val text = when {
+            count == 0 && held.note.isEmpty() -> return remove()
+            held.note.isEmpty() -> "It’s $place."
+            count == 0 -> "It has a note. The note goes too."
+            else -> "It’s $place and has a note. Both go too."
+        }
+        app.ask("Remove from saved?", text, "Remove", "Keep") { remove() }
     }
 
     /** One step at a time for each post. A second tap while one runs is ignored. */
@@ -184,7 +192,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         if (busy(id)) return
         running = running + id
         scope.launch {
-            try { step() } catch (_: LibraryError) { app.tell("Couldn’t open your folders") } catch (_: ClientFailure) { app.tell("Couldn’t open your folders") }
+            try { step() } catch (_: LibraryError) { app.tell("Your saved posts couldn’t be opened") } catch (_: ClientFailure) { app.tell("Your saved posts couldn’t be opened") }
             // Those of another account were forgotten with it.
             finally { if (isActive) running = running - id }
         }

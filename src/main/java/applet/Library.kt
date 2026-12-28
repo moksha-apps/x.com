@@ -47,6 +47,9 @@ class Library(private val session: Session, private val account: Account) {
         private set
     var count by mutableIntStateOf(0)
         private set
+    /** Those in no category. */
+    var unfiled by mutableIntStateOf(0)
+        private set
     var restoring by mutableStateOf(false)
     var restored by mutableIntStateOf(0)
     private val gate = Mutex()
@@ -101,6 +104,7 @@ class Library(private val session: Session, private val account: Account) {
         folders = emptyList()
         savedIds.clear()
         count = 0
+        unfiled = 0
         restoring = false
         restored = 0
         revision = 0L
@@ -119,6 +123,21 @@ class Library(private val session: Session, private val account: Account) {
         if (after.isNotEmpty()) query.appendQueryParameter("after", after)
         val body = request("GET", "/bookmarks?" + query.build().encodedQuery)!!
         return Found(body.getJSONArray("bookmarks").objects().map(::saved), if (body.isNull("next")) "" else body.getString("next"))
+    }
+
+    /** Every post in a folder. */
+    suspend fun members(folder: String): Set<String> {
+        val ids = linkedSetOf<String>()
+        var after = ""
+        do { val page = page(folder, "", after); page.items.mapTo(ids) { it.post.id }; after = page.next } while (after.isNotEmpty())
+        return ids
+    }
+
+    /** The same as [batch], for any number of posts. Says how many it changed. */
+    suspend fun change(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false): Int {
+        var changed = 0
+        for (part in ids.chunked(100)) changed += batch(part.toSet(), add, remove, erase)
+        return changed
     }
 
     /**
@@ -182,10 +201,10 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    suspend fun create(name: String): Folder = gate.withLock {
+    suspend fun create(name: String, color: String = ""): Folder = gate.withLock {
         // The whole folder list has to fit in one answer.
         if (railSize > RAIL_MAX) throw LibraryError("FOLDER_LIMIT")
-        val made = folder(request("POST", "/folders", JSONObject().put("id", UUID.randomUUID().toString()).put("name", clean(name)).put("color", ""))!!)
+        val made = folder(request("POST", "/folders", JSONObject().put("id", UUID.randomUUID().toString()).put("name", clean(name)).put("color", color))!!)
         changed()
         folders.find { it.id == made.id } ?: throw LibraryError("NOT_KEPT")
     }
@@ -197,13 +216,12 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    /** Moves a folder [by] places among the others. */
-    suspend fun move(folder: Folder, by: Int): Unit = gate.withLock {
-        val ids = folders.map { it.id }.toMutableList()
-        val at = ids.indexOf(folder.id)
-        if (at < 0 || at + by !in ids.indices) return@withLock
-        ids.add(at + by, ids.removeAt(at))
-        request("POST", "/folder-order", JSONObject().put("folderIds", JSONArray(ids)))
+    /** Puts the folders in this order. Any that [ids] does not name follow after them. */
+    suspend fun order(ids: List<String>): Unit = gate.withLock {
+        val known = folders.map { it.id }
+        val next = ids.filter { it in known }.let { it + (known - it.toSet()) }
+        if (next == known) return@withLock
+        request("POST", "/folder-order", JSONObject().put("folderIds", JSONArray(next)))
         changed()
     }
 
@@ -251,7 +269,9 @@ class Library(private val session: Session, private val account: Account) {
 
     private fun show(body: JSONObject) {
         revision = body.getJSONObject("namespace").getLong("revision")
-        count = body.getJSONObject("counts").getInt("all")
+        val counts = body.getJSONObject("counts")
+        count = counts.getInt("all")
+        unfiled = counts.optInt("unfiled")
         railSize = body.toString().toByteArray().size
         folders = body.getJSONArray("folders").objects().map(::folder)
     }
@@ -304,14 +324,25 @@ class Library(private val session: Session, private val account: Account) {
             return if (post.author.open) snapshot else snapshot(Read.post(Draft.address(post.id, post.at, post.author.handle)))
         }
 
-        /** The least that names a post: who wrote it, how it starts and where it is. Nothing but its address is kept of one that is not known to be public. */
+        /**
+         * What is kept of a post: who wrote it, how it starts and where it is, with the addresses of its pictures and never the
+         * pictures or a video themselves. Nothing but its address is kept of one that is not known to be public.
+         */
         fun snapshot(post: Post): JSONObject {
-            val text = if (post.author.open) post.text.bytes(3_200) else ""
+            val open = post.author.open
+            val text = if (open) post.text.bytes(3_200) else ""
+            val author = JSONObject().put("handle", post.author.handle).put("name", if (open) post.author.name.points(60) else "").put("locked", post.author.locked).put("open", open)
+            if (open) author.put("avatar", address(post.author.avatar)).put("verified", post.author.verified).put("square", post.author.square)
             return JSONObject().put("kind", "post").put("id", post.id).put("at", post.at).put("capturedAt", System.currentTimeMillis())
-                .put("author", JSONObject().put("handle", post.author.handle).put("name", if (post.author.open) post.author.name.points(60) else "").put("locked", post.author.locked).put("open", post.author.open))
-                .put("text", text).put("more", post.more || text != post.text)
-                .put("counts", if (post.author.open) JSONObject().put("like", post.counts.like) else null)
+                .put("author", author).put("text", text).put("more", post.more || text != post.text)
+                .put("counts", if (open) JSONObject().put("like", post.counts.like) else null)
+                .put("sensitive", post.sensitive.takeIf { it && open })
+                .put("media", if (open && post.media.isNotEmpty()) JSONArray(post.media.take(4).map { JSONObject().put("type", it.type).put("image", address(it.image))
+                    .put("width", it.width).put("height", it.height).put("alt", it.alt.points(300)).put("ms", it.ms) }) else null)
+                .put("card", post.card?.takeIf { open && post.media.isEmpty() }?.let { JSONObject().put("title", it.title.points(200)).put("site", it.site.points(80)).put("url", address(it.url)) })
         }
+
+        private fun address(url: String) = url.takeIf { it.length <= 1_000 && it.startsWith("https://") }.orEmpty()
     }
 }
 

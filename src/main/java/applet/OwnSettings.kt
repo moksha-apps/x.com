@@ -61,25 +61,22 @@ class SavedSettingsScreen : Screen {
     private val scroll = ScrollState(0)
 
     @Composable
-    override fun Draw(app: App, live: Live) = SettingsBody(app, "Saved and categories", scroll) {
+    override fun Draw(app: App, live: Live) = SettingsBody(app, "Saved settings", scroll) {
         val settings = live.bookmarks.preferences
         val library = live.library
         val ready = library.shelf == Shelf.READY
-        Switched("Ask for a category every time", "When off, Save is one tap", settings.ask) { settings.update(prompt = it) }
+        Eyebrow("When you save")
+        Switched("Ask for a category every time", "Otherwise Save is one tap", settings.ask) { settings.update(prompt = it) }
         Divider()
         if (ready) {
             val usual = settings.initial(library).firstOrNull()
             Line("Usual category", value = library.name(usual.orEmpty()) ?: "None") { app.show { UsualSheet(app, library, settings) } }
             Divider()
-            Line("Manage categories", value = "${library.folders.size}") { app.open(FoldersScreen()) }
-            Divider()
         }
-        Switched("Offer to save on X too", "A second button shows after saving. Notes stay on this phone.", settings.offer) { settings.update(website = it) }
-        Divider()
-        Switched("Look for new X bookmarks", "Checks the first page when Home has loaded. Nothing is copied before you choose.", settings.check) { settings.update(launchCheck = it) }
+        Switched("Also save on X", "X bookmarks. Your notes stay on this phone.", settings.both) { settings.update(website = it) }
         Divider()
         Eyebrow("Your library")
-        Line("Bring over X bookmarks", glyph = Icons.Download) { app.open(HistoryScreen(onX = true)) }
+        Line("Bring over X bookmarks", glyph = Icons.Download) { app.open(BringScreen()) }
         Divider()
         if (!ready) return@SettingsBody
         Line("Save a copy as a file", glyph = Icons.Upload) { app.show { ExportSheet(app, live) } }
@@ -89,9 +86,10 @@ class SavedSettingsScreen : Screen {
         val space = kept(app, library.revision).value
         Line("Space used", glyph = Icons.Storage, value = space?.let { Formatter.formatShortFileSize(app.context, it.saved) }.orEmpty(), leads = false, open = null)
         Divider()
+        Eyebrow("Delete")
         Line("Delete everything saved", glyph = Icons.Trash, tint = colors.danger, leads = false) { app.eraseSaved(live) }
         Divider()
-        Label("Uninstalling the applet deletes this library. Save a copy first if you want to keep it.", Modifier.padding(16.dp), 13, colors.quiet, height = 19.5f)
+        Label("Saved on this phone, in the X applet’s own library. Uninstalling the applet deletes it, so save a copy first.", Modifier.padding(16.dp), 13, colors.quiet, height = 19.5f)
     }
 }
 
@@ -101,22 +99,21 @@ private fun UsualSheet(app: App, library: Library, settings: SavePreferences) {
     SheetTitle("Usual category")
     Option("None", now == null) { settings.update(id = ""); app.hide() }
     for (folder in library.folders) Option(folder.name, now == folder.id) { settings.update(id = folder.id); app.hide() }
-    SheetRow("New category", Icons.Plus) { app.show { NewFolderSheet(app, library) { settings.update(id = it.id) } } }
+    SheetRow("New category", Icons.Plus) { app.show { NewCategorySheet(app, library) { settings.update(id = it.id) } } }
 }
 
 fun App.bringIn(live: Live) = ask("Bring in a saved copy?", "Choose a JSON copy you trust. Posts, notes and categories you don’t have yet are added to this phone. Posts you already have stay as they are, and nothing is sent to X.", "Choose file") {
     (context as MainActivity).chooseBackup(live)
 }
 
-/** [busy] is another reason to wait, and [done] runs once everything is gone. */
-fun App.eraseSaved(live: Live, busy: () -> Boolean = { false }, done: () -> Unit = {}) {
+fun App.eraseSaved(live: Live) {
     val library = live.library
     val version = library.revision
-    ask("Delete everything saved?", "All ${library.count} saved posts, your notes and your categories for this account are deleted from this phone. This can’t be undone. Bookmarks on X stay.", "Delete everything") {
+    val categories = when (library.folders.size) { 0 -> ""; 1 -> ", 1 category"; else -> ", ${library.folders.size} categories" }
+    ask("Delete everything saved?", "${posts(library.count).replaceFirstChar { it.uppercase() }}$categories and all notes go from this phone. This can’t be undone. Your bookmarks on X stay.", "Delete all") {
         scope.launch {
-            if (library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || busy()) return@launch tell("Finish pending saves and imports first")
+            if (library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || live.transfer.running) return@launch tell("Finish what is being saved first")
             val error = said { library.erase(version); library.open() }
-            if (error.isEmpty()) done()
             tell(error.ifEmpty { "Everything saved was deleted" })
         }
     }

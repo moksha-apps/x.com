@@ -172,9 +172,9 @@ fun Extras(app: App, live: Live?, post: Post, from: Place, whole: Boolean = fals
 internal fun MediaDisclosure(modifier: Modifier = Modifier) =
     Label("Includes AI-generated media", modifier.padding(top = 6.dp), 13, colors.quiet, FontWeight.Medium)
 
-/** One picture as wide as the text, or up to four in a grid. */
+/** One picture as wide as the text, or up to four in a grid. A tap shows it large, unless it does [open] something else. */
 @Composable
-private fun Gallery(app: App, post: Post, modifier: Modifier) {
+fun Gallery(app: App, post: Post, modifier: Modifier, open: (() -> Unit)? = null) {
     var veiled by remember(post.id) { mutableStateOf(post.sensitive) }
     val count = post.media.size
     // The pictures are not drawn at all until the reader asks for them.
@@ -183,12 +183,12 @@ private fun Gallery(app: App, post: Post, modifier: Modifier) {
         else if (count == 1) {
             val only = post.media[0]
             val ratio = if (only.width > 0 && only.height > 0) only.width.toFloat() / only.height else 1.5f
-            Shot(app, post, 0, Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.8f, 2.4f)))
+            Shot(app, post, 0, Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(if (open == null) .8f else 1.6f, 2.4f)), open)
         } else Row(Modifier.fillMaxWidth().height(if (count == 2) 190.dp else 228.dp), Arrangement.spacedBy(4.dp)) {
             for (side in 0..1) Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 // Three pictures are a tall one and two beside it.
                 val mine = if (count == 3) if (side == 0) listOf(0) else listOf(1, 2) else (side until minOf(count, 4) step 2).toList()
-                for (index in mine) Shot(app, post, index, Modifier.fillMaxWidth().weight(1f))
+                for (index in mine) Shot(app, post, index, Modifier.fillMaxWidth().weight(1f), open)
             }
         }
     }
@@ -196,12 +196,12 @@ private fun Gallery(app: App, post: Post, modifier: Modifier) {
 
 /** One picture or video of a post. It opens from where it stands. */
 @Composable
-private fun Shot(app: App, post: Post, index: Int, modifier: Modifier) = BoxWithConstraints(modifier) {
+private fun Shot(app: App, post: Post, index: Int, modifier: Modifier, open: (() -> Unit)?) = BoxWithConstraints(modifier) {
     val width = constraints.maxWidth
     val media = post.media[index]
     val spot = remember { Spot() }
     val photo = media.type == "photo"
-    Box(Modifier.fillMaxSize().spot(spot).clip(corner(12.dp)).clickable(onClickLabel = "Open") { app.media(post, index, spot.bounds) }) {
+    Box(Modifier.fillMaxSize().spot(spot).clip(corner(12.dp)).clickable(onClickLabel = "Open") { open?.invoke() ?: app.media(post, index, spot.bounds) }) {
         Picture(media.image, width, Modifier.fillMaxSize(), label = media.alt.ifEmpty { if (!photo) "Video" else if (post.media.size == 1) "Photo" else "Photo ${index + 1} of ${post.media.size}" })
         if (photo) { if (media.alt.isNotEmpty()) AltTag(app, media.alt, Modifier.align(Alignment.BottomStart)) }
         else if (post.media.size == 1) Video(app, post, media)
@@ -293,14 +293,14 @@ fun Modifier.springs(on: Boolean): Modifier {
     return graphicsLayer { scaleX = swell.value; scaleY = swell.value }
 }
 
-/** Tap saves or removes. A long press goes straight to the folders. */
+/** Tap saves or removes. A long press chooses categories first. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Modifier = Modifier, size: Dp = 19.dp, count: Boolean = false, rest: Color = colors.quiet) {
     val saved = live.library.contains(post.id)
     val tint = if (saved) colors.accent else rest
     val shown = count && mark.saves > 0
-    Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = "Choose folders",
+    Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = "Choose categories",
         onLongClick = { app.file(post, from) }) { app.save(post, from) }
         .semantics(mergeDescendants = true) { contentDescription = if (saved) "Saved" else "Save" }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp, if (shown) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(saved), size)

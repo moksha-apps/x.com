@@ -14,9 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
 /** Every duration, curve and spring in the app. Nothing else names a number of milliseconds for a movement. */
@@ -51,6 +51,10 @@ object Motion {
     /** The small bounce of something the reader just chose. */
     fun <T> bounce(): FiniteAnimationSpec<T> = if (calm) snap() else spring(.48f, 520f)
     fun <T> lasting(ms: Int, easing: Easing = ease): FiniteAnimationSpec<T> = if (calm) snap() else tween(ms, easing = easing)
+
+    /** What goes round for as long as something is being waited for. */
+    val lap: InfiniteRepeatableSpec<Float> get() = infiniteRepeatable(tween(1_400, easing = LinearEasing))
+    val turn: InfiniteRepeatableSpec<Float> get() = infiniteRepeatable(tween(750, easing = LinearEasing))
 
     /** Something appears in a page and pushes what follows down, and the reverse. */
     val unfold get() = expandVertically(quick()) + fadeIn(quick())

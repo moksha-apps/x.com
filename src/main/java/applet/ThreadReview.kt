@@ -16,7 +16,7 @@ internal fun App.reviewThread(live: Live, from: Place, post: Post) {
     val copies = live.bookmarks.threads ?: return
     if (!copies.visible() || visits.top.key != "post:${post.id}" || visits.top.place != from) return
     if (!copies.idle) {
-        tell("Check pending saves first", "Saved") { open(HistoryScreen()) }
+        tell("Check pending saves first", "Saved") { open(SavedScreen()) }
         return
     }
     val listing = live.feeds.follow(from.list)
@@ -71,8 +71,8 @@ internal class ThreadReview(
         val pending = copies.pending
         val posts = pending?.posts ?: thread?.posts.orEmpty()
         if (!copies.ready || posts.isEmpty() || library.shelf != Shelf.READY) {
-            Blank("Check Saved", if (library.shelf == Shelf.FOREIGN) FOREIGN else "Check your folders and any unfinished saves.",
-                action = "Open Saved") { app.open(HistoryScreen()) }
+            Blank("Check Saved", if (library.shelf == Shelf.FOREIGN) FOREIGN else "Look at your categories and any unfinished saves.",
+                action = "Open Saved") { app.open(SavedScreen()) }
             return@Column
         }
         val all = remember(posts) { posts.mapTo(linkedSetOf()) { it.id } }
@@ -90,19 +90,19 @@ internal class ThreadReview(
                         else "Only loaded public posts linked by this author’s replies are shown. Other posts may be missing.", size = 15)
                     if (thread?.gap == true) Label("An earlier post is missing or outside this selection.", size = 14, color = colors.quiet)
                     if (thread?.fork == true) Label("The thread branches here. Open the reply you want to follow.", size = 14, color = colors.quiet)
-                    Label("Saves text excerpts and links on this phone. Existing copies and notes stay intact. The chosen folder applies to all selected posts. X bookmarks stay unchanged.",
+                    Label("Saves text excerpts and links on this phone. Existing copies and notes stay intact. The chosen category applies to all selected posts. X bookmarks stay unchanged.",
                         size = 14, color = colors.quiet)
                 }
                 if (!busy) {
-                    Line("Category", glyph = Icons.Folder, value = if (folder.isEmpty()) "No new folder" else name ?: "Choose again") {
+                    Line("Category", glyph = Icons.Folder, value = if (folder.isEmpty()) "No category" else name ?: "Choose again") {
                         app.show {
-                            SheetTitle("Add to folder")
-                            Option("No new folder", folder.isEmpty()) { folder = ""; app.hide() }
+                            SheetTitle("Put them in")
+                            Option("No category", folder.isEmpty()) { folder = ""; app.hide() }
                             for (each in library.folders) Option(each.name, folder == each.id) { folder = each.id; app.hide() }
-                            SheetRow("New folder", Icons.Plus) { app.show { NewFolderSheet(app, library) { folder = it.id } } }
+                            SheetRow("New category", Icons.Plus) { app.show { NewCategorySheet(app, library) { folder = it.id } } }
                         }
                     }
-                    Pill(if (selected == all) "Clear selection" else "Select all", Modifier.padding(horizontal = 16.dp), quiet = true) {
+                    Say(if (selected == all) "Clear selection" else "Select all", Modifier.padding(horizontal = 8.dp)) {
                         selected = if (selected == all) emptySet() else all
                     }
                 }
@@ -137,14 +137,14 @@ internal class ThreadReview(
             if (selected.size > 100) Label("Choose up to 100 posts at a time.", size = 14, color = colors.quiet)
             if (problem.isNotEmpty()) Label(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 14, colors.danger)
             if (busy || added + filed + existing > 0) Label(summary(), size = 14, color = colors.quiet)
-            if (busy) Pill(if (stopped) "Stopping…" else "Stop", enabled = !stopped, wide = true) { stopped = true }
-            else Pill("Save selected (${selected.size})", enabled = selected.size in 1..100 && (folder.isEmpty() || name != null), wide = true) {
+            if (busy) Wide(if (stopped) "Stopping…" else "Stop", quiet = true, enabled = !stopped) { stopped = true }
+            else Wide("Save ${posts(selected.size)}", enabled = selected.size in 1..100 && (folder.isEmpty() || name != null)) {
                 val chosen = posts.filter { it.id in selected }
                 if (pending == null && source != null) {
                     val latest = authorThread(focus, source.rows, live.feeds::unavailable).posts.associateBy { it.id }
                     if (chosen.any { old -> latest[old.id]?.let { now -> now.author.id == old.author.id && now.text == old.text } != true }) {
                         problem = "The thread changed. Go back and review it again."
-                        return@Pill
+                        return@Wide
                     }
                 }
                 copies.submit(app, this@ThreadReview, pending, ThreadBatch(chosen, folder))

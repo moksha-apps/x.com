@@ -15,25 +15,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
-import applet.android.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
+import applet.android.R
 import kotlinx.coroutines.delay
 
 // Pieces every screen shares. Colours come from Theme.kt.
@@ -119,6 +120,15 @@ fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fi
 fun Wide(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, enabled: Boolean = true, glyph: Glyph? = null, action: () -> Unit) =
     Pill(text, modifier.fillMaxWidth(), quiet, colors.action, colors.onAction, enabled, 46.dp, true, glyph, action)
 
+/** The wide button of a step that takes something away for good. */
+@Composable
+fun Harm(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) = corner(24.dp).let { shape ->
+    Box(modifier.fillMaxWidth().padding(vertical = 1.dp).heightIn(min = 46.dp).clip(shape).border(1.dp, if (enabled) colors.danger else colors.line, shape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
+        Label(text, size = 15, color = if (enabled) colors.danger else colors.quiet, weight = FontWeight.Bold, lines = 1)
+    }
+}
+
 /** Words that act, such as See all, Retry or Edit. */
 @Composable
 fun Say(text: String, modifier: Modifier = Modifier, color: Color = colors.accent, enabled: Boolean = true, action: () -> Unit) =
@@ -198,11 +208,11 @@ fun Line(title: String, modifier: Modifier = Modifier, detail: String = "", valu
 
 /** The box of a choice that can be on or off beside others. */
 @Composable
-fun Tick(on: Boolean) = corner(5.dp).let { shape ->
+fun Tick(on: Boolean, glyph: Glyph = Icons.Check) = corner(5.dp).let { shape ->
     val level = animateFloatAsState(if (on) 1f else 0f, Motion.quick(), label = "tick")
     val back by animateColorAsState(if (on) colors.accent else colors.page, Motion.quick(), label = "tick")
     Box(Modifier.size(22.dp).clip(shape).background(back).border(1.5.dp, if (on) colors.accent else colors.edge, shape), Alignment.Center) {
-        Icon(Icons.Check, colors.onAction.takeIf { !colors.dark } ?: colors.page, Modifier.graphicsLayer { alpha = level.value; scaleX = .6f + .4f * level.value; scaleY = scaleX }, size = 16.dp)
+        Icon(glyph, colors.onAction.takeIf { !colors.dark } ?: colors.page, Modifier.graphicsLayer { alpha = level.value; scaleX = .6f + .4f * level.value; scaleY = scaleX }, size = 16.dp)
     }
 }
 
@@ -266,13 +276,26 @@ fun Bar(progress: () -> Float, modifier: Modifier = Modifier) {
 /** The turning ring, about 26 dp wide. It turns while drawing only, so nothing is laid out again. */
 @Composable
 fun Ring(modifier: Modifier = Modifier, size: Dp = 26.dp) {
-    val turn = rememberInfiniteTransition(label = "ring").animateFloat(0f, 360f, infiniteRepeatable(tween(750, easing = LinearEasing)), label = "ring")
+    val turn = rememberInfiniteTransition(label = "ring").animateFloat(0f, 360f, Motion.turn, label = "ring")
     val color = colors.accent
     Spacer(modifier.size(size).semantics { contentDescription = "Loading" }.drawBehind {
         val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
         drawCircle(color, this.size.minDimension / 2 - stroke.width, alpha = .2f, style = stroke)
         val inset = stroke.width
         drawArc(color, turn.value, 90f, false, Offset(inset, inset), Size(this.size.width - inset * 2, this.size.height - inset * 2), style = stroke)
+    })
+}
+
+/** Something goes on for as long as it takes. It rests while [on] is false or the reader wants no motion. */
+@Composable
+fun Working(modifier: Modifier = Modifier, on: Boolean = true) {
+    val (track, fill) = colors.divider to colors.accent
+    val run = on && !Motion.reduced
+    val at = if (run) rememberInfiniteTransition(label = "working").animateFloat(0f, 1f, Motion.lap, "at") else null
+    Spacer(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).drawBehind {
+        drawRect(track)
+        val wide = size.width * .35f
+        drawRect(fill, Offset(if (at == null) 0f else (size.width + wide) * at.value - wide, 0f), Size(wide, size.height), alpha = if (on) 1f else .45f)
     })
 }
 

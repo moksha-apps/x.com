@@ -71,7 +71,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
                     else Blank("This post is gone", "It was deleted, or the account is closed. If you saved it, the text is in Saved.", action = "Look in Saved", art = Art.DUSK, more = {
                         Pill("Back", quiet = true, height = 46.dp) { app.back() }
-                    }) { app.open(HistoryScreen()) }
+                    }) { app.open(if (live.library.contains(id)) SavedCopyScreen(id) else SavedScreen()) }
                 }
                 posts(app, live, listing, below, place)
                 if (main != null && !listing.known && below.isEmpty()) item("bones") { Bones(count = 3, pictures = false) }

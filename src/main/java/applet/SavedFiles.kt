@@ -1,34 +1,44 @@
 package applet
 
 import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.io.IOException
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 
-enum class CopyFormat(val label: String, val mime: String, val extension: String) {
-    PAGE("Web page", "text/html", "html"),
-    TABLE("CSV table", "text/csv", "csv"),
-    DATA("JSON backup", "application/json", "json")
+enum class CopyFormat(val label: String, val detail: String, val mime: String, val extension: String) {
+    PAGE("Web page", "Readable in any browser", "text/html", "html"),
+    TABLE("Spreadsheet (CSV)", "One row for each post", "text/csv", "csv"),
+    DATA("Full backup", "Can be brought back into this applet", "application/json", "json")
 }
 
+/** Writes everything saved, or one [folder], into a file of the reader's own. */
 @Composable
-fun ExportSheet(app: App, live: Live) {
+fun ExportSheet(app: App, live: Live, folder: Folder? = null) {
+    var format by remember { mutableStateOf(CopyFormat.PAGE) }
     var notes by remember { mutableStateOf(false) }
-    SheetTitle("Save a copy")
-    Switched("Include private notes", "Anyone with this file can read the exported text and folder names.", notes) { notes = it }
-    for (format in CopyFormat.entries) SheetRow(format.label) {
+    SheetTitle("Save a copy as a file")
+    Divider()
+    if (folder != null) Label("${posts(folder.count)} in ${folder.name}", Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), 13.5, colors.quiet)
+    Column(Modifier.selectableGroup()) { for (each in CopyFormat.entries) Option(each.label, format == each, detail = each.detail) { format = each } }
+    Divider()
+    Ticked("Include notes", notes, detail = "Anyone with the file can read them") { notes = it }
+    Wide("Choose where to save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         val owner = live.account.self?.id
         if (owner != null && live.account.shown) {
             app.hide()
-            (app.context as MainActivity).export(ExportRequest(owner, live.account.scope, format, notes))
+            (app.context as MainActivity).export(ExportRequest(owner, live.account.scope, format, notes, folder?.id.orEmpty()))
         }
     }
 }
 
 /** Retain the request only while the owning account and activity still exist. */
-class ExportRequest(val owner: String, val scope: CoroutineScope, val format: CopyFormat, private val notes: Boolean) {
+class ExportRequest(val owner: String, val scope: CoroutineScope, val format: CopyFormat, private val notes: Boolean, private val folder: String = "") {
     suspend fun write(app: App, library: Library, uri: Uri) {
         val revision = library.version
         val folders = library.folders.associate { it.id to it.name }
@@ -39,7 +49,7 @@ class ExportRequest(val owner: String, val scope: CoroutineScope, val format: Co
                 stream.bufferedWriter().use { out ->
                     when (format) {
                         CopyFormat.PAGE -> out.append("<!doctype html><meta charset=utf-8><title>Saved posts</title><h1>Saved posts</h1>")
-                        CopyFormat.TABLE -> out.append("Author,Post,Posted (ms),Saved (ms),URL,Folders" + if (notes) ",Note\r\n" else "\r\n")
+                        CopyFormat.TABLE -> out.append("Author,Post,Posted (ms),Saved (ms),URL,Categories" + if (notes) ",Note\r\n" else "\r\n")
                         CopyFormat.DATA -> out.append("[")
                     }
                     var after = ""
@@ -47,7 +57,7 @@ class ExportRequest(val owner: String, val scope: CoroutineScope, val format: Co
                         val page = withContext(Dispatchers.Main.immediate) {
                             if (library.version != revision || app.live?.account?.shown != true ||
                                 app.live?.account?.self?.id != owner || app.live?.account?.scope !== scope) throw LibraryError("CHANGED")
-                            library.page("", "", after)
+                            library.page(folder, "", after)
                         }
                         for (item in page.items) {
                             ensureActive()
