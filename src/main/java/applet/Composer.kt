@@ -355,7 +355,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                             Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove $name")
                         }
                         if (!attaching && shot.kind != "video") Box(Modifier.align(Alignment.BottomEnd).heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Describe this picture") { focus.clearFocus(); this@ComposerScreen.shot = shot; panel = "alt" }.padding(8.dp), Alignment.Center) {
-                            Label(if (shot.alt.isEmpty()) "+ALT" else "ALT ✓", Modifier.background(Color.Black.copy(.7f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), 13, Color.White, FontWeight.Bold)
+                            Label(if (shot.alt.isEmpty()) "+ALT" else "ALT ✓", Modifier.background(Color.Black.copy(.7f), CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), 12, Color.White, family = Mono)
                         }
                         if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
                         if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {

@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -118,7 +117,7 @@ private fun Part(app: App, part: JSONObject, posts: Map<String, Post>, place: Pl
         "quote" -> { val line = colors.line; Text(across.padding(vertical = 10.dp).drawBehind { drawRect(line, Offset.Zero, Size(3.dp.toPx(), size.height)) }.padding(start = 16.dp)) }
         "line" -> Divider(across.padding(vertical = 20.dp))
         "code" -> BasicText(words.text, across.padding(vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.field).horizontalScroll(rememberScrollState()).padding(14.dp),
-            style = style(14, colors.text, height = 20f).copy(fontFamily = FontFamily.Monospace))
+            style = style(14, colors.text, height = 20f, family = Mono))
         "picture" -> {
             val image = part.optString("image")
             val ratio = part.optDouble("ratio", 1.5).toFloat()

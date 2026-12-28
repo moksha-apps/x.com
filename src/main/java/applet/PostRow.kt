@@ -257,7 +257,7 @@ private fun BoxScope.Video(app: App, post: Post, media: Media) {
 
 @Composable
 fun Tag(text: String, modifier: Modifier) =
-    Label(text, modifier.padding(8.dp).background(Color.Black.copy(.7f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp), 12, Color.White, FontWeight.Bold)
+    Label(text, modifier.padding(8.dp).background(Color.Black.copy(.7f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp), 11, Color.White, family = Mono)
 
 /** Reply, Repost, Like, Grok, Bookmark and Share, at the same places in every row. X explains no ads. */
 @Composable

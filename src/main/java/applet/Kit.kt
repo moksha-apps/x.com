@@ -26,7 +26,11 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
+import applet.android.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -77,14 +81,33 @@ private class PressNode(private val source: InteractionSource) : Modifier.Node()
     }
 }
 
-@Composable
-fun Label(text: String, modifier: Modifier = Modifier, size: Int = 16, color: Color = colors.text, weight: FontWeight = FontWeight.Normal,
-          lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f) =
-    BasicText(text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis, style = style(size, color, weight, align, height))
+/** Zen Maru Gothic (Latin subset), the voice of almost everything. Only the three bundled weights are registered. */
+val Sans = FontFamily(
+    Font(R.font.zen_maru_regular, FontWeight.Normal),
+    Font(R.font.zen_maru_medium, FontWeight.Medium),
+    Font(R.font.zen_maru_bold, FontWeight.Bold),
+)
+
+/** IBM Plex Mono, kept for small tracked labels, counts in logs and code. Only its regular weight ships. */
+val Mono = FontFamily(Font(R.font.ibm_plex_mono, FontWeight.Normal))
+
+/** Zen Maru ships 400, 500 and 700, so snap any asked weight onto one of them. Nothing is ever faked. */
+private fun snap(weight: FontWeight): FontWeight = when {
+    weight.weight <= 400 -> FontWeight.Normal
+    weight.weight < 650 -> FontWeight.Medium
+    else -> FontWeight.Bold
+}
 
 @Composable
-fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f) =
-    remember(size, color, weight, align, height) { TextStyle(color, size.sp, weight, lineHeight = height.sp, textAlign = align) }
+fun Label(text: String, modifier: Modifier = Modifier, size: Int = 16, color: Color = colors.text, weight: FontWeight = FontWeight.Normal,
+          lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans) =
+    BasicText(text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis, style = style(size, color, weight, align, height, family))
+
+@Composable
+fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans) =
+    remember(size, color, weight, align, height, family) {
+        TextStyle(color, size.sp, if (family === Mono) FontWeight.Normal else snap(weight), fontFamily = family, fontSynthesis = FontSynthesis.None, lineHeight = height.sp, textAlign = align)
+    }
 
 /** Text whose links react. A touch anywhere else belongs to whatever holds the text. The [tail] ends the last line. */
 @Composable
