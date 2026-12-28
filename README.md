@@ -1,16 +1,45 @@
 # X for Android
 
-Read the timeline, open a conversation and save posts using native Kotlin screens. [Moksha](https://github.com/nirvanacp/moksha) runs the signed-in website inside the applet. [The manifest](moksha.json) declares the browser context, feeds, actions and local service.
+Save a post with a private note, then find it later by searching for your own words. **Saved** keeps your folders and notes on this phone for the signed-in account. **Bookmark on X** is a separate action.
 
-## What a bookmark saves
+<p>
+  <a href="docs/screenshots/saved.png"><img src="docs/screenshots/saved.png" width="238" alt="Saved posts with a private note about a river print and two folders under the printmaking post"></a>
+  <a href="docs/screenshots/folders.png"><img src="docs/screenshots/folders.png" width="238" alt="Bookmark folders with colors, post counts and arrows to reorder Print studio and Weekend reading"></a>
+  <a href="docs/screenshots/welcome.png"><img src="docs/screenshots/welcome.png" width="238" alt="Welcome screen with Moksha theme selected, Classic Light and Classic Dark options, and Sign in on x.com"></a>
+</p>
 
-A tap saves the post on X. Add a folder or note and the applet keeps those details and a short excerpt on this device. They belong to the signed-in account. Removing a folder keeps its posts bookmarked. If a save stops partway through, the applet offers to resume it.
+*Android Layoutlib rendered these app screens in the Moksha theme using sample data. Tap an image to see it full size.*
+
+## Save a post and find it again
+
+1. Tap **Sign in on x.com**. Find a post you want to keep on your Home timeline.
+2. Hold the bookmark icon under a post. Choose one or more folders, add a note like "Try this with the river print" and tap **Done**.
+3. On Home, tap your avatar and open **Saved and likes**. On the **Saved** tab, search for "river print" to find the post, even if those words only appear in your note.
+
+A tap on an empty bookmark icon saves the post on this phone. For public posts, the local copy can include a text excerpt and a link. It leaves out video. To choose a folder every time, turn on **Ask where to save** in **Save preferences**.
+
+## Organize a thread or a group of posts
+
+- In a post's menu, choose **Save posts from this thread** when available. You can review the author's public posts linked by direct replies. Only loaded posts appear, so the list can have gaps. Pick the posts and a folder, then tap **Save selected**. If the save stops, open **Saved**, choose **All** and review the unfinished selection.
+- To file several loaded posts together, open a saved post's menu and choose **Select several**. Pick the posts, tap **Edit selected** and choose a folder. Tap **Undo** to take just the newly added posts out of that folder.
+
+## Get back to your place on Home
+
+If a refresh moves you past a post you were reading, tap **Undo refresh** before the button disappears. This restores the previous order and reading position without undoing any likes.
+
+## For developers
+
+[Moksha](https://github.com/nirvanacp/moksha) runs the signed-in website inside the applet. Native Kotlin screens display the timeline, conversations and saved posts. [The manifest](moksha.json) declares the browser context, feeds, actions and local service.
+
+### What a bookmark saves
+
+Local saves belong to the signed-in account. Deleting a folder keeps the saved posts. If a save stops partway through, the applet offers to resume it.
 
 - [Bookmark actions](src/main/java/applet/BookmarkActions.kt) coordinate the website action and local filing.
 - [Library](src/main/java/applet/Library.kt) checks account ownership and calls the bundled `library` service.
 - [The page adapter](src/page/module.ts) supplies data to the [native screens](src/main/java/applet/).
 
-## Home and account changes
+### Home and account changes
 
 [Saved Home](src/main/java/applet/SavedHome.kt) stores a bounded preview of the last settled For you or Following list. Only eligible public posts among the first 20 qualify. The encrypted file stays out of backups and expires within a day. Keep this preview separate from private feeds. A pending Like can change the displayed heart, but it must wait for a matching owner and fresh target before dispatch. Discard pending taps on account mismatch.
 

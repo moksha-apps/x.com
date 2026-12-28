@@ -180,6 +180,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Check Back, recovery after a connection failure and browser switching with a compatible companion already installed.
 - [x] ✅ Confirm the signed-out screen starts with Moksha theme and offers Classic Light and Classic Dark.
 - [x] ✅ Check the default Dev package for the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses.
+- [x] ✅ Check the welcome heading, saved notes and folder controls in the 1170 × 2748 [Moksha theme previews](README.md) rendered by Android Layoutlib with sample data.
 - [ ] Check that the signed-out Waves cover clears the heading at narrow widths and large text sizes. Verify the pinned sign-in action, theme controls and floating action in each theme.
 - [ ] Select Classic Light and Classic Dark and verify the choice after restart.
 
