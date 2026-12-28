@@ -40,6 +40,7 @@ class Roster(json: JSONObject) {
     val text: String = json.optString("text")
     val cover: String = json.optString("cover")
     val hidden = json.optBoolean("private")
+    val shareable = !hidden && json.optBoolean("shareable")
     val members = json.optLong("members")
     val followers = json.optLong("followers")
     val follows = json.optBoolean("following")
@@ -121,7 +122,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
             Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 androidx.compose.animation.AnimatedVisibility(passed, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) { Label(about?.name.orEmpty(), size = 17, color = Color.White, weight = FontWeight.Bold, lines = 1) }
             }
-            Over(Icons.Share, "Share List") { app.share(place) }
+            if (about?.shareable == true) Over(Icons.Share, "Share List") { app.share(place) }
             if (about != null) Over(Icons.Dots, "More") { app.show { Menu(app, about, own) } }
         }
     }
@@ -137,7 +138,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
             SheetRow("Open @${about.owner.handle}", Icons.Person) { app.person(about.owner.handle) }
             SheetRow("Report List", Icons.Flag) { app.reveal(place, "Report List") }
         }
-        SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
+        if (about.shareable) SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     }
 
     @Composable

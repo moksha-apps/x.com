@@ -26,6 +26,7 @@ private fun site(label: String, glyph: Glyph, place: (Self) -> Place) = DrawerRo
 private val main = listOf(
     DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.handle) },
     site("Premium", Icons.SealLine) { Place("/i/premium_sign_up") },
+    DrawerRow("Spaces", Icons.Spaces) { app, _ -> app.open(SearchScreen("filter:spaces", opened = 1)) },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
     DrawerRow("Saved and likes", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
     DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },

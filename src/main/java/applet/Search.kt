@@ -212,7 +212,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
                     }
                 }
             }
-            item("title") {
+            if (recents.words.isNotEmpty() || recents.people.isNotEmpty()) item("title") {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label("Recent", Modifier.weight(1f).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
                     Tap(Icons.Close, "Clear all recent searches", tint = colors.quiet, size = 18.dp) { focus.clearFocus(); app.ask("Clear all recent searches?", "This can’t be undone and you’ll remove all your recent searches.", "Clear") { recents.clear() } }

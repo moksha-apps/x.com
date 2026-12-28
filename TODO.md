@@ -124,9 +124,9 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Get alerts for one account.
 - [ ] Look at a blocked account, or unblock it.
 - [ ] Edit your profile.
-- [ ] Share a profile or its QR code.
+- [ ] Open a profile QR code in every theme and scan it from another screen. Check the exact profile link.
 - [ ] See followers and following.
-- [ ] Look back at liked posts.
+- [ ] Open My likes from your profile and return. Confirm another profile only shows options for that account.
 
 ## 12. Lists
 
@@ -134,7 +134,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Find and follow a list.
 - [ ] Pin a list to Home.
 - [ ] Change who is on a list.
-- [ ] Edit or delete a list.
+- [ ] Edit or delete a list. Confirm sharing and copying a link stay unavailable for private and unknown visibility.
 
 ## 13. Communities and Spaces
 
@@ -142,7 +142,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Join a community.
 - [ ] Post in a community.
 - [ ] Leave, pin or share a community.
-- [ ] Listen to a Space.
+- [ ] ⚠️ Check the latest Spaces results and follow a live link on X. Confirm audio and participant roles.
 - [ ] Start a Space.
 
 ## 14. Grok and paid tools

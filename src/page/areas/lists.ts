@@ -21,7 +21,7 @@ function about(data: Json) {
   const id = string(list?.rest_id, 20);
   if (id) info(`list:${id}`, {
     id, name: string(list.name, 80), text: string(list.description, 400), members: Number(list.member_count) || 0, followers: Number(list.subscriber_count) || 0,
-    following: list.following === true, private: list.mode === "Private", cover: cover(list), owner: author(list.owner_results?.result), at: Date.now(),
+    following: list.following === true, private: list.mode === "Private", shareable: list.mode === "Public", cover: cover(list), owner: author(list.owner_results?.result), at: Date.now(),
   });
 }
 
