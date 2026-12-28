@@ -154,6 +154,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                 Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MenuButton(app, live)
                     Box(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { scope.launch { top(app) } }, Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp, label = "X") }
+                    Tap(Icons.Search, "Search this timeline") { app.open(TimelineSearch(current.label, current.place)) }
                     Tap(Icons.PersonAdd, "Find people") { app.suggestions() }
                 }
                 Tabs(app, scope)

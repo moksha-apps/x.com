@@ -58,6 +58,9 @@ private val tree = listOf(
     Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
     Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay debug diagnostics reports") { it.open(AccessibilityScreen()) },
+    Setting("Timeline and links", glyph = Icons.Globe, about = "initial home following for you browser destination source attached post") { app ->
+        app.show { ReadingOptions(app) }
+    },
     Setting("Save preferences", glyph = Icons.Bookmark, about = "saved posts folder category bookmarks prompt notes") { app ->
         app.live?.let { live -> app.show { SaveOptions(app, live) } }
     },
@@ -131,6 +134,7 @@ class SettingsScreen : Screen {
         if (words.isBlank()) LazyColumn(Modifier.fillMaxSize(), scroll, bottom) {
             items(tree, { it.label }) { row -> SettingRow(row.label, row.glyph, value = when (row.label) {
                 "Account" -> "@" + live.account.self?.handle.orEmpty()
+                "Timeline and links" -> app.reading.start.label
                 "Appearance" -> app.appearance.look.label
                 "Moksha Settings" -> computer.nirvana.moksha.runtime.MokshaSettings.engine(app.context).title
                 else -> ""

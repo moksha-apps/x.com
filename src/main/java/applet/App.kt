@@ -74,6 +74,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** For whatever is done for the person who is signed in, see [Account.scope]. */
     val scope get() = live?.account?.scope ?: life
     val images = Images(context.applicationContext, life)
+    val reading = ReadingPreferences(context)
     val pins = Pins(context)
     val visits = Visits(this, life)
     val saved = SavedHome(context.applicationContext, life) { visits.clear() }
@@ -115,12 +116,14 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun welcome(self: Self) {
         val live = live ?: return
         pins.open(self.id)
+        reading.open(self.id)
         live.actions.recall()
         saved.claim(self.id)?.let { held ->
             live.feeds.start(held)
             val from = if (held.list == Site.following.list) Site.following else Site.forYou
             for (post in held.liked) live.actions.liked(post, from)
         }
+        reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()
         live.chats.start()
         scope.launch {
@@ -228,6 +231,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live?.recents?.forget()
         live?.chats?.forget()
         live?.drafts?.forget()
+        reading.forget()
         pins.forget()
         playback.stop()
         sheet = null

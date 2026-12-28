@@ -72,8 +72,8 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Post from another account.
 - [ ] Add photos or video.
 - [ ] Add a GIF.
-- [ ] Add a poll.
-- [ ] Write a thread.
+- [ ] ⚠️ Check the picker against X. It offers quarter-hour endings, so a five-minute poll still needs site support.
+- [ ] ⚠️ Verify text post reordering and draft recovery. Preserve attachment positions before enabling reordering with media.
 - [ ] Quote a post.
 - [ ] Reply on a full page.
 - [ ] Add a place, a label or Grok's help.
@@ -88,15 +88,15 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Tune a trend.
 - [ ] Search X.
 - [ ] Filter results.
-- [ ] Save or share a search.
+- [ ] ⚠️ Verify saved searches across restart, clearing recent queries, account changes and sharing.
 - [ ] Clear recent searches.
 - [ ] Search one person's posts.
 - [ ] Find people to follow.
 
 ## 9. Alerts
 
-- [ ] Read notifications.
-- [ ] See fewer of one kind.
+- [ ] ⚠️ Compare All, Verified and Mentions. Check older pages and groups where X omits some authors.
+- [ ] Collapse optional alerts on this phone, undo and confirm security alerts always remain visible.
 - [ ] Allow alerts on the phone.
 
 ## 10. Chat and calls
@@ -209,7 +209,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Manage protected posts and videos, photo tags, sensitive labels and display, location removal, account region, blocked lists and muted terms by source, duration and destination.
 - [ ] Control discovery by phone or email, optional contact upload and removal, ad personalization, partner sharing, link history and Grok training.
 - [ ] Configure push and email topics, frequency, sender filters and low-quality suppression.
-- [ ] Set initial timeline, browser destination and attached post preference.
+- [ ] ⚠️ Restart on Last timeline, For you and Following. Check all three link choices, a public card excerpt, a sensitive post without an excerpt and switching accounts.
 - [ ] Control message and call eligibility, read receipts, call address privacy, download networks, upload quality, chat cache and reset.
 - [ ] Choose Explore places, tailored trends, sport and summaries.
 - [ ] Manage Spaces visibility and schedules, text size, contrast, motion, autoplay, alt reminders, sounds, languages and translation.

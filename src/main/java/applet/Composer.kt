@@ -157,6 +157,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             }
             Pill(if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post", fill = colors.action, ink = colors.onAction, enabled = draft.ready, height = 36.dp) { focus.clearFocus(); send(app) }
         }
+        Label("Posting as @" + self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), 14, colors.quiet)
         val word = draft.part.word()
         val people = offers(live, word)
         val scroll = rememberScrollState()
@@ -252,11 +253,27 @@ class ComposerScreen(val draft: Draft) : Screen {
                         inner()
                     }
                 }
+                if (draft.thread && draft.parts.none { it.shots.isNotEmpty() }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("Post ${index + 1} of ${draft.parts.size}", Modifier.weight(1f), 14, colors.quiet)
+                        if (index > 0) Pill("Move up", quiet = true) { move(part, -1) }
+                        if (!last) Pill("Move down", quiet = true) { move(part, 1) }
+                    }
+                }
                 Shots(app, live, index, part)
                 if (poll != null) PollBox(app, poll) { draft.poll = null }
             }
             if (index > 0) Tap(Icons.Close, "Remove post ${index + 1}", tint = colors.quiet, size = 18.dp) { removePart(live, index) }
         }
+    }
+
+    // X attaches media by position. Only a text thread can move without re-uploading.
+    private fun move(part: Piece, by: Int) {
+        val from = draft.parts.indexOf(part)
+        val to = from + by
+        if (from < 0 || to !in draft.parts.indices || draft.parts.any { it.shots.isNotEmpty() }) return
+        draft.parts.add(to, draft.parts.removeAt(from))
+        draft.active = to
     }
 
     private fun removePart(live: Live, index: Int) {

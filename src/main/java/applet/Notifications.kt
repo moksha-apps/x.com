@@ -3,6 +3,8 @@ package applet
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
@@ -22,7 +24,10 @@ import org.json.JSONObject
 @Stable
 class NotificationsScreen : Screen {
     override val key = "notifications"
+    private val verifiedScroll = LazyListState()
     private val sections = listOf(Section("All", Site.notifications, "Nothing to see here — yet", "From likes to reposts and a whole lot more, this is where all the action happens."),
+        Section("Verified", Site.notifications, "No verified activity", scroll = verifiedScroll,
+            draw = { app, live, padding -> VerifiedActivity(app, live, padding, verifiedScroll) }),
         Section("Mentions", Site.mentions, "Join the conversation", "When someone on X mentions you in a post or reply, you’ll find it here."))
     private val pager = PagerState { sections.size }
     override val place get() = sections[pager.settledPage].place
@@ -36,7 +41,15 @@ class NotificationsScreen : Screen {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 MenuButton(app, live)
                 Box(Modifier.weight(1f), Alignment.Center) { Label("Notifications", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
-                Tap(Icons.Settings, "Notification settings") { app.reveal(Place("/settings/notifications"), "Notification settings") }
+                Tap(Icons.Settings, "Notification settings") { app.show {
+                    SheetTitle("Notification settings")
+                    SheetRow("Manage notifications on X", Icons.BellFill) { app.hide(); app.reveal(Place("/settings/notifications"), "Notification settings") }
+                    for ((icon, name) in optionalAlerts) {
+                        Switched(name, "Show full alerts on this phone", icon !in app.reading.quiet) { show ->
+                            app.reduceAlerts(icon, !show)
+                        }
+                    }
+                } }
             }
         }
     }
@@ -54,6 +67,16 @@ fun Unread(live: Live, key: String, place: Place, row: @Composable () -> Unit) {
 @Composable
 fun NoticeRow(app: App, data: JSONObject, place: Place) {
     val people = remember(data) { data.optJSONArray("people")?.let { list -> List(list.length()) { Read.author(list.getJSONObject(it)) } }.orEmpty() }
+    val icon = data.optString("icon")
+    val type = optionalAlerts[icon]
+    if (type != null && icon in app.reading.quiet) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("$type · collapsed", Modifier.weight(1f), 14, colors.quiet)
+            Pill("Show again", quiet = true) { app.reduceAlerts(icon, false) }
+        }
+        Divider()
+        return
+    }
     val palette = colors
     val (glyph, tint) = when (data.optString("icon")) {
         "heart_icon" -> Icons.HeartFill to palette.like
@@ -84,8 +107,60 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
                 val detail = data.optString("detail")
                 if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 4.dp), 15, palette.quiet, lines = 4)
             }
-            Tap(Icons.More, "Notification options", tint = palette.quiet, size = 18.dp) { app.reveal(place, "Notifications") }
+            Tap(Icons.More, "Notification options", tint = palette.quiet, size = 18.dp) {
+                app.show {
+                    SheetTitle("Notification options")
+                    if (type != null) SheetRow("Collapse " + type.lowercase() + " on this phone", Icons.BellFill) {
+                        app.hide()
+                        app.reduceAlerts(icon, true)
+                    }
+                    SheetRow("Manage on X", Icons.Globe) { app.hide(); app.reveal(place, "Notifications") }
+                }
+            }
         }
         Divider()
+    }
+}
+
+private val optionalAlerts = mapOf(
+    "heart_icon" to "Likes",
+    "retweet_icon" to "Reposts",
+    "person_icon" to "New followers",
+    "recommendation_icon" to "Recommendations",
+    "milestone_icon" to "Milestones"
+)
+
+private fun App.reduceAlerts(icon: String, reduce: Boolean) {
+    if (icon !in optionalAlerts) return
+    reading.set(reduced = if (reduce) reading.quiet + icon else reading.quiet - icon)
+    tell(if (reduce) "Alerts collapsed on this phone" else "Full alerts restored", "Undo") {
+        reading.set(reduced = if (reduce) reading.quiet - icon else reading.quiet + icon)
+    }
+}
+
+internal fun verifiedBadge(value: String) = value == "blue" || value == "business" || value == "government"
+
+private fun verifiedActivity(row: Entry): Boolean {
+    if (verifiedBadge(row.post?.author?.verified.orEmpty())) return true
+    val people = row.data?.optJSONArray("people") ?: return false
+    return (0 until people.length()).any { verifiedBadge(people.optJSONObject(it)?.optString("verified").orEmpty()) }
+}
+
+/** Filter the authors X includes with each group. A group can also contain other people. */
+@Composable
+private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scroll: LazyListState) {
+    val listing = live.feeds.follow(Site.notifications.list)
+    val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
+    LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
+        item("about") { Label("Loaded activity with at least one verified account", Modifier.padding(16.dp), 14, colors.quiet) }
+        posts(app, live, listing, rows, Site.notifications)
+        item("more-verified") {
+            when {
+                listing.problem.isNotEmpty() -> Blank("Couldn’t load activity", "Pull down in All to try again.")
+                listing.loading || !listing.known -> Bones(count = 2)
+                listing.more -> Pill("Check older activity", Modifier.padding(16.dp)) { live.actions.more(listing, Site.notifications) }
+                rows.isEmpty() -> Blank("No verified activity", "No matching authors in these notifications.")
+            }
+        }
     }
 }

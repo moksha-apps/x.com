@@ -26,17 +26,19 @@ import java.util.Locale
 data class Wanted(
     val all: String = "", val exact: String = "", val any: String = "", val none: String = "", val tags: String = "",
     val from: String = "", val to: String = "", val about: String = "",
-    val who: String = "", val within: String = "", val since: String = "", val until: String = "", val language: String = "",
+    val who: String = "", val near: String = "", val within: String = "", val since: String = "", val until: String = "", val language: String = "",
     val replies: String = "", val holds: String = "", val minReplies: String = "", val minLikes: String = "", val minReposts: String = "",
 ) {
+    val activeFilters get() = listOf(exact, any, none, tags, from, to, about, who, near, within, since, until,
+        language, replies, holds, minReplies, minLikes, minReposts).count { it.isNotBlank() }
     val text: String get() = listOf(
         all.trim(), exact.trim().let { if (it.isEmpty()) "" else "\"$it\"" }, group(any, ""), split(none).joinToString(" ") { "-$it" }, group(tags, "#"),
-        group(from, "from:"), group(to, "to:"), group(about, "@"), who, tail("within_time:", within), tail("since:", since), tail("until:", until), tail("lang:", language),
+        group(from, "from:"), group(to, "to:"), group(about, "@"), who, near.trim().let { if (it.isEmpty()) "" else "near:\"$it\"" }, tail("within_time:", within), tail("since:", since), tail("until:", until), tail("lang:", language),
         tail("min_replies:", minReplies), tail("min_faves:", minLikes), tail("min_retweets:", minReposts), holds, replies,
     ).filter { it.isNotEmpty() }.joinToString(" ")
 
     companion object {
-        private val token = Regex("""\([^()]*\)|-?"[^"]*"|\S+""")
+        private val token = Regex("""near:"[^"]*"|\([^()]*\)|-?"[^"]*"|\S+""")
 
         /** Takes [text] apart again. What no field stands for stays among the words. A loose OR ties its neighbours together, so such a search stays whole. */
         fun read(text: String): Wanted {
@@ -56,6 +58,7 @@ data class Wanted(
                 part.startsWith("(") && tags.isEmpty() && all("#") -> copy(tags = rest("#"))
                 part.startsWith("(") && any.isEmpty() && names.none { ' ' in it } -> copy(any = names.joinToString(" "))
                 part.length > 2 && part.startsWith("\"") && exact.isEmpty() -> copy(exact = part.trim('"'))
+                part.startsWith("near:\"") && part.endsWith('"') -> copy(near = value.trim('"'))
                 WHO.any { it.second == part } -> copy(who = part)
                 REPLIES.any { it.second == part } -> copy(replies = part)
                 HOLDS.any { it.second == part } -> copy(holds = part)
@@ -106,10 +109,12 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
         val now = wanted
         val text = now.text
         val long = text.length > WORDS_MAX
-        TopBar(app, "Filters") { Pill("Reset", Modifier.padding(end = 8.dp), quiet = true, enabled = text.isNotEmpty()) { wanted = Wanted() } }
+        val reversed = now.since.isNotEmpty() && now.until.isNotEmpty() && now.since >= now.until
+        TopBar(app, "Filters · ${now.activeFilters}") { Pill("Reset", Modifier.padding(end = 8.dp), quiet = true, enabled = text.isNotEmpty()) { wanted = Wanted() } }
         Divider()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Pick(app, "From", WHO, now.who) { wanted = wanted.copy(who = it) }
+            Typed("Near a place", now.near) { wanted = wanted.copy(near = it.replace("\"", "")) }
             Pick(app, "Date posted", WITHIN, now.within) { wanted = wanted.copy(within = it, since = "", until = "") }
             Day(app, "Posted on or after", now.since) { wanted = wanted.copy(since = it, within = "") }
             Day(app, "Posted before", now.until) { wanted = wanted.copy(until = it, within = "") }
@@ -132,8 +137,9 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
             Typed("Minimum reposts", now.minReposts, true, last = true) { wanted = wanted.copy(minReposts = it) }
         }
         Divider()
+        if (reversed) Problem("Choose an end date after the start date.")
         if (long) Label("This search is too long for X. Take something out.", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, 14, colors.danger, align = TextAlign.Center)
-        Pill("Search", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), enabled = text.isNotEmpty() && !long, height = 46.dp, wide = true) { app.back(); done(text) }
+        Pill("Search", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), enabled = text.isNotEmpty() && !long && !reversed, height = 46.dp, wide = true) { app.back(); done(text) }
     }
 
     @Composable

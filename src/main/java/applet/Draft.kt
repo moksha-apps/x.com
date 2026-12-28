@@ -46,6 +46,11 @@ class Piece(text: String = "") {
     val empty get() = text.isBlank() && shots.isEmpty()
 }
 
+internal fun validPoll(choices: List<String>, minutes: Int): Boolean =
+    choices.size in 2..4 && minutes in 5..10_080 && choices.all {
+        it.isNotBlank() && it.codePointCount(0, it.length) <= 25
+    }
+
 @Stable
 class Poll(choices: List<String> = listOf("", ""), minutes: Int = 1_440) {
     val choices = mutableStateListOf<String>().apply { addAll(choices) }
@@ -89,7 +94,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     val open get() = replyTo == null && at == 0L
     val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)
     val ready get() = parts.all { it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" || !shot.placed } && (!it.empty || quote != null && !thread) } &&
-        poll?.let { it.choices.all(String::isNotBlank) && parts[0].text.isNotBlank() } != false
+        poll?.let { validPoll(it.choices, it.minutes) && parts[0].text.isNotBlank() } != false
 
     /** X shows the answered or quoted post, which was only kept by its address. */
     fun fill(post: Post) { if (replyTo?.id == post.id) replyTo = post; if (quote?.id == post.id) quote = post }

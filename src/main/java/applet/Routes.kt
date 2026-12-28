@@ -1,8 +1,6 @@
 package applet
 
 import androidx.compose.ui.geometry.Rect
-import computer.nirvana.moksha.client.ClientFailure
-import computer.nirvana.moksha.runtime.WebsiteSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -58,7 +56,11 @@ fun App.timelines() = open(TimelinesScreen())
 fun App.article(post: Post) = open(ArticleScreen(post))
 fun App.note(id: String) = reveal(Site.note(id), "Community Note")
 /** X asks the reader to link their account to Grok before it answers, so its own button is pressed and the rest stays there. */
-fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
+fun App.explain(post: Post) = ask("Ask Grok about this post?", "Grok can make mistakes. Check its sources before relying on an answer.", "Open Grok") {
+    explainOnX(post)
+}
+
+private fun App.explainOnX(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
     val actions = live?.actions ?: return@reveal
     repeat(12) {
         if (actions.view("showExplain", "grok ${post.id}", JSONObject().put("id", post.id))) return@reveal
@@ -82,7 +84,7 @@ fun App.link(span: Span) = when (span.kind) {
     else -> link(span.to)
 }
 
-fun App.link(address: String) {
+fun App.link(address: String, source: Post? = null) {
     val inside = Site.inside(address)
     val post = inside?.list?.substringAfter("post:", "").orEmpty()
     when {
@@ -92,10 +94,18 @@ fun App.link(address: String) {
         address.endsWith("/i/lists/suggested") -> open(MoreListsScreen())
         COMMUNITY.matches(address) -> community(COMMUNITY.find(address)!!.groupValues[1])
         LISTS.matches(address) -> lists(LISTS.find(address)!!.groupValues[1])
-        address.startsWith("https://") -> {
-            val session = live?.session ?: return
-            scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
+        webAddress(address) -> {
+            when (reading.destination) {
+                Destination.BROWSER -> external(address)
+                Destination.APP -> embedded(address, source)
+                Destination.ASK -> show {
+                    SheetTitle("Open link")
+                    SheetRow("Open in this app", Icons.Globe) { hide(); embedded(address, source) }
+                    SheetRow("Open in browser", Icons.Link) { hide(); external(address) }
+                }
+            }
         }
+        else -> tell("This link is unavailable")
     }
 }
 

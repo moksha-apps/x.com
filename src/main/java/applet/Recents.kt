@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,15 +19,36 @@ class Recents(private val session: Session, private val account: Account) {
         private set
     var people by mutableStateOf<List<Author>>(emptyList())
         private set
+    var saved by mutableStateOf<List<String>>(emptyList())
+        private set
+    private val gate = Mutex()
     private var owner = ""
 
-    suspend fun open() {
+    suspend fun open() = gate.withLock { load() }
+
+    private suspend fun load() {
         val id = account.self?.id ?: return
         if (owner == id) return
         val stored = try { session.get(COLLECTION, ownerKey(id), Json)?.value } catch (_: ClientFailure) { return }
+        if (id != account.self?.id) return
+        saved = stored?.optJSONArray("saved")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
         words = stored?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
         people = stored?.optJSONArray("people").items(Read::author)
         owner = id
+    }
+
+    fun pin(text: String, want: Boolean, report: (String) -> Unit) {
+        account.scope.launch {
+            gate.withLock {
+                load()
+                if (owner.isEmpty()) return@withLock report("Couldn’t read your searches")
+                if (want && text !in saved && saved.size >= MAX) return@withLock report("Remove a saved search before adding another")
+                val next = if (want) listOf(text) + (saved - text) else saved - text
+                if (!write(next)) return@withLock report("Couldn’t update saved searches")
+                saved = next
+                report(if (want) "Search saved on this phone" else "Saved search removed")
+            }
+        }
     }
 
     fun add(text: String) = keep { words = (listOf(text) + words.filter { !it.equals(text, true) }).take(MAX) }
@@ -35,17 +58,27 @@ class Recents(private val session: Session, private val account: Account) {
     fun clear() = keep { words = emptyList(); people = emptyList() }
 
     /** Another account is signed in. */
-    fun forget() { owner = ""; words = emptyList(); people = emptyList() }
+    fun forget() { owner = ""; words = emptyList(); people = emptyList(); saved = emptyList() }
 
     private fun keep(change: () -> Unit) {
         account.scope.launch {
-            open()
-            if (owner.isEmpty()) return@launch
-            change()
-            val value = JSONObject().put("words", JSONArray(words)).put("people", JSONArray(people.map(::record)))
-            // The list on screen is right either way. One that could not be kept is only missing after a restart.
-            try { session.put(COLLECTION, ownerKey(owner), value, session.get(COLLECTION, ownerKey(owner), Json)?.revision, Json) } catch (_: ClientFailure) { }
+            gate.withLock {
+                load()
+                if (owner.isEmpty()) return@withLock
+                change()
+                write(saved)
+            }
         }
+    }
+
+    private suspend fun write(pinned: List<String>): Boolean {
+        val key = ownerKey(owner)
+        val value = JSONObject().put("words", JSONArray(words)).put("people", JSONArray(people.map(::record)))
+            .put("saved", JSONArray(pinned))
+        return try {
+            session.put(COLLECTION, key, value, session.get(COLLECTION, key, Json)?.revision, Json)
+            true
+        } catch (_: ClientFailure) { false }
     }
 
     private companion object { const val COLLECTION = "searches"; const val MAX = 20 }

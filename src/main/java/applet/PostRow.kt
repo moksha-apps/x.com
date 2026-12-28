@@ -182,7 +182,7 @@ fun Body(app: App, live: Live?, entry: Entry, post: Post, from: Place) {
 fun Extras(app: App, live: Live?, post: Post, from: Place, modifier: Modifier, start: Dp, whole: Boolean = false) {
     if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), start)
     post.article?.let { ArticleCard(it, modifier.padding(top = 8.dp)) { app.article(post) } }
-    post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url) } else LinkLine(it, modifier) { app.link(it.url) } }
+    post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url, post) } else LinkLine(it, modifier) { app.link(it.url, post) } }
     post.poll?.let { if (live != null) PollBox(app, live, post, it, from, modifier.padding(top = 8.dp)) }
     post.quote?.let { QuoteCard(app, it, modifier.padding(top = 8.dp)) }
     if (post.quoteGone) Label("This post is unavailable.", modifier.padding(top = 8.dp).fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(12.dp)).padding(12.dp), 15, colors.quiet)
