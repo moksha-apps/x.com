@@ -141,17 +141,32 @@ function event(content: Json) {
 const notices = (response: NetResponse) => `notifications:${variable(response, "timelineType").toLowerCase() || "all"}`;
 
 /** Where each row of a list of notifications stands in time, since X only says from when on they are unread. */
-const standing = new Map<string, Map<string, number>>();
+const standing = new Map<string, { rows: Map<string, bigint>; seen?: bigint }>();
+
+function position(value: unknown) {
+  if (typeof value === "string" && /^\d{1,20}$/.test(value)) return BigInt(value);
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  return undefined;
+}
 
 function unread(data: Json, response: NetResponse) {
   const steps: Json[] = data.viewer_v2?.user_results?.result?.notification_timeline?.timeline?.instructions;
   if (!Array.isArray(steps)) return;
   const key = notices(response);
-  const rows = first(response) ? new Map<string, number>() : standing.get(key) ?? new Map<string, number>();
-  standing.set(key, rows);
-  for (const entry of steps.flatMap(step => step.entries ?? [])) if (!/^cursor-/.test(entry.entry_id)) rows.set(string(entry.entry_id, 200), Number(entry.sort_index));
-  const seen = steps.find(step => step.__typename === "TimelineMarkEntriesUnreadGreaterThanSortIndex")?.sort_index;
-  if (seen) info(key, { unread: [...rows].filter(([, at]) => at > Number(seen)).map(([id]) => id).slice(0, 100) });
+  const previous = first(response) ? undefined : standing.get(key);
+  const rows = previous?.rows ?? new Map<string, bigint>();
+  const mark = steps.find(step => step.__typename === "TimelineMarkEntriesUnreadGreaterThanSortIndex");
+  const seen = mark ? position(mark.sort_index) : previous?.seen;
+  for (const entry of steps.flatMap(step => step.entries ?? [])) {
+    const id = string(entry?.entry_id, 200);
+    const at = position(entry?.sort_index);
+    if (id && !id.startsWith("cursor-") && at !== undefined) rows.set(id, at);
+  }
+  // Keep only the newest hundred keys, the same limit as the applet's unread list.
+  const newest = [...rows].sort(([, a], [, b]) => a > b ? -1 : a < b ? 1 : 0).slice(0, 100);
+  standing.set(key, { rows: new Map(newest), seen });
+  if (standing.size > 8) standing.delete(standing.keys().next().value!);
+  info(key, { unread: seen === undefined ? [] : newest.filter(([, at]) => at > seen).map(([id]) => id) });
 }
 
 /** What happened, who did it, and the post or person it is about. X sends only part of that post, so it is never kept as one. */
@@ -159,7 +174,7 @@ function notice(content: Json) {
   const text = string(content.rich_message?.text, 400);
   if (!text) return null;
   const { from_users: from = [], target_objects: about = [], additional_context: more } = content.template ?? {};
-  const people = from.flatMap((user: Json) => author(user.id_results?.result) ?? []);
+  const people = (Array.isArray(from) ? from : []).flatMap((user: Json) => author(user?.id_results?.result) ?? []);
   const posts = about.flatMap((target: Json) => (target.__typename === "TimelineNotificationTweetRef" ? post(target.id_results?.result, { nested: true }) ?? [] : []));
   const single = about.length === 1 ? posts[0] : null;
   // X counts whole characters, and the applet the halves some of them are made of.
@@ -169,6 +184,7 @@ function notice(content: Json) {
     icon: string(content.icon, 40), text,
     spans: (content.rich_message.entities ?? []).filter((part: Json) => part.format === "Strong").slice(0, 20)
       .map((part: Json) => ({ start: place(part.from_index), end: place(part.to_index), kind: "bold" })),
+    hasVerifiedActor: people.some(person => !!person.verified),
     people: people.slice(0, 8), detail: (single?.text || string(more?.text, 300)).slice(0, 300).replace(/\s*\n\s*/g, "\n"),
     at: Date.parse(content.timestamp_ms) || Number(content.timestamp_ms) || 0,
     to: https(content.url?.url) || (single ? `https://x.com/${single.author.handle}/status/${single.id}`

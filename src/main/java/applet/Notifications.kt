@@ -18,6 +18,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** What others did that concerns the reader, and the posts that mention them. */
@@ -142,6 +143,7 @@ internal fun verifiedBadge(value: String) = value == "blue" || value == "busines
 
 private fun verifiedActivity(row: Entry): Boolean {
     if (verifiedBadge(row.post?.author?.verified.orEmpty())) return true
+    if (row.data?.optBoolean("hasVerifiedActor") == true) return true
     val people = row.data?.optJSONArray("people") ?: return false
     return (0 until people.length()).any { verifiedBadge(people.optJSONObject(it)?.optString("verified").orEmpty()) }
 }
@@ -149,6 +151,7 @@ private fun verifiedActivity(row: Entry): Boolean {
 /** Filter the authors X includes with each group. A group can also contain other people. */
 @Composable
 private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scroll: LazyListState) {
+    val scope = rememberCoroutineScope()
     val listing = live.feeds.follow(Site.notifications.list)
     val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
@@ -156,7 +159,9 @@ private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scrol
         posts(app, live, listing, rows, Site.notifications)
         item("more-verified") {
             when {
-                listing.problem.isNotEmpty() -> Blank("Couldn’t load activity", "Pull down in All to try again.")
+                listing.problem.isNotEmpty() -> Blank("Couldn’t load activity", "Check your connection.", action = "Try again") {
+                    scope.launch { live.reload(Site.notifications) }
+                }
                 listing.loading || !listing.known -> Bones(count = 2)
                 listing.more -> Pill("Check older activity", Modifier.padding(16.dp)) { live.actions.more(listing, Site.notifications) }
                 rows.isEmpty() -> Blank("No verified activity", "No matching authors in these notifications.")

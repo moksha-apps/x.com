@@ -95,7 +95,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ## 9. Alerts
 
-- [ ] ⚠️ Compare All, Verified and Mentions. Check older pages and groups where X omits some authors.
+- [ ] ⚠️ Compare All, Verified and Mentions. Check unread marks, retry, older pages and groups with more than eight actors. X can omit authors.
 - [ ] Collapse optional alerts on this phone, undo and confirm security alerts always remain visible.
 - [ ] Allow alerts on the phone.
 

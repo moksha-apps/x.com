@@ -125,9 +125,9 @@ const anyone = (result: any, by: Author) =>
 export function author(result: any): Author | null {
   const handle = string(result?.core?.screen_name, 20);
   if (!handle || typeof result.rest_id !== "string") return null;
-  const type = result.verification?.verified_type;
+  const type = result.verification?.verified_type ?? result.legacy?.verified_type;
   const verified = type === "Business" ? "business" : type === "Government" ? "government"
-    : result.verification?.is_blue_verified === true ? "blue" : "";
+    : (result.verification?.is_blue_verified ?? result.is_blue_verified) === true ? "blue" : "";
   return {
     id: result.rest_id,
     name: string(result.core.name, 80) || handle,
