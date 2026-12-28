@@ -1,24 +1,21 @@
 package applet
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -125,7 +122,7 @@ internal fun App.unproven(result: Outcome, failed: String, place: Place, title: 
     if (result == Outcome.FAILED) tell(failed) else tell("Not confirmed by X", "Check on X") { reveal(place, title) }
 
 @Composable
-fun Cover(url: String, size: Dp, modifier: Modifier = Modifier) = with(LocalDensity.current) { Picture(url, (size * 2).roundToPx(), modifier.size(size), RoundedCornerShape(size / 4)) }
+fun Cover(url: String, size: Dp, modifier: Modifier = Modifier) = with(LocalDensity.current) { Picture(url, (size * 2).roundToPx(), modifier.size(size), corner(size / 4)) }
 
 /** One List, with what the reader can do about it at once: follow it, or pin one they already have. */
 @Composable
@@ -137,29 +134,23 @@ fun ListRow(app: App, live: Live, data: JSONObject) {
     val own = data.optJSONObject("owner")?.optString("id").orEmpty() == live.account.self?.id
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open List") { app.list(id) }) {
         val faces = remember(data) { data.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
-        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(data.optString("cover"), 48.dp)
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(data.optString("cover"), 46.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-                    if (data.optBoolean("private")) Icon(Icons.Lock, colors.strong, Modifier.padding(start = 4.dp), 15.dp, "Private")
-                    val members = data.optString("members")
-                    if (members.isNotEmpty()) Label(" · $members", size = 15, color = colors.quiet, lines = 1)
+                    Label(name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
+                    if (data.optBoolean("private")) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), 14.dp, "Private")
                 }
+                val handle = data.optJSONObject("owner")?.optString("handle").orEmpty()
+                Label(listOf(if (own) "By you" else if (handle.isEmpty()) "" else "By @$handle", data.optString("members")).filter { it.isNotEmpty() }.joinToString(" · "), size = 13, color = colors.quiet, lines = 1)
                 val followers = data.optString("followers")
-                val owner = data.optJSONObject("owner")
-                if (followers.isNotEmpty()) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (followers.isNotEmpty()) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Faces(faces, 18.dp, Modifier.padding(end = 6.dp))
-                    Label(followers, size = 14, color = colors.quiet, lines = 2)
-                } else if (owner != null) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(owner.optString("avatar"), 18.dp, Modifier.padding(end = 6.dp))
-                    Label("${owner.optString("name")} @${owner.optString("handle")}", size = 14, color = colors.quiet, lines = 1)
+                    Label(followers, size = 13, color = colors.quiet, lines = 1)
                 }
             }
             if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet, size = 20.dp) { app.pinList(id, name, !roll.pinned) }
-            else Box(Modifier.size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { app.followList(id, name, true) }, Alignment.Center) {
-                Box(Modifier.size(22.dp).background(colors.follow, CircleShape), Alignment.Center) { Icon(Icons.Plus, colors.onFollow, size = 15.dp, label = "Follow $name") }
-            }
+            else Pill("Follow", Modifier.padding(start = 10.dp, end = 12.dp).semantics { contentDescription = "Follow $name" }, height = 44.dp, fill = colors.follow, ink = colors.onFollow) { app.followList(id, name, true) }
         }
         Divider()
     }
@@ -256,23 +247,16 @@ class EnlistScreen(private val person: Author) : Screen {
             if (read < 0) read = changes
             if (top && read != changes) { read = changes; live.web.again(place) }
         }
-        TopBar(app, "Add/remove @${person.handle}")
-        Divider()
+        TopBar(app, "@${person.handle} in your lists", close = true)
         val lists = remember(info.value) { info.value?.optJSONArray("lists").items { it } }
         when {
             info.value != null -> LazyColumn(Modifier.fillMaxSize(), scroll, WindowInsets.navigationBars.asPaddingValues()) {
-                item("new") {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { app.open(ListForm(null)) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Plus, colors.link, size = 20.dp)
-                        Label("Create a List", Modifier.padding(start = 12.dp), 16, colors.link)
-                    }
-                    Divider()
-                }
-                if (lists.isEmpty()) item("none") { Blank("You haven’t created any Lists yet", "Create one, and you can put @${person.handle} on it.") }
+                item("new") { Line("New list", glyph = Icons.Plus) { app.open(ListForm(null)) }; Divider() }
+                if (lists.isEmpty()) item("none") { Blank("No lists yet", "Make one, and you can put @${person.handle} on it.", art = Art.BANDS) }
                 items(lists, { it.optString("id") }) { list -> Mine(app, live, list) }
             }
             late -> Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
-            else -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Ring() }
+            else -> Bones(people = 46.dp, square = true)
         }
     }
 
@@ -282,14 +266,14 @@ class EnlistScreen(private val person: Author) : Screen {
         val name = list.optString("name")
         val on = live.rolls.members["$id/${person.id}"] ?: list.optBoolean("member")
         Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { app.enlist(id, name, person, it) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(list.optString("cover"), 48.dp)
+            Cover(list.optString("cover"), 46.dp)
             Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-                    if (list.optBoolean("private")) Icon(Icons.Lock, colors.strong, Modifier.padding(start = 4.dp), 15.dp, "Private")
+                    Label(name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
+                    if (list.optBoolean("private")) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), 14.dp, "Private")
                 }
                 val count = list.optInt("count") + (if (on) 1 else 0) - (if (list.optBoolean("member")) 1 else 0)
-                Label(if (count == 1) "1 member" else "$count members", size = 15, color = colors.quiet)
+                Label((if (count == 1) "1 person" else "$count people") + if (list.optBoolean("private")) " · Private" else "", size = 13, color = colors.quiet)
             }
             Tick(on)
         }

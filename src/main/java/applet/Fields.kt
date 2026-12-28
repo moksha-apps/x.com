@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
@@ -77,6 +80,13 @@ fun SearchBox(empty: Boolean, hint: String, modifier: Modifier = Modifier, sourc
         Box(Modifier.size(42.dp).graphicsLayer { alpha = shown.value; scaleX = .8f + .2f * shown.value; scaleY = scaleX }) { if (!empty) Tap(Icons.Close, "Clear search", tint = colors.quiet, size = 19.dp, action = clear) }
     }
 }
+
+/** Looks like the field of a search, holds the [words] of the last one, and opens the page to type in. */
+@Composable
+fun SearchBox(words: String, modifier: Modifier = Modifier, hint: String = "Search X", clear: () -> Unit = {}, open: () -> Unit) =
+    SearchBox(words.isEmpty(), hint, modifier.clip(corner(22.dp)).clickable(onClickLabel = "Search", role = Role.Button, onClick = open).semantics { contentDescription = words.ifEmpty { hint } }, clear = clear) {
+        if (words.isNotEmpty()) Label(words, Modifier.clearAndSetSemantics { }, 15, lines = 1)
+    }
 
 /** Looks through what is already here as the reader types. */
 @Composable

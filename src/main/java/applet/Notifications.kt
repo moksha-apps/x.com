@@ -2,20 +2,19 @@ package applet
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -26,10 +25,11 @@ import org.json.JSONObject
 class NotificationsScreen : Screen {
     override val key = "notifications"
     private val verifiedScroll = LazyListState()
-    private val sections = listOf(Section("All", Site.notifications, "Nothing to see here — yet", "From likes to reposts and a whole lot more, this is where all the action happens."),
-        Section("Verified", Site.notifications, "No verified activity", scroll = verifiedScroll,
-            draw = { app, live, padding -> VerifiedActivity(app, live, padding, verifiedScroll) }),
-        Section("Mentions", Site.mentions, "Join the conversation", "When someone on X mentions you in a post or reply, you’ll find it here."))
+    private var write: () -> Unit = {}
+    private val sections = listOf(
+        Section("All", Site.notifications, "Quiet so far", "When someone likes, replies or follows, it shows here.", action = "Write a post", art = Art.STILL) { write() },
+        Section("Mentions", Site.mentions, "No mentions yet", "When someone writes your name in a post or reply, it shows here.", art = Art.STILL),
+        Section("Verified", Site.notifications, "", scroll = verifiedScroll, draw = { app, live, padding -> VerifiedActivity(app, live, padding, verifiedScroll) }))
     private val pager = PagerState { sections.size }
     override val place get() = sections[pager.settledPage].place
 
@@ -37,13 +37,10 @@ class NotificationsScreen : Screen {
 
     @Composable
     override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize().nestedScroll(remember(app) { DrawerSwipe(app) })) {
+        write = { app.compose() }
         for (section in sections) Stay(live, section)
         FoldingSections(app, live, pager, sections) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MenuButton(app, live)
-                Box(Modifier.weight(1f), Alignment.Center) { Label("Notifications", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
-                Tap(Icons.Settings, "Notification settings") { app.open(alertSettings()) }
-            }
+            MainBar("Notifications", start = { MenuButton(app, live) }) { Tap(Icons.Settings, "Notification settings") { app.open(alertSettings()) } }
         }
     }
 }
@@ -63,56 +60,77 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
     val icon = data.optString("icon")
     val type = optionalAlerts[icon]
     if (type != null && icon in app.reading.quiet) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("$type · collapsed", Modifier.weight(1f), 14, colors.quiet)
-            Pill("Show again", quiet = true) { app.reduceAlerts(icon, false) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("$type · collapsed", Modifier.weight(1f), 13.5, colors.quiet)
+            Say("Show") { app.reduceAlerts(icon, false) }
         }
         Divider()
         return
     }
     val palette = colors
-    val (glyph, tint) = when (data.optString("icon")) {
+    val (glyph, tint) = when (icon) {
         "heart_icon" -> Icons.HeartFill to palette.like
         "retweet_icon" -> Icons.Repost to palette.repost
-        "person_icon" -> Icons.Person to palette.accent
-        "reply_icon" -> Icons.Reply to palette.accent
-        "recommendation_icon" -> Icons.Spark to palette.accent
-        "list_icon" -> Icons.Lists to palette.accent
-        "milestone_icon" -> Icons.Balloon to palette.accent
-        "security_alert_icon" -> Icons.Lock to palette.danger
-        else -> Icons.BellFill to palette.accent
+        "person_icon" -> Icons.Person to palette.strong
+        "reply_icon" -> Icons.Reply to palette.strong
+        "recommendation_icon" -> Icons.Spark to palette.strong
+        "list_icon" -> Icons.Lists to palette.strong
+        "milestone_icon" -> Icons.Balloon to palette.strong
+        "security_alert_icon" -> Icons.Lock to palette.strong
+        else -> Icons.Bell to palette.strong
     }
-    Column(Modifier.fillMaxWidth().clickable { data.optString("to").let { if (it.isEmpty()) app.reveal(place, "Notifications") else app.link(it) } }) {
-        Row(Modifier.padding(start = 16.dp)) {
-            Icon(glyph, tint, Modifier.padding(top = 16.dp), 28.dp)
-            Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp).weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (person in people) Avatar(person.avatar, 32.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.person(person.handle) }.semantics { contentDescription = person.name }, person.square)
+    val to = data.optString("to")
+    Column(Modifier.fillMaxWidth().clickable {
+        val self = app.live?.account?.self
+        when {
+            icon == "person_icon" && people.size > 1 && self != null -> app.open(NewFollowersScreen(self.handle))
+            icon == "person_icon" && people.size == 1 -> app.person(people[0].handle)
+            to.isEmpty() -> app.reveal(place, "Notifications")
+            else -> app.link(to)
+        }
+    }) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp)) {
+            Icon(glyph, tint, Modifier.padding(top = 18.dp), 20.dp)
+            Column(Modifier.padding(vertical = 13.dp).weight(1f)) {
+                if (people.isNotEmpty()) Row(Modifier.padding(bottom = 7.dp), Arrangement.spacedBy(5.dp)) {
+                    for (person in people.take(FACES)) Avatar(person.avatar, 30.dp, Modifier.clip(if (person.square) corner(4.dp) else CircleShape).clickable(onClickLabel = "Open profile") { app.person(person.handle) }.semantics { contentDescription = person.name }, person.square)
                 }
                 val text = remember(data, palette) {
                     buildAnnotatedString {
-                        append(Read.words(data).styled(palette.link))
+                        // X marks the names in its sentence. They stand out by weight, and the whole row opens the same thing.
+                        val words = Read.words(data)
+                        append(Words(words.text, words.spans.map { Span(it.start, it.end, "bold", "") }).styled(palette.strong))
                         val at = data.optLong("at")
                         if (at > 0) withStyle(SpanStyle(palette.quiet)) { append(" · ${ago(at)}") }
                     }
                 }
-                BasicText(text, Modifier.padding(top = if (people.isEmpty()) 6.dp else 8.dp), style = style(16, palette.text, height = 21f))
+                BasicText(text, style = style(15, palette.text, height = 21f))
                 val detail = data.optString("detail")
-                if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 4.dp), 15, palette.quiet, lines = 4)
+                if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 3.dp), 13.5, palette.quiet, lines = 2, height = 19f)
             }
-            Tap(Icons.More, "Notification options", tint = palette.quiet, size = 18.dp) {
+            Tap(Icons.More, "Notification options", Modifier.padding(top = 5.dp), palette.quiet, 18.dp) {
                 app.show {
-                    SheetTitle("Notification options")
-                    if (type != null) SheetRow("Collapse " + type.lowercase() + " on this phone", Icons.BellFill) {
-                        app.hide()
-                        app.reduceAlerts(icon, true)
+                    SheetTitle("This notification")
+                    if (type != null) SheetRow("See fewer like this", Icons.BellOff, detail = "Folds ${type.lowercase()} into one line on this phone") { app.hide(); app.reduceAlerts(icon, true) }
+                    said(to)?.let { post ->
+                        val mark = remember { app.live?.feeds?.mark(post) }
+                        val quiet = mark?.quieted == true
+                        SheetRow(if (quiet) "Unmute this conversation" else "Mute this conversation", if (quiet) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.quietConversation(post, !quiet, place) }
                     }
-                    SheetRow("Manage on X", Icons.Globe) { app.hide(); app.reveal(place, "Notifications") }
+                    SheetRow("Notification settings", Icons.Settings) { app.hide(); app.open(alertSettings()) }
                 }
             }
         }
         Divider()
     }
+}
+
+private const val FACES = 6
+
+/** The post a notification leads to, of which only the address is known. */
+private fun said(to: String): Post? = Regex("/([A-Za-z0-9_]{1,15})/status/(\\d+)").find(to)?.let { found ->
+    val (handle, id) = found.destructured
+    Read.post(JSONObject().put("id", id).put("author", JSONObject().put("handle", handle)))
 }
 
 internal val optionalAlerts = mapOf(
@@ -126,7 +144,7 @@ internal val optionalAlerts = mapOf(
 internal fun App.reduceAlerts(icon: String, reduce: Boolean) {
     if (icon !in optionalAlerts) return
     reading.set(reduced = if (reduce) reading.quiet + icon else reading.quiet - icon)
-    tell(if (reduce) "Alerts collapsed on this phone" else "Full alerts restored", "Undo") {
+    tell(if (reduce) "You’ll see fewer of these" else "These show in full again", "Undo") {
         reading.set(reduced = if (reduce) reading.quiet - icon else reading.quiet + icon)
     }
 }
@@ -147,16 +165,13 @@ private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scrol
     val listing = live.feeds.follow(Site.notifications.list)
     val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
-        item("about") { Label("Loaded activity with at least one verified account", Modifier.padding(16.dp), 14, colors.quiet) }
         posts(app, live, listing, rows, Site.notifications)
         item("more-verified") {
             when {
-                listing.problem.isNotEmpty() -> Blank("Couldn’t load activity", "Check your connection.", action = "Try again") {
-                    scope.launch { live.reload(Site.notifications) }
-                }
-                listing.loading || !listing.known -> Bones(count = 2)
-                listing.more -> Pill("Check older activity", Modifier.padding(16.dp)) { live.actions.more(listing, Site.notifications) }
-                rows.isEmpty() -> Blank("No verified activity", "No matching authors in these notifications.")
+                listing.problem.isNotEmpty() -> Failed(app, Site.notifications, listing.problem) { scope.launch { live.reload(Site.notifications) } }
+                listing.loading || !listing.known -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)
+                listing.more -> Pill("Check older activity", Modifier.padding(16.dp), quiet = true) { live.actions.more(listing, Site.notifications) }
+                rows.isEmpty() -> Blank("Nothing here yet", "Likes, mentions and replies from verified accounts show here.", art = Art.FLOWER)
             }
         }
     }

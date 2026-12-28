@@ -76,7 +76,7 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
     "list" -> row.data?.let { ListRow(app, live, it) } ?: Unit
     "community" -> row.data?.let { CommunityRow(app, it) } ?: Unit
     "trend" -> row.data?.let { TrendRow(app, it, place) } ?: Unit
-    "story" -> row.data?.let { StoryRow(app, it) } ?: Unit
+    "story" -> row.data?.let { StoryRow(app, it, place == Site.explore && listing.rows.firstOrNull { each -> each.kind == "story" } === row) } ?: Unit
     "event" -> row.data?.let { EventRow(app, it) } ?: Unit
     "notice" -> row.data?.let { NoticeRow(app, it, place) } ?: Unit
     "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit

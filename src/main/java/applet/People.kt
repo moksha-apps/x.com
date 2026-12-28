@@ -82,6 +82,8 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
     // Someone who approves followers gets a request first.
     bond.requested = now && author.locked && !bond.follows
     bond.follows = now && !bond.requested
+}, { result ->
+    if (on && result == Outcome.DONE && live?.feeds?.bond(author)?.follows == true) tell("Following @${author.handle}", "Get alerts") { person(author.handle) }
 }) { next ->
     // The same button is in lists and on the profile. The page the reader is on is tried first.
     for (place in listOf(from, Site.profile(author.handle, list = "posts")).distinct()) {
@@ -115,10 +117,10 @@ fun App.block(author: Author, on: Boolean) {
     else ask("Unblock $name?", if (author.locked) "They can follow, reply to and message you again. They approve their followers, so you would have to ask to follow them." else "They can follow, reply to and message you again.", "Unblock") { go() }
 }
 
-private fun App.change(author: Author, command: String, on: Boolean, word: String, show: (Bond, Boolean) -> Unit, press: suspend Actions.(Boolean) -> Outcome) {
+private fun App.change(author: Author, command: String, on: Boolean, word: String, show: (Bond, Boolean) -> Unit, done: (Outcome) -> Unit = {}, press: suspend Actions.(Boolean) -> Outcome) {
     val live = live ?: return
     val bond = live.feeds.bond(author)
-    live.actions.wish("$command ${author.id}", on, bond::busy, { show(bond, it) }, { live.actions.press(it) }) { result, held ->
+    live.actions.wish("$command ${author.id}", on, bond::busy, { show(bond, it) }, { live.actions.press(it) }, done) { result, held ->
         if (result == Outcome.FAILED) { show(bond, held); tell("Couldn’t $word @${author.handle}") }
         else {
             // X's own button says whether it took. It has none for muting, so the last known state stands.
@@ -158,7 +160,7 @@ internal suspend fun Actions.seen(target: String): Int {
 
 /** Follow, or how the reader already stands to this person. The same everywhere. */
 @Composable
-fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Modifier = Modifier, height: Dp = 32.dp, wide: Boolean = false) {
+fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Modifier = Modifier, height: Dp = 44.dp, wide: Boolean = false) {
     val bond = remember(author.id, live) { live.feeds.bond(author) }
     val word = when {
         bond.blocking -> "Blocked"
@@ -179,26 +181,19 @@ val LocalEnd = staticCompositionLocalOf<(@Composable (Author) -> Unit)?> { null 
 fun PersonRow(app: App, live: Live, person: Person, from: Place) {
     val author = person.author
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author.handle) }) {
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
-            Avatar(author.avatar, 40.dp, Modifier.padding(top = 4.dp), author.square)
-            Column(Modifier.padding(start = 8.dp).weight(1f)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+            Avatar(author.avatar, 44.dp, square = author.square)
+            Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label(author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-                            Seals(author)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("@${author.handle}", Modifier.weight(1f, false), 15, colors.quiet, lines = 1)
-                            if (person.back) FollowsYou(Modifier.padding(start = 6.dp))
-                        }
-                    }
-                    val end = LocalEnd.current
-                    if (end != null) end(author)
-                    else if (author.id != live.account.self?.id) FollowButton(app, live, author, from, Modifier.padding(start = 12.dp))
+                    Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
+                    Seals(author)
                 }
-                if (person.bio.text.isNotEmpty()) Linked(person.brief, 15, 20f, Modifier.padding(top = 2.dp), 2)
+                Label("@${author.handle}" + if (person.back) " · Follows you" else "", size = 13, color = colors.quiet, lines = 1)
+                if (person.bio.text.isNotEmpty()) Linked(person.brief, 13.5, 19f, Modifier.padding(top = 3.dp), 2)
             }
+            val end = LocalEnd.current
+            if (end != null) end(author)
+            else if (author.id != live.account.self?.id) FollowButton(app, live, author, from, Modifier.align(Alignment.CenterVertically))
         }
         Divider()
     }

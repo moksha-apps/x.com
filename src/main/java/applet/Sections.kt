@@ -56,18 +56,24 @@ class Section(val label: String, val place: Place, val empty: String, val detail
     }
 }
 
+/** How a page shows its lists' names: sharing the width, one after another, or as one choice of a few. */
+enum class Tabs { EVEN, WORDS, SEGMENTS }
+
 /** [sections] is asked each time, since the pager counts the tabs as they are now. */
 @Composable
-fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -> List<Section>) {
+fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = Tabs.EVEN, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
-    if (sections().size > 1) WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) } }
+    val choose = { index: Int -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) }; Unit }
+    val names = sections().map { it.label }
+    if (names.size > 1 && tabs == Tabs.SEGMENTS) Segments(names, pager.targetPage.coerceAtMost(names.lastIndex), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), choose)
+    else if (names.size > 1) WordTabs(names, pager, even = tabs == Tabs.EVEN, choose = choose)
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
 
 /** The same under a [bar] that folds away as the reader moves down, while the tabs stay. */
 @Composable
-fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
@@ -75,7 +81,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
-        WordTabs(sections.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
+        WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
     }
 }
 
@@ -161,9 +167,9 @@ suspend fun Live.reload(place: Place): Boolean {
     return listing.run != before
 }
 
-/** Tabs with names, which slide sideways when they do not fit. The mark under them follows the finger between two. */
+/** Tabs with names, which slide sideways when they do not fit. With [even] they share the width when they do. The mark under them follows the finger between two. */
 @Composable
-fun WordTabs(labels: List<String>, pager: PagerState, modifier: Modifier = Modifier, choose: (Int) -> Unit) = BoxWithConstraints(modifier.fillMaxWidth()) {
+fun WordTabs(labels: List<String>, pager: PagerState, modifier: Modifier = Modifier, even: Boolean = false, choose: (Int) -> Unit) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val slide = rememberScrollState()
     val ends = remember(labels) { mutableStateListOf(*Array(labels.size) { 0f to 0f }) }
     val width = constraints.maxWidth
@@ -174,20 +180,23 @@ fun WordTabs(labels: List<String>, pager: PagerState, modifier: Modifier = Modif
         if (to > 0f) slide.animateScrollTo((edge + (from + to - width) / 2).roundToInt().coerceAtLeast(0), Motion.lasting(240))
     }
     val mark = colors.accent
+    val side = if (even) 0.dp else 5.dp
+    val inside = if (even) 8.dp else 11.dp
+    val share = if (even) maxWidth / labels.size else 44.dp
     Column {
-        Row(Modifier.horizontalScroll(slide).padding(horizontal = 5.dp).height(TabsHeight).drawBehind {
+        Row(Modifier.horizontalScroll(slide).padding(horizontal = side).height(TabsHeight).drawBehind {
             val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.lastIndex.toFloat())
             val (from, to) = ends[at.toInt()]
             val (nextFrom, nextTo) = ends[(at.toInt() + 1).coerceAtMost(labels.lastIndex)]
             val part = at - at.toInt()
-            val inset = 11.dp.toPx()
+            val inset = if (even) 0f else inside.toPx()
             val left = from + (nextFrom - from) * part + inset
             drawRect(mark, Offset(left, size.height - 2.dp.toPx()), Size(to + (nextTo - to) * part - inset - left, 2.dp.toPx()))
         }.selectableGroup()) {
             labels.forEachIndexed { index, label ->
                 val chosen = index == current
-                Box(Modifier.fillMaxHeight().widthIn(min = 44.dp).onPlaced { val from = it.positionInParent().x; ends[index] = from to from + it.size.width }
-                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { choose(index) }.semantics { selected = chosen }.padding(horizontal = 11.dp), Alignment.Center) {
+                Box(Modifier.fillMaxHeight().widthIn(min = share).onPlaced { val from = it.positionInParent().x; ends[index] = from to from + it.size.width }
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { choose(index) }.semantics { selected = chosen }.padding(horizontal = inside), Alignment.Center) {
                     // The heavy word keeps its room at all times, so the row does not shift as the choice moves.
                     Label(label, Modifier.alpha(0f).clearAndSetSemantics { }, 14.5, weight = FontWeight.Bold, lines = 1)
                     Label(label, size = 14.5, color = animateColorAsState(if (chosen) colors.accent else colors.quiet, Motion.quick()).value, weight = if (chosen) FontWeight.Bold else FontWeight.Medium, lines = 1)
