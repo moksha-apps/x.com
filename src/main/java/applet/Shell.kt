@@ -171,7 +171,7 @@ private fun SignIn(app: App) = Column(Modifier.fillMaxSize().background(colors.p
     }
 }
 
-/** The site's cover, as flowing warm bands. Parallel so they never cross, and tall enough to bleed under the status bar. */
+/** The site's cover, as flowing warm bands. Parallel so they never cross; clipped so nothing spills past the art onto the words below. */
 @Composable
 private fun Waves(modifier: Modifier) {
     val bands = remember {
@@ -180,12 +180,14 @@ private fun Waves(modifier: Modifier) {
             Color(0xffb23a2c), Color(0xffcf6a30), Color(0xffe8c08f), Color(0xff8a2a20), Color(0xff3a1228),
         )
     }
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
         val w = size.width
         val h = size.height
         val amp = h * 0.05f
         val n = bands.size
-        val step = (h + amp * 2f) / n
+        // Bleed above the top edge (clipped away), but keep the lowest band's wavy foot inside the art so white shows beneath it.
+        val bottom = h * 0.88f
+        val step = (bottom + amp) / n
         val k = 2f * PI.toFloat() * 1.15f / w
         val dx = w / 24f
         fun y(i: Int, x: Float) = -amp + i * step + amp * sin(k * x + 0.6f)
