@@ -85,6 +85,7 @@ class AccessibilityScreen : Screen {
         Sizes(appearance.text, appearance::size)
         Divider()
         Switched("Reduce motion", "Pages, tabs and buttons change without moving.", Motion.calm, appearance::calm)
+        Switched("Image description reminders", "Ask before posting a photo or GIF without a description on this account.", app.reading.remindAlt, app.reading::remind)
         SettingRow("Video autoplay", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
         SettingRow("Moksha Settings", detail = "Browser, debug mode and recordings") { MokshaSettings.show(app.context) }

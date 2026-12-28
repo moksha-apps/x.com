@@ -162,8 +162,8 @@ fun PollBox(app: App, poll: Poll, remove: () -> Unit) {
         poll.choices.forEachIndexed { index, choice ->
             Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).border(1.dp, colors.line, RoundedCornerShape(6.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(choice, if (index < 2) "Choice ${index + 1}" else "Choice ${index + 1} (optional)", Modifier.weight(1f)) { poll.choices[index] = it.take(CHOICE) }
-                    Label("${CHOICE - choice.length}", size = 13, color = colors.quiet)
+                    Field(choice, if (index < 2) "Choice ${index + 1}" else "Choice ${index + 1} (optional)", Modifier.weight(1f)) { poll.choices[index] = it.points(CHOICE) }
+                    Label("${CHOICE - choice.codePointCount(0, choice.length)}", size = 13, color = colors.quiet)
                 }
                 if (index >= 2) Tap(Icons.Close, "Remove choice ${index + 1}", tint = colors.quiet, size = 18.dp) { poll.choices.removeAt(index) }
             }
@@ -182,32 +182,33 @@ fun PollBox(app: App, poll: Poll, remove: () -> Unit) {
     }
 }
 
-private const val CHOICE = 25
-
 private fun span(minutes: Int): String {
     fun part(count: Int, name: String) = if (count == 0) null else if (count == 1) "1 $name" else "$count ${name}s"
     return listOfNotNull(part(minutes / 1_440, "day"), part(minutes / 60 % 24, "hour"), part(minutes % 60, "minute")).joinToString(" ")
 }
 
-/** X's website ends a poll at a quarter of an hour, so the minutes go in quarters. */
+/** The requested length stays in drafts. Confirm the available end time before posting. */
 @Composable
 private fun LengthSheet(poll: Poll, close: () -> Unit) {
     var days by remember { mutableIntStateOf(poll.minutes / 1_440) }
     var hours by remember { mutableIntStateOf(poll.minutes / 60 % 24) }
-    var quarter by remember { mutableIntStateOf(poll.minutes % 60 / 15) }
+    var minute by remember { mutableIntStateOf(poll.minutes % 60) }
     SheetTitle("Set length")
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        for ((name, count) in listOf("Days" to 8, "Hours" to 24, "Min" to 4)) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        for ((name, count) in listOf("Days" to 8, "Hours" to 24, "Min" to 60)) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Label(name, size = 14, color = colors.quiet)
             when (name) {
                 "Days" -> Wheel(name, List(count) { "$it" }, days) { days = it }
                 "Hours" -> Wheel(name, List(count) { "$it" }, hours) { hours = it }
-                else -> Wheel(name, List(count) { "${it * 15}" }, quarter) { quarter = it }
+                else -> Wheel(name, MINUTES, minute) { minute = it }
             }
         }
     }
-    val minutes = days * 1_440 + hours * 60 + quarter * 15
-    Pill("Set", Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth(), enabled = minutes in 15..10_080, height = 48.dp, wide = true) { poll.minutes = minutes; close() }
+    val minutes = days * 1_440 + hours * 60 + minute
+    Label(if (minutes !in 5..10_080) "Choose between 5 minutes and 7 days."
+        else "X uses quarter-hour end times. You can review the time before posting a custom length.",
+        Modifier.padding(horizontal = 24.dp), 14, colors.quiet)
+    Pill("Set", Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth(), enabled = minutes in 5..10_080, height = 48.dp, wide = true) { poll.minutes = minutes; close() }
 }
 
 /** A short list that turns under a finger and stops at one choice, which is the one in the middle. */

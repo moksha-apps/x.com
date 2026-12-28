@@ -250,6 +250,8 @@ interface Send extends Call, Aimed {
   media: string[][];
   /** The choices of a poll. */
   poll: string[];
+  /** Confirmed quarter hour in ms, or zero for the site default. */
+  pollEnd: number;
   /** Who can reply, or nothing when X does not ask. */
   audience: string;
   /** When it is to be sent, in seconds. 0 is now. */
@@ -271,6 +273,10 @@ const sendPost: Command<Send> = (_, args) => {
   const label = (start: string) => all(inside("button")).map(words).find(name => name.startsWith(start)) ?? "";
   const fits = () => {
     const held = fields();
+    if (args.pollEnd) {
+      const remaining = args.pollEnd - Date.now();
+      if (!args.poll.length || remaining < 300_000 || remaining > 604_800_000) return false;
+    }
     return location.pathname + location.search === args.path && about(args)
       && held.length === texts.length && texts.every((text, index) => held[index]!.value === text
         && names(index).join() === media[index]!.join() && tiles(index).every(tile => state(tile) === "ready"))

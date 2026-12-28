@@ -139,10 +139,40 @@ class ComposerScreen(val draft: Draft) : Screen {
     private fun drop(app: App, live: Live) { done = true; live.discard(draft); app.back() }
 
     private fun send(app: App) {
-        if (done || !draft.ready) return
-        done = true
-        app.send(draft)
-        app.back()
+        val live = app.live ?: return
+        val owner = live.account.self?.id ?: return
+        fun current() = !done && app.visits.top === this && app.live === live && live.account.shown &&
+            live.account.self?.id == owner && (draft.owner.isEmpty() || draft.owner == owner) && draft.ready
+        if (!current()) return
+
+        fun submit(end: Long = 0L) {
+            if (!current()) return
+            if (end != 0L && !validEnd(System.currentTimeMillis(), end)) {
+                app.tell("The poll needs a later end time. Review it again.")
+                return
+            }
+            done = true
+            app.send(draft, end)
+            app.back()
+        }
+
+        val poll = draft.poll
+        if (poll != null && poll.minutes != 1_440) {
+            val end = pollEnd(System.currentTimeMillis(), poll.minutes)
+            val time = date("EEEEdMMMyyyyjmm", end)
+            val action = if (draft.replyTo == null) "Post" else "Reply"
+            app.ask("End poll on $time?", "X offers quarter-hour endings. This is the closest available time.", action) { submit(end) }
+            return
+        }
+        val missing = if (app.reading.remindAlt) draft.undescribed() else null
+        if (missing == null) return submit()
+        val action = if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else "Post"
+        app.ask("Missing image description", "A description helps people who can’t see the image.", "$action anyway", "Describe", {
+            if (current() && draft.undescribed() === missing) {
+                shot = missing
+                panel = "alt"
+            }
+        }) { if (panel.isEmpty()) submit() }
     }
 
     @Composable

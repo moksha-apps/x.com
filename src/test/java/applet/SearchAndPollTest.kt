@@ -30,7 +30,39 @@ class SearchAndPollTest {
         assertFalse(place.path.contains("&"))
     }
 
+    @Test fun theConfirmedQuarterHourStaysInsideTheAllowedWindow() {
+        for (seconds in 0 until 900) {
+            val now = 1_800_000_000_000L + seconds * 1000
+            for (minutes in listOf(5, 6, 15, 37, 10_079, 10_080)) {
+                val end = pollEnd(now, minutes)
+                assertTrue(validEnd(now, end))
+                assertTrue(kotlin.math.abs(end - now - minutes * 60_000L) < 900_000L)
+            }
+        }
+        val end = 1_800_000_000_000L
+        assertTrue(validEnd(end - 300_000, end))
+        assertFalse(validEnd(end - 299_999, end))
+        assertFalse(validEnd(end - 604_800_001, end))
+        assertFalse(validEnd(end - 900_000, end + 1))
+    }
+
+    @Test fun remindersFindTheFirstMissingDescriptionAcrossTheThread() {
+        val draft = Draft()
+        val movie = Upload("video", null, "", 1f)
+        val photo = Upload("photo", null, "", 1f)
+        val gif = Upload("gif", null, "", 1f)
+        draft.part.shots.addAll(listOf(movie, photo))
+        draft.parts.add(Piece().also { it.shots.add(gif) })
+        assertSame(photo, draft.undescribed())
+        photo.alt = "Trees"
+        gif.alt = "  "
+        assertSame(gif, draft.undescribed())
+        gif.alt = "A waving hand"
+        assertNull(draft.undescribed())
+    }
+
     @Test fun pollLimitsIncludeBoundaryValuesAndRejectBlankChoices() {
+        assertEquals("🌲".repeat(25), "🌲".repeat(26).points(CHOICE))
         val options = listOf("🌲".repeat(25), "Oak")
         assertTrue(validPoll(options, 5))
         assertTrue(validPoll(options, 10_080))

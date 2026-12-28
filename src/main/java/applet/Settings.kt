@@ -57,7 +57,7 @@ private val tree = listOf(
     Setting("Explore", "/settings/explore", Icons.Search, "trends location"),
     Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
-    Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay debug diagnostics reports") { it.open(AccessibilityScreen()) },
+    Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay alt image description reminders debug diagnostics reports") { it.open(AccessibilityScreen()) },
     Setting("Timeline and links", glyph = Icons.Globe, about = "initial home following for you browser destination source attached post") { app ->
         app.show { ReadingOptions(app) }
     },

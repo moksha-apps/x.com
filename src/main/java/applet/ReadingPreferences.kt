@@ -26,6 +26,8 @@ class ReadingPreferences(context: Context) {
         private set
     var attached by mutableStateOf(true)
         private set
+    var remindAlt by mutableStateOf(false)
+        private set
     var quiet by mutableStateOf(emptySet<String>())
         private set
 
@@ -34,6 +36,7 @@ class ReadingPreferences(context: Context) {
         start = StartFeed.entries.find { it.name == store.getString("$key.start", null) } ?: StartFeed.LAST
         destination = Destination.entries.find { it.name == store.getString("$key.links", null) } ?: Destination.APP
         attached = store.getBoolean("$key.source", true)
+        remindAlt = store.getBoolean("$key.alt", false)
         quiet = store.getStringSet("$key.alerts", null).orEmpty().toSet()
     }
 
@@ -42,7 +45,14 @@ class ReadingPreferences(context: Context) {
         start = StartFeed.LAST
         destination = Destination.APP
         attached = true
+        remindAlt = false
         quiet = emptySet()
+    }
+
+    fun remind(enabled: Boolean) {
+        if (key.isEmpty()) return
+        remindAlt = enabled
+        store.edit().putBoolean("$key.alt", enabled).apply()
     }
 
     fun set(feed: StartFeed = start, links: Destination = destination, source: Boolean = attached, reduced: Set<String> = quiet) {

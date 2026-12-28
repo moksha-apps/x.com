@@ -47,7 +47,7 @@ private fun texts(draft: Draft) = JSONObject().put("texts", JSONArray(draft.part
 suspend fun Live.arrange(draft: Draft) = actions.compose("texts", texts(draft))
 
 /** Call inside [WebPage.at]. X leaves its composer once it has sent. [kept] is whether the draft is stored, with the name of this attempt. */
-private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
+private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>, end: Long): Sent {
     val failed = { reason: String -> Sent(Outcome.FAILED, reason = reason) }
     composer(draft) ?: return failed("X didn’t open its composer")
     if (!arrange(draft)) return failed("X didn’t take the text")
@@ -77,7 +77,10 @@ private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
     val choices = JSONArray(poll?.choices?.map(String::trim).orEmpty())
     if (!actions.compose("poll", JSONObject().put("choices", choices))) return failed("X didn’t take the poll")
     // X starts with a day.
-    if (poll != null && poll.minutes != 1_440 && !pick("poll", "ends", quarter(System.currentTimeMillis() + poll.minutes * 60_000L))) return failed("X didn’t take the poll’s length")
+    if (poll != null && poll.minutes != 1_440) {
+        if (!validEnd(System.currentTimeMillis(), end)) return failed("Review the poll’s end time")
+        if (!pick("poll", "ends", end)) return failed("X didn’t take the poll’s length")
+    }
     val open = draft.open
     if (open && !actions.compose("audience", JSONObject().put("text", draft.audience))) return failed("X didn’t take who can reply")
     if (draft.at > 0) {
@@ -88,7 +91,7 @@ private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
     val attempt = draft.attempt.substringAfter(' ')
     // The page looks at all of this once more just before it presses X's button.
     val args = texts(draft).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
-        .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
+        .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("pollEnd", end).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
     val before = feeds.info("sent")
     val outcome = actions.submit("sendPost", draft.attempt, args) { drafts.remove(draft).await() }
     // X leaves the composer with its answer, so the page is asked what that answer was.
@@ -102,21 +105,29 @@ private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
 private suspend fun Live.pick(what: String, choose: String, at: Long) =
     actions.compose("days", JSONObject().put("text", what)) && actions.compose(choose, JSONObject().put("at", at))
 
-/** X's polls end at a quarter of an hour. */
-private fun quarter(at: Long) = (at + 450_000) / 900_000 * 900_000
+/** The closest quarter hour within the five minute to seven day window. */
+internal fun pollEnd(now: Long, minutes: Int): Long {
+    val quarter = 900_000L
+    val first = (now + 300_000 + quarter - 1) / quarter
+    val last = (now + 604_800_000) / quarter
+    val nearest = (now + minutes * 60_000L + quarter / 2) / quarter
+    return nearest.coerceIn(first, last) * quarter
+}
+
+internal fun validEnd(now: Long, end: Long) = end % 900_000L == 0L && end - now in 300_000L..604_800_000L
 
 /**
  * Sends [draft] once and tells how it ended. The page is taken before this returns, so closing the composer does not
  * move it away first.
  */
-fun App.send(draft: Draft) {
+fun App.send(draft: Draft, end: Long = 0L) {
     val live = live ?: return
     live.dismiss(draft)
     draft.attempt = "send ${UUID.randomUUID()}"
     val kept = live.drafts.keep(draft, Stage.SENDING)
     tell("Sending your post")
     scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        val sent = live.web.at(draft.place) { live.deliver(draft, kept).also { live.web.lost() } } ?: Sent(Outcome.FAILED, reason = "X couldn’t be reached")
+        val sent = live.web.at(draft.place) { live.deliver(draft, kept, end).also { live.web.lost() } } ?: Sent(Outcome.FAILED, reason = "X couldn’t be reached")
         val edit = { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
         when {
             sent.outcome == Outcome.DONE -> {

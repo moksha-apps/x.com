@@ -23,6 +23,7 @@ import java.util.UUID
 const val POST_MAX = 280
 const val THREAD_MAX = 25
 const val SHOTS_MAX = 4
+internal const val CHOICE = 25
 
 /** A picture, GIF or video of a post. X already holds it, and [state] is how it is doing there: "busy", "ready" or "failed". */
 @Stable
@@ -48,7 +49,7 @@ class Piece(text: String = "") {
 
 internal fun validPoll(choices: List<String>, minutes: Int): Boolean =
     choices.size in 2..4 && minutes in 5..10_080 && choices.all {
-        it.isNotBlank() && it.codePointCount(0, it.length) <= 25
+        it.isNotBlank() && it.codePointCount(0, it.length) <= CHOICE
     }
 
 @Stable
@@ -86,6 +87,10 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var cut = false
     /** It could not be stored the last time, which is said once. */
     var failing = false
+
+    fun undescribed() = parts.firstNotNullOfOrNull { part ->
+        part.shots.firstOrNull { it.kind != "video" && it.alt.isBlank() }
+    }
 
     val part get() = parts[active.coerceIn(parts.indices)]
     val thread get() = parts.size > 1
