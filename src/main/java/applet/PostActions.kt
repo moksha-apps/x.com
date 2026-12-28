@@ -26,14 +26,16 @@ fun App.quietConversation(post: Post, on: Boolean, from: Place) {
     change(post, "setConversationMuted", on, from, if (on) "mute this conversation" else "unmute this conversation", { mark.quieted = it }) {
         press(post, "setConversationMuted", JSONObject().put("on", it), from)
     }
-    tell(if (on) "You won’t get notifications about this conversation" else "Conversation unmuted", if (on) "Undo" else null) { quietConversation(post, false, from) }
+    tell(if (on) "You won’t get notifications about this conversation" else "Conversation unmuted", "Undo") { if (mark.quieted == on) quietConversation(post, !on, from) }
 }
 
 fun App.pin(post: Post, on: Boolean, from: Place) {
     val mark = live?.feeds?.mark(post) ?: return
     fun go() = change(post, "setPinned", on, from, if (on) "pin this post" else "unpin this post", { mark.kept = it }, {
         if (on) live?.feeds?.pinned(post)
-        tell(if (on) "Pinned to your profile" else "Unpinned from your profile")
+        tell(if (on) "Pinned to your profile" else "Unpinned from your profile", if (on) "Unpin" else "Pin again") {
+            if (mark.kept == on && "setPinned" !in mark.busy) pin(post, !on, from)
+        }
     }) { press(post, "setPinned", JSONObject().put("on", it), from) }
     if (on) ask("Pin post to profile?", "This will appear at the top of your profile and replace any previously pinned post.", "Pin") { go() }
     else ask("Unpin post from profile?", "This will no longer appear at the top of your profile.", "Unpin") { go() }
@@ -84,6 +86,10 @@ fun App.delete(post: Post, from: Place) =
             else { mark.deleted = false; explain(result, post, "delete this post") }
         }
     }
+
+fun App.history(post: Post) {
+    if (post.edited) reveal(Place(Site.post(post.author.handle, post.id).path + "/history"), "Edit history")
+}
 
 /** Shows X's own page of a post with one row of its menu already chosen, or only the page when that does not work. */
 fun App.website(post: Post, row: String, title: String) {

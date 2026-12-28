@@ -40,11 +40,11 @@ fun Modifier.spot(spot: Spot) = onPlaced { spot.at = it }
 
 /** One picture in a viewer. [ratio] is how much wider than high it is, and [film] says it opens the player. */
 @Immutable
-class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false)
+class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false, val downloadBlocked: Boolean = false)
 
 fun Post.frames() = media.mapIndexed { index, it ->
     Frame(it.image, it.alt.ifEmpty { if (it.type != "photo") "Video" else if (media.size > 1) "Photo ${index + 1} of ${media.size}" else "Photo" },
-        if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1.5f, it.alt, it.type != "photo")
+        if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1.5f, it.alt, it.type != "photo", it.downloadBlocked)
 }
 
 /**
@@ -248,7 +248,17 @@ private fun AltSheet(app: App, alt: String) {
 @Composable
 private fun PictureMenu(app: App, frame: Frame, post: Post?) {
     // Older phones let an app write to the shared pictures only with a permission this app does not ask for.
-    if (!frame.film && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save photo", Icons.Photo) {
+    val original = if (!frame.film && !frame.downloadBlocked && post?.anyone == true && post.author.open && !post.sensitive) originalPhoto(frame.url) else null
+    if (original != null) {
+        SheetRow("Open full resolution", Icons.Globe) { app.hide(); app.link(original) }
+        SheetRow("Copy photo", Icons.Copy) { app.hide(); app.sharePhoto(original, copy = true) }
+        SheetRow("Share photo", Icons.Share) { app.hide(); app.sharePhoto(original, copy = false) }
+    }
+    if (frame.alt.isNotBlank()) {
+        SheetRow("Image description", Icons.Info) { app.show { AltSheet(app, frame.alt) } }
+        SheetRow("Copy description", Icons.Copy) { app.hide(); app.copyWords(frame.alt) }
+    }
+    if (!frame.film && !frame.downloadBlocked && (post == null || original != null) && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save photo", Icons.Photo) {
         app.hide()
         app.scope.launch { if (app.images.keep(frame.url)) app.tell("Photo saved", glyph = Icons.Check) else app.tell("Couldn’t save the photo") }
     }

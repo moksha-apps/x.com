@@ -96,7 +96,7 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
 fun App.mute(author: Author, on: Boolean) {
     fun go() {
         change(author, "setMuted", on, if (on) "mute" else "unmute", { bond, now -> bond.muting = now }) { fromMenu("setMuted", author, it) }
-        tell(if (on) "You muted @${author.handle}" else "You unmuted @${author.handle}", if (on) "Undo" else null) { mute(author, false) }
+        tell(if (on) "You muted @${author.handle}" else "You unmuted @${author.handle}", "Undo") { mute(author, !on) }
     }
     if (!on) go()
     else ask("Mute @${author.handle}", "You won’t see posts from @${author.handle} or get notifications about them. They won’t know they’ve been muted.", "Yes, I’m sure") { go() }

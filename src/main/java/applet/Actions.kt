@@ -58,7 +58,14 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     fun repost(post: Post, from: Place) {
         val mark = feeds.mark(post)
-        toggle(post, "setReposted", "retweet", !mark.reposted, from, "repost") { on ->
+        val wanted = !mark.reposted
+        toggle(post, "setReposted", "retweet", wanted, from, "repost", done = { result ->
+            if (result == Outcome.DONE && mark.reposted == wanted) {
+                tell(if (wanted) "Reposted" else "Repost removed", "Undo") {
+                    if (mark.reposted == wanted && "setReposted" !in mark.busy) repost(post, from)
+                }
+            }
+        }) { on ->
             if (mark.reposted != on) { mark.reposted = on; mark.reposts = (mark.reposts + if (on) 1 else -1).coerceAtLeast(0) }
         }
     }

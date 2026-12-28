@@ -28,6 +28,7 @@ export interface Media {
   width: number;
   height: number;
   alt: string;
+  downloadBlocked?: boolean;
   video?: string;
   ms?: number;
   /** Every size X offers, the smallest first. `size` is the shorter side. */
@@ -61,6 +62,9 @@ export interface Post {
   saved: boolean | null;
   /** When X was asked for it, in ms. */
   asked?: number;
+  /** X may omit these fields. Never infer permission from the post date. */
+  editableUntil?: number;
+  edited?: boolean;
   media: Media[];
   quote?: Post | { gone: true };
   /** `ratio` is how much wider than high its picture is. */
@@ -246,6 +250,7 @@ function media(items: Json[]): Media[] {
       height: number(item.original_info?.height) || 9,
       alt: string(item.ext_alt_text, 1000),
     };
+    if (item.allow_download_status?.allow_download === false || item.is_downloadable === false) base.downloadBlocked = true;
     if (base.type === "photo") return [base];
     const variants = list(item.video_info?.variants)
       .filter(variant => variant.content_type === "video/mp4" && https(variant.url).startsWith("https://video.twimg.com/"))
@@ -375,6 +380,19 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (tweet.grok_analysis_button === true) value.explained = true;
   if (list(outer === tweet ? result?.limited_action_results?.limited_actions : []).some(action => action.limited_action_type === "Reply")) value.noReplies = true;
   if (tweet.conversation_muted === true) value.quieted = true;
+  const edits = tweet.edit_control;
+  if (edits) {
+    const revisions = edits.edit_tweet_ids;
+    if (Array.isArray(revisions) && revisions.length > 1 && revisions.length <= 100 &&
+        revisions.includes(tweet.rest_id) && revisions.some(id => id !== tweet.rest_id) &&
+        revisions.every(id => typeof id === "string" && /^\d{1,20}$/.test(id))) {
+      value.edited = true;
+    }
+    if (edits.is_edit_eligible === true && number(edits.edits_remaining) > 0) {
+      const end = number(edits.editable_until_msecs);
+      if (end > 0 && Number.isSafeInteger(end)) value.editableUntil = end;
+    }
+  }
   const kept = tweet.core?.user_results?.result?.pinned_items?.tweet_ids_str;
   if (Array.isArray(kept) && kept.includes(tweet.rest_id)) value.kept = true;
   const audience = string(details.conversation_control?.policy, 40);

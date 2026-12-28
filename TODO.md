@@ -49,7 +49,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ## 5. Author controls
 
-- [ ] Edit a post.
+- [ ] ⚠️ Check eligible and expired edit windows and edit history on X. Confirm the actual fields and menu text before claiming live support.
 - [ ] Pin a post to your profile.
 - [ ] Change who can reply after posting.
 - [ ] See how a post is doing.
@@ -59,7 +59,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 ## 6. Media and articles
 
 - [ ] Look at photos.
-- [ ] Save or reuse a photo.
+- [ ] ⚠️ Check full resolution, copying and sharing a public photo, a refused download and an expired recipient grant. Verify private post photos have no export controls.
 - [ ] Watch a video.
 - [ ] Open a link and keep the post.
 - [ ] Use a page's options.
@@ -224,7 +224,8 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Verify editing eligibility and duration, analytics, calls, Spaces, account restrictions and consequential actions.
 - [ ] Reconcile length warnings, engagement counts, alert summaries, blocks, group membership and active filter totals.
 - [ ] Define chat-start and group-add destinations, backup restoration, post-label return, link settings naming, sign-out versus removal retention and whole-thread saving.
-- [ ] Check entry points for edit history, reply moderation, snoozing, phone alerts, long-press menus, undoing reposts, affiliates, privacy, removal and conflicting edits.
+- [ ] Check entry points for edit history, reply moderation, snoozing, phone alerts, long-press menus, affiliates, privacy, removal and conflicting edits.
+- [ ] Test repost reversal after confirmation, refused writes and repeated taps. Confirm profile pin changes still require confirmation.
 
 ## Remaining verification
 

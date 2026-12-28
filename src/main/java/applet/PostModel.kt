@@ -57,7 +57,7 @@ class Words(val text: String, val spans: List<Span>) {
 }
 
 @Immutable
-class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>)
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>, val downloadBlocked: Boolean = false)
 
 /** One size of a video. [size] is its shorter side. */
 @Immutable
@@ -98,7 +98,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val quote: Post?, val quoteGone: Boolean, val card: Card?, val poll: Ballot?, val article: Cover?, val translation: Translation?, val replyTo: String, val repostedBy: String,
            val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String,
-           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long) {
+           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long,
+           val edited: Boolean = false, val editableUntil: Long = 0L) {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -216,7 +217,7 @@ object Read {
             liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
-                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }) },
+                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked")) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
                 it.optDouble("ratio", 1.91).toFloat()) },
@@ -227,7 +228,8 @@ object Read {
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
-            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"))
+            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"),
+            edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"))
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),

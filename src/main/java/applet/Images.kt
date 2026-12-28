@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import java.io.File
+import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -33,13 +35,19 @@ class Images(context: Context, private val scope: CoroutineScope) {
     private val memory = object : LruCache<String, ImageBitmap>(32 shl 20) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
+    private val shared = File(context.cacheDir, "photo-exports")
     private val resolver = context.contentResolver
     private val loading = HashMap<String, Deferred<ImageBitmap?>>()
     private val fetching = Semaphore(6)
     private val decoding = Semaphore(2)
 
     init {
-        scope.launch(Dispatchers.IO) { runCatching { HttpResponseCache.install(File(context.cacheDir, "pictures"), 64L shl 20) } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { HttpResponseCache.install(File(context.cacheDir, "pictures"), 64L shl 20) }
+            // The system grants a recipient temporary access. Clean up after an interrupted app process too.
+            val cutoff = System.currentTimeMillis() - SHARE_TIME
+            shared.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
+        }
     }
 
     fun ready(url: String): ImageBitmap? = memory.get(url)
@@ -55,10 +63,29 @@ class Images(context: Context, private val scope: CoroutineScope) {
         return work.await()
     }
 
+    /** The provider can only serve this directory of temporary files. */
+    suspend fun shareFile(url: String): File? = withContext(Dispatchers.IO) {
+        val original = originalPhoto(url) ?: return@withContext null
+        val bytes = fetching.withPermit { fetch(original) } ?: return@withContext null
+        val type = photoType(bytes) ?: return@withContext null
+        ensureActive()
+        check(shared.isDirectory || shared.mkdirs() || shared.isDirectory)
+        val file = File.createTempFile("photo-", ".$type", shared)
+        try {
+            file.writeBytes(bytes)
+            scope.launch(Dispatchers.IO) { delay(SHARE_TIME); file.delete() }
+            file
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+    }
+
     /** Puts the largest size of a picture among the phone's own pictures. */
     suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) {
-        val bytes = fetch(sized(url, Int.MAX_VALUE)) ?: return@withContext false
-        val type = if (bytes.size > 1 && bytes[0] == 0x89.toByte()) "png" else if (bytes.size > 1 && bytes[0] == 'R'.code.toByte()) "webp" else "jpeg"
+        val bytes = fetching.withPermit { fetch(originalPhoto(url) ?: sized(url, Int.MAX_VALUE)) } ?: return@withContext false
+        val type = photoType(bytes) ?: return@withContext false
+        ensureActive()
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "X_${System.currentTimeMillis()}")
             put(MediaStore.Images.Media.MIME_TYPE, "image/$type")
@@ -85,7 +112,10 @@ class Images(context: Context, private val scope: CoroutineScope) {
                 connection.connectTimeout = 8_000
                 connection.readTimeout = 12_000
                 try {
-                    if (connection.responseCode == 200) return connection.inputStream.use { it.readBytes() }
+                    if (connection.responseCode == 200) {
+                        if (connection.contentLengthLong > IMAGE_LIMIT) return null
+                        return connection.inputStream.use { it.pictureBytes(IMAGE_LIMIT) }
+                    }
                     if (connection.responseCode < 500) return null
                 } finally { connection.disconnect() }
             } catch (_: java.io.IOException) { if (attempt == 0) delay(400) }
@@ -152,4 +182,35 @@ private fun DrawScope.fill(image: ImageBitmap, alpha: Float) {
     val seen = IntSize((size.width / scale).roundToInt().coerceAtMost(image.width), (size.height / scale).roundToInt().coerceAtMost(image.height))
     drawImage(image, IntOffset((image.width - seen.width) / 2, (image.height - seen.height) / 2), seen, IntOffset.Zero,
         IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Low)
+}
+
+private const val IMAGE_LIMIT = 16 shl 20
+private const val SHARE_TIME = 60 * 60 * 1000L
+
+/** Count actual bytes, including chunked responses without a content length. */
+internal fun InputStream.pictureBytes(limit: Int): ByteArray? {
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(16_384)
+    while (true) {
+        val size = read(buffer)
+        if (size < 0) return bytes.toByteArray()
+        if (size > limit - bytes.size()) return null
+        bytes.write(buffer, 0, size)
+    }
+}
+
+private fun photoType(bytes: ByteArray): String? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    return bounds.outMimeType?.removePrefix("image/")?.takeIf { it in setOf("jpeg", "webp", "png", "gif") }
+}
+
+private val photo = Regex("""https://pbs\.twimg\.com/media/([a-zA-Z0-9_-]{1,128})(?:\.(jpg|png|webp|jpeg))?(?:\?([^#]*))?""")
+
+/** Keep the media id and known format only, dropping unrelated query parameters. */
+internal fun originalPhoto(url: String): String? {
+    val (id, suffix, query) = photo.matchEntire(url)?.destructured ?: return null
+    val type = query.split("&").firstOrNull { it.startsWith("format=") }?.substringAfter("=") ?: suffix
+    if (type !in setOf("jpg", "jpeg", "png", "webp")) return null
+    return "https://pbs.twimg.com/media/$id?format=$type&name=orig"
 }

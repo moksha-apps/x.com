@@ -2,7 +2,6 @@ package applet
 
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /*

@@ -86,7 +86,7 @@ internal fun App.external(address: String) {
 
 internal fun App.embedded(address: String, source: Post?) {
     val session = live?.session ?: return
-    val attached = source?.takeIf { reading.attached && it.author.open && !it.sensitive }
+    val attached = source?.takeIf { reading.attached && it.anyone && it.author.open && !it.sensitive }
     val title = attached?.let { "@" + it.author.handle }.orEmpty()
     val detail = attached?.text?.points(100).orEmpty()
     scope.launch {

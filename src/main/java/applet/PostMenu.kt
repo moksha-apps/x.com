@@ -22,6 +22,13 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     }
     val lists = @Composable { row("Add/remove from Lists", Icons.Lists) { app.enlist(post.author) } }
     if (post.author.id == live.account.self?.id) {
+        if (post.editableUntil > System.currentTimeMillis()) {
+            row("Edit on X", Icons.Edit) {
+                if (post.editableUntil > System.currentTimeMillis() && live.account.shown && live.account.self?.id == post.author.id)
+                    app.website(post, "Edit post", "Edit post")
+                else app.tell("Check whether X still allows edits")
+            }
+        }
         row(if (mark.kept) "Unpin from profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept, from) }
         row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
         SheetRow("Change who can reply", Icons.Chat) { app.show { AudienceSheet(app, mark.audience) { app.audience(post, it, from) } } }
@@ -50,6 +57,8 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     }
     // X offers this only on the page of the post itself.
     if (from.list.startsWith("post:${post.id}")) row("View hidden replies", Icons.Reply) { app.hiddenReplies(post) }
+    if (post.edited) row("View edit history", Icons.Views) { app.history(post) }
+    row("Copy post link", Icons.Copy) { app.copy(Site.address(Site.post(post.author.handle, post.id))) }
     row("Send via Chat", Icons.Chat) { app.open(NewMessageScreen(Site.address(Site.post(post.author.handle, post.id)))) }
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }
     row("Embed post", Icons.Link) { app.website(post, "Embed post", "Embed post") }

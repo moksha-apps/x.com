@@ -107,6 +107,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             val words = spoken(mark, post)
             if (words.text.isNotEmpty()) Linked(words, 17, 23f, Modifier.fillMaxWidth(), open = app::link)
             Extras(app, live, post, place, Modifier, 12.dp, whole = true)
+            if (post.edited) Pill("Edited · View history", quiet = true) { app.history(post) }
             Row(Modifier.padding(top = 12.dp, bottom = 10.dp)) {
                 Label(moment(post.at), size = 15, color = colors.quiet, lines = 1)
                 if (post.counts.view > 0) {
