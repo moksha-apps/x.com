@@ -1,239 +1,202 @@
 # X tasks
 
-Use the matching sections of the [product specification](SPEC.md) for scope. An unmarked task can still need assessment.
+Match each section to the [product specification](SPEC.md). A checkmark covers the named implementation, host test or observation only. Where a task says the app opens X, the check covers the link or action in the source. Account eligibility and available controls still need live verification.
+
+Use controlled fixtures for changes to posts, accounts, messages and saved data. [Earlier site observations](docs/site.md) describe one browser session.
 
 ## 1. Identity
 
-- [ ] Sign in for the first time.
-- [ ] Add another account.
-- [ ] Hold the avatar or open Settings to switch accounts on X. Confirm the old account stays hidden until the new owner is known.
-- [ ] ⚠️ Move accounts shown by X, restart, undo and reset on this phone. Verify switching on X and define link and alert routing rules.
-- [ ] Remove an account from this phone.
-- [ ] Sign out, and sign in again.
-- [ ] Unlock an account X has locked.
+- [x] ✅ [Account](src/main/java/applet/Account.kt) handles sign-in through X, waits for identity proof and cancels the previous account's work on a switch. The composer and chat display the posting or sending handle.
+- [x] ✅ Holding the avatar or opening Settings leads to [Accounts](src/main/java/applet/Accounts.kt). Switch, add and reconnect open X. Local account order has Undo and reset.
+- [x] ✅ [Page fixtures](src/test/page/accounts.test.mjs) reject ambiguous handles and withdraw choices on proof loss or leaving the switcher. [Order tests](src/test/java/applet/PhoneOrderTest.kt) cover duplicate, missing and new entries.
+- [ ] Decide which account opens incoming links and alerts. Define what sign-out retains and how removing an account from this phone differs. Provide a removal path with a clear description of what it clears.
+- [ ] Verify first sign-in, verification and locked account recovery on X. Add, reorder, restart, undo, reset, switch, sign out and reconnect with test accounts. Check that private timelines, messages, drafts, folders and settings never cross accounts.
 
 ## 2. Home
 
-- [ ] Read and move between timelines.
-- [ ] ⚠️ Tap Following again. Check Latest and Trending over loaded groups, undo, paging, refresh, and the original X order.
-- [ ] Pin a topic or list to Home.
-- [ ] ⚠️ Move pinned timelines on this phone, undo and reset the order. Verify unpinning on X and changes to the available tabs.
-- [ ] ⚠️ Tap For you again. Check local word and hashtag snoozes, expiry after seven days, undo, autoplay and account isolation.
-- [ ] Vote in a poll.
-- [ ] Follow suggested people.
-- [ ] See a sensitive photo or the original language.
+- [x] ✅ [Home](src/main/java/applet/Home.kt) supports swiping between For you, Following and pinned timelines with separate scroll positions. New posts wait behind a button. Undo refresh restores the previous order and place.
+- [x] ✅ [Timeline search](src/main/java/applet/TimelineSearch.kt) searches loaded posts and offers a wider X search. [Manage timelines](src/main/java/applet/Timelines.kt) supports pins for the topics, Lists and Communities X offers. Local tab order has Undo and reset.
+- [x] ✅ Tapping Following again offers X's order, Latest and Trending. Trending ranks loaded groups by engagement. Tapping For you again offers seven-day word and hashtag snoozes. Both changes have Undo. [Host tests](src/test/java/applet/HomeOptionsTest.kt) cover grouping, literal matches and expiry.
+- [x] ✅ [Post rows](src/main/java/applet/PostRow.kt) and [cards](src/main/java/applet/Cards.kt) show pins, reposts, replies, quotes, ads, verification, links, articles, galleries, GIFs, video, sensitive covers, descriptions, supplied translations and original text. Polls show choices, voting, time left and results. Community notes show context.
+- [x] ✅ Find people opens follow suggestions. [Saved Home](src/main/java/applet/SavedHome.kt) limits the encrypted startup preview to eligible public rows among the first 20, for less than a day.
+- [ ] Add a caught-up marker that distinguishes the end of available posts from a pending or failed page.
+- [ ] Verify swipes, tab positions, search, pins, unpinning on X and local reordering after restart. Check sorting and snoozes across paging, refresh, expiry, autoplay and account changes.
+- [ ] Verify suggestions, sensitive media, translations, poll votes and fresh content on a slow connection. See the [startup and refresh cases](#home-timeline).
 
 ## 3. Post actions
 
-- [ ] Like or unlike a post.
-- [ ] Repost.
-- [ ] Undo a repost.
-- [ ] Send a post in Chat.
-- [ ] Copy a link or share outside the applet.
-- [ ] Say you're not interested.
-- [ ] Follow the author from a post.
-- [ ] Mute an account.
-- [ ] Block an account.
-- [ ] Report a post, ad or account.
-- [ ] Put someone on lists.
+- [x] ✅ The [action handler](src/main/java/applet/Actions.kt) updates like and repost counts locally, checks the website state and reports failed or uncertain changes. Confirmed repost changes offer Undo.
+- [x] ✅ [Post options](src/main/java/applet/PostMenu.kt) include quote, copy link, Send via Chat, follow or unfollow, List membership, mute, block and Home recommendation feedback. The share button opens Android sharing. Undo is available for account and conversation mutes and Not interested.
+- [x] ✅ Reports for posts, ads and people and requests for a Community Note continue on X.
+- [ ] Verify likes and unlikes, repeated taps, refusal, count rollback, repost reversal after confirmation, recommendation feedback and mutes. Check the author, List, Chat recipient, shared link and report targets before acting.
 
 ## 4. Reading conversations
 
-- [ ] Open a post and read the replies.
-- [ ] Read a thread.
-- [ ] Reply in place.
-- [ ] See who quoted or reposted.
-- [ ] Read hidden replies.
-- [ ] Ask Grok about a post.
-- [ ] Rate a community note.
+- [x] ✅ [Post detail](src/main/java/applet/PostScreen.kt) shows the focal post, date, supplied views and interaction counts with ancestors and replies. It offers relevant, recent and most-liked order, nested reply expansion and an [inline reply](src/main/java/applet/ReplyBox.kt) with a restricted state.
+- [x] ✅ [Activity](src/main/java/applet/Engagements.kt) opens quotes, reposts and hidden replies. Note ratings open X. [Explain this post](src/main/java/applet/Routes.kt) warns about reliability before opening Grok on X.
+- [ ] Verify long-press access to post activity and participant lists. Check a long thread with missing parents, restricted replies, inline and full-page replies and hidden replies. Compare totals with X and check the note and Grok destinations.
 
 ## 5. Author controls
 
-- [ ] ⚠️ Check eligible and expired edit windows and edit history on X. Confirm the actual fields and menu text before claiming live support.
-- [ ] Pin a post to your profile.
-- [ ] Change who can reply after posting.
-- [ ] See how a post is doing.
-- [ ] Hide a reply, or act on the person.
-- [ ] Delete a post.
+- [x] ✅ [Edit fixtures](src/test/page/post.test.mjs) check explicit eligibility, remaining edits, a deadline and distinct history IDs. The [post menu](src/main/java/applet/PostMenu.kt) checks the owner and deadline again before Edit on X. Edited posts link to history.
+- [x] ✅ [Author actions](src/main/java/applet/PostActions.kt) confirm profile pin, unpin and delete, change who can reply and restore a post after failed deletion. Highlight and analytics open X.
+- [ ] Add author controls for hiding and restoring replies. Viewing hidden replies and dismissing a Home recommendation do not moderate a reply.
+- [ ] Provide posting and editing paths for ad and AI disclosures. Define the return after editing labels.
+- [ ] Display the AI media indicator already read by the [adapter](src/page/post.ts). The [post model](src/main/java/applet/PostModel.kt) currently drops that field.
+- [ ] Confirm X's promotion destination and add an explicit handoff. Check whether analytics shows views, interactions, opens, profile visits, follows and replies, including delayed counts.
+- [ ] Verify eligible and expired edit windows, history, actual menu text, conflicting edits, pin replacement and reversal, reply audience changes and confirmed deletion on disposable posts.
 
 ## 6. Media and articles
 
-- [ ] Look at photos.
-- [ ] ⚠️ Check full resolution, copying and sharing a public photo, a refused download and an expired recipient grant. Verify private post photos have no export controls.
-- [ ] Watch a video.
-- [ ] Open a link and keep the post.
-- [ ] Use a page's options.
-- [ ] Read an article.
+- [x] ✅ The [viewer](src/main/java/applet/Viewer.kt) supports paging, pinch and double-tap zoom, drag to dismiss, position indicators, post actions and alt text. Eligible public post photos offer full resolution, copy and share. Saving to the gallery also requires Android 10 or later.
+- [x] ✅ [Photo tests](src/test/java/applet/PhotoTest.kt) check original image paths and byte limits. Page fixtures keep download restrictions with the relevant photo.
+- [x] ✅ The [player](src/main/java/applet/Player.kt) offers playback, seeking, sound, speed, available quality levels and full screen. The app keeps the playback position in memory when leaving a video.
+- [x] ✅ [Link preferences](src/main/java/applet/ReadingPreferences.kt) can attach a public, non-sensitive source excerpt to a link card. The shared WebView sheet shortens the header on scroll and offers return, share, copy, an external browser and Reader on eligible pages.
+- [x] ✅ [Articles](src/main/java/applet/Article.kt) show the author, date and available reading time. The byline opens the profile. Unsupported blocks can open on X.
+- [ ] Add Follow to the article header for eligible authors.
+- [ ] Add image search with an explicit destination that respects photo restrictions. Offer captions when a video provides a supported track.
+- [ ] Verify the selected photo, controls, copy and share, refused downloads, expired recipient grants and absence of export actions on private post photos. Check autoplay, quality changes and return from full screen.
+- [ ] Verify scroll and pull gestures on linked pages, including return to discussion when opened from a timeline. Check Reader, page actions, failed links and long articles.
 
 ## 7. Composition and drafts
 
-- [ ] Write and send a post.
-- [ ] Mention someone or add a topic.
-- [ ] Post from another account.
-- [ ] Add photos or video.
-- [ ] Add a GIF.
-- [ ] ⚠️ Check five-minute and seven-day poll requests against X. Verify the confirmed quarter-hour ending, expired confirmation and emoji choice lengths.
-- [ ] ⚠️ Reorder picked files and their posts before Attach. Check expiry, dismissal and partial transfers. Uploaded files and GIFs keep their positions on X.
-- [ ] Quote a post.
-- [ ] Reply on a full page.
-- [ ] Add a place, a label or Grok's help.
-- [ ] Schedule a post.
-- [ ] Change a scheduled post.
-- [ ] Leave the composer and keep a draft.
-- [ ] Open or delete drafts.
+- [x] ✅ The [composer](src/main/java/applet/Composer.kt) supports posts, full-page replies, quotes, threads, mention suggestions, reply permissions and scheduling. It marks text above the weighted limit of 280 and limits input to 4,000 UTF-16 units per field.
+- [x] ✅ Pick photos or video, attach a GIF, tag people and add descriptions up to 1,000 code points. Reorder pending files and movable posts before Attach. Uploaded media and GIFs keep their positions.
+- [x] ✅ The [still editor](src/main/java/applet/PhotoEditor.kt) crops and adjusts position and exposure on a preview. Reset selects the original. [Host tests](src/test/java/applet/PhotoEditorTest.kt) cover bounds, reset and ordering around uploaded media.
+- [x] ✅ [Polls](src/main/java/applet/Draft.kt) start with two choices and allow four. Choices must be nonblank and at most 25 code points. Duration is five minutes to seven days. Custom times use quarter-hour confirmation. [Host](src/test/java/applet/SearchAndPollTest.kt) and [page](src/test/page/writing.test.mjs) fixtures cover boundaries, changed choices, expired confirmation and a replaced composer.
+- [x] ✅ [Sending](src/main/java/applet/Sending.kt) requires a local draft before submission and keeps uncertain or partly sent threads for review. [Drafts and scheduled posts](src/main/java/applet/UnsentScreen.kt) support reopening, changing and deleting. Complex website drafts open on X.
+- [ ] Add topic suggestions alongside mentions and make the public or community destination explicit before posting. Provide location, sensitive media and optional Grok assistance. See [author controls](#5-author-controls) for disclosures.
+- [ ] Distinguish duplicate posts from other refusals when X gives reliable evidence. Explain the field limit instead of silently ignoring oversized edits.
+- [ ] Verify posting identity after switching accounts, mention selection, lengths, quotes, thread order, scheduling changes, interrupted sends, draft recovery and deletion. Reconcile uncertain results before another send.
+- [ ] Verify crop and exposure on an uploaded still, preview limits, Reset, tags, video, GIFs, five-minute attachment expiry, dismissal and partial transfer. Check description reminders, Describe, dismissal and posting without a description across accounts and restarts.
+- [ ] Verify both poll duration boundaries against X, including the displayed end time and emoji lengths.
 
 ## 8. Explore and search
 
-- [ ] Browse what's happening.
-- [ ] Tune a trend.
-- [ ] Search X.
-- [ ] Filter results.
-- [ ] ⚠️ Verify saved searches across restart, clearing recent queries, account changes and sharing.
-- [ ] Clear recent searches.
-- [ ] Search one person's posts.
-- [ ] Find people to follow.
+- [x] ✅ [Explore](src/main/java/applet/Explore.kt) includes personalized stories, trends, News and Sports. Stories have Top and Latest results. Trend options and Explore settings open X.
+- [x] ✅ [Search](src/main/java/applet/Search.kt) combines recent and saved queries, clearing, suggestions, direct handles, profile search and sharing. Results include Top, Latest, People, Media and Lists.
+- [x] ✅ [Filters](src/main/java/applet/Filters.kt) build queries for relationships, place, media, words, phrases, exclusions, hashtags, authors, mentions, dates, language, replies and minimum engagement. Host fixtures cover query encoding and reopening searches with place and threshold fields.
+- [ ] Add score or start-time details to sports events when supplied. Confirm where X exposes topic, place, sports and summary preferences.
+- [ ] Verify stories, trend tuning, suggestions, finding people, all result types and active filter totals after edit and reset. Check saved searches across restart, sharing, clearing recents and account changes.
 
 ## 9. Alerts
 
-- [ ] ⚠️ Compare All, Verified and Mentions. Check unread marks, retry, older pages and groups with more than eight actors. X can omit authors.
-- [ ] Collapse optional alerts on this phone, undo and confirm security alerts always remain visible.
-- [ ] Allow alerts on the phone.
+- [x] ✅ The [Alerts screen](src/main/java/applet/Notifications.kt) shows grouped activity, unread marks and source links. The navigation bar shows supplied counts. All and Mentions come from X. Verified filters loaded activity by the actors X supplies.
+- [x] ✅ Local collapse and Undo cover likes, reposts, new followers, recommendations and milestones. Security alerts stay outside that list. Notification settings open X.
+- [x] ✅ [Page fixtures](src/test/page/notifications.test.mjs) cover a verified actor beyond the eight displayed faces and independent unread boundaries. Host tests exclude unknown badges.
+- [ ] Add an explicit phone notification opt-in, permission request and delivery path with account routing. The X settings link alone cannot deliver Android notifications.
+- [ ] Compare all three views, counts, summaries, retry, paging, omitted actors and opening the source. Check collapse and Undo with security alerts present.
 
 ## 10. Chat and calls
 
-- [ ] Unlock chat.
-- [ ] Filter and tidy the inbox.
-- [ ] Delete a chat.
-- [ ] Search chats.
-- [ ] Answer a message request.
-- [ ] ⚠️ Confirm a forwarded text or link reaches the selected conversation and preserves an existing draft.
-- [ ] Make a group.
-- [ ] Send a message.
-- [ ] Send a voice message.
-- [ ] React to, reply to or manage a message.
-- [ ] Delete a message.
-- [ ] Change a chat's settings.
-- [ ] ⚠️ Load older messages in search, show a match in context and return to the same results. Check locked, edited and deleted messages and the fallback to X.
-- [ ] Manage a group.
-- [ ] ⚠️ Check whether X offers voice or video in an eligible chat. Confirm unavailable calls and call history behavior.
+- [x] ✅ [Chat](src/main/java/applet/Chat.kt) leaves passcode setup and unlock on X. The inbox supports All, Unread, Direct and Groups, search, read and unread changes, pins, confirmed deletion and request review. Answering requests and creating groups continue on X.
+- [x] ✅ [Conversations](src/main/java/applet/Conversation.kt) show X's supplied status line on the latest message or an edit. They support text, photos, video, GIFs, reactions, quoted replies, editing, copy, forwarding text and Delete for me. The voice message option opens X. Holding a message opens its actions.
+- [x] ✅ [Search within a chat](src/main/java/applet/ChatSearch.kt) filters loaded text, media, links and posts, and other attachments. It can load older messages and open a result in context.
+- [x] ✅ [Host tests](src/test/java/applet/ChatNavigationTest.kt) cover existing conversation paths, rejected malformed destinations, appending forwarded text to a draft, edited and deleted messages, attachment filters and returning to a message by key.
+- [x] ✅ [Conversation info](src/main/java/applet/ChatInfo.kt) uses mute and screenshot switches supplied by X. Archive, safety number and disappearing messages open X's info page. Calls on X opens the conversation to check availability.
+- [ ] Add message selection and details. Support message pins where X permits them. The current pin controls apply to whole conversations.
+- [ ] Show encryption and receipt status only when X provides evidence for that conversation.
+- [ ] Preserve unsent chat text across process loss, scoped to the verified account. Pending messages and their retry controls currently live in memory. Keep uncertain sends separate from failures.
+- [ ] Identify supported destinations for group membership, adding people, roles, background and blocking. Establish where X exposes call history and voice or video callbacks before offering those actions.
+- [ ] Verify long-press options, locked and unlocked inboxes, direct and group destinations, requests, search, read states, mute, pins and removal. Check older results, return position, forwarding a link into an existing draft and message edits or deletion. Exercise attachments, voice and calls only where X supports them.
 
 ## 11. Profiles
 
-- [ ] Follow someone.
-- [ ] Unfollow someone.
-- [ ] Get alerts for one account.
-- [ ] Look at a blocked account, or unblock it.
-- [ ] Edit your profile.
-- [ ] Open a profile QR code in every theme and scan it from another screen. Check the exact profile link.
-- [ ] See followers and following.
-- [ ] Open My likes from your profile and return. Confirm another profile only shows options for that account.
+- [x] ✅ [Profiles](src/main/java/applet/Profile.kt) show Posts, Replies, Reposts and Media. They distinguish protected, blocked, blocked-by, missing and suspended states. [Connections](src/main/java/applet/Circles.kt) include affiliates when X returns that tab.
+- [x] ✅ [Profile options](src/main/java/applet/ProfileMenu.kt) include account details, Lists, follow controls, mute, block, reporting, sharing and a QR code. My likes and Edit profile appear for the owner. Alerts and repost preferences open the followed account on X.
+- [x] ✅ [Edit profile](src/main/java/applet/EditProfile.kt) covers name, bio, location, website and photos. Birth date opens X. [Host fixtures](src/test/java/applet/ProfileCodeTest.kt) compare generated QR grids for three profile links.
+- [ ] Let the reader share the QR image itself. The current QR screen shares the profile link.
+- [ ] Provide a Highlights view or a verified X destination. Highlighting an individual post does not open a profile's collection.
+- [ ] Verify protected and mutually restricted accounts, follow requests, unfollowing, alerts, disabling reposts, affiliate visibility, follower lists, account details and profile edits. Open My likes and return. Scan the QR code in each theme and check the exact profile link.
 
 ## 12. Lists
 
-- [ ] Make a list.
-- [ ] Find and follow a list.
-- [ ] Pin a list to Home.
-- [ ] Change who is on a list.
-- [ ] Edit or delete a list. Confirm sharing and copying a link stay unavailable for private and unknown visibility.
+- [x] ✅ The [Lists screen](src/main/java/applet/Lists.kt) includes discovery, follow, unfollow, Home pins and membership changes. [List forms](src/main/java/applet/ListForm.kt) support creation, privacy, cover, metadata and confirmed deletion for owned Lists.
+- [x] ✅ The [adapter](src/page/areas/lists.ts) flags explicit public visibility. [List detail](src/main/java/applet/ListScreen.kt) requires that flag for Share and Copy link and shows members and followers.
+- [ ] Verify public and private creation, discovery, follow, pinning, adding and removing members, edits and deletion. Confirm private and unknown visibility never offer link sharing.
 
 ## 13. Communities and Spaces
 
-- [ ] Find a community.
-- [ ] Join a community.
-- [ ] Post in a community.
-- [ ] Leave, pin or share a community.
-- [ ] ⚠️ Check the latest Spaces results and follow a live link on X. Confirm audio and participant roles.
-- [ ] Start a Space.
+- [x] ✅ The [Communities screen](src/main/java/applet/Communities.kt) supports discovery and search. [Community detail](src/main/java/applet/CommunityScreen.kt) offers Top, Latest, Media, About, rules, members, moderators, joining, leaving, pins and sharing. Requests for moderator approval, posting, invitations, notifications and reports continue on X.
+- [x] ✅ [Spaces in the menu](src/main/java/applet/Drawer.kt) opens Latest search results for Spaces. Links can continue on X.
+- [ ] Add a way to distinguish live and planned Spaces and reach hosting where X offers it. Search results alone do not establish a schedule or participant roles.
+- [ ] Verify membership counts across joining, approval and leaving, community search, pinning, posting, sharing and notification changes. Check live links, listening and host, speaker and listener roles on X.
 
 ## 14. Grok and paid tools
 
-- [ ] Ask Grok.
-- [ ] Return to a past chat.
+- [x] ✅ The [Grok tab](src/main/java/applet/App.kt) opens X. The [menu](src/main/java/applet/Drawer.kt) links to Premium, Creator Studio, Business and Ads. Their account and payment steps remain with the site.
+- [ ] Verify suggestions, questions, attachments, conversation history, source counts, copy, regeneration, feedback and usage-limit explanations on X. Identify missing controls or unsupported accounts.
+- [ ] Check that the intended creator metrics, earnings, uploads and plan pages are reachable without completing a purchase.
 
 ## 15. Local saves
 
-- [ ] ⚠️ Save without contacting X, restart and confirm the filled icon and local copy. Check the separate Bookmark on X action on a controlled post.
-- [ ] Verify default folder, folder prompts and the optional Bookmark on X shortcut under Save preferences. Switch accounts to check isolation.
-- [x] ✅ Check thread links with synthetic posts. Keep direct author replies in order and exclude ads, quotes, recommendations, private posts, gaps and ambiguous branches.
-- [x] ✅ Check duplicate handling, proof loss and interrupted progress with synthetic storage operations. Identify when an existing copy needs only a folder change.
-- [ ] ⚠️ In Post options, choose Save posts from this thread. Review a loaded subset, choose or create a folder, stop and reopen Saved. Confirm recovery after restart, account isolation, existing notes and that X bookmarks stay unchanged.
-- [ ] Make a category while saving.
-- [ ] ⚠️ Verify Saved, On X and Likes separately. Check uncategorized posts, notes and sorting across multiple pages.
-- [ ] Make a category in the library.
-- [ ] Rename or recolour a category.
-- [ ] Check long-press dragging between visible folders and the Move up and Move down buttons.
-- [ ] ⚠️ Move all posts between two folders. Check a partial failure and retry with overlapping memberships.
-- [ ] Delete a category.
-- [ ] Change one saved post.
-- [ ] Remove a post from saved.
-- [x] ✅ Check mixed folder memberships with synthetic selections. Only count and undo the posts that changed.
-- [ ] ⚠️ Select up to 100 posts and create a folder. Check Undo after adding or removing a subset, a conflicting change and confirmed removal of disposable copies.
-- [ ] Open a saved post that X no longer has.
-- [ ] Verify local searches with a private note. Confirm the local query stays off X.
-- [ ] ⚠️ Verify importing multiple bookmark pages, duplicates, stopping and resuming. Confirm launch checks are opt-in and never import automatically.
-- [ ] ⚠️ Check HTML, CSV and JSON in the Android picker, with and without private notes. Restore the JSON file twice. Check folders, missing notes, duplicates and a partial file.
-- [ ] Verify library clearing on disposable copies only. Check account isolation and conflicts.
+### Copies, notes and folders
+
+- [x] ✅ [Save](src/main/java/applet/BookmarkActions.kt) writes a local copy first. The [library](src/main/java/applet/Library.kt) stores author, time and link information with an excerpt of up to 3,200 bytes for public authors. It omits video. Bookmark on X is separate and sends no private note.
+- [x] ✅ [Holding Save](src/main/java/applet/PostRow.kt) opens the folder picker. The post menu also opens it. [Save preferences](src/main/java/applet/SavePreferences.kt) offers a default folder, a prompt and an optional X bookmark shortcut. The normal save confirmation uses a [five-second timer](src/main/java/applet/Chrome.kt).
+- [x] ✅ [Folders and note](src/main/java/applet/Folders.kt) supports creating a folder while saving, choosing multiple folders and editing one private note up to 1,000 code points. Longer notes use the local snapshot beyond the service's 280-character field. The app indexes the note for local search.
+- [x] ✅ [Folder management](src/main/java/applet/FoldersScreen.kt) offers six colors, dragging between visible rows and Move up or down. The service rejects duplicate names ignoring case. The menu offers Rename, Move everything and Delete folder. Deleting a folder keeps its posts and notes.
+- [x] ✅ [Saved and likes](src/main/java/applet/HistoryScreen.kt) separates local copies, On X and Likes. Browse All, No folder, named folders and Notes. Search locally and sort loaded copies by save time, post date, stored likes or author. A saved excerpt remains available without a live post.
+- [x] ✅ The [row menu](src/main/java/applet/Shelves.kt) starts selection for up to 100 loaded copies. Add to a new or existing folder or remove membership. Undo targets just the confirmed changes. Removing copies requires separate confirmation. Single-copy removal offers Undo.
+- [x] ✅ [Host tests](src/test/java/applet/LocalChoicesTest.kt) cover whole code points, mixed folder selections, reversing only new memberships and CSV escaping.
+- [ ] Sort across the whole filtered library. Currently each newly loaded page can change the order of earlier results.
+- [ ] Verify save feedback and opening the picker before it closes. Restart and check the filled icon, unavailable posts, default folder, account isolation and separate website action. Confirm a failed X bookmark leaves the local copy and note intact.
+- [ ] Verify edits and searches across 280 and 1,000 code points, legacy notes and local query privacy. Check duplicate names, colors, drag and arrow order, rename, deletion and interrupted moves with overlapping folders. Retry a partial move and compare counts.
+- [ ] Check all three tabs, paging and loaded sort order. Select 100 disposable copies, create a folder, undo mixed changes, introduce a revision conflict and confirm removal.
+
+### Thread selection
+
+- [x] ✅ [Thread review](src/main/java/applet/ThreadReview.kt) starts with the opened post selected. It follows eligible loaded public replies by the same author, stops at gaps or ambiguous branches and allows a folder choice. The selection does not promise a complete thread.
+- [x] ✅ [Thread saves](src/main/java/applet/ThreadSaves.kt) keep an account-specific checkpoint of up to 100 posts within 32 KiB. Saved offers review or discard of the remainder. Existing copies can gain a folder without replacing their notes or changing X bookmarks.
+- [x] ✅ [Synthetic cases](src/test/java/applet/ThreadSaveTest.kt) cover exclusions, missing links, branches, duplicates, proof loss and a failed checkpoint. Page fixtures reject malformed IDs, ads and recommended replies.
+- [ ] Verify Save posts from this thread, a subset, creating a folder, stopping and reopening Saved after restart. Check account changes, existing notes and unchanged X bookmarks.
+
+### Import, export and clearing
+
+- [x] ✅ [Import](src/main/java/applet/BookmarkImport.kt) offers No folder or an existing folder. It pages through X bookmarks, counts new and duplicate items, leaves existing copies and notes untouched and keeps partial copies. Stop and Resume use the current screen's progress. The opt-in launch check offers review of the first page without importing.
+- [x] ✅ [Export](src/main/java/applet/SavedFiles.kt) offers HTML, CSV and JSON through the system picker. Private notes default to off. [JSON restore](src/main/java/applet/Restore.kt) recreates missing folders by name and skips existing or pending items. The picker checks the owner on return.
+- [x] ✅ Clear saved library describes the account's local copies, notes and folders, confirms permanent removal and checks for pending work and a changed revision. X bookmarks stay separate.
+- [ ] Verify paging, duplicate counts, pause, resume, partial failure and opt-in launch checks. After leaving the screen, verify a fresh run skips existing copies.
+- [ ] Verify each export with and without notes, restore twice and interrupt a partial file. Check missing notes, duplicate folders and owner changes. Test library clearing and conflicts only on disposable data.
 
 ## 16. Settings and help
 
-- [x] ✅ Open Moksha Settings while signed out. Check that WebView is selected and GeckoView explains the missing companion.
-- [ ] Check Back, recovery after a connection failure and browser switching with a compatible companion already installed.
-- [x] ✅ Confirm the signed-out screen starts with Moksha theme and offers Classic Light and Classic Dark.
-- [x] ✅ Check the default Dev package for the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses.
-- [x] ✅ Check the welcome heading, saved notes and folder controls in the 1170 × 2748 [Moksha theme previews](README.md) rendered by Android Layoutlib with sample data.
-- [ ] Check that the signed-out Waves cover clears the heading at narrow widths and large text sizes. Verify the pinned sign-in action, theme controls and floating action in each theme.
-- [ ] Select Classic Light and Classic Dark and verify the choice after restart.
-
-- [ ] Find and change a setting.
-- [ ] Change your username.
-- [ ] Protect your posts.
-- [ ] Mute a word.
-- [ ] Unmute or unblock someone.
-- [ ] Take back contacts sent to X.
-- [ ] Free up space.
-- [ ] Report a problem with the applet.
+- [x] ✅ [Settings](src/main/java/applet/Settings.kt) searches names, keywords and descriptions. Its main rows show the account handle, initial timeline, appearance and browser. About shows the app version and opens X, site help or Moksha diagnostics and problem reports.
+- [x] ✅ Account information, password, security and access, archive download, deactivation and sign-out open X pages. Account information is the entry point for username, phone, email and country.
+- [x] ✅ On the emulator, Moksha Settings opened while signed out. It showed WebView selected and explained the missing GeckoView companion. The default appearance was Moksha theme with Classic Light and Classic Dark available.
+- [x] ✅ After a signed Dev update on a Samsung phone, the signed-out start screen showed the Settings and sign-in controls. This observation ends before sign-in.
+- [x] ✅ The Dev APK contained the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses. The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
+- [ ] Expose the bundled licenses in About and provide a verified app update destination. The browser companion update is separate.
+- [ ] Check account labels, identity verification, linked sessions, delegated access, roles and parental controls on X. Add a discoverable route for any supported option missing from Settings.
+- [ ] Verify settings search, changes to current values, Back, recovery from connection failure and browser switching with an already compatible companion. Check problem reporting without sharing private data.
+- [ ] Check the signed-out Waves cover, sign-in and theme controls at narrow widths and large text sizes. Verify the floating action in every theme and restart after each Classic selection.
 
 ## Interaction and library details
 
-- [ ] Roll back rejected changes with an explanation.
-- [ ] Offer Undo for reversible switches, reposts, feed preferences, pins, mutes and saved-item changes.
-- [ ] Keep photo position and post actions available in the viewer.
-- [ ] ⚠️ Check crop, position and exposure against an edited still upload. Verify Reset uses the original, preview limits, tags and 1,000-character descriptions.
-- [ ] Check optional image description reminders across accounts and restarts. Verify Describe, dismissal and posting without descriptions on controlled drafts.
-- [ ] Start polls with two choices, allow more, and validate 25 characters per choice and a duration between five minutes and seven days.
-- [ ] Confirm five seconds of save feedback and open the folder picker before it closes.
-- [ ] Offer a category picker on long press and a menu alternative to bulk-selection gestures.
-- [ ] Preserve local notes if copying a bookmark fails.
-- [ ] ⚠️ Check search and edits across 280 and 1,000 code points. Verify a legacy note and a new extended note after restart.
-- [ ] Offer six category colors and reject duplicate names regardless of case.
-- [ ] Let people choose uncategorized or a dedicated category for imports and opt into checks at launch. Count new and duplicate items, keep partial results and offer stop and resume without changing the site's list.
-- [ ] Export a readable web page, a CSV table or a restorable backup through the system file picker. Let the owner omit notes.
-- [ ] Keep notes off the website.
-- [ ] Distinguish removing category membership from removing a saved item.
-- [ ] Confirm the scope and irreversible loss before clearing the library.
+[Post actions](#3-post-actions), [media](#6-media-and-articles), [composition](#7-composition-and-drafts) and [local saves](#15-local-saves) track their own controls and limits.
+
+- [x] ✅ [The action journal](src/main/java/applet/Journal.kt) records submissions by owner. [Website evidence](src/page/evidence.ts) distinguishes acceptance from refusal. The app can roll back a rejected toggle or ask the reader to check X when the result is uncertain.
+- [ ] Extend Undo to reversible settings, timeline pins, chat pins and individual folder or note edits that lack it. Recheck the owner and current value before reversal. Preserve confirmation for destructive actions.
+- [ ] Verify rejected and stale changes show a useful explanation without undoing a later successful change. Check post actions after moving between photos.
 
 ## Privacy, notifications and device preferences
 
-- [ ] Manage protected posts and videos, photo tags, sensitive labels and display, location removal, account region, blocked lists and muted terms by source, duration and destination.
-- [ ] Control discovery by phone or email, optional contact upload and removal, ad personalization, partner sharing, link history and Grok training.
-- [ ] Configure push and email topics, frequency, sender filters and low-quality suppression.
-- [ ] ⚠️ Restart on Last timeline, For you and Following. Check all three link choices, a public card excerpt, a sensitive post without an excerpt and switching accounts.
-- [ ] Control message and call eligibility, read receipts, call address privacy, download networks, upload quality, chat cache and reset.
-- [ ] Choose Explore places, tailored trends, sport and summaries.
-- [ ] Manage Spaces visibility and schedules, text size, contrast, motion, autoplay, alt reminders, sounds, languages and translation.
-- [ ] Set default category, save prompts and optional website bookmarking.
-- [ ] Account for media, local notes, drafts and website storage independently.
+- [x] ✅ [Mute and block](src/main/java/applet/Muted.kt) lists accounts and muted words. Words show Home and notification scope, sender filter and expiry. Adding, editing and unmuting words continue on X.
+- [x] ✅ Privacy links open X's audience and tagging, post, content, account region, contact and personalization pages. Settings also links to notifications, advanced filters, direct messages, Explore, Sports, Spaces, languages and data usage on X.
+- [x] ✅ [Timeline and links](src/main/java/applet/ReadingPreferences.kt) stores Last timeline, For you or Following, the link destination and the source post switch by account. Link options are In this app, In browser and Ask every time. Image description reminders and reduced alerts are also account-specific.
+- [x] ✅ [Appearance](src/main/java/applet/Appearance.kt) stores theme, text size, reduced motion and autoplay on this phone. Host tests cover first launch and legacy theme choices. [Accessibility](src/main/java/applet/Display.kt) links to X for more options.
+- [ ] Show separate usage for media, local notes, drafts and website storage. Define what freeing space or resetting chat clears before offering either action.
+- [ ] Verify protected posts and videos, photo tagging, sensitivity labels and display, location removal, region, blocked accounts, unblocking and muted terms by source, duration and destination.
+- [ ] Check the X controls for email and phone discovery, uploading and removing contacts, ad personalization, partner sharing, link history and Grok training. Identify missing destinations.
+- [ ] Verify push and email topics, frequency, sender and quality filters, message and call eligibility, read receipts, call address privacy, download networks and upload quality on X.
+- [ ] Check tailored trends, Spaces visibility and schedules, contrast, sounds, languages and translation. Verify text size, motion and autoplay locally.
+- [ ] Restart on each initial timeline. Test all three link choices, public card excerpts, sensitive cards without excerpts and switching accounts.
 
 ## Recovery and decisions
 
-- [ ] Separate slow, empty, unavailable, offline, expired, locked, rate-limited and changed-site states.
-- [ ] Preserve refused or interrupted messages and posts.
-- [ ] Handle vanished content, failed links, Grok limits and partial imports.
-- [ ] Verify editing eligibility and duration, analytics, calls, Spaces, account restrictions and consequential actions.
-- [ ] Reconcile length warnings, engagement counts, alert summaries, blocks, group membership and active filter totals.
-- [ ] Define chat-start and group-add destinations, backup restoration, post-label return, link settings naming, and sign-out versus removal retention.
-- [ ] Check entry points for edit history, reply moderation, snoozing, phone alerts, long-press menus, affiliates, privacy, removal and conflicting edits.
-- [ ] Test repost reversal after confirmation, refused writes and repeated taps. Confirm profile pin changes still require confirmation.
+- [x] ✅ The [page adapter](src/page/network.ts) distinguishes rate limits, changed responses and failures. Screens include loading, empty, retry, unavailable post, sign-in and reconnect states. The [posting path](src/main/java/applet/Sending.kt) preserves local text on refusal or uncertainty.
+- [ ] Distinguish offline, expired session, locked account and changed-site failures where the app still shows a generic retry. Check slow loads and vanished content against controlled responses.
+- [ ] Verify consequential actions with controlled data, including late responses and changes to eligibility. Check whether pending work recovers after an account switch without resending.
 
 ## Remaining verification
 
