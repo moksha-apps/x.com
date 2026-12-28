@@ -181,8 +181,8 @@ private fun Glimpse(post: Post, media: Media, modifier: Modifier) = BoxWithConst
 
 /** What readers added. It opens the note's own page. */
 @Composable
-fun NoteCard(app: App, note: Note, modifier: Modifier) =
-    Column(modifier.fillMaxWidth().boxed(colors.soft).clickable(enabled = note.id.isNotEmpty(), onClickLabel = "Open community note") { app.note(note.id) }.padding(horizontal = 13.dp, vertical = 11.dp)) {
+fun NoteCard(app: App, note: Note, modifier: Modifier, opens: Boolean = true) =
+    Column(modifier.fillMaxWidth().boxed(colors.soft).clickable(enabled = opens && note.id.isNotEmpty(), onClickLabel = "Open community note") { app.note(note) }.padding(horizontal = 13.dp, vertical = 11.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Icon(Icons.Communities, colors.accent, size = 17.dp)
             Label("Readers added context", size = 13.5, color = colors.accent, weight = FontWeight.Bold)

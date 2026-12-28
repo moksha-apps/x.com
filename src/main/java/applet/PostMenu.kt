@@ -80,6 +80,8 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
         row(if (bond.follows) "Unfollow $name" else if (bond.requested) "Take back your follow request" else "Follow $name", if (bond.follows) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, from) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
+    // X hides it from its own menu, where the reader sees what becomes of the reply.
+    if (post.replyTo.isNotEmpty() && post.replyTo.equals(live.account.self?.handle, true)) row("Hide this reply", Icons.Hidden) { app.reveal(Site.post(post.author.handle, post.id), "Hide this reply") }
     row(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.mute(post.author, !bond.muting) }
     row(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(post.author, !bond.blocking) }
     if (!post.ad) {

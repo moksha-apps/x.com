@@ -70,7 +70,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                     else if (middle < 0 && listing.problem.isEmpty()) Bones(count = 3)
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
                     else Blank("This post is gone", "It was deleted, or the account is closed. If you saved it, the text is in Saved.", action = "Look in Saved", art = Art.DUSK, more = {
-                        Pill("Open on X", quiet = true, height = 46.dp) { app.reveal(place, "Post") }
+                        Pill("Back", quiet = true, height = 46.dp) { app.back() }
                     }) { app.open(HistoryScreen()) }
                 }
                 posts(app, live, listing, below, place)

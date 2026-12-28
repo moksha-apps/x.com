@@ -32,14 +32,16 @@ fun App.quietConversation(post: Post, on: Boolean, from: Place) {
 
 fun App.pin(post: Post, on: Boolean, from: Place) {
     val mark = live?.feeds?.mark(post) ?: return
+    val top = visits.top
     fun go() = change(post, "setPinned", on, from, if (on) "pin this post" else "unpin this post", { mark.kept = it }, {
         if (on) live?.feeds?.pinned(post)
+        // The reader sees it at the top of the profile, unless they went on to something else.
+        if (on && visits.top === top) person(post.author.handle)
         tell(if (on) "Pinned to your profile" else "Unpinned from your profile", "Undo") {
             if (mark.kept == on && "setPinned" !in mark.busy) pin(post, !on, from)
         }
     }) { press(post, "setPinned", JSONObject().put("on", it), from) }
-    if (on) ask("Pin this post?", "It goes to the top of your profile, in place of any post pinned there now.", "Pin") { go() }
-    else ask("Unpin this post?", "It goes back to its own place on your profile.", "Unpin") { go() }
+    go()
 }
 
 /** [who] is one of [Audiences]. */
@@ -80,7 +82,10 @@ fun App.delete(post: Post, from: Place) =
         val live = live ?: return@ask
         val mark = live.feeds.mark(post)
         mark.deleted = true
-        if (visits.top.key == "post:${post.id}") back()
+        if (visits.top.key == "post:${post.id}") {
+            back()
+            if (visits.top.key != "profile:${post.author.handle.lowercase()}") person(post.author.handle)
+        }
         live.account.scope.launch {
             val result = live.actions.press(post, "deletePost", JSONObject().put("on", true), from)
             if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Post deleted") }

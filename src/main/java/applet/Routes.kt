@@ -54,11 +54,9 @@ fun App.unsent() = open(UnsentScreen())
 // Feed
 fun App.timelines() = open(TimelinesScreen())
 fun App.article(post: Post) = open(ArticleScreen(post))
-fun App.note(id: String) = reveal(Site.note(id), "Community Note")
+fun App.note(note: Note) = open(NoteScreen(note))
 /** X asks the reader to link their account to Grok before it answers, so its own button is pressed and the rest stays there. */
-fun App.explain(post: Post) = ask("Ask Grok about this post?", "Grok can make mistakes. Check its sources before relying on an answer.", "Open Grok") {
-    explainOnX(post)
-}
+fun App.explain(post: Post) = show { GrokSheet { explainOnX(post) } }
 
 private fun App.explainOnX(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
     val actions = live?.actions ?: return@reveal

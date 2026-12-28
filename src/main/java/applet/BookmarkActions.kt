@@ -122,7 +122,9 @@ class Bookmarks(private val app: App, private val session: Session, private val 
                 else -> "Saved on this phone"
             }
             val post = app.live?.feeds?.post(choice.post.id)
-            if (preferences.offer && choice.seen == null && choice.at == null && choice.local && post != null &&
+            val live = app.live
+            if (choice.seen == null && choice.at == null && post != null && live != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.Bookmark) { app.reviewThread(live, from, post) }
+            else if (preferences.offer && choice.seen == null && choice.at == null && choice.local && post != null &&
                 app.live?.feeds?.mark(post)?.saved == false) {
                 app.tell(label, "Bookmark on X", Icons.Bookmark) { website(post, true, from) }
             } else app.tell(label, "Edit folders and note", Icons.Bookmark) { choose(choice.post, from) }
@@ -131,6 +133,10 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             app.tell("Saved details changed. Review your choices.", "Review") { choose(choice.post, from) }
         } catch (_: ClientFailure) { interrupted(choice, from) }
     }
+
+    /** The open page shows [post] with more of its author's own thread below it. */
+    private fun Live.leads(post: Post, from: Place) = threads?.idle == true && app.visits.top.let { it.key == "post:${post.id}" && it.place == from } &&
+        authorThread(post.id, feeds.follow(from.list).rows, feeds::unavailable).posts.let { it.size > 1 && it.first().id == post.id }
 
     private fun interrupted(choice: Choice, from: Place) =
         app.tell("Local save interrupted", "Review") { choose(choice.post, from) }

@@ -143,7 +143,9 @@ fun App.send(draft: Draft, end: Long = 0L) {
                 if (post != null) draft.replyTo?.let { live.feeds.replied(it, post) }
                 when {
                     draft.at > 0 -> tell("Your post will be sent ${date("EEEdMMMjmm", draft.at)}", "View scheduled") { open(UnsentScreen(1)) }
-                    post != null -> tell("Your post was sent", "View post") { post(post) }
+                    // The reply already stands under the post it answers.
+                    post != null && visits.top.key == "post:${draft.replyTo?.id}" -> tell("Reply sent", glyph = Icons.Check)
+                    post != null -> tell(if (draft.replyTo != null) "Reply sent" else "Your post was sent", "View post") { post(post) }
                     else -> tell("Your post was sent")
                 }
             }

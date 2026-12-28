@@ -174,10 +174,11 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** The reader's own new [reply] stands first under the post it answers, until the website reads that page again. */
     fun replied(post: Post, reply: Post) {
+        mark(post).replies++
         for (order in Order.entries) {
             val listing = listings[Site.post(post.author.handle, post.id, order).list] ?: continue
             val at = listing.rows.indexOfFirst { it.post?.id == post.id } + 1
-            if (at > 0) listing.rows = join(listing.rows.take(at) + Entry("own-${reply.id}", "post", reply, false, false, ""), listing.rows.drop(at))
+            if (at > 0) listing.rows = join(listing.rows.take(at) + Entry(OWN + reply.id, "post", reply, false, false, ""), listing.rows.drop(at))
         }
     }
 

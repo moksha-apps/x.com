@@ -101,7 +101,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
                         val words = Read.words(data)
                         append(Words(words.text, words.spans.map { Span(it.start, it.end, "bold", "") }).styled(palette.strong))
                         val at = data.optLong("at")
-                        if (at > 0) withStyle(SpanStyle(palette.quiet)) { append(" · ${ago(at)}") }
+                        if (at > 0) withStyle(SpanStyle(palette.quiet)) { append(" ·\u00a0${ago(at)}") }
                     }
                 }
                 BasicText(text, style = style(15, palette.text, height = 21f))

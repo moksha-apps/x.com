@@ -24,6 +24,9 @@ internal val Edge = 16.dp
 internal val Face = 40.dp
 private val Indent = 52.dp
 
+/** What the key of a reply starts with that the reader just sent. It stands out until X reads the page again. */
+internal const val OWN = "own-"
+
 /** The lists that leave out people the reader muted or blocked. */
 private val Hiding = setOf("home", "post")
 
@@ -38,7 +41,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     if (mark.deleted || from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
     AnimatedContent(mark.hidden, transitionSpec = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "hidden") { hidden ->
         if (hidden) return@AnimatedContent Dismissed(app, post, from)
-        RowFrame(entry, edge, Modifier.combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
+        RowFrame(entry, edge, Modifier.then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
             Reason(app, post, pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:"))
             Byline(app, post) { app.options(post, from) }
             Column(Modifier.padding(start = start)) {
@@ -249,7 +252,7 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val quiet = colors.quiet
     Buttons(modifier) {
-        Act(Icons.Reply, "Reply", post.counts.reply, quiet) { app.reply(post) }
+        Act(Icons.Reply, "Reply", mark.replies, quiet) { app.reply(post) }
         Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, on = mark.reposted, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
         Heart(mark) { live.actions.like(post, from) }
         if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, quiet) { app.explain(post) }

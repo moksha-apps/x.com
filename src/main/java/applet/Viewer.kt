@@ -221,7 +221,7 @@ fun Credits(app: App, live: Live, post: Post, from: Place, modifier: Modifier = 
         }
         if (post.text.isNotEmpty()) Linked(post.words, 15, 20f, Modifier.padding(top = 6.dp).clickable(onClickLabel = "Open post") { app.post(post) }, 2)
         Buttons {
-            Act(Icons.Reply, "Reply", post.counts.reply, colors.text, size = 21.dp) { app.reply(post) }
+            Act(Icons.Reply, "Reply", mark.replies, colors.text, size = 21.dp) { app.reply(post) }
             Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.text, size = 21.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
             Heart(mark, size = 21.dp, rest = colors.text) { live.actions.like(post, from) }
             Save(app, live, post, mark, from, size = 21.dp, rest = colors.text)

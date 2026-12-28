@@ -126,6 +126,7 @@ class Mark {
     var saves by mutableStateOf(0L)
     var reposted by mutableStateOf(false)
     var reposts by mutableStateOf(0L)
+    var replies by mutableStateOf(0L)
     /** Counts likes made here, so the burst plays for a tap and never while scrolling. */
     var burst by mutableStateOf(0)
     var busy by mutableStateOf(emptySet<String>())
@@ -186,6 +187,7 @@ class Mark {
     fun take(post: Post) {
         if (busy.isNotEmpty()) held = post
         fun free(command: String) = command !in busy && newer(command, post)
+        replies = post.counts.reply
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
         if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
