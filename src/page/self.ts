@@ -7,6 +7,7 @@ const profile = { name: "", avatar: "", following: -1, followers: -1 };
 const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
 let last = "";
+let privacy: { owner: string; protectedPosts: boolean } | undefined;
 
 const count = (value: unknown, held = 0) => (typeof value === "number" && value >= 0 ? value : held);
 
@@ -21,7 +22,8 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   const boot = page.document.defaultView as (Window & { __INITIAL_DATA__?: { viewerFollowingCount?: unknown } }) | null;
   const following = boot?.__INITIAL_DATA__?.viewerFollowingCount;
   if (profile.following < 0 && typeof following === "number") profile.following = following;
-  const value = { ...current, ...profile, ...badges };
+  if (privacy?.owner !== current.id) privacy = undefined;
+  const value = { ...current, ...profile, ...badges, protectedPosts: privacy?.protectedPosts };
   const encoded = JSON.stringify(value);
   if (encoded === last) return;
   last = encoded;
@@ -33,6 +35,7 @@ export function setSelf(result: any) {
   if (!result || !page) return;
   const current = viewer(page.document);
   if (!current || result.rest_id !== current.id) return;
+  if (typeof result.privacy?.protected === "boolean") privacy = { owner: current.id, protectedPosts: result.privacy.protected };
   profile.name = String(result.core?.name ?? "").slice(0, 80);
   profile.avatar = String(result.avatar?.image_url || profile.avatar);
   profile.following = count(result.relationship_counts?.following, profile.following);

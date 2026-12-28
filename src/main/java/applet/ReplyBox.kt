@@ -62,7 +62,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             val accent = colors.accent
             val over = colors.danger.copy(alpha = .25f)
             val paint = remember(accent, over) { Paint(accent, over) }
-            BasicTextField(part.field, { if (it.text.length <= 4_000) part.field = it }, Modifier.weight(1f).padding(start = 10.dp).onFocusChanged { focused = it.isFocused }
+            BasicTextField(part.field, part::edit, Modifier.weight(1f).padding(start = 10.dp).onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = "Post your reply" }, enabled = !post.noReplies, textStyle = style(16, colors.text), maxLines = 6, cursorBrush = SolidColor(accent),
                 visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
                 Box(Modifier.padding(vertical = 12.dp), Alignment.CenterStart) {
@@ -72,6 +72,8 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             }
             if (!wide && !post.noReplies) Tools(full)
         }
+        FieldLimit(part)
+        if (wide) Label(draft.destination(live.account.self), Modifier.padding(horizontal = 16.dp), 14, colors.quiet)
         if (wide) Row(Modifier.fillMaxWidth().height(48.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Tools(full)
             Spacer(Modifier.weight(1f))

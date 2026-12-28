@@ -21,6 +21,7 @@ import java.util.UUID
 
 /** What X allows in one post, in its own way of counting. */
 const val POST_MAX = 280
+internal const val FIELD_MAX = 4_000
 const val THREAD_MAX = 25
 const val SHOTS_MAX = 4
 internal const val CHOICE = 25
@@ -43,6 +44,14 @@ class Upload(kind: String, val picture: ImageBitmap?, val url: String, val ratio
 @Stable
 class Piece(text: String = "") {
     var field by mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    var tooLong by mutableStateOf(false)
+        private set
+
+    fun edit(next: TextFieldValue) {
+        if (next.text != text) tooLong = next.text.length > FIELD_MAX
+        if (next.text.length <= FIELD_MAX || next.text.length <= text.length) field = next
+    }
+
     val shots = mutableStateListOf<Upload>()
     val tagged = mutableStateListOf<Author>()
     internal fun shift(shot: Upload, by: Int) {
@@ -64,6 +73,20 @@ internal fun validPoll(choices: List<String>, minutes: Int): Boolean =
 class Poll(choices: List<String> = listOf("", ""), minutes: Int = 1_440) {
     val choices = mutableStateListOf<String>().apply { addAll(choices) }
     var minutes by mutableIntStateOf(minutes)
+}
+
+internal val Draft.community: String
+    get() = replyTo?.contextOf?.takeIf { it.length in 1..20 && it.all { digit -> digit in '0'..'9' } }.orEmpty()
+
+internal fun Draft.destination(self: Self?): String {
+    val audience = when {
+        community.isNotEmpty() -> "Community · " + replyTo?.context.orEmpty().ifBlank { community }
+        replyTo?.bare == true -> "Checking reply destination"
+        self?.protectedPosts == true -> "Protected posts"
+        self?.protectedPosts == false -> "Public"
+        else -> "Your profile · Account privacy applies"
+    }
+    return "Posting as @${self?.handle.orEmpty()} · $audience"
 }
 
 /** How far a draft has come. An [UNSURE] one may be on X already, so it is never sent again without the reader. */
@@ -118,7 +141,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** X asks who can reply only for a new post that goes out now. */
     val open get() = replyTo == null && at == 0L
     val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)
-    val ready get() = parts.all { it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" || !shot.placed } && (!it.empty || quote != null && !thread) } &&
+    val ready get() = parts.all { !it.tooLong && it.text.length <= FIELD_MAX && it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" || !shot.placed } && (!it.empty || quote != null && !thread) } &&
         poll?.let { validPoll(it.choices, it.minutes) && parts[0].text.isNotBlank() } != false
 
     /** X shows the answered or quoted post, which was only kept by its address. */
@@ -154,6 +177,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             if (!post.author.open) return address(post.id, post.at, post.author.handle)
             val text = post.text.bytes(4_000)
             return JSONObject().put("id", post.id).put("author", record(post.author)).put("at", post.at).put("text", text)
+                .put("contextOf", post.contextOf).put("context", post.context)
                 .put("spans", JSONArray(post.words.spans.filter { it.end <= text.length }.map { JSONObject().put("start", it.start).put("end", it.end).put("kind", it.kind).put("to", it.to) }))
                 .put("media", JSONArray(post.media.take(1).map { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt.bytes(1_000)) }))
         }

@@ -246,6 +246,7 @@ interface Send extends Call, Aimed {
   /** The address of the composer this draft was put into. */
   path: string;
   texts: string[];
+  community: string;
   /** X's names for the pictures of each post, in their order. */
   media: string[][];
   /** The choices of a poll. */
@@ -264,7 +265,7 @@ interface Send extends Call, Aimed {
  * What X has taken of the last thing that was sent. X sends a thread one post at a time, each as a reply to the one
  * before, so these are always its first posts. X leaves its composer with its answer, so this is asked for afterwards.
  */
-let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: false };
+let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: false, refusal: 0 };
 const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 const sendPost: Command<Send> = (_, args) => {
@@ -277,7 +278,8 @@ const sendPost: Command<Send> = (_, args) => {
       const remaining = args.pollEnd - Date.now();
       if (!args.poll.length || remaining < 300_000 || remaining > 604_800_000) return false;
     }
-    return location.pathname + location.search === args.path && about(args)
+    return location.pathname + location.search === args.path && about(args) && destination(args)
+      && texts.every(text => text.length <= 4_000)
       && held.length === texts.length && texts.every((text, index) => held[index]!.value === text
         && names(index).join() === media[index]!.join() && tiles(index).every(tile => state(tile) === "ready"))
       && choices().join("\n") === args.poll.join("\n")
@@ -291,14 +293,18 @@ const sendPost: Command<Send> = (_, args) => {
     steps: [{ op: "click", target: { css: inside("button"), text: send, exact: true }, timeoutMs: 6_000 }],
     guard: (element: Element | null) => {
       if (!element || !fits()) return false;
-      sent = { token, ids: [], posts: [], whole: false };
+      sent = { token, ids: [], posts: [], whole: false, refusal: 0 };
       begin({
         ...pick(args),
         by: at === 0 ? "/CreateTweet" : args.scheduled ? "/scheduleTweetUpdateMutation" : "/scheduleTweetCreateMutation",
         names: asked => at > 0
           ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
-          : plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
+          : typeof asked.tweet_text === "string" && plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
             && (!quote || sent.ids.length > 0 || String(asked.attachment_url).endsWith(`/status/${quote}`)),
+        refused: errors => {
+          if (sent.token !== token || sent.ids.length) return;
+          sent.refusal = errors.every(error => (error as Json | null)?.code === 187) ? 2 : 1;
+        },
         proof: data => {
           const id = args.scheduled && data?.scheduledtweet_put === "Done" ? args.scheduled
             : string(at > 0 ? data?.scheduledtweet_v2_insert?.rest_id : data?.create_tweet?.tweet_results?.rest_id, 20);
@@ -388,6 +394,13 @@ const offered = (options: Element[]) => options.flatMap(option => {
 const form = () => document.querySelector(`${DIALOG} form`);
 const shows = () => (new URLSearchParams(location.search).has("in_reply_to") ? form() : document.querySelector(`${DIALOG} article`) ?? form());
 
+/** A reply inherits its target. Never switch to a different community selected on the site. */
+function destination({ community = "", reply }: Send): boolean {
+  if (community && (!reply || !/^\d{1,20}$/.test(community))) return false;
+  const selected = source(form(), props => props.communityId);
+  return selected === null || selected === community;
+}
+
 /** X's composer will answer and quote just these posts, and shows the reader's choice. Two posts can have the same author, so X's own numbers count. */
 function about({ reply, quote, handle }: Aimed): boolean {
   const aims = (name: string) => source(form(), props => string(props[name], 20) || null) ?? "";
@@ -429,7 +442,7 @@ function look(page: PageRuntime) {
   const people = document.querySelector<HTMLInputElement>(PEOPLE);
   if (people) return info("tagging", { words: people.value, people: offered(all(`${DIALOG} [role="option"]`)) });
   const list = document.querySelector('[role="listbox"][aria-label="People"]');
-  const asked = fields().find(field => /^[@#]/.test(field.value))?.value;
+  const asked = fields().find(field => /^@\w{1,15}$/.test(field.value))?.value;
   if (list && asked) info(`mention:${asked}`, { people: offered(all('[role="option"]', list)) });
 }
 
@@ -468,6 +481,8 @@ export const writing: Area = {
   views: {
     compose: (_, name) => Number(done.has(name)),
     kept: (_, token) => Number(kept === token),
+    /** 1 for rejection, 2 for a duplicate, 0 when no single refusal is proven. */
+    postRefusal: (_, token) => sent.token === token ? sent.refusal : 0,
     /** How many posts of a thread X has taken, and one more when that was all of it. */
     sent: (_, token) => (sent.token === token ? sent.ids.length + Number(sent.whole) : 0),
   },

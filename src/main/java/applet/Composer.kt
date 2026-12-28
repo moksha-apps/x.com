@@ -166,12 +166,17 @@ class ComposerScreen(val draft: Draft) : Screen {
     private fun send(app: App) {
         val live = app.live ?: return
         val owner = live.account.self?.id ?: return
+        val destination = draft.destination(live.account.self)
         fun current() = !done && app.visits.top === this && app.live === live && live.account.shown &&
             live.account.self?.id == owner && (draft.owner.isEmpty() || draft.owner == owner) && draft.ready
         if (!current()) return
 
         fun submit(end: Long = 0L) {
             if (!current()) return
+            if (draft.destination(live.account.self) != destination) {
+                app.tell("Review the new audience before posting.")
+                return
+            }
             if (end != 0L && !validEnd(System.currentTimeMillis(), end)) {
                 app.tell("The poll needs a later end time. Review it again.")
                 return
@@ -215,9 +220,22 @@ class ComposerScreen(val draft: Draft) : Screen {
                 attachPicked(app, live)
             } else Pill(if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post", fill = colors.action, ink = colors.onAction, enabled = draft.ready, height = 36.dp) { focus.clearFocus(); send(app) }
         }
-        Label("Posting as @" + self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), 14, colors.quiet)
-        val word = draft.part.word()
+        Label(draft.destination(self), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), 14, colors.quiet)
+        val current = draft.part
+        val field = current.field
+        val word = if (live.account.shown && !current.tooLong) current.word() else ""
         val people = offers(live, word)
+        val topics = if (word.startsWith("#")) {
+            val rows = live.feeds.follow(Site.forYou.list).rows
+            remember(rows, word) {
+                topicSuggestions(word, rows.asSequence().take(100).mapNotNull { it.post }
+                    .filter { it.anyone && it.author.open && !it.ad && !it.sensitive && !live.feeds.unavailable(it.id) }
+                    .flatMap { it.words.spans })
+            }
+        } else emptyList()
+        fun select(value: String) {
+            if (app.live === live && live.account.shown && current === draft.part && current.field == field) current.complete(word, value)
+        }
         val scroll = rememberScrollState()
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             if (draft.at > 0) Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Change the time") { focus.clearFocus(); panel = "time" }.padding(start = 56.dp, end = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -236,11 +254,14 @@ class ComposerScreen(val draft: Draft) : Screen {
             draft.quote?.let { QuoteCard(app, it, Modifier.padding(start = 56.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) }
             Spacer(Modifier.fillMaxWidth().height(48.dp))
         }
-        // People take the place of the tools while a name is typed.
-        if (people.isNotEmpty()) {
+        if (people.isNotEmpty() || topics.isNotEmpty()) {
             Divider()
-            LazyColumn(Modifier.heightIn(max = 256.dp)) {
-                items(people, { it.handle }) { author -> PersonLine(author) { draft.part.complete("@${author.handle} ") } }
+            LazyColumn(Modifier.heightIn(max = 192.dp)) {
+                items(people, { it.handle }) { author -> PersonLine(author) { select("@${author.handle}") } }
+                items(topics, { it }) { topic ->
+                    Label(topic, Modifier.fillMaxWidth().clickable(role = Role.Button) { select(topic) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp), 16, colors.link)
+                }
             }
         } else Tools(app, live)
     }
@@ -248,17 +269,18 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** X offers people for a name that is typed into its own field. */
     @Composable
     private fun offers(live: Live, word: String): List<Author> {
-        var shown by remember { mutableStateOf(emptyList<Author>()) }
-        val name = word.drop(1)
-        val info = remember(word) { if (word.startsWith("@") && name.isNotEmpty()) live.feeds.info("mention:$word") else null }
-        DisposableEffect(word) { onDispose { live.feeds.drop("mention:$word") } }
-        LaunchedEffect(info?.value) { info?.value?.let { shown = it.optJSONArray("people").items(Read::author) } }
-        LaunchedEffect(word) {
-            if (info == null) { shown = emptyList(); return@LaunchedEffect }
+        if (!word.startsWith("@")) return emptyList()
+        val info = remember(live, word) { live.feeds.info("mention:$word") }
+        DisposableEffect(live, word) { onDispose { live.feeds.drop("mention:$word") } }
+        LaunchedEffect(live, word, open) {
+            if (!open) return@LaunchedEffect
             delay(200)
-            if (open && draft.parts.all { it.shots.isEmpty() }) live.web.at(place) { live.actions.compose("mention", JSONObject().put("index", 0).put("text", word)) }
+            if (draft.parts.all { it.shots.isEmpty() }) live.web.at(place) {
+                if (live.account.shown && draft.part.word() == word) live.actions.compose("mention", JSONObject().put("index", 0).put("text", word))
+            }
         }
-        return if (info == null) emptyList() else shown
+        return info.value?.optJSONArray("people").items(Read::author)
+            .filter { Handle.matches(it.handle) }.distinctBy { it.handle.lowercase() }.take(8)
     }
 
     @Composable
@@ -302,7 +324,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                 val accent = colors.accent
                 val over = colors.danger.copy(alpha = .25f)
                 val paint = remember(accent, over) { Paint(accent, over) }
-                BasicTextField(part.field, { if (it.text.length <= 4_000) part.field = it }, Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(asked)
+                BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(asked)
                     .onFocusChanged { if (it.isFocused) { typing = true; draft.active = draft.parts.indexOf(part).coerceAtLeast(0) } }.semantics { contentDescription = hint },
                     textStyle = style(18, colors.text, height = 24f), cursorBrush = SolidColor(accent), visualTransformation = paint,
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
@@ -311,6 +333,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                         inner()
                     }
                 }
+                FieldLimit(part)
                 if (draft.thread && !attaching && part.shots.all { it.pending != null }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label("Post ${index + 1} of ${draft.parts.size}", Modifier.weight(1f), 14, colors.quiet)
@@ -522,20 +545,40 @@ class ComposerScreen(val draft: Draft) : Screen {
     companion object { val TYPES = listOf("image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime") }
 }
 
-/** The name or tag being typed just before the cursor. */
-private fun Piece.word(): String {
-    if (!field.selection.collapsed) return ""
-    val before = text.take(field.selection.end)
-    return Regex("(?:^|[^\\w@#])([@]\\w{1,15})$").find(before)?.groupValues?.get(1).orEmpty()
+@Composable
+internal fun FieldLimit(part: Piece) {
+    if (part.tooLong || part.text.length > FIELD_MAX) {
+        val warning = if (part.text.length > FIELD_MAX) "Shorten this draft." else "Edit skipped. Try a shorter edit."
+        Label("$warning Each field holds 4,000 text units. Some emoji count twice.",
+            Modifier.padding(horizontal = 12.dp, vertical = 4.dp), 14, colors.danger)
+    }
 }
 
-private fun Piece.complete(with: String) {
+private val Handle = Regex("[A-Za-z0-9_]{1,15}")
+private val Topic = Regex("""#[\p{L}\p{M}\p{N}_]{1,49}""")
+private val Marked = Regex("""(?<![\p{L}\p{M}\p{N}_@#/])(?:@[A-Za-z0-9_]{1,15}|#[\p{L}\p{M}\p{N}_]{0,49})""")
+
+internal fun topicSuggestions(word: String, spans: Sequence<Span>): List<String> =
+    spans.filter { it.kind == "tag" && it.to.startsWith(word, true) && Topic.matches(it.to) }
+        .map { it.to }.distinctBy { it.lowercase() }.take(8).toList()
+
+/** Only offer a replacement at the end of a token, outside email addresses and links. */
+internal fun Piece.word(): String {
     val end = field.selection.end
-    val start = end - word().length
-    field = TextFieldValue(text.replaceRange(start, end, with), TextRange(start + with.length))
+    if (!field.selection.collapsed || end == 0 || text.getOrNull(end)?.let { it.isLetterOrDigit() || it == '_' } == true) return ""
+    val before = text.take(end)
+    val token = before.takeLastWhile { !it.isWhitespace() }
+    if ("://" in token || token.startsWith("www.", true)) return ""
+    return Marked.findAll(token).lastOrNull()?.takeIf { it.range.last == token.lastIndex }?.value.orEmpty()
 }
 
-private val Marked = Regex("(?<![\\w@#/])[@#]\\w+")
+internal fun Piece.complete(expected: String, value: String) {
+    if (expected.isEmpty() || word() != expected || expected.first() != value.firstOrNull()) return
+    val end = field.selection.end
+    val start = end - expected.length
+    val insert = if (end == text.length) "$value " else value
+    edit(TextFieldValue(text.replaceRange(start, end, insert), TextRange(start + insert.length)))
+}
 
 /** Colours names, tags and links while they are typed, and marks what is too much. */
 class Paint(private val accent: Color, private val over: Color) : VisualTransformation {

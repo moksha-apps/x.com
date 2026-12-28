@@ -15,6 +15,8 @@ export interface Attempt {
   names: string | ((variables: Record<string, any>, address: string) => boolean);
   /** The reply field that proves it, and the value the field must have. */
   proof: (data: any, id: string, reply: any) => boolean;
+  /** A matched refusal with no result. Keep only the reason needed by this attempt. */
+  refused?: (errors: unknown[]) => void;
   startedAt: number;
 }
 
@@ -71,6 +73,7 @@ export function settle(response: NetResponse) {
   const refused = Array.isArray(reply?.errors) && reply.errors.length > 0 && nothing(reply.data);
   const accepted = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
   if (!accepted && !refused && response.status !== 403) return;
+  if (refused) attempt.refused?.(reply.errors);
   active = null;
   floor = Math.max(Date.now(), floor + 1);
   entries.delete(attempt.target);

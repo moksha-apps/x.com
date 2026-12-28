@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 @Immutable
 data class Self(val id: String, val handle: String, val name: String, val avatar: String, val following: Long,
-                val followers: Long, val notifications: Int, val messages: Int)
+                val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null)
 
 enum class Phase { STARTING, SIGN_IN, READY, STUCK }
 
@@ -182,7 +182,7 @@ class Account(private val app: App, private val session: Session, private val li
         val before = self?.takeIf { it.id == id }
         fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }
         return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar").ifEmpty { before?.avatar.orEmpty() },
-            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"))
+            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"), value.opt("protectedPosts") as? Boolean)
     }
 
     fun retry() {

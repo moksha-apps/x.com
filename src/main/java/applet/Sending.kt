@@ -90,7 +90,7 @@ private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>, end: Lon
     if (!kept.await()) return failed("Not sent, because your draft couldn’t be saved on this phone")
     val attempt = draft.attempt.substringAfter(' ')
     // The page looks at all of this once more just before it presses X's button.
-    val args = texts(draft).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
+    val args = texts(draft).put("community", draft.community).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
         .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("pollEnd", end).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
     val before = feeds.info("sent")
     val outcome = actions.submit("sendPost", draft.attempt, args) { drafts.remove(draft).await() }
@@ -98,6 +98,12 @@ private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>, end: Lon
     val taken = actions.answer("compose", "sent $attempt").toIntOrNull() ?: 0
     withTimeoutOrNull(1_000) { while (taken > 0 && before.value?.optString("token") != attempt) delay(20) }
     val posts = before.value?.takeIf { it.optString("token") == attempt }?.optJSONArray("posts").items { Read.post(it) }
+    if (outcome == Outcome.FAILED && taken == 0) {
+        when (actions.revision("compose", "postRefusal $attempt")) {
+            "2" -> return failed("X says this post is a duplicate. Check your profile before editing.")
+            "1" -> return failed("X rejected this post. Your draft is saved.")
+        }
+    }
     val whole = if (draft.at > 0) 1 else draft.parts.size
     return if (outcome == Outcome.DONE || taken > whole) Sent(Outcome.DONE, whole, posts) else Sent(outcome, taken, posts)
 }
