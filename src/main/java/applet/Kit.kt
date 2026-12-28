@@ -100,13 +100,13 @@ private fun snap(weight: FontWeight): FontWeight = when {
 
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, size: Int = 16, color: Color = colors.text, weight: FontWeight = FontWeight.Normal,
-          lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans) =
-    BasicText(text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis, style = style(size, color, weight, align, height, family))
+          lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans, tracking: TextUnit = TextUnit.Unspecified) =
+    BasicText(text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis, style = style(size, color, weight, align, height, family, tracking))
 
 @Composable
-fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans) =
-    remember(size, color, weight, align, height, family) {
-        TextStyle(color, size.sp, if (family === Mono) FontWeight.Normal else snap(weight), fontFamily = family, fontSynthesis = FontSynthesis.None, lineHeight = height.sp, textAlign = align)
+fun style(size: Int, color: Color, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified, height: Float = size * 1.3f, family: FontFamily = Sans, tracking: TextUnit = TextUnit.Unspecified) =
+    remember(size, color, weight, align, height, family, tracking) {
+        TextStyle(color, size.sp, if (family === Mono) FontWeight.Normal else snap(weight), fontFamily = family, fontSynthesis = FontSynthesis.None, lineHeight = height.sp, textAlign = align, letterSpacing = tracking)
     }
 
 /** Text whose links react. A touch anywhere else belongs to whatever holds the text. The [tail] ends the last line. */
@@ -144,7 +144,7 @@ fun Tap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Color 
 fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fill: Color = colors.follow, ink: Color = colors.onFollow,
          enabled: Boolean = true, height: Dp = 34.dp, wide: Boolean = false, action: () -> Unit) =
     Box(modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, enabled, role = Role.Button, onClick = action), Alignment.Center) {
-        val shape = RoundedCornerShape(50)
+        val shape = if (colors.sharp) RoundedCornerShape(3.dp) else RoundedCornerShape(50)
         Box(Modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier).alpha(if (enabled) 1f else .5f).heightIn(min = height).clip(shape)
             .then(if (quiet) Modifier.border(1.dp, colors.line, shape) else Modifier.background(fill)).padding(horizontal = 18.dp, vertical = 6.dp), Alignment.Center) {
             Label(text, size = 15, color = if (quiet) colors.strong else ink, weight = FontWeight.Bold, lines = 1)

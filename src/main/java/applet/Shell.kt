@@ -13,6 +13,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -22,6 +25,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Everything on screen: the open pages, the bars and what floats over them. */
 @Composable
@@ -119,13 +125,16 @@ private fun Compose(app: App) {
     if (app.visits.tab == Tab.CHAT) Fab(app, Icons.Edit, "New message") { app.open(NewMessageScreen()) } else Fab(app, Icons.Plus, "New post") { app.compose() }
 }
 
-/** The round button above the bottom bar, for the one thing a page is there to make. */
+/** The button above the bottom bar, for the one thing a page is there to make. */
 @Composable
-fun Fab(app: App, glyph: Glyph, label: String, action: () -> Unit) =
+fun Fab(app: App, glyph: Glyph, label: String, action: () -> Unit) {
+    // Moksha's one key action is a gold square; classic X keeps the round blue button it has always had.
+    val shape = if (colors.sharp) RoundedCornerShape(16.dp) else CircleShape
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 16.dp, bottom = BarHeight + 16.dp), Alignment.BottomEnd) {
-        Box(Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, CircleShape).size(56.dp).clip(CircleShape).background(colors.action)
-            .clickable(role = Role.Button, onClick = action).semantics { contentDescription = label }, Alignment.Center) { Icon(glyph, colors.onAction, size = 24.dp) }
+        Box(Modifier.graphicsLayer { translationY = app.bars.level * BarHeight.toPx() }.shadow(6.dp, shape).size(56.dp).clip(shape).background(Brush.verticalGradient(listOf(colors.keyTop, colors.keyBottom)))
+            .clickable(role = Role.Button, onClick = action).semantics { contentDescription = label }, Alignment.Center) { Icon(glyph, colors.onKey, size = 24.dp) }
     }
+}
 
 /** The first moment, before the session answers. It already looks like Home. */
 @Composable
@@ -135,15 +144,63 @@ private fun Opening() = Column(Modifier.statusBarsPadding()) {
     Bones()
 }
 
+/** The signed-out hero: the site's cover art, who this is, and the one way in. The way in stays in reach at the foot. */
 @Composable
-private fun SignIn(app: App) = Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp)) {
-    Icon(Icons.XLogo, colors.strong, Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally), 28.dp, "X")
-    Label("X, made for your phone.", Modifier.padding(top = 64.dp).semantics { heading() }, 32, colors.strong, FontWeight.ExtraBold, height = 38f)
-    Box(Modifier.padding(top = 28.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(50)).background(colors.follow)
-        .clickable(role = Role.Button) { app.signIn() }, Alignment.Center) { Label("Sign in on x.com", size = 17, color = colors.onFollow, weight = FontWeight.Bold) }
-    Label("Read, post and message in the app. Sign in on X’s own page. Your password stays there.", size = 14, color = colors.quiet)
-    Label("Appearance", Modifier.padding(top = 24.dp).semantics { heading() }, 17, colors.strong, FontWeight.Bold)
-    Column(Modifier.selectableGroup()) {
-        for (look in Look.entries) Option(look.label, app.appearance.look == look) { app.appearance.choose(look) }
+private fun SignIn(app: App) = Column(Modifier.fillMaxSize().background(colors.page)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Waves(Modifier.fillMaxWidth().aspectRatio(390f / 330f))
+        Column(Modifier.padding(horizontal = 28.dp)) {
+            Label("MOKSHA · X.COM", Modifier.padding(top = 24.dp), 13, colors.accent, FontWeight.Medium, family = Mono, tracking = 1.5.sp)
+            Column(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) { heading() }) {
+                Label("X,", size = 32, color = colors.strong, weight = FontWeight.Bold, height = 40f)
+                Label("made for your phone.", size = 32, color = colors.accent, weight = FontWeight.Bold, height = 40f)
+            }
+            Label("Read, post and message in a calm native app. Sign in on X’s own page; your password stays there.",
+                Modifier.padding(top = 16.dp), 16, colors.quiet, height = 24f)
+            Label("APPEARANCE", Modifier.padding(top = 32.dp).semantics { heading() }, 12, colors.quiet, FontWeight.Medium, family = Mono, tracking = 1.5.sp)
+            Column(Modifier.padding(top = 4.dp).selectableGroup()) {
+                for (look in Look.entries) Option(look.label, app.appearance.look == look) { app.appearance.choose(look) }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(colors.card)) {
+        Divider()
+        Box(Modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(3.dp)).background(colors.follow)
+            .clickable(role = Role.Button) { app.signIn() }, Alignment.Center) { Label("Sign in on x.com", size = 16, color = colors.onFollow, weight = FontWeight.Bold) }
+    }
+}
+
+/** The site's cover, as flowing warm bands. Parallel so they never cross, and tall enough to bleed under the status bar. */
+@Composable
+private fun Waves(modifier: Modifier) {
+    val bands = remember {
+        listOf(
+            Color(0xffcf6a30), Color(0xff7d241c), Color(0xffe8c08f), Color(0xff3a1228),
+            Color(0xffb23a2c), Color(0xffcf6a30), Color(0xffe8c08f), Color(0xff8a2a20), Color(0xff3a1228),
+        )
+    }
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val amp = h * 0.05f
+        val n = bands.size
+        val step = (h + amp * 2f) / n
+        val k = 2f * PI.toFloat() * 1.15f / w
+        val dx = w / 24f
+        fun y(i: Int, x: Float) = -amp + i * step + amp * sin(k * x + 0.6f)
+        for (i in 0 until n) {
+            val path = Path()
+            path.moveTo(0f, y(i, 0f))
+            var x = dx
+            while (x < w) { path.lineTo(x, y(i, x)); x += dx }
+            path.lineTo(w, y(i, w))
+            path.lineTo(w, y(i + 1, w))
+            x = w - dx
+            while (x > 0f) { path.lineTo(x, y(i + 1, x)); x -= dx }
+            path.lineTo(0f, y(i + 1, 0f))
+            path.close()
+            drawPath(path, bands[i])
+        }
     }
 }
