@@ -242,7 +242,7 @@ class ProfileScreen(private val handle: String) : Screen {
             }
             if (gone) return@Column Spacer(Modifier.height(4.dp))
             if (profile?.person == null) Waiting() else {
-                Facts(app, profile, bond, own)
+                Facts(app, live, profile, bond, own)
                 if (profile.person.blocked) Label("@$handle blocked you. You can see their public posts, but not follow or message them.", Modifier.padding(top = 12.dp), 15, colors.quiet)
             }
             if (bond?.blocking == true) return@Column Spacer(Modifier.height(8.dp))
@@ -260,10 +260,24 @@ class ProfileScreen(private val handle: String) : Screen {
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    private fun Facts(app: App, profile: Profile, bond: Bond?, own: Boolean) {
+    private fun Facts(app: App, live: Live, profile: Profile, bond: Bond?, own: Boolean) {
         val person = profile.person ?: return
         if (person.bio.text.isNotEmpty()) Linked(person.bio, 15, 21f, Modifier.padding(top = 16.dp), open = app::link)
         FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp)) {
+            val offered = live.feeds.info("profileHighlights").value?.optString("handle")
+            if (offered == name && live.account.shown && bond?.blocking != true && !person.blocked &&
+                (own || !person.author.locked || bond?.follows == true)) {
+                Fact(Icons.Globe, "Highlights on X", colors.link, more = true) {
+                    val owner = live.account.self?.id ?: return@Fact
+                    live.account.scope.launch {
+                        val available = live.actions.revision("selectTab", "highlights $name") == "1"
+                        if (app.live !== live || app.visits.top !== this@ProfileScreen ||
+                            !live.account.shown || live.account.self?.id != owner) return@launch
+                        if (available) app.reveal(Site.profile(handle, "/highlights"), "@$handle · Highlights")
+                        else app.tell("X no longer shows Highlights on this profile.")
+                    }
+                }
+            }
             if (profile.work.isNotEmpty()) Fact(Icons.Work, profile.work)
             if (profile.place.isNotEmpty()) Fact(Icons.Location, profile.place)
             profile.site?.let { site -> Fact(Icons.Link, profile.siteName, colors.link, open = { app.link(site) }) }

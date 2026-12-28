@@ -126,14 +126,30 @@ function trend(content: Json) {
   } };
 }
 
-/** The large picture an advertiser has at the top of Explore. */
+/** Read display fields on this event alone. Titles, promotions and other rows cannot supply a score. */
+function eventDetails(content: Json) {
+  if (content.promotedMetadata || content.promoted_metadata) return {};
+  const label = (value: unknown) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    return text.length <= 100 && !/[\u0000-\u001f\u007f]/.test(text) ? text : "";
+  };
+  const score = label(content.score_label ?? content.score);
+  if (/(?:^|\s)\d{1,3}\s*[-–—:]\s*\d{1,3}(?:\s|$)/.test(score)) return { score };
+  const start = label(content.start_time_label ?? content.time_string ?? content.start_time);
+  if (/(?:^|\s)(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:1[0-2]|[1-9])\s*[ap]m\b/i.test(start)) return { start };
+  const ms = content.start_time_ms;
+  if ((typeof ms === "string" || typeof ms === "number") && /^[1-9]\d{12}$/.test(String(ms))) return { startMs: Number(ms) };
+  return {};
+}
+
+/** A single event card in Explore, sometimes promoted. */
 function event(content: Json) {
   const media = content.media?.media_entity?.tweet_results?.result?.media_entities2?.[0];
-  const promoted = content.promotedMetadata;
+  const promoted = content.promotedMetadata ?? content.promoted_metadata;
   const name = string(content.title, 200);
   return name ? { kind: "event", data: {
     name, detail: string(promoted?.promoted_trend_description, 200), by: string(promoted?.advertiserResults?.result?.core?.name, 80),
-    picture: https(media?.media_url_https), words: wanted(content.url?.url, name),
+    picture: https(media?.media_url_https), words: wanted(content.url?.url, name), ...eventDetails(content),
   } } : null;
 }
 

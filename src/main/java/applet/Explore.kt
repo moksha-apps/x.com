@@ -83,16 +83,31 @@ fun StoryRow(app: App, data: JSONObject) = Column(Modifier.fillMaxWidth().clicka
     Divider()
 }
 
-/** The large picture an advertiser has above everything else. */
+/** Show the event as X reported it in this batch. A later refresh can replace the score or remove it. */
 @Composable
-fun EventRow(app: App, data: JSONObject) = BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clickable(onClickLabel = "Search") { app.search(data.optString("words")) }) {
-    Picture(data.optString("picture"), constraints.maxWidth, Modifier.fillMaxSize())
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(.4f to Color.Transparent, 1f to Color.Black.copy(alpha = .8f))).padding(16.dp), Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
-        Label(data.optString("name"), size = 19, color = Color.White, weight = FontWeight.Bold, lines = 2)
-        val detail = data.optString("detail")
-        if (detail.isNotEmpty()) Label(detail, size = 14, color = Color.White, lines = 2)
-        val by = data.optString("by")
-        if (by.isNotEmpty()) Promoted(by, Color.White)
+fun EventRow(app: App, data: JSONObject) {
+    val picture = data.optString("picture")
+    val ink = if (picture.isEmpty()) colors.text else Color.White
+    val score = data.optString("score")
+    val at = data.optLong("startMs")
+    val status = when {
+        score.isNotEmpty() -> score
+        data.optString("start").isNotEmpty() -> data.optString("start")
+        at > 0 -> date("EEEdMMMjmm", at)
+        else -> ""
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().clickable(onClickLabel = "Search") { app.search(data.optString("words")) }) {
+        if (picture.isNotEmpty()) Picture(picture, constraints.maxWidth, Modifier.matchParentSize())
+        val cover = if (picture.isEmpty()) Modifier else Modifier.heightIn(min = maxWidth * 9 / 16)
+            .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .25f), 1f to Color.Black.copy(alpha = .85f)))
+        Column(Modifier.fillMaxWidth().then(cover).padding(16.dp), Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
+            Label(data.optString("name"), size = 19, color = ink, weight = FontWeight.Bold, lines = 2)
+            if (status.isNotEmpty()) Label(status, size = 16, color = ink, weight = FontWeight.Medium, lines = 2)
+            val detail = data.optString("detail")
+            if (detail.isNotEmpty()) Label(detail, size = 14, color = ink, lines = 2)
+            val by = data.optString("by")
+            if (by.isNotEmpty()) Promoted(by, ink)
+        }
     }
 }
 

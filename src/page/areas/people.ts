@@ -125,9 +125,22 @@ function form(doc: Document) {
   info("edit", { open: true, since: Date.now(), banner: saved.banner, name: name.value, bio: about.value, place: place.value, site: site.value });
 }
 
+/** Only a visible tab on this exact profile can offer its Highlights collection. */
+function highlights(doc: Document): string {
+  if (doc.location.origin !== "https://x.com") return "";
+  const handle = /^\/(\w{1,15})(?:\/(?:with_replies|media|reposts))?\/?$/i.exec(doc.location.pathname)?.[1]?.toLowerCase();
+  if (!handle || PAGES.test(handle)) return "";
+  for (const tab of doc.querySelectorAll<HTMLAnchorElement>('a[role="tab"][href]')) {
+    if (typeof tab.href !== "string" || tab.href.toLowerCase() !== `https://x.com/${handle}/highlights`) continue;
+    if (tab.getClientRects().length && !tab.closest('[hidden], [aria-hidden="true"], [aria-disabled="true"]')) return handle;
+  }
+  return "";
+}
+
 /** The tabs X offers for this person, and whom the reader knows among their followers. Only the page itself says both. */
 function look(page: PageRuntime) {
   const doc = page.document;
+  info("profileHighlights", { handle: highlights(doc) });
   // X crops a chosen photo from the picture it draws, so pictures must load while its form is open.
   if (editing !== (doc.location.pathname === EDIT)) {
     images(page, "profile", editing = !editing);
@@ -394,6 +407,7 @@ export const people: Area = {
     return handle && !PAGES.test(handle) && part in PARTS ? `${PARTS[part]}:${handle.toLowerCase()}` : "";
   },
   views: {
+    highlights: (doc, handle) => Number(!!handle && highlights(doc) === handle),
     /** 1 when a button for this person is on the page and following is off, 2 when it is on or asked for. */
     follow: (doc, name) => {
       const button = followButton(doc, named(name));

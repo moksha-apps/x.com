@@ -82,7 +82,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Explore](src/main/java/applet/Explore.kt) includes personalized stories, trends, News and Sports. Stories have Top and Latest results. Trend options and Explore settings open X.
 - [x] ✅ [Search](src/main/java/applet/Search.kt) combines recent and saved queries, clearing, suggestions, direct handles, profile search and sharing. Results include Top, Latest, People, Media and Lists.
 - [x] ✅ [Filters](src/main/java/applet/Filters.kt) build queries for relationships, place, media, words, phrases, exclusions, hashtags, authors, mentions, dates, language, replies and minimum engagement. Host fixtures cover query encoding and reopening searches with place and threshold fields.
-- [ ] Add score or start-time details to sports events when supplied. Confirm where X exposes topic, place, sports and summary preferences.
+- [x] ✅ [Event cards](src/main/java/applet/Explore.kt) show the score or start time supplied on that event. [Page fixtures](src/test/page/discovery.test.mjs) cover a draw, start labels, millisecond times, promotions, missing fields and score replacement.
+- [ ] Compare Sports cards with X on a phone before and during an event. Verify the field names, time zone and a score change after refresh. Confirm where X exposes topic, place, sports and summary preferences.
 - [ ] Verify stories, trend tuning, suggestions, finding people, all result types and active filter totals after edit and reset. Check saved searches across restart, sharing, clearing recents and account changes.
 
 ## 9. Alerts
@@ -117,7 +118,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Edit profile](src/main/java/applet/EditProfile.kt) covers name, bio, location, website and photos. Birth date opens X. [Host fixtures](src/test/java/applet/ProfileCodeTest.kt) compare generated QR grids for three profile links.
 - [x] ✅ [Share QR image](src/main/java/applet/PhotoShare.kt) exports a temporary PNG through a read-only Android content URI. A host test compares the pixels and white border with the displayed grid.
 - [ ] Share a QR image into a test receiver, scan it, cancel sharing and check expiry and account changes on a phone.
-- [ ] Provide a Highlights view or a verified X destination. Highlighting an individual post does not open a profile's collection.
+- [x] ✅ The [profile header](src/main/java/applet/Profile.kt) offers Highlights on X when a visible tab points to that profile’s collection. It checks the link again on tap. [Page fixtures](src/test/page/discovery.test.mjs) reject another account’s link, a hidden tab, a changed page and other origins.
+- [ ] On a phone, open Highlights on an eligible profile and return to the same tab and scroll position. Check that the link disappears when X withdraws the tab or the account changes.
 - [ ] Verify protected and mutually restricted accounts, follow requests, unfollowing, alerts, disabling reposts, affiliate visibility, follower lists, account details and profile edits. Open My likes and return. Scan the QR code in each theme and check the exact profile link.
 
 ## 12. Lists
