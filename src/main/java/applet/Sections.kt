@@ -1,5 +1,8 @@
 package applet
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -10,7 +13,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,7 +58,7 @@ class Section(val label: String, val place: Place, val empty: String, val detail
 @Composable
 fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     if (sections().size > 1) WordTabs(sections().map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) } }
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
@@ -62,7 +68,7 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, sections: () -
 fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
     HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
@@ -90,14 +96,13 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
             when {
                 listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)
                 listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding, head = section.head)
-                (listing.problem.isNotEmpty() || late) && !trying -> Message("Something went wrong",
-                    if (listing.problem == "limit") "X is limiting how much you can read for now. Try again in a few minutes." else "X did not answer in a way this app understands.", "Try again", padding, section.head) {
+                (listing.problem.isNotEmpty() || late) && !trying -> Failure(app, place, listing.problem, padding, section.head) {
                     late = false
                     trying = true
                     scope.launch { try { live.reload(place) } finally { trying = false } }
                 }
                 trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures) }
-                else -> Message(section.empty, section.detail, section.action, padding, section.head, section.run)
+                else -> Message(section.empty, section.detail, section.action, padding, section.head, run = section.run)
             }
         }
     }
@@ -118,8 +123,30 @@ suspend fun PagerState.turn(page: Int) = if (Motion.calm) scrollToPage(page) els
 
 /** Says something in place of a list. It scrolls, so it can be pulled down as the list can. */
 @Composable
-fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, run: () -> Unit = {}) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { head?.invoke(); Blank(title, text, action = action, run = run) }
+fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, art: Art = Art.ARCHES, glyph: Glyph? = null, more: (@Composable () -> Unit)? = null, run: () -> Unit = {}) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { head?.invoke(); Blank(title, text, action = action, art = art, glyph = glyph, more = more, run = run) }
+
+/** A list that did not come. It scrolls as [Message] does. */
+@Composable
+fun Failure(app: App, place: Place?, problem: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, retry: () -> Unit) =
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { head?.invoke(); Failed(app, place, problem, retry = retry) }
+
+/** Says why something did not come, as far as that is known, and offers another try and X's own page. */
+@Composable
+fun Failed(app: App, place: Place?, problem: String = "", modifier: Modifier = Modifier, retry: () -> Unit) = when {
+    problem == "limit" -> Blank("X is limiting how much you can load", "It clears by itself, usually within 15 minutes. Saved posts still open.", modifier, "Open saved", Art.DUSK,
+        more = { Pill("Try again", quiet = true, height = 46.dp, action = retry) }) { app.open(HistoryScreen()) }
+    !online(app.context) -> Blank("You’re offline", "Connect to the internet, then try again. Saved posts still open.", modifier, "Try again", Art.HILLS, Icons.Reload,
+        { Pill("Open saved", quiet = true, height = 46.dp) { app.open(HistoryScreen()) } }, retry)
+    else -> Blank("X didn’t answer", "Your connection is fine. This is usually short.", modifier, "Try again", Art.HILLS, Icons.Reload,
+        place?.let { { Pill("Open original page", quiet = true, height = 46.dp) { app.reveal(it, "Original page") } } }, retry)
+}
+
+/** Whether the phone itself has a connection. */
+fun online(context: Context): Boolean {
+    val service = context.getSystemService(ConnectivityManager::class.java) ?: return true
+    return service.getNetworkCapabilities(service.activeNetwork ?: return false)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}
 
 /** Loads the website's page again, until its list has started over. False when it did not. */
 suspend fun Live.reload(place: Place): Boolean {
@@ -132,30 +159,36 @@ suspend fun Live.reload(place: Place): Boolean {
     return listing.run != before
 }
 
-/** Tabs with names. They share the width when they fit, and slide sideways when they do not. */
+/** Tabs with names, which slide sideways when they do not fit. The mark under them follows the finger between two. */
 @Composable
-fun WordTabs(labels: List<String>, pager: PagerState, choose: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+fun WordTabs(labels: List<String>, pager: PagerState, modifier: Modifier = Modifier, choose: (Int) -> Unit) = BoxWithConstraints(modifier.fillMaxWidth()) {
     val slide = rememberScrollState()
     val ends = remember(labels) { mutableStateListOf(*Array(labels.size) { 0f to 0f }) }
     val width = constraints.maxWidth
-    val least = maxWidth
-    val current = pager.currentPage.coerceAtMost(labels.lastIndex)
-    LaunchedEffect(current, ends[current]) { val (from, to) = ends[current]; if (to > 0f) slide.animateScrollTo(((from + to - width) / 2).roundToInt().coerceAtLeast(0)) }
-    val mark = colors.strong
+    val edge = with(LocalDensity.current) { 16.dp.toPx() }
+    val current = pager.currentPage.coerceIn(0, labels.lastIndex)
+    LaunchedEffect(current, ends[current]) {
+        val (from, to) = ends[current]
+        if (to > 0f) slide.animateScrollTo((edge + (from + to - width) / 2).roundToInt().coerceAtLeast(0), Motion.lasting(240))
+    }
+    val mark = colors.accent
     Column {
-        Row(Modifier.horizontalScroll(slide).widthIn(min = least).height(TabsHeight).drawBehind {
+        Row(Modifier.horizontalScroll(slide).padding(horizontal = 5.dp).height(TabsHeight).drawBehind {
             val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.lastIndex.toFloat())
             val (from, to) = ends[at.toInt()]
             val (nextFrom, nextTo) = ends[(at.toInt() + 1).coerceAtMost(labels.lastIndex)]
             val part = at - at.toInt()
-            val left = from + (nextFrom - from) * part
-            drawRect(mark, Offset(left, size.height - 2.dp.toPx()), Size(to + (nextTo - to) * part - left, 2.dp.toPx()))
-        }.selectableGroup(), Arrangement.SpaceAround) {
+            val inset = 11.dp.toPx()
+            val left = from + (nextFrom - from) * part + inset
+            drawRect(mark, Offset(left, size.height - 2.dp.toPx()), Size(to + (nextTo - to) * part - inset - left, 2.dp.toPx()))
+        }.selectableGroup()) {
             labels.forEachIndexed { index, label ->
                 val chosen = index == current
-                Box(Modifier.fillMaxHeight().onPlaced { val from = it.positionInParent().x; ends[index] = from to from + it.size.width }
-                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { choose(index) }.semantics { selected = chosen }.padding(horizontal = 16.dp), Alignment.Center) {
-                    Label(label, size = 15, color = if (chosen) colors.strong else colors.quiet, weight = FontWeight.Bold, lines = 1)
+                Box(Modifier.fillMaxHeight().widthIn(min = 44.dp).onPlaced { val from = it.positionInParent().x; ends[index] = from to from + it.size.width }
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { choose(index) }.semantics { selected = chosen }.padding(horizontal = 11.dp), Alignment.Center) {
+                    // The heavy word keeps its room at all times, so the row does not shift as the choice moves.
+                    Label(label, Modifier.alpha(0f).clearAndSetSemantics { }, 14.5, weight = FontWeight.Bold, lines = 1)
+                    Label(label, size = 14.5, color = animateColorAsState(if (chosen) colors.accent else colors.quiet, Motion.quick()).value, weight = if (chosen) FontWeight.Bold else FontWeight.Medium, lines = 1)
                 }
             }
         }

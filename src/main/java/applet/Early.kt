@@ -28,7 +28,7 @@ fun Early(app: App, saved: Lately) {
     val stuck = app.live?.account?.phase == Phase.STUCK
     LaunchedEffect(stuck) { if (stuck) saved.liked.ifEmpty { null }?.let { posts -> posts.forEach(saved::like); app.tell(if (posts.size == 1) "Like wasn’t sent" else "Likes weren’t sent") } }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), app.visits.home.reading(saved.list), PaddingValues(top = top, bottom = bottom)) {
             itemsIndexed(saved.rows, { _, row -> row.key }) { _, row -> EarlyRow(app, saved, row, stuck) }
@@ -55,27 +55,18 @@ private fun EarlyRow(app: App, saved: Lately, entry: Entry, stuck: Boolean) {
     val mark = saved.mark(post)
     val words = post.translation?.words ?: post.words
     val place = if (saved.list == Site.following.list) Site.following else Site.forYou
-    RowFrame(entry) {
-        Avatar(post.author.avatar, 48.dp, square = post.author.square)
-        Column(Modifier.padding(start = 8.dp).weight(1f)) {
-            Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "${post.author.name}, @${post.author.handle}. ${words.text}" }) {
-                Column(Modifier.still()) {
-                    Byline(post, Modifier.fillMaxWidth())
-                    Body(app, null, entry, post, place)
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(4f).still()) {
-                    Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.weight(1f)) { }
-                    Act(Icons.Repost, "Repost", mark.reposts, colors.quiet, Modifier.weight(1f)) { }
-                }
-                Heart(mark, Modifier.weight(2f).then(if (stuck) Modifier.still() else Modifier)) { saved.like(post) }
-                Row(Modifier.weight(2f).still()) {
-                    Spacer(Modifier.weight(1f))
-                    Act(Icons.Bookmark, "Bookmark", 0, colors.quiet, Modifier.weight(1f)) { }
-                }
-                Act(Icons.Share, "Share", 0, colors.quiet, Modifier.width(30.dp).still()) { }
-            }
+    RowFrame(entry) { start ->
+        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "${post.author.name}, @${post.author.handle}. ${words.text}" }.still()) {
+            Byline(null, post) { }
+            Column(Modifier.padding(start = start)) { Body(app, null, entry, post, place) }
+        }
+        Buttons(Modifier.padding(start = start)) {
+            Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.still()) { }
+            Act(Icons.Repost, "Repost", mark.reposts, colors.quiet, Modifier.still()) { }
+            Heart(mark, if (stuck) Modifier.still() else Modifier) { saved.like(post) }
+            if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, colors.quiet, Modifier.still()) { }
+            Act(Icons.Bookmark, "Save", 0, colors.quiet, Modifier.still()) { }
+            Act(Icons.Share, "Share", 0, colors.quiet, Modifier.still()) { }
         }
     }
 }

@@ -2,10 +2,13 @@ package applet
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-internal enum class FollowingOrder(val label: String) { SITE("X’s order"), LATEST("Latest"), TRENDING("Trending") }
+internal enum class FollowingOrder(val label: String, val detail: String) {
+    SITE("X’s order", "As X sends them"), LATEST("Latest", "Newest first, among the posts loaded here"), TRENDING("Trending", "Most active first, among the posts loaded here")
+}
 
 internal const val WEEK_MS = 604_800_000L
 
@@ -47,9 +50,7 @@ internal fun followingRows(rows: List<Entry>, order: FollowingOrder): List<Entry
 internal fun FollowingOptions(app: App, changed: () -> Unit) {
     val pins = app.pins
     SheetTitle("Sort Following by")
-    Label("Latest puts newer posts first. Trending ranks loaded posts by likes, replies, reposts and quotes. Only this phone changes.",
-        Modifier.padding(horizontal = 24.dp), 14, colors.quiet)
-    for (order in FollowingOrder.entries) Option(order.label, pins.order == order) {
+    for (order in FollowingOrder.entries) Option(order.label, pins.order == order, detail = order.detail) {
         val old = pins.order
         app.hide()
         if (old != order) {
@@ -58,8 +59,6 @@ internal fun FollowingOptions(app: App, changed: () -> Unit) {
             app.tell(order.label, "Undo") { pins.orderBy(old); changed() }
         }
     }
-    Divider()
-    SheetRow("Manage timelines", Icons.Lists) { app.timelines() }
 }
 
 @Composable
@@ -81,15 +80,14 @@ internal fun SnoozeOptions(app: App) {
         typed = ""
     }
     SheetTitle("See less for a week")
-    Label("Hide posts containing these words or hashtags in For you on this phone. Uncheck a topic to show it again.",
-        Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 14, colors.quiet)
-    Row(Modifier.padding(horizontal = 16.dp)) {
+    Label("Posts with these words or hashtags stay out of For you on this phone.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13.5, colors.quiet)
+    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(typed, "Word or hashtag", Modifier.weight(1f), max = 50, done = { add() }) { typed = it }
         Tap(Icons.Plus, "Add topic") { add() }
     }
     for (topic in (topics + original.keys + offered).distinct()) {
         val expiry = original[topic]
-        Switched(topic, if (expiry != null) "Until " + date("MMMdjmm", expiry) else "One week", topic in topics) {
+        Ticked(topic, topic in topics, detail = if (expiry != null) "Until " + date("MMMdjmm", expiry) else "") {
             if (!it) topics = topics - topic
             else if (topics.size < 20) topics = topics + topic
             else app.tell("You can snooze up to 20 topics")
@@ -97,10 +95,9 @@ internal fun SnoozeOptions(app: App) {
     }
     val pending = typed.trim().lowercase()
     val next = topics.toSet() + listOfNotNull(pending.takeIf { it.isNotEmpty() })
-    if (next.size > 20) Label("Up to 20 topics", Modifier.padding(horizontal = 24.dp), 14, colors.danger)
+    if (next.size > 20) Label("Up to 20 topics", Modifier.padding(horizontal = 16.dp), 14, colors.danger)
     val label = when (next.size) { 0 -> "Show all topics"; 1 -> "Snooze 1 topic"; else -> "Snooze ${next.size} topics" }
-    Pill(label, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth(),
-        enabled = next.size <= 20 && next != original.keys, height = 48.dp, wide = true) {
+    SheetDone(app, label, next.size <= 20 && next != original.keys) {
         val now = System.currentTimeMillis()
         pins.pause(next.associateWith { original[it] ?: (now + WEEK_MS) })
         app.hide()

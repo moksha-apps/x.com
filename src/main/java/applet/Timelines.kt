@@ -1,25 +1,19 @@
 package applet
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -34,7 +28,7 @@ class Offer(row: JSONObject) {
     val name: String = row.getString("name")
     /** What its tab on Home says. */
     val tab: String = row.optString("tab")
-    val glyph = if (kind == "list") Icons.Lists else if (list) Icons.Communities else TopicIcons.of(row.optString("icon"))
+    val glyph = if (kind == "list") Icons.Lists else if (list) Icons.Communities else Icons.Topic
 }
 
 private val HOME = Place("/home")
@@ -44,9 +38,9 @@ private val HOME = Place("/home")
 class TimelinesScreen : Screen {
     override val key = "timelines"
     private val scroll = LazyListState()
+    private val rows = LazyListState()
     private var typed by mutableStateOf("")
     private var editing by mutableStateOf(false)
-    private var open by mutableStateOf(true)
     private var tries by mutableIntStateOf(0)
     private var failed by mutableStateOf(false)
     /** What the reader chose here, until X's own answer says the same. */
@@ -113,111 +107,88 @@ class TimelinesScreen : Screen {
             }
             failed = offers.value == null
         }
-        TopBar(app, "Timelines")
-        Divider()
-        when {
-            offers.value != null -> Rows(app, live, pinned, all)
-            failed -> Blank("Something went wrong", "X did not answer in a way this app understands.", action = "Try again") { failed = false; tries++ }
-            else -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Ring() }
+        AnimatedContent(editing, transitionSpec = { Motion.swap }, label = "editing") { edits ->
+            if (edits) Column { Edit(app, live, pinned) }
+            else Column {
+                TopBar(app, "Timelines") { if (pinned.isNotEmpty()) Tap(Icons.Edit, "Edit pinned") { editing = true } }
+                SearchField(typed, "Find a topic or list", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 60) { typed = it }
+                when {
+                    offers.value != null -> Rows(app, live, pinned, all)
+                    failed -> Failed(app, null) { failed = false; tries++ }
+                    else -> Bones(people = 22.dp, square = true)
+                }
+            }
         }
     }
 
     @Composable
     private fun Rows(app: App, live: Live, pinned: List<Offer>, all: List<Offer>) {
         val was = remember(pinned) { pinned.mapTo(HashSet()) { it.id } }
-        val fits = { offer: Offer -> offer.name.contains(typed.trim(), true) }
-        val (on, off) = all.partition { wanted[it.id] ?: (it.id in was) }
-        val mine = on.filter(fits)
-        val tabs = app.pins.tabs
-        val order = app.pins.tabOrder
-        val canMove = editing && typed.isBlank() && busy.isEmpty() && tabs.size > 1 &&
-            on.map { it.tab } == tabs
-        val (others, topics) = off.filter(fits).partition { it.list }
-        val parts = others.groupBy { it.word }
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+        val seeks = typed.isNotBlank()
+        val held = { offer: Offer -> wanted[offer.id] ?: (offer.id in was) }
+        val fits = all.filter { it.name.contains(typed.trim(), true) }
+        // While the reader looks for one, those already pinned stand among the others with a check.
+        val mine = if (seeks) emptyList() else fits.filter(held)
+        val rest = if (seeks) fits else fits.filterNot(held)
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
         LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = bottom)) {
-            item("search") { Search() }
-            if (mine.isNotEmpty()) {
+            if (!seeks) {
                 item("pinned") {
-                    Head("Pinned") {
-                        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { editing = !editing }.padding(horizontal = 16.dp), Alignment.Center) {
-                            Label(if (editing) "Done" else "Edit", size = 16, color = if (editing) colors.link else colors.quiet)
-                        }
+                    Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("Pinned", Modifier.weight(1f))
+                        if (mine.isNotEmpty()) Say("Edit") { editing = true }
                     }
                 }
-                if (canMove) item("local") {
-                    Label("Move pinned tabs on this phone", Modifier.padding(horizontal = 16.dp), 14, colors.quiet)
-                }
-                if (editing && typed.isNotBlank()) item("clear") {
-                    SettingRow("Clear search to reorder tabs") { typed = "" }
-                }
-                items(mine, { "row ${it.id}" }) { offer ->
-                    Column(Modifier.animateItem()) {
-                        OfferRow(offer, Modifier, offer.word, editing, Icons.Minus, colors.danger, "Unpin") { set(app, live, offer, false) }
-                        if (canMove) OrderButtons(offer.name, offer.tab, tabs) { order.change(app, it) }
+                if (mine.isEmpty()) item("no pins") { Label("Pin a topic or list below to give it a tab on Home.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 13.5, colors.quiet) }
+                items(mine, { "row ${it.id}" }) { offer -> OfferRow(offer, Modifier.animateItem(), offer.word, true) { set(app, live, offer, false) } }
+            }
+            for ((word, some) in listOf("Topics" to rest.filter { !it.list }, "Lists" to rest.filter { it.kind == "list" }, "Communities" to rest.filter { it.kind == "community" })) if (some.isNotEmpty()) {
+                item("part $word") { Eyebrow(word, Modifier.animateItem()) }
+                items(some, { "row ${it.id}" }) { offer -> OfferRow(offer, Modifier.animateItem(), if (held(offer)) "Pinned" else "", held(offer)) { set(app, live, offer, !held(offer)) } }
+            }
+            if (fits.isEmpty()) item("none") { Blank("Nothing called “${typed.trim()}”", "Try a shorter word.") }
+        }
+    }
+
+    /** The tabs of Home in the order of this phone. X keeps its own, which is changed on its page. */
+    @Composable
+    private fun Edit(app: App, live: Live, pinned: List<Offer>) {
+        val order = app.pins.tabOrder
+        val tabs = app.pins.tabs
+        val moves = remember(app) { Reorder(rows) { order.change(app, it) } }
+        LaunchedEffect(tabs) { if (moves.held == null) moves.order = tabs }
+        TopBar(app, "Edit pinned", close = true, leave = { editing = false }) { Pill("Done", Modifier.padding(end = 8.dp), fill = colors.action, ink = colors.onAction) { editing = false } }
+        Label("Drag to change the order on this phone. For you and Following stay first.", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), 14.5, colors.quiet)
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
+        LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(bottom = bottom)) {
+            items(moves.order.ifEmpty { tabs }, { it }) { tab ->
+                val offer = pinned.find { it.tab == tab }
+                Column((if (moves.held == tab) Modifier else Modifier.animateItem()).lifted(moves, tab).background(colors.page)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Handle(moves, tab, tab)
+                        Label(offer?.name ?: tab, Modifier.weight(1f).padding(horizontal = 6.dp), 15, colors.strong, FontWeight.Medium, 2)
+                        if (offer != null) Tap(Icons.Close, "Unpin ${offer.name}", tint = colors.danger, enabled = offer.id !in busy) { set(app, live, offer, false) }
                     }
-                }
-                if (editing && order.preference.isNotEmpty()) item("reset") {
-                    SettingRow("Use X’s timeline order") { order.change(app, emptyList()) }
-                }
-                if (editing && on.size > 1) item("order") {
-                    Label("Change the order on X", Modifier.fillMaxWidth().clickable(role = Role.Button) { reorder(app, live) }.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)
+                    Divider()
                 }
             }
-            for ((word, some) in parts) {
-                item("part $word") { Head(if (word == "List") "Lists" else "Communities") }
-                items(some, { "row ${it.id}" }) { offer -> OfferRow(offer, Modifier.animateItem(), "", true, Icons.Plus, colors.repost, "Pin") { set(app, live, offer, true) } }
-            }
-            if (topics.isNotEmpty()) {
-                item("topics") {
-                    Head("Topics", Modifier.clickable(onClickLabel = if (open) "Collapse" else "Expand", role = Role.Button) { open = !open }) {
-                        Icon(Icons.Down, colors.strong, Modifier.padding(horizontal = 18.dp).graphicsLayer { rotationZ = if (open) 0f else -90f }, 20.dp)
-                    }
-                }
-                if (open || typed.isNotBlank()) items(topics, { "row ${it.id}" }) { offer ->
-                    OfferRow(offer, Modifier.animateItem(), "", true, Icons.Plus, colors.repost, "Pin") { set(app, live, offer, true) }
-                }
-            }
-            if (mine.isEmpty() && others.isEmpty() && topics.isEmpty()) item("none") { Blank("No timelines found", "Try another word.") }
+            if (order.preference.isNotEmpty()) item("reset") { Line("Use X’s order", detail = "Forget the order kept on this phone", leads = false) { order.change(app, emptyList()) } }
+            item("site") { Line("Change the order on X", detail = "Opens x.com, for every place you use X") { reorder(app, live) } }
         }
     }
 
     @Composable
-    private fun Search() {
-        val focus = LocalFocusManager.current
-        BasicTextField(typed, { typed = it.take(60) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).semantics { contentDescription = "Search timelines" },
-            textStyle = style(16, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions { focus.clearFocus() }) { inner ->
-            Row(Modifier.background(colors.field, CircleShape).heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Search, colors.quiet, size = 22.dp)
-                Box(Modifier.padding(horizontal = 14.dp).weight(1f)) {
-                    if (typed.isEmpty()) Label("Search", size = 16, color = colors.quiet, lines = 1)
-                    inner()
-                }
-                if (typed.isNotEmpty()) Tap(Icons.Close, "Clear", tint = colors.quiet, size = 18.dp) { typed = "" }
+    private fun OfferRow(offer: Offer, modifier: Modifier, detail: String, on: Boolean, change: () -> Unit) = Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(offer.glyph, colors.accent)
+            Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
+                Label(offer.name, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
+                if (detail.isNotEmpty()) Label(detail, size = 13.5, color = colors.quiet)
             }
+            Tap(if (on) Icons.Check else Icons.Pin, if (on) "${offer.name} is pinned. Unpin" else "Pin ${offer.name}", tint = if (on) colors.accent else colors.quiet, enabled = offer.id !in busy, action = change)
         }
+        Divider()
     }
-
-    @Composable
-    private fun Head(text: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
-        Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label(text, Modifier.padding(start = 16.dp).weight(1f).semantics { heading() }, 16, colors.strong, FontWeight.Bold, 1)
-            end()
-        }
-
-    @Composable
-    private fun OfferRow(offer: Offer, modifier: Modifier, kind: String, ready: Boolean, glyph: Glyph, fill: Color, word: String, change: () -> Unit) =
-        Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).background(colors.field, RoundedCornerShape(12.dp)), Alignment.Center) { Icon(offer.glyph, colors.strong, size = 22.dp) }
-            Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
-                Label(offer.name, size = 16, color = colors.text, lines = 2)
-                if (kind.isNotEmpty()) Label(kind, size = 14, color = colors.quiet, lines = 1)
-            }
-            if (ready) Box(Modifier.size(48.dp).clickable(offer.id !in busy, role = Role.Button, onClick = change).semantics { contentDescription = "$word ${offer.name}" }, Alignment.Center) {
-                Box(Modifier.size(20.dp).background(fill, CircleShape), Alignment.Center) { Icon(glyph, colors.page, size = 14.dp) }
-            }
-        }
 }
 
 private fun JSONArray?.offers() = this?.let { rows -> List(rows.length()) { Offer(rows.getJSONObject(it)) } }.orEmpty()

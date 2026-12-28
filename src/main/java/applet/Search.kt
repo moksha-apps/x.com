@@ -175,7 +175,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         }
         val searches = remember(shown) { shown?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
         val people = remember(shown) { shown?.optJSONArray("people").items(Read::author) }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BarHeight)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = NavHeight)) {
             val handle = words.removePrefix("@")
             if (words.startsWith("@") && handle.matches(Regex("[A-Za-z0-9_]{1,15}")))
                 item("handle") { Words("Open @$handle", { app.person(handle) }) }
@@ -202,7 +202,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val forgetting = { name: String, run: () -> Unit -> focus.clearFocus(); app.ask("Clear “$name” from your history?", "", "Clear", run = run) }
         if (recents.saved.isEmpty() && recents.words.isEmpty() && recents.people.isEmpty())
             return Label("Try searching for people, lists, or keywords", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BarHeight)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = NavHeight)) {
             if (recents.saved.isNotEmpty()) {
                 item("saved") { Label("Saved searches", Modifier.padding(16.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold) }
                 items(recents.saved, { "saved $it" }) { query ->

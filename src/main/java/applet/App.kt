@@ -45,7 +45,10 @@ interface Screen {
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
 /** Something to be sure about before it happens. */
-class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val run: () -> Unit)
+class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val run: () -> Unit) {
+    /** Saying yes takes something away. */
+    val harm = yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
+}
 
 class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
 
@@ -79,7 +82,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     val pins = Pins(context)
     val visits = Visits(this, life)
     val saved = SavedHome(context.applicationContext, life) { visits.clear() }
-    val bars = Bars()
+    val bars = Bars(life)
     val playback = Playback(context.applicationContext) { live?.account?.shown == true }
     var live by mutableStateOf<Live?>(null)
     /** The session ended. Only a new Activity can open another. */
@@ -89,6 +92,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     var question by mutableStateOf<Question?>(null)
         private set
     var toast by mutableStateOf<Toast?>(null)
+        private set
+    /** How far a Back swipe has come, from 0 to 1. */
+    var pulled by mutableFloatStateOf(0f)
         private set
     /** 0 is closed and 1 is open. */
     val drawer = Animatable(0f)
@@ -164,8 +170,17 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         open(SearchScreen())
     }
 
+    /** Follows a Back swipe that may still be called off. What it would close moves a little with the finger. */
+    fun pull(progress: Float) {
+        if (Motion.calm) return
+        pulled = progress
+        if (question == null && sheet == null && drawer.targetValue == 0f) visits.pull(progress)
+    }
+
     /** Back closes the nearest layer first. False when nothing is left to close. */
-    fun back(): Boolean = when {
+    fun back(): Boolean { pulled = 0f; return close().also { if (visits.leaving == null) visits.pull(0f) } }
+
+    private fun close(): Boolean = when {
         question != null -> { question = null; true }
         sheet != null -> { sheet = null; true }
         drawer.targetValue > 0f -> { closeMenu(); true }
@@ -253,12 +268,12 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 }
 
 /** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
-enum class Tab(val label: String, val line: Glyph, val fill: Glyph, val place: Place, val make: ((App) -> Screen)?) {
-    HOME("Home", Icons.Home, Icons.HomeFill, Site.forYou, { HomeScreen(it.pins) }),
-    EXPLORE("Search and Explore", Icons.Search, Icons.SearchFill, Site.explore, { ExploreScreen() }),
-    GROK("Grok", Icons.Grok, Icons.Grok, Site.grok, null),
-    NOTIFICATIONS("Notifications", Icons.Bell, Icons.BellFill, Site.notifications, { NotificationsScreen() }),
-    CHAT("Chat", Icons.Chat, Icons.ChatFill, Site.chat, { ChatScreen() })
+enum class Tab(val label: String, val glyph: Glyph, val place: Place, val make: ((App) -> Screen)?) {
+    HOME("Home", Icons.Home, Site.forYou, { HomeScreen(it.pins) }),
+    EXPLORE("Explore", Icons.Search, Site.explore, { ExploreScreen() }),
+    GROK("Grok", Icons.Grok, Site.grok, null),
+    NOTIFICATIONS("Alerts", Icons.Bell, Site.notifications, { NotificationsScreen() }),
+    CHAT("Chat", Icons.Chat, Site.chat, { ChatScreen() })
 }
 
 /** Each tab's own pages. The page under the top one stays composed, so Back has nothing to build. */
@@ -270,12 +285,21 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
     val stack get() = stacks.getValue(tab)
     val top get() = stack.last()
     val home get() = stacks.getValue(Tab.HOME).first() as HomeScreen
-    /** The page sliding away after Back. */
+    /** The page going away after Back. */
     var leaving by mutableStateOf<Screen?>(null)
         private set
     /** How far the top page, or the one that is leaving, covers the one below. */
     val cover = Animatable(1f)
+    /** The page of the tab that was just left, while it fades. */
+    var fading by mutableStateOf<Screen?>(null)
+        private set
+    /** How far the new tab has come in. */
+    val turn = Animatable(1f)
+    /** The new tab stands to the right of the old one when this is 1, and to its left when it is -1. */
+    var side = 1
+        private set
     private var motion: Job? = null
+    private var turning: Job? = null
 
     fun push(screen: Screen) {
         motion?.cancel()
@@ -294,11 +318,18 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         val left = stack.removeAt(stack.lastIndex)
         leaving = left
         motion = scope.launch {
-            cover.animateTo(0f, Motion.page())
+            cover.animateTo(0f, Motion.back())
             leaving = null
             cover.snapTo(1f)
         }
         return listOf(left)
+    }
+
+    /** The top page gives way a little under a Back swipe, and returns when the swipe is called off. */
+    fun pull(progress: Float) {
+        if (stack.size < 2 || leaving != null || progress == 0f && cover.value == 1f) return
+        motion?.cancel()
+        motion = scope.launch { if (progress > 0f) cover.snapTo(1f - .3f * progress) else cover.animateTo(1f, Motion.settle()) }
     }
 
     /** The same page is open further down, and still needs what it reads. */
@@ -307,10 +338,29 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
     /** Goes back to the first page, and says which ones were taken away. */
     fun reset(): List<Screen> = List(maxOf(0, stack.size - 2)) { stack.removeAt(1) } + pop()
 
-    fun select(next: Tab) { leaving = null; tab = next }
+    fun select(next: Tab) {
+        if (next == tab) return
+        motion?.cancel()
+        turning?.cancel()
+        leaving = null
+        side = if (next > tab) 1 else -1
+        val old = top
+        turning = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            cover.snapTo(1f)
+            turn.snapTo(0f)
+            fading = old
+            tab = next
+            turn.animateTo(1f, Motion.tab())
+            fading = null
+        }
+    }
 
     fun clear() {
+        motion?.cancel()
+        turning?.cancel()
         leaving = null
+        fading = null
+        scope.launch { cover.snapTo(1f); turn.snapTo(1f) }
         tab = Tab.HOME
         for ((tab, stack) in stacks) { stack.clear(); tab.make?.let { stack.add(it(app)) } }
     }

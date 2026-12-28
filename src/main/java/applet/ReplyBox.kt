@@ -1,20 +1,25 @@
 package applet
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,17 +39,15 @@ class Answer(private val post: Post) {
     fun close(live: Live) { if (!draft.empty) live.drafts.keep(draft, Stage.KEPT) }
 }
 
-/**
- * The reply field that floats over the bottom bar and drops with it. While it is used it grows a second row and stays
- * above the keyboard. Pictures are for the full composer, which goes on with the same words.
- */
+/** The reply field at the foot of a post. While it is used it opens in place above the keyboard, with the same words the full composer goes on with. */
 @Composable
 fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: Dp) {
     val draft = answer.draft
     val part = draft.parts[0]
     val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
-    val wide = focused || part.text.isNotEmpty()
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val wide = !post.noReplies && (focused || part.text.isNotEmpty())
     val keys = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
     var typed by remember { mutableStateOf(false) }
     LaunchedEffect(keys > 0.dp) {
@@ -52,40 +55,48 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
         if (keys > 0.dp) typed = true else if (typed) { typed = false; if (part.text.isBlank()) focus.clearFocus() }
     }
     LaunchedEffect(draft) { snapshotFlow { part.text }.collectLatest { delay(400); live.drafts.keep(draft, Stage.OPEN) } }
-    val full = { focus.clearFocus(); val words = answer.take(); if (post.noReplies) app.reply(post) else app.open(ComposerScreen(words)) }
-    val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = maxOf(bottom, keys) + 8.dp)
-        .graphicsLayer { translationY = if (wide) 0f else app.bars.level * BarHeight.toPx() }.shadow(6.dp, shape).clip(shape).background(colors.card)
-        .border(1.dp, colors.divider, shape).then(if (post.noReplies) Modifier.clickable(role = Role.Button) { app.reply(post) } else Modifier).fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp, end = if (wide) 14.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!wide) Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
+    val full = { focus.clearFocus(); val words = answer.take(); app.open(ComposerScreen(words)) }
+    val edge = colors.divider
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.field).drawBehind { drawRect(edge, size = size.copy(height = 1.dp.toPx())) }
+        .pointerInput(Unit) { detectTapGestures { } }.padding(bottom = maxOf(bottom, keys))) {
+        if (post.noReplies) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reply(post) }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+            Icon(Icons.Reply, colors.quiet, size = 20.dp)
+            Label("Only people @${post.author.handle} chose can reply.", size = 14, color = colors.calm)
+        } else {
+            AnimatedVisibility(wide, enter = Motion.unfold, exit = Motion.fold) {
+                FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
+                    Row { Label("Replying to ", size = 13.5, color = colors.quiet); Label("@${post.author.handle}", size = 13.5, color = colors.link, weight = FontWeight.Medium, lines = 1) }
+                    Label(draft.destination(live.account.self), size = 13.5, color = colors.quiet)
+                }
+            }
             val accent = colors.accent
             val over = colors.danger.copy(alpha = .25f)
             val paint = remember(accent, over) { Paint(accent, over) }
-            BasicTextField(part.field, part::edit, Modifier.weight(1f).padding(start = 10.dp).onFocusChanged { focused = it.isFocused }
-                .semantics { contentDescription = "Post your reply" }, enabled = !post.noReplies, textStyle = style(16, colors.text), maxLines = 6, cursorBrush = SolidColor(accent),
-                visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
-                Box(Modifier.padding(vertical = 12.dp), Alignment.CenterStart) {
-                    if (part.text.isEmpty()) Label(if (post.noReplies) "Only some people can reply" else "Post your reply", Modifier.clearAndSetSemantics { }, 16, color = colors.quiet, lines = 1)
-                    inner()
+            val rim by animateColorAsState(if (focused) colors.danger else colors.line, Motion.quick(), label = "edge")
+            BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }, textStyle = style(15.5, colors.text, height = 22f),
+                maxLines = 6, cursorBrush = SolidColor(accent), interactionSource = source, visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
+                Row(Modifier.background(colors.page, corner(22.dp)).border(1.dp, rim, corner(22.dp)).animateContentSize(Motion.quick()).heightIn(min = 44.dp).padding(horizontal = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    if (!wide) Avatar(live.account.self?.avatar.orEmpty(), 26.dp)
+                    Box(Modifier.weight(1f).padding(vertical = 10.dp), Alignment.CenterStart) {
+                        if (part.text.isEmpty()) Label("Post your reply", Modifier.clearAndSetSemantics { }, 15, colors.quiet, lines = 1)
+                        inner()
+                    }
                 }
             }
-            if (!wide && !post.noReplies) Tools(full)
-        }
-        FieldLimit(part)
-        if (wide) Label(draft.destination(live.account.self), Modifier.padding(horizontal = 16.dp), 14, colors.quiet)
-        if (wide) Row(Modifier.fillMaxWidth().height(48.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tools(full)
-            Spacer(Modifier.weight(1f))
-            Counter(part.text)
-            Spacer(Modifier.width(10.dp))
-            Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready) { focus.clearFocus(); app.send(answer.take()) }
+            AnimatedVisibility(wide, enter = Motion.unfold, exit = Motion.fold) {
+                Column {
+                    FieldLimit(part)
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tap(Icons.Photo, "Add a photo", tint = colors.accent, action = full)
+                        Tap(Icons.Gif, "Add a GIF", tint = colors.accent, action = full)
+                        Tap(Icons.Expand, "Open the full composer", tint = colors.accent, action = full)
+                        Spacer(Modifier.weight(1f))
+                        Counter(part.text)
+                        Spacer(Modifier.width(10.dp))
+                        Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready) { focus.clearFocus(); app.send(answer.take()) }
+                    }
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun Tools(full: () -> Unit) {
-    Tap(Icons.Photo, "Add a photo", Modifier.width(44.dp), colors.accent, 20.dp, full)
-    Tap(Icons.Gif, "Add a GIF", Modifier.width(44.dp), colors.accent, 20.dp, full)
 }

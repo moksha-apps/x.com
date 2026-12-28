@@ -58,6 +58,8 @@ class Account(private val app: App, private val session: Session, private val li
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
     private var profile: Job? = null
+    /** Somebody has been signed in here before. */
+    val known get() = names.all.isNotEmpty()
 
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false

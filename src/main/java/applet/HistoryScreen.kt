@@ -154,7 +154,7 @@ class HistoryScreen(onX: Boolean = false, onLikes: Boolean = false) : Screen {
     private fun Posts(app: App, live: Live, list: Section) {
         LaunchedEffect(list, live) { if (live.feeds.changed.remove(list.place.list) && live.feeds.follow(list.place.list).known) app.scope.launch { live.reload(list.place) } }
         Stay(live, list)
-        list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight))
+        list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight))
     }
 
     /** A post that never reached its folder is in none of them, so what is left to do is offered here. */

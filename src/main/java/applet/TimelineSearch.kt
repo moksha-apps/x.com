@@ -28,7 +28,7 @@ class TimelineSearch(private val title: String, override val place: Place) : Scr
         if (words.isNotEmpty()) {
             Pill("Search all of X", Modifier.padding(horizontal = 16.dp), quiet = true) { app.search(words) }
             if (matches.isEmpty()) Blank("No matches", "Only posts already loaded in $title were searched.")
-            else LazyColumn(contentPadding = PaddingValues(bottom = BarHeight + 32.dp)) {
+            else LazyColumn(contentPadding = PaddingValues(bottom = NavHeight + 32.dp)) {
                 items(matches, { it.key }) { row -> PostRow(app, live, row, place) }
             }
         }

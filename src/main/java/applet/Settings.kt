@@ -52,10 +52,10 @@ private val tree = listOf(
         Setting("Data sharing and personalization", "/settings/account/personalization", about = "ads preferences grok training location partners", note = "Ads, partners and what X learns about you."),
     )),
     Setting("Notifications", "/settings/notifications", Icons.Bell, "push email filters quality"),
-    Setting("Premium", "/i/premium_sign_up?referring_page=settings", Icons.SealLine, "subscription"),
+    Setting("Premium", "/i/premium_sign_up?referring_page=settings", Icons.Premium, "subscription"),
     Setting("Chat", "/settings/direct_messages", Icons.Chat, "direct messages requests calls read receipts"),
     Setting("Explore", "/settings/explore", Icons.Search, "trends location"),
-    Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
+    Setting("Spaces", "/settings/spaces", Icons.Mic, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
     Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay alt image description reminders debug diagnostics reports") { it.open(AccessibilityScreen()) },
     Setting("Timeline and links", glyph = Icons.Globe, about = "initial home following for you browser destination source attached post") { app ->
@@ -130,7 +130,7 @@ class SettingsScreen : Screen {
                 }
             }
         }
-        val bottom = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)
+        val bottom = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)
         if (words.isBlank()) LazyColumn(Modifier.fillMaxSize(), scroll, bottom) {
             items(tree, { it.label }) { row -> SettingRow(row.label, row.glyph, value = when (row.label) {
                 "Account" -> "@" + live.account.self?.handle.orEmpty()
@@ -166,7 +166,7 @@ private class SettingsPage(private val title: String, private val rows: List<Set
 fun SettingsBody(app: App, title: String, scroll: ScrollState, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, title)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = BarHeight).navigationBarsPadding(), content = content)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = NavHeight).navigationBarsPadding(), content = content)
     }
 
 @Composable

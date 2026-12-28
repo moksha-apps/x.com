@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -33,12 +34,12 @@ fun App.pin(post: Post, on: Boolean, from: Place) {
     val mark = live?.feeds?.mark(post) ?: return
     fun go() = change(post, "setPinned", on, from, if (on) "pin this post" else "unpin this post", { mark.kept = it }, {
         if (on) live?.feeds?.pinned(post)
-        tell(if (on) "Pinned to your profile" else "Unpinned from your profile", if (on) "Unpin" else "Pin again") {
+        tell(if (on) "Pinned to your profile" else "Unpinned from your profile", "Undo") {
             if (mark.kept == on && "setPinned" !in mark.busy) pin(post, !on, from)
         }
     }) { press(post, "setPinned", JSONObject().put("on", it), from) }
-    if (on) ask("Pin post to profile?", "This will appear at the top of your profile and replace any previously pinned post.", "Pin") { go() }
-    else ask("Unpin post from profile?", "This will no longer appear at the top of your profile.", "Unpin") { go() }
+    if (on) ask("Pin this post?", "It goes to the top of your profile, in place of any post pinned there now.", "Pin") { go() }
+    else ask("Unpin this post?", "It goes back to its own place on your profile.", "Unpin") { go() }
 }
 
 /** [who] is one of [Audiences]. */
@@ -75,14 +76,14 @@ fun App.vote(post: Post, choice: Int, from: Place) {
 
 /** The post leaves every list at once, and comes back if X did not delete it. */
 fun App.delete(post: Post, from: Place) =
-    ask("Delete post?", "This can’t be undone and it will be removed from your profile, the timeline of any accounts that follow you, and from search results.", "Delete") {
+    ask("Delete this post?", "It goes from your profile, from timelines and from search. This can’t be undone.", "Delete") {
         val live = live ?: return@ask
         val mark = live.feeds.mark(post)
         mark.deleted = true
         if (visits.top.key == "post:${post.id}") back()
         live.account.scope.launch {
             val result = live.actions.press(post, "deletePost", JSONObject().put("on", true), from)
-            if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Your post was deleted") }
+            if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Post deleted") }
             else { mark.deleted = false; explain(result, post, "delete this post") }
         }
     }

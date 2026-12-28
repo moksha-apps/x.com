@@ -87,7 +87,7 @@ internal class MessageSelection(private val talk: Talk, private val start: Strin
         Label(if (keys.isNotEmpty() && !canCopy) "Choose fewer messages with text to copy."
             else "Copy text in conversation order. Attachments stay in the chat.",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 14, colors.quiet)
-        LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = BarHeight + 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = NavHeight + 24.dp)) {
             items(rows, { it.key }) { item ->
                 val checked = item.key in keys
                 Row(Modifier.fillMaxWidth().background(if (checked) colors.unread else colors.page)

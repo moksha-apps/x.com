@@ -42,7 +42,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     fun like(post: Post, from: Place) {
         val mark = feeds.mark(post)
-        toggle(post, "setLiked", "like", !mark.liked, from, "like") { on ->
+        toggle(post, "setLiked", "like", !mark.liked, from, "like", retry = { like(post, from) }) { on ->
             if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
             if (on) mark.burst++
         }
@@ -59,9 +59,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     fun repost(post: Post, from: Place) {
         val mark = feeds.mark(post)
         val wanted = !mark.reposted
-        toggle(post, "setReposted", "retweet", wanted, from, "repost", done = { result ->
+        toggle(post, "setReposted", "retweet", wanted, from, "repost", retry = { repost(post, from) }, done = { result ->
             if (result == Outcome.DONE && mark.reposted == wanted) {
-                tell(if (wanted) "Reposted" else "Repost removed", "Undo") {
+                tell(if (wanted) "Reposted" + account.self?.handle?.let { " as @$it" }.orEmpty() else "Repost removed", "Undo") {
                     if (mark.reposted == wanted && "setReposted" !in mark.busy) repost(post, from)
                 }
             }
@@ -91,7 +91,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, retry: (() -> Unit)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         // What X's own button said just before it was pressed last, and whether X may have changed anything since the tap.
         var was: Boolean? = null
@@ -110,7 +110,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
             done(it)
         }, first) { result, held ->
-            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("Couldn’t $word this post", null) {} }
+            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("X didn’t take that $word. It’s been undone.", if (retry == null) null else "Try again") { retry?.invoke() } }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }
     }

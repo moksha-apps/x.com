@@ -84,7 +84,7 @@ class AccessibilityScreen : Screen {
         Sample(live.account.self)
         Sizes(appearance.text, appearance::size)
         Divider()
-        Switched("Reduce motion", "Pages, tabs and buttons change without moving.", Motion.calm, appearance::calm)
+        Switched("Reduce motion", "Pages, tabs and buttons change without moving.", Motion.reduced, appearance::calm)
         Switched("Image description reminders", "Ask before posting a photo or GIF without a description on this account.", app.reading.remindAlt, app.reading::remind)
         SettingRow("Video autoplay", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
@@ -147,14 +147,3 @@ private fun Sizes(at: Int, choose: (Int) -> Unit) = Row(Modifier.padding(horizon
     })
     Label("Aa", size = 20, color = colors.quiet)
 }
-
-/** A choice that is on or off, and what it does. */
-@Composable
-fun Switched(label: String, detail: String, on: Boolean, change: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(on, role = Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-            Label(label, size = 16, color = colors.strong, weight = FontWeight.SemiBold)
-            Label(detail, Modifier.padding(top = 1.dp), 14, colors.quiet)
-        }
-        Knob(on)
-    }

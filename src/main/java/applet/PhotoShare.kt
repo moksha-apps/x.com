@@ -3,6 +3,7 @@ package applet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,15 @@ internal fun App.sharePhoto(url: String, copy: Boolean) =
 
 internal fun App.shareCode(rows: Array<BooleanArray>) =
     shareImage("QR image", false) { images.shareCodeFile(rows) }
+
+/** A post drawn as a picture. */
+internal fun App.sharePicture(image: ImageBitmap) =
+    shareImage("picture", false) { images.shareBitmap(image) }
+
+internal fun App.keepPicture(image: ImageBitmap) {
+    val scope = live?.account?.scope ?: return
+    scope.launch { tell(if (images.keep(image)) "Picture saved to your phone" else "Couldn’t save the picture") }
+}
 
 private fun App.shareImage(label: String, copy: Boolean, prepare: suspend () -> File?) {
     val account = live?.account ?: return

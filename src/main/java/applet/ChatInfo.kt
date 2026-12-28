@@ -27,7 +27,7 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
             Locked(app, live.chats.lock)
             return@Column
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BarHeight + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NavHeight + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(talk.avatar, 84.dp, Modifier.padding(top = 12.dp))
             Label(talk.name, Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2)
             if (talk.handle.isNotEmpty()) {

@@ -97,7 +97,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
         Pill("Edit selected", enabled = list.selection.isNotEmpty() && list.loadedAt == library.revision) { app.show { SelectedMenu(app, library, list) } }
         Tap(Icons.Close, "Cancel selection") { list.cancel() }
     }
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     when {
         list.items.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(top = top, bottom = bottom)) {
             items(list.items, { it.post.id }) { SavedRow(app, live, it, list) }

@@ -9,19 +9,22 @@ import android.net.http.HttpResponseCache
 import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -84,6 +87,14 @@ class Images(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    suspend fun shareBitmap(image: ImageBitmap): File = withContext(Dispatchers.IO) { val bytes = png(image); export("png") { it.writeBytes(bytes) } }
+
+    /** What Compose draws can live on the graphics chip, where it cannot be read. */
+    private fun png(image: ImageBitmap): ByteArray {
+        val bitmap = image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+        return try { ByteArrayOutputStream().also { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray() } finally { bitmap.recycle() }
+    }
+
     private fun export(type: String, write: (File) -> Unit): File {
         check(shared.isDirectory || shared.mkdirs() || shared.isDirectory)
         val file = File.createTempFile("photo-", ".$type", shared)
@@ -102,15 +113,21 @@ class Images(context: Context, private val scope: CoroutineScope) {
         val bytes = fetching.withPermit { fetch(originalPhoto(url) ?: sized(url, Int.MAX_VALUE)) } ?: return@withContext false
         val type = photoType(bytes) ?: return@withContext false
         ensureActive()
+        insert(bytes, type)
+    }
+
+    suspend fun keep(image: ImageBitmap): Boolean = withContext(Dispatchers.IO) { runCatching { insert(png(image), "png") }.getOrDefault(false) }
+
+    private fun insert(bytes: ByteArray, type: String): Boolean {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "X_${System.currentTimeMillis()}")
             put(MediaStore.Images.Media.MIME_TYPE, "image/$type")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/X")
         }
-        val place = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return@withContext false
+        val place = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
         val written = runCatching { resolver.openOutputStream(place)!!.use { it.write(bytes) } }.isSuccess
         if (!written) runCatching { resolver.delete(place, null, null) }
-        written
+        return written
     }
 
     fun trim() = memory.evictAll()

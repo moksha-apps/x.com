@@ -91,11 +91,11 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
         // The name moves into the bar once it has left the page.
         val passed by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > height } }
         Box(Modifier.fillMaxSize().nestedScroll(pull)) {
-            LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }, scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)) {
+            LazyColumn(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }, scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
                 item("about", "about") { About(app, about, roll, own) }
                 when {
                     listing.rows.isNotEmpty() -> { posts(app, live, listing, listing.rows, place); foot(app, live, listing, place) }
-                    listing.problem.isNotEmpty() || late && !listing.known -> item("problem") { Blank("Something went wrong", "X did not answer in a way this app understands.", action = "Try again") { late = false; scope.launch { live.reload(place) } } }
+                    listing.problem.isNotEmpty() || late && !listing.known -> item("problem") { Failed(app, place, listing.problem) { late = false; scope.launch { live.reload(place) } } }
                     !listing.known -> item("bones") { Bones() }
                     else -> item("empty") { Blank("Waiting for posts", "Posts from people in this List will show up here.", action = if (own) "Add people" else "") { app.open(RosterScreen(id, about?.name.orEmpty())) } }
                 }
@@ -123,7 +123,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
                 androidx.compose.animation.AnimatedVisibility(passed, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) { Label(about?.name.orEmpty(), size = 17, color = Color.White, weight = FontWeight.Bold, lines = 1) }
             }
             if (about?.shareable == true) Over(Icons.Share, "Share List") { app.share(place) }
-            if (about != null) Over(Icons.Dots, "More") { app.show { Menu(app, about, own) } }
+            if (about != null) Over(Icons.More, "More") { app.show { Menu(app, about, own) } }
         }
     }
 

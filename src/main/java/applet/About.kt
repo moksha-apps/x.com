@@ -28,7 +28,7 @@ class AboutScreen(private val handle: String, private val own: Boolean) : Screen
         val scope = rememberCoroutineScope()
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BarHeight).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NavHeight).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(author?.avatar.orEmpty(), 96.dp, Modifier.padding(top = 28.dp), author?.square == true, 80.dp)
             Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(author?.name ?: "@$handle", Modifier.weight(1f, false).semantics { heading() }, 17, colors.strong, FontWeight.Bold, 2)
@@ -44,12 +44,12 @@ class AboutScreen(private val handle: String, private val own: Boolean) : Screen
                     Line(Icons.Location, "Account based in", facts.optString("based"), if (facts.optBoolean("exact", true)) "" else "X says this may not be accurate")
                     val changes = facts.optInt("changes")
                     if (changes > 0) Line(Icons.Edit, "$changes username ${if (changes == 1) "change" else "changes"}", month("changed").let { if (it.isEmpty()) "" else "Last on $it" })
-                    if (month("since").isNotEmpty()) Line(Icons.SealLine, "Verified", "Since ${month("since")}")
+                    if (month("since").isNotEmpty()) Line(Icons.Premium, "Verified", "Since ${month("since")}")
                     val affiliate = facts.optString("affiliate")
                     if (affiliate.isNotEmpty()) Line(Icons.Work, "Affiliated with", "@$affiliate") { app.person(affiliate) }
                     Line(Icons.Globe, "Connected via", facts.optString("source"))
                 }
-                late -> Blank("Something went wrong", "X did not answer in a way this app understands.", action = "Try again") { late = false; scope.launch { live.web.again(place) } }
+                late -> Failed(app, place) { late = false; scope.launch { live.web.again(place) } }
                 else -> Ring(Modifier.padding(top = 24.dp))
             }
         }

@@ -1,18 +1,20 @@
 package applet
 
-import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -25,7 +27,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("Share", Icons.Share) { app.hide(); app.share(place) }
     if (author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) SheetRow("QR code", Icons.Share) { app.show { ProfileCode(app, place, name) } }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
-    SheetRow("Send via Chat", Icons.Chat) { app.open(NewMessageScreen(Site.address(place))) }
+    SheetRow("Send via Chat", Icons.Chat) { app.live?.let { app.passOn(it, null, Site.address(place)) } }
     if (own) {
         SheetRow("My likes", Icons.Heart) { app.open(HistoryScreen(onLikes = true)) }
         SheetRow("Edit profile", Icons.Edit) { app.editProfile() }

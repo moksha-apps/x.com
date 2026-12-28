@@ -3,10 +3,6 @@ package applet
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.unit.dp
 
 /** Keep only current choices. Append new ones in the order X supplied them. */
 internal fun displayOrder(current: List<String>, preference: List<String>): List<String> {
@@ -45,18 +41,5 @@ internal class PhoneOrder(context: Context, private val name: String) {
         app.tell(if (next.isEmpty()) "Using X’s order" else "Order saved on this phone", "Undo") {
             if (key == owner && preference == next && app.live?.account?.shown == true) save(before)
         }
-    }
-}
-
-@Composable
-internal fun OrderButtons(label: String, id: String, order: List<String>, move: (List<String>) -> Unit) {
-    val at = order.indexOf(id)
-    if (at < 0 || order.size < 2) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label("${at + 1} of ${order.size}", Modifier.weight(1f), 14, colors.quiet)
-        if (at > 0) Tap(Icons.Down, "Move $label up", Modifier.rotate(180f)) { move(order.moved(id, -1)) }
-        else Spacer(Modifier.width(48.dp))
-        if (at < order.lastIndex) Tap(Icons.Down, "Move $label down") { move(order.moved(id, 1)) }
-        else Spacer(Modifier.width(48.dp))
     }
 }

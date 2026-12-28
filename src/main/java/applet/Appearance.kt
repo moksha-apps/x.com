@@ -40,7 +40,7 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
         private set
 
     init {
-        Motion.calm = store.getBoolean("calm", false)
+        Motion.reduced = store.getBoolean("calm", false)
         if (store.getString("look", null) in setOf("SYSTEM", "DIM")) choose(look)
     }
 
@@ -60,7 +60,7 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
     }
 
     fun calm(next: Boolean) {
-        Motion.calm = next
+        Motion.reduced = next
         store.edit().putBoolean("calm", next).apply()
     }
 

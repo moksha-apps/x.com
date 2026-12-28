@@ -104,7 +104,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                     Line(post.id, post.text, note, post.handle, true) { open(app, live, post) }
                 }
                 if (said == null) item("wait") {
-                    if (late || info.failed) Blank("Something went wrong", "X did not show your drafts.", action = "Try again") { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
+                    if (late || info.failed) Failed(app, place) { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
                     else Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Ring() }
                 } else if (said.optBoolean("more")) item("more") {
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { app.reveal(place, if (tab == 0) "Drafts" else "Scheduled posts") }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Label("See the rest on X", size = 16, color = colors.accent) }

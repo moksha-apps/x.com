@@ -69,10 +69,10 @@ class MutedWordsScreen : Screen {
         TopBar(app, "Muted words") { if (info.value != null) Tap(Icons.Plus, "Add muted word") { visit(app, Site.newMutedWord, "Add muted word") } }
         val words = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         when {
-            info.value == null && late -> Blank("Something went wrong", "X did not answer in a way this app understands.", action = "Try again") { late = false; scope.launch { live.web.again(place) } }
+            info.value == null && late -> Failed(app, place) { late = false; scope.launch { live.web.again(place) } }
             info.value == null -> Ring(Modifier.fillMaxWidth().padding(top = 32.dp))
             words.isEmpty() -> Blank("No muted words", "When you mute words, you won’t get any new notifications for posts that include them or see posts with those words in your Home timeline.", action = "Add") { visit(app, Site.newMutedWord, "Add muted word") }
-            else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
                 items(words, { it.optString("id") }) { word ->
                     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Change or unmute") { visit(app, runCatching { Site.mutedWord(word.optString("id")) }.getOrDefault(Site.mutedWords), "Muted word") }) {
                         Label(word.optString("word"), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), 16, colors.strong, FontWeight.Bold)

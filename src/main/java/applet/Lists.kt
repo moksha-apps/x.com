@@ -191,7 +191,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
             if (own) Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tap(Icons.Back, "Back") { app.back() }
                 SearchBox("", Modifier.padding(horizontal = 4.dp).weight(1f), "Search for Lists") { app.open(SearchScreen(opened = 4)) }
-                Tap(Icons.Dots, "More") { app.show { SheetRow("Lists you’re on", Icons.Lists) { app.open(ListedScreen(handle)) } } }
+                Tap(Icons.More, "More") { app.show { SheetRow("Lists you’re on", Icons.Lists) { app.open(ListedScreen(handle)) } } }
             } else TopBar(app, "Lists by @$handle")
             Sections(app, live, pager) { listOf(section) }
         }
@@ -271,7 +271,7 @@ class EnlistScreen(private val person: Author) : Screen {
                 if (lists.isEmpty()) item("none") { Blank("You haven’t created any Lists yet", "Create one, and you can put @${person.handle} on it.") }
                 items(lists, { it.optString("id") }) { list -> Mine(app, live, list) }
             }
-            late -> Blank("Something went wrong", "X did not show your Lists.", action = "Try again") { late = false; app.scope.launch { live.web.again(place) } }
+            late -> Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
             else -> Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) { Ring() }
         }
     }

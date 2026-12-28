@@ -3,39 +3,18 @@ package applet
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import kotlinx.coroutines.launch
 
 // The sheets that choose, name and remove folders. What they decide is carried out in BookmarkActions.kt and Library.kt.
-
-/** One line, or a few, of the reader's own words. */
-@Composable
-fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, lines: Int = 1, action: ImeAction = ImeAction.Done,
-          shown: String = hint, keys: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
-          done: () -> Unit = {}, change: (String) -> Unit) =
-    BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = style(16, colors.text),
-        singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = keys, keyboardActions = if (keys.imeAction == ImeAction.Next) KeyboardActions.Default else KeyboardActions { done() }) { inner ->
-        Box(Modifier.background(colors.field, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp), Alignment.CenterStart) {
-            if (value.isEmpty()) Label(shown, size = 16, color = colors.quiet, lines = 1)
-            inner()
-        }
-    }
 
 /** Makes a folder, then hands it over. It stays as typed when that did not work. */
 @Composable

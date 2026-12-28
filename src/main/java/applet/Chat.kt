@@ -3,23 +3,22 @@ package applet
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -97,7 +96,7 @@ class ChatScreen : Screen {
         val results = chats.results
         val open = opener(app)
         if (words.isEmpty() || results == null) Threads(app, live, chats.inbox, suggest = false) { }
-        else LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = BarHeight)) {
+        else LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = NavHeight)) {
             items(results.people, { it.id }) { person -> ContactRow(person) { open { app.talk(person) } } }
             if (results.words == words && results.people.isEmpty()) item { Blank("No conversations for “$words”", "Chat finds the people and groups you talk to.") }
             // The words of messages are searched by X alone, whose field holds the same words by now.
@@ -128,7 +127,7 @@ internal fun Locked(app: App, lock: String) =
 @Composable
 private fun Threads(app: App, live: Live, box: Inbox, suggest: Boolean = true, head: LazyListScope.() -> Unit) {
     val chats = live.chats
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     val open = opener(app)
     var late by remember(box) { mutableStateOf(false) }
     LaunchedEffect(box, box.known) { if (!box.known) { delay(20_000); late = true } else late = false }
@@ -252,9 +251,9 @@ class RequestsScreen : Screen {
     }
 }
 
-/** Chooses who to write to. [words] are then already in the field, as for a post that is sent on. */
+/** Chooses who to write to. */
 @Stable
-class NewMessageScreen(private val words: String = "") : Screen {
+class NewMessageScreen : Screen {
     override val key = "chat:new"
     override val place = Site.chat
     override val rises get() = true
@@ -277,7 +276,7 @@ class NewMessageScreen(private val words: String = "") : Screen {
                 if (asked == typed.text.trim()) failed = !chats.view(Site.chat, "people", text = asked) && asked == typed.text.trim()
             }
         }
-        Box(Modifier.fillMaxWidth().height(BarHeight), Alignment.Center) { Label(if (words.isEmpty()) "New message" else "Send via Chat", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
+        Box(Modifier.fillMaxWidth().height(BarHeight), Alignment.Center) { Label("New message", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
         SearchLine(typed, { typed = it }, "Name or handle", focus) { app.back() }
         val open = opener(app)
         val asked = typed.text.trim()
@@ -285,23 +284,11 @@ class NewMessageScreen(private val words: String = "") : Screen {
         LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
             if (chats.lock.isNotEmpty()) item { Locked(app, chats.lock) }
             else {
-                if (asked.isEmpty() && words.isEmpty()) item("group") {
+                if (asked.isEmpty()) item("group") {
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { open { app.reveal(Site.chat, "Create a group") } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).background(colors.field, CircleShape), Alignment.Center) { Icon(Icons.PersonAdd, colors.strong, size = 20.dp) }
                         Label("Create a group on X", Modifier.padding(start = 12.dp).weight(1f), 16, colors.strong, FontWeight.Bold)
                         Icon(Icons.Right, colors.quiet, size = 18.dp)
-                    }
-                }
-                if (words.isNotEmpty()) {
-                    val recent = chats.inbox.rows.filter {
-                        it.key !in chats.inbox.gone && it.path.isNotBlank() && it.name.contains(asked, ignoreCase = true)
-                    }.distinctBy { it.path }.take(8)
-                    if (recent.isNotEmpty()) item("recent") { Label("Recent conversations", Modifier.padding(16.dp), 16, colors.strong, FontWeight.Bold) }
-                    items(recent, { "recent " + it.path }) { thread ->
-                        val contact = Contact(thread.key, thread.name, "Conversation", thread.avatar, thread.path)
-                        ContactRow(contact) { open {
-                            if (thread.key !in chats.inbox.gone && thread in chats.inbox.rows) select(app, live, contact)
-                        } }
                     }
                 }
                 val contacts = people?.takeIf { it.words == asked }?.people.orEmpty()
@@ -321,24 +308,8 @@ class NewMessageScreen(private val words: String = "") : Screen {
         val self = live.account.self ?: return
         if (!live.account.shown || live.chats.lock.isNotEmpty()) return
         val target = chatTarget(self.id, person) ?: return app.tell("This conversation is unavailable")
-        val talk = live.chats.talk(target.path)
-        fun proceed() {
-            if (!live.account.shown || live.account.self?.id != self.id || live.chats.lock.isNotEmpty()) return
-            if (words.isNotEmpty()) {
-                if (talk.edits != null) return app.tell("Finish editing the message in this chat first")
-                val text = forwarded(talk.field.text, words)
-                talk.field = TextFieldValue(text, TextRange(text.length))
-            }
-            app.back()
-            app.talk(target.path, person.name, person.avatar)
-        }
-        when {
-            words.isEmpty() -> proceed()
-            talk.edits != null -> app.tell("Finish editing the message in this chat first")
-            talk.field.text.isNotBlank() || talk.shots.isNotEmpty() || talk.answers != null ->
-                app.ask("Add to the existing draft?", "The message will open for review before you send it.", "Add", run = ::proceed)
-            else -> proceed()
-        }
+        app.back()
+        app.talk(target.path, person.name, person.avatar)
     }
 }
 

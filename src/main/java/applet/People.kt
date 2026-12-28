@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,8 +72,8 @@ fun App.follow(author: Author, from: Place) {
     val bond = live?.feeds?.bond(author) ?: return
     when {
         bond.blocking -> block(author, false)
-        bond.requested -> ask("Discard follow request?", "This will cancel your follow request, and @${author.handle} will no longer see it.", "Discard") { follow(author, false, from) }
-        bond.follows -> ask("Unfollow ${author.name}?", "Their posts will no longer show up in your home timeline. You can still view their profile, unless their posts are protected.", "Unfollow") { follow(author, false, from) }
+        bond.requested -> ask("Take back your request?", "@${author.handle} will no longer see it.", "Take back") { follow(author, false, from) }
+        bond.follows -> ask("Unfollow @${author.handle}?", "Their posts leave your Home. You can still open their profile" + if (author.locked) ", but not their posts." else ".", "Unfollow") { follow(author, false, from) }
         else -> follow(author, true, from)
     }
 }
@@ -99,10 +100,9 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
 fun App.mute(author: Author, on: Boolean) {
     fun go() {
         change(author, "setMuted", on, if (on) "mute" else "unmute", { bond, now -> bond.muting = now }) { fromMenu("setMuted", author, it) }
-        tell(if (on) "You muted @${author.handle}" else "You unmuted @${author.handle}", "Undo") { mute(author, !on) }
+        tell(if (on) "@${author.handle} muted. They aren’t told." else "@${author.handle} unmuted", "Undo") { mute(author, !on) }
     }
-    if (!on) go()
-    else ask("Mute @${author.handle}", "You won’t see posts from @${author.handle} or get notifications about them. They won’t know they’ve been muted.", "Yes, I’m sure") { go() }
+    go()
 }
 
 fun App.block(author: Author, on: Boolean) {
@@ -111,8 +111,8 @@ fun App.block(author: Author, on: Boolean) {
         bond.blocking = now
         if (now) { bond.follows = false; bond.requested = false }
     }) { fromMenu("setBlocked", author, it) }
-    if (on) ask("Block $name", "They will be able to see your public posts, but will no longer be able to engage with them. $name will also not be able to follow or message you, and you will not see notifications from them.", "Block") { go() }
-    else ask("Unblock $name", if (author.locked) "They will be able to follow you and engage with your posts. They approve their followers, so you would have to ask to follow them again." else "They will be able to follow you and engage with your posts.", "Unblock") { go() }
+    if (on) ask("Block $name?", "They can see your public posts but can’t reply, follow or message you. You won’t see theirs.", "Block") { go() }
+    else ask("Unblock $name?", if (author.locked) "They can follow, reply to and message you again. They approve their followers, so you would have to ask to follow them." else "They can follow, reply to and message you again.", "Unblock") { go() }
 }
 
 private fun App.change(author: Author, command: String, on: Boolean, word: String, show: (Bond, Boolean) -> Unit, press: suspend Actions.(Boolean) -> Outcome) {

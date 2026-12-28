@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.widget.FrameLayout
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -104,6 +105,8 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(screen)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackProgressed(backEvent: BackEventCompat) = app.pull(backEvent.progress)
+            override fun handleOnBackCancelled() = app.pull(0f)
             override fun handleOnBackPressed() { if (!app.back()) finish() }
         })
         // A session that ends takes this view out of the window, so the screen that offers to start again needs it back.
@@ -157,6 +160,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Motion.read(this)
         app.saved.check()
         val account = app.live?.account ?: return
         if (app.away) return

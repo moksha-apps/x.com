@@ -47,7 +47,7 @@ class FoldersScreen : Screen {
             library.shelf == Shelf.FAILED -> Blank("Couldn’t open your folders", "", action = "Try again") { scope.launch { library.open() } }
             library.shelf == Shelf.LOADING -> Ring(Modifier.fillMaxWidth().padding(top = 32.dp))
             library.folders.isEmpty() -> Blank("No folders yet", "Folders are kept on this phone. They are not on X or your other devices.", action = "New folder", run = create)
-            else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
                 itemsIndexed(library.folders, { _, it -> it.id }) { at, folder ->
                     val move = { by: Int -> app.scope.launch { said { library.move(folder, by) }.let { if (it.isNotEmpty()) app.tell(it) } }; Unit }
                     var offset by remember(folder.id) { mutableFloatStateOf(0f) }

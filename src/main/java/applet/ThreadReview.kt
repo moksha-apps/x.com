@@ -64,7 +64,7 @@ internal class ThreadReview(
     fun summary() = "$added new · $filed filed · $existing already saved"
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().padding(bottom = BarHeight)) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().padding(bottom = NavHeight)) {
         TopBar(app, "Save thread posts")
         if (live.bookmarks.threads !== copies || !copies.visible()) return@Column
         val library = live.library

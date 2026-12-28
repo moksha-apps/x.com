@@ -80,7 +80,7 @@ class ListForm(private val about: Roster?) : Screen {
                 if (saving) Box(Modifier.width(72.dp), Alignment.Center) { Ring(size = 22.dp) }
                 else Word("Done", first != null && changed && !placing && terms.name.isNotBlank()) { save(app, live) }
             }
-            if (late && first == null) return@Column Blank("Something went wrong", "X did not open its form.", action = "Try again") { late = false; app.scope.launch { live.web.again(place) } }
+            if (late && first == null) return@Column Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                 Photo(app, live, info.value?.optString("cover").orEmpty().ifEmpty { about?.cover.orEmpty() })
                 Line("Name", terms.name, "Enter a name", 25, !saving) { terms = terms.copy(name = it) }

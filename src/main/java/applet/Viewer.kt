@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -20,9 +19,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -197,7 +198,7 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
         val small = remember(frame) { listOf(1_000, 400).firstOrNull { images.ready(Images.sized(frame.url, it)) != null } ?: 0 }
         Picture(frame.url, width, modifier, label = frame.label, back = Color.Transparent, before = small)
         if (zoom?.near == true) Picture(frame.url, width * 2, modifier, back = Color.Transparent)
-        if (frame.film) Box(Modifier.size(64.dp).clip(CircleShape).background(colors.accent).clickable(role = Role.Button, onClick = play), Alignment.Center) { Icon(Icons.Play, Color.White, size = 28.dp, label = "Play video") }
+        if (frame.film) Box(Modifier.size(64.dp).clip(corner(32.dp)).clickable(role = Role.Button, onClickLabel = "Play video", onClick = play), Alignment.Center) { PlayMark(size = 64.dp) }
     }
 }
 
@@ -219,19 +220,15 @@ fun Credits(app: App, live: Live, post: Post, from: Place, modifier: Modifier = 
             if (offered) FollowButton(app, live, post.author, from)
         }
         if (post.text.isNotEmpty()) Linked(post.words, 15, 20f, Modifier.padding(top = 6.dp).clickable(onClickLabel = "Open post") { app.post(post) }, 2)
-        Row(Modifier.padding(top = 10.dp).fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp)) {
-            Chip(Modifier.weight(1f)) { Act(Icons.Reply, "Reply", post.counts.reply, colors.text, Modifier, 20.dp) { app.reply(post) } }
-            Chip(Modifier.weight(1f)) { Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.text, Modifier, 20.dp, "setReposted" in mark.busy) { app.reposting(post, from) } }
-            Chip(Modifier.weight(1f)) { Heart(mark, Modifier, 20.dp, colors.text) { live.actions.like(post, from) } }
-            Chip(Modifier.width(44.dp)) { Save(app, live, post, mark, from, 20.dp, Modifier, rest = colors.text) }
-            Chip(Modifier.width(44.dp)) { Act(Icons.Share, "Share", 0, colors.text, Modifier, 20.dp) { app.share(post) } }
+        Buttons {
+            Act(Icons.Reply, "Reply", post.counts.reply, colors.text, size = 21.dp) { app.reply(post) }
+            Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.text, size = 21.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
+            Heart(mark, size = 21.dp, rest = colors.text) { live.actions.like(post, from) }
+            Save(app, live, post, mark, from, size = 21.dp, rest = colors.text)
+            Act(Icons.Share, "Share", 0, colors.text, size = 21.dp) { app.share(post) }
         }
     }
 }
-
-@Composable
-private fun Chip(modifier: Modifier, content: @Composable () -> Unit) =
-    Box(modifier.fillMaxHeight().clip(CircleShape).background(colors.line.copy(.75f)), Alignment.Center) { content() }
 
 /** Says that somebody described the picture. A tap shows the words. */
 @Composable
@@ -241,8 +238,8 @@ fun AltTag(app: App, alt: String, modifier: Modifier = Modifier) =
 @Composable
 private fun AltSheet(app: App, alt: String) {
     SheetTitle("Image description")
-    Label(alt, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 16)
-    Pill("Got it", Modifier.padding(horizontal = 24.dp).fillMaxWidth(), fill = colors.field, ink = colors.strong, height = 44.dp, wide = true) { app.hide() }
+    Label(alt, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15.5, colors.calm, height = 23f)
+    SheetDone(app)
 }
 
 @Composable
@@ -264,7 +261,7 @@ private fun PictureMenu(app: App, frame: Frame, post: Post?) {
     }
     if (post != null) {
         SheetRow("Share post", Icons.Share) { app.hide(); app.share(post) }
-        SheetRow("Open post", Icons.Posts) { app.hide(); app.post(post) }
+        SheetRow("Open post", Icons.File) { app.hide(); app.post(post) }
         SheetRow("Open on X", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
     }
 }

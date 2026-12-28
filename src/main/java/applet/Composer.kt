@@ -1,39 +1,36 @@
 package applet
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.FailureCode
@@ -286,20 +283,19 @@ class ComposerScreen(val draft: Draft) : Screen {
     @Composable
     private fun Parent(app: App, post: Post) {
         val line = colors.line
-        Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(31.dp.toPx(), 56.dp.toPx()), Size(2.dp.toPx(), size.height - 56.dp.toPx())) }.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+        Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, Offset(35.dp.toPx(), 56.dp.toPx()), Size(2.dp.toPx(), size.height - 56.dp.toPx())) }.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+            Byline(null, post)
             Row {
-                Avatar(post.author.avatar, 40.dp, square = post.author.square)
-                Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                    Byline(post, Modifier.fillMaxWidth(), small = true)
+                Column(Modifier.padding(start = 51.dp).weight(1f)) {
                     if (post.bare) Unread(Modifier.clickable(role = Role.Button) { app.post(post) }) else Row {
-                        Linked(post.words, 16, 21f, Modifier.weight(1f), lines = 12)
-                        post.media.firstOrNull()?.let { Picture(it.image, with(LocalDensity.current) { 80.dp.roundToPx() }, Modifier.padding(start = 8.dp).size(80.dp), RoundedCornerShape(12.dp), it.alt.ifEmpty { "Picture" }) }
+                        Linked(post.words, 15.5, 23f, Modifier.weight(1f), lines = 12)
+                        post.media.firstOrNull()?.let { Picture(it.image, with(LocalDensity.current) { 80.dp.roundToPx() }, Modifier.padding(start = 8.dp).size(80.dp), corner(12.dp), it.alt.ifEmpty { "Picture" }) }
                     }
                 }
             }
-            Row(Modifier.padding(start = 48.dp, top = 10.dp, bottom = 10.dp)) {
-                Label("Replying to ", size = 15, color = colors.quiet)
-                Label("@${post.author.handle}", size = 15, color = colors.link, lines = 1)
+            Row(Modifier.padding(start = 51.dp, top = 8.dp, bottom = 10.dp)) {
+                Label("Replying to ", size = 14, color = colors.quiet)
+                Label("@${post.author.handle}", size = 14, color = colors.link, lines = 1)
             }
         }
     }

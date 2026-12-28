@@ -4,34 +4,36 @@ import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private class HomeList(val label: String, val place: Place) { val scroll = LazyListState() }
+private class HomeList(val label: String, val place: Place) {
+    val scroll = LazyListState()
+    /** The first row the reader had seen when newer ones came above it, and when it was posted. */
+    var seen by mutableStateOf("" to 0L)
+}
 
 /** What a Home list showed before the last change the reader saw, and where they were in it. */
 private class Before(val list: HomeList, val listing: Listing, val changed: Boolean) {
@@ -145,6 +147,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         // A few lines are not a place worth going back to.
         val away = list.scroll.run { firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > layoutInfo.viewportSize.height / 3 }
         if (was != null && (listing.rows !== rows || away)) { settle(); listing.past = was.rows; before = was }
+        if (rows.isNotEmpty() && listing.rows.firstOrNull()?.key != rows[0].key) rows.firstOrNull { it.post != null }?.let { list.seen = it.key to it.post!!.at }
         app.bars.show()
         glide(list.scroll)
     }
@@ -168,7 +171,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     override fun Draw(app: App, live: Live) {
         val scope = rememberCoroutineScope()
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
         val top = status + BarHeight + TabsHeight
         val swipe = remember(app) { DrawerSwipe(app) }
         LaunchedEffect(pins.paused) {
@@ -192,11 +195,9 @@ class HomeScreen(private val pins: Pins) : Screen {
                 Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom))
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MenuButton(app, live)
-                    Box(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { scope.launch { top(app) } }, Alignment.Center) { Icon(Icons.XLogo, colors.strong, size = 27.dp, label = "X") }
+                MainBar("Home", Modifier.clickable(null, null, onClickLabel = "Go to the top") { scope.launch { top(app) } }, { MenuButton(app, live) }) {
                     Tap(Icons.Search, "Search this timeline") { app.open(TimelineSearch(current.label, current.place)) }
-                    Tap(Icons.PersonAdd, "Find people") { app.suggestions() }
+                    Tap(Icons.Lists, "Timelines") { app.timelines() }
                 }
                 Tabs(app, scope)
             }
@@ -208,24 +209,52 @@ class HomeScreen(private val pins: Pins) : Screen {
     @Composable
     private fun Tabs(app: App, scope: CoroutineScope) {
         val edge = colors.divider
-        Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
-            Box(Modifier.weight(1f)) {
-                WordTabs(lists.map { it.label }, pager) { index ->
-                    when {
-                        index != pager.currentPage -> scope.launch { pager.turn(index) }
-                        index == 0 -> app.show { SnoozeOptions(app) }
-                        index == 1 -> app.show {
-                            FollowingOptions(app) {
-                                settle()
-                                own[1].scroll.requestScrollToItem(0)
-                            }
-                        }
-                        else -> scope.launch { top(app) }
-                    }
+        Box(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
+            WordTabs(lists.map { it.label }, pager) { index ->
+                when {
+                    index != pager.currentPage -> scope.launch { pager.turn(index) }
+                    index == 0 && !own[0].scroll.canScrollBackward -> app.show { SnoozeOptions(app) }
+                    else -> scope.launch { top(app) }
                 }
             }
-            Tap(Icons.Plus, "Manage timelines", tint = colors.quiet, size = 20.dp) { app.timelines() }
         }
+    }
+
+    /** What stands above the first post of a list: how Following is ordered, or which list this is. */
+    @Composable
+    private fun Head(app: App, live: Live, list: HomeList) {
+        if (list === own[1]) Column {
+            Chips(Modifier.padding(vertical = 6.dp)) {
+                Chip(pins.order.label, false, glyph = Icons.Sort, opens = true) {
+                    app.show { FollowingOptions(app) { settle(); own[1].scroll.requestScrollToItem(0) } }
+                }
+                Chip("Manage", false, glyph = Icons.Filters) { app.timelines() }
+            }
+            Divider()
+        } else if (list !in own) {
+            val offer = remember(live.feeds.info("offers").value, list.label) { offered(live, list.label) } ?: return
+            if (offer.kind == "list") Column {
+                Row(Modifier.fillMaxWidth().background(colors.field).padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Icon(Icons.Lists, colors.quiet, size = 18.dp)
+                    Label("List", Modifier.weight(1f), 13.5, colors.quiet)
+                    Say("Open list") { app.list(offer.id) }
+                }
+                Divider()
+            }
+        }
+    }
+
+    /** Where the posts end that came since the reader last looked. */
+    @Composable
+    private fun Seen(at: Long) = Column {
+        Row(Modifier.fillMaxWidth().background(colors.unread).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Icon(Icons.Check, colors.accent, size = 20.dp)
+            Column {
+                Label("That’s everything since ${since(at)}", size = 14.5, color = colors.strong, weight = FontWeight.Bold)
+                Label("Older posts carry on below.", size = 13, color = colors.quiet)
+            }
+        }
+        Divider()
     }
 
     @Composable
@@ -259,14 +288,22 @@ class HomeScreen(private val pins: Pins) : Screen {
                     listing.rows.isNotEmpty() -> {
                         val order = if (list === own[1]) pins.order else FollowingOrder.SITE
                         val rows = if (order == FollowingOrder.SITE) listing.rows else remember(listing.rows, order) { followingRows(listing.rows, order) }
+                        val (last, at) = list.seen
                         Timeline(app, live, listing, list.scroll, list.place, padding, rows = rows,
-                            newest = { scope.launch { newest(app, live, list) } })
+                            newest = { scope.launch { newest(app, live, list) } }, over = { row, first ->
+                                if (first && list !== own[0]) Head(app, live, list)
+                                if (!first && list === own[1] && row.key == last && order != FollowingOrder.TRENDING) Seen(at)
+                            })
                         // For you has no order, so it simply goes on where the older posts end.
                         val end by remember(list) { derivedStateOf { list.scroll.run { firstVisibleItemIndex > 0 && !canScrollForward } } }
                         if (list === own[0]) LaunchedEffect(end, listing.apart) { if (end && listing.apart) live.feeds.carry(listing) }
                     }
-                    listing.problem.isNotEmpty() || late -> Blank("Something went wrong", "X did not answer in a way this app understands.", Modifier.padding(padding), "Try again") { late = false; pull.run() }
+                    listing.problem.isNotEmpty() || late -> Failed(app, place, listing.problem, Modifier.padding(padding)) { late = false; pull.run() }
                     !listing.known || listing.loading -> if (seen) Bones(Modifier.padding(padding))
+                    list === own[1] -> Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+                        Head(app, live, list)
+                        Blank("Follow someone to fill this", "Their posts show here, newest first.", action = "Find people", art = Art.FLOWER) { app.suggestions() }
+                    }
                     else -> Blank("Nothing here yet", "Posts will show here as people post.", Modifier.padding(padding), "Refresh") { pull.run() }
                 }
             }
@@ -278,22 +315,25 @@ class HomeScreen(private val pins: Pins) : Screen {
     private fun BoxScope.Waiting(app: App, live: Live, status: Dp) {
         val list = current
         val listing = live.feeds.follow(list.place.list)
-        val away by remember(list) { derivedStateOf { list.scroll.firstVisibleItemIndex > 0 } }
         val shown = remember { Animatable(0f) }
         val visible = listing.waiting.isNotEmpty()
-        LaunchedEffect(visible, away) { shown.animateTo(if (visible) 1f else 0f, Motion.rise()) }
+        LaunchedEffect(visible) { shown.animateTo(if (visible) 1f else 0f, Motion.rise()) }
         if (shown.value == 0f && !visible) return
         val scope = rememberCoroutineScope()
-        val faces = remember(listing.waiting) { listing.waiting.mapNotNull { it.post?.author?.avatar }.distinct().take(3) }
-        Row(Modifier.align(Alignment.TopCenter).padding(top = status + 8.dp).graphicsLayer {
-            translationY = (1f - app.bars.level) * (BarHeight + TabsHeight).toPx() - (1f - shown.value) * 80.dp.toPx()
-            alpha = shown.value
-        }.shadow(6.dp, CircleShape).clip(CircleShape).background(colors.action).clickable(onClickLabel = "Show new posts", role = Role.Button) {
+        val count = listing.waiting.count { it.post != null }
+        // While it leaves it still says what it said.
+        var said by remember { mutableIntStateOf(count) }
+        if (count > 0) said = count
+        val shape = corner(20.dp)
+        Row(Modifier.align(Alignment.TopCenter).padding(top = status).graphicsLayer {
+            val part = shown.value * (1f - app.bars.level)
+            translationY = (BarHeight + TabsHeight + 10.dp).toPx() * part - (1f - part) * 48.dp.toPx()
+            alpha = part
+        }.shadow(4.dp, shape).clip(shape).background(colors.action).clickable(visible, "Show new posts", Role.Button) {
             scope.launch { newest(app, live, list) }
-        }.semantics { contentDescription = "New posts" }.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.ArrowUp, colors.onAction, size = 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { for (face in faces) Avatar(face, 26.dp, Modifier.border(1.5.dp, colors.action, CircleShape)) }
+        }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(Icons.ArrowUp, colors.onAction, size = 17.dp)
+            Label(if (said == 1) "1 new post" else "$said new posts", size = 14, color = colors.onAction, weight = FontWeight.Bold)
         }
     }
 
@@ -318,14 +358,15 @@ class HomeScreen(private val pins: Pins) : Screen {
         val drawn = was ?: last ?: return
         val scope = rememberCoroutineScope()
         // It stays clear of the button for a new post on the right.
+        val shape = corner(24.dp)
         Row(Modifier.align(Alignment.BottomCenter).padding(start = 88.dp, end = 88.dp, bottom = bottom + 20.dp).graphicsLayer {
-            translationY = app.bars.level * BarHeight.toPx() + (1f - shown.value) * 40.dp.toPx()
+            translationY = app.bars.level * NavHeight.toPx() + (1f - shown.value) * 40.dp.toPx()
             alpha = shown.value
-        }.shadow(6.dp, CircleShape).clip(CircleShape).background(colors.strong).clickable(was != null, role = Role.Button) { scope.launch { undo(live) } }
+        }.shadow(4.dp, shape).clip(shape).background(colors.toast).clickable(was != null, role = Role.Button) { scope.launch { undo(live) } }
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Reload, colors.page, Modifier.graphicsLayer { scaleX = -1f }, 18.dp)
+            Icon(Icons.Reload, colors.onToast, Modifier.graphicsLayer { scaleX = -1f }, 18.dp)
             Spacer(Modifier.width(8.dp))
-            Label(if (drawn.changed) "Undo refresh" else "Back to your place", size = 15, color = colors.page, weight = FontWeight.Bold)
+            Label(if (drawn.changed) "Undo refresh" else "Back to your place", size = 15, color = colors.onToast, weight = FontWeight.Bold)
         }
     }
 
@@ -409,4 +450,17 @@ class Pull(private val scope: CoroutineScope, private val refresh: suspend () ->
     }
 
     private companion object { const val THRESHOLD = 150f }
+}
+
+/** The list, topic or community behind a tab, once X has said what it offers. */
+private fun offered(live: Live, label: String): Offer? {
+    val rows = live.feeds.info("offers").value?.optJSONArray("pinned") ?: return null
+    return (0 until rows.length()).map { Offer(rows.getJSONObject(it)) }.find { it.tab == label }
+}
+
+/** "09:41" for today, and the day for anything older. */
+private fun since(at: Long): String {
+    val day = { time: Long -> java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+    val gone = java.time.temporal.ChronoUnit.DAYS.between(day(at), day(System.currentTimeMillis()))
+    return when (gone) { 0L -> date("jmm", at); 1L -> "yesterday"; else -> date("dMMM", at) }
 }

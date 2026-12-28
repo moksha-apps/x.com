@@ -1,0 +1,89 @@
+package applet
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+
+// The places where the reader types. Every one of them has the same outline, which turns red while it is used or refused.
+
+/** One line, or a few, of the reader's own words. The [name] stands above it when the words alone would not say what it is for. */
+@Composable
+fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, lines: Int = 1, action: ImeAction = ImeAction.Done,
+          shown: String = hint, keys: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
+          name: String = "", wrong: Boolean = false, enabled: Boolean = true, tall: Boolean = false, end: (@Composable () -> Unit)? = null, done: () -> Unit = {}, change: (String) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = name.ifEmpty { hint } }, enabled, textStyle = style(15.5, if (enabled) colors.text else colors.quiet, height = 22f),
+        singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent), interactionSource = source,
+        keyboardOptions = keys, keyboardActions = if (keys.imeAction == ImeAction.Next) KeyboardActions.Default else KeyboardActions { done() }) { inner ->
+        Column {
+            if (name.isNotEmpty()) Label(name, Modifier.padding(bottom = 6.dp).clearAndSetSemantics { }, 13, colors.strong, FontWeight.Bold)
+            Row(Modifier.outlined(source, wrong).heightIn(min = if (tall) 96.dp else 46.dp).padding(start = 13.dp, end = if (end == null) 13.dp else 2.dp), verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(vertical = 11.dp), Alignment.CenterStart) {
+                    if (value.isEmpty()) Label(shown, Modifier.clearAndSetSemantics { }, 15.5, colors.quiet, lines = if (lines == 1) 1 else 3, height = 22f)
+                    inner()
+                }
+                end?.invoke()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.outlined(source: MutableInteractionSource, wrong: Boolean = false): Modifier {
+    val focused by source.collectIsFocusedAsState()
+    val edge by animateColorAsState(if (wrong || focused) colors.danger else colors.line, Motion.quick(), label = "edge")
+    return background(colors.page, corner(12.dp)).border(1.dp, edge, corner(12.dp))
+}
+
+/** What is wrong with the words above it. */
+@Composable
+fun Wrong(text: String, modifier: Modifier = Modifier) {
+    if (text.isNotEmpty()) Row(modifier.padding(top = 7.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        Icon(Icons.Warning, colors.danger, size = 16.dp)
+        Label(text, size = 13, color = colors.danger)
+    }
+}
+
+/** The box of a search, around whatever field [inner] is. */
+@Composable
+fun SearchBox(empty: Boolean, hint: String, modifier: Modifier = Modifier, source: MutableInteractionSource? = null, clear: () -> Unit = {}, inner: @Composable () -> Unit) {
+    val focused = source?.collectIsFocusedAsState()?.value == true
+    val edge by animateColorAsState(if (focused) colors.danger else colors.line, Motion.quick(), label = "edge")
+    val shown = animateFloatAsState(if (empty) 0f else 1f, Motion.quick(), label = "clear")
+    Row(modifier.fillMaxWidth().background(colors.field, corner(22.dp)).border(1.dp, edge, corner(22.dp)).heightIn(min = 44.dp).padding(start = 12.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        Icon(Icons.Search, colors.quiet, size = 19.dp)
+        Box(Modifier.weight(1f).padding(vertical = 9.dp), Alignment.CenterStart) {
+            if (empty) Label(hint, Modifier.clearAndSetSemantics { }, 15, colors.quiet, lines = 1)
+            inner()
+        }
+        Box(Modifier.size(42.dp).graphicsLayer { alpha = shown.value; scaleX = .8f + .2f * shown.value; scaleY = scaleX }) { if (!empty) Tap(Icons.Close, "Clear search", tint = colors.quiet, size = 19.dp, action = clear) }
+    }
+}
+
+/** Looks through what is already here as the reader types. */
+@Composable
+fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, max: Int = 100, go: () -> Unit = {}, change: (String) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focus = LocalFocusManager.current
+    BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = style(15, colors.text), singleLine = true,
+        cursorBrush = SolidColor(colors.accent), interactionSource = source, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions { focus.clearFocus(); go() }) { inner -> SearchBox(value.isEmpty(), hint, source = source, clear = { change("") }, inner = inner) }
+}

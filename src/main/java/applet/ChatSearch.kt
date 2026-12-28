@@ -69,7 +69,7 @@ internal class ChatSearch(private val talk: Talk, initial: ChatFilter = ChatFilt
             failed = changed != true && !talk.whole && talk.items.firstOrNull()?.key == before
             loading = false
         }
-        LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(start = 16.dp, end = 16.dp, bottom = BarHeight + 32.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(start = 16.dp, end = 16.dp, bottom = NavHeight + 32.dp)) {
             if (rows.isEmpty()) item {
                 Blank(if (talk.known) "No matches" else "Waiting for messages", "Only messages loaded in this chat are included.")
             }

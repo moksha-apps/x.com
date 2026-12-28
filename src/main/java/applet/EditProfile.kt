@@ -116,7 +116,7 @@ class EditProfileScreen(private val self: Self) : Screen {
                 else Word("Done", changed && placing.isEmpty() && words.name.isNotBlank()) { save(app, live) }
             }
             if (late && first == null) {
-                Blank("Something went wrong", "X did not open its form.", action = "Try again") { late = false; app.scope.launch { live.web.again(place) } }
+                Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
                 return@Column
             }
             val ready = first != null && !saving
@@ -263,7 +263,7 @@ internal fun New(chosen: Chosen) {
 /** The camera over a picture that can be changed, or a ring while a new one is on its way. */
 @Composable
 internal fun Camera(busy: Boolean, modifier: Modifier) = Box(modifier.background(Color.Black.copy(alpha = .35f)), Alignment.Center) {
-    if (busy) Ring() else Icon(Icons.CameraPlus, Color.White, size = 28.dp)
+    if (busy) Ring() else Icon(Icons.Camera, Color.White, size = 28.dp)
 }
 
 /** A name with the words behind it, which can be typed over. */

@@ -56,7 +56,7 @@ class ArticleScreen(private val post: Post) : Screen {
         // Without a connection the website never answers at all.
         LaunchedEffect(listing, listing.known, listing.problem) { if (!listing.known && listing.problem.isEmpty()) { delay(20_000); listing.problem = "failed" } }
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight + 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 24.dp)) {
                 item("head", "head") { Head(app, live, about) }
                 items(listing.rows, { it.key }, { it.data?.optString("type") }) { row -> row.data?.let { Part(app, it, posts, place) } }
                 item("foot", "foot") {

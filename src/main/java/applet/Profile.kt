@@ -42,7 +42,7 @@ private val BannerHeight = 165.dp
 
 /** The lists of a profile, with the last part of their address on X. */
 private enum class Part(val label: String, val glyph: Glyph, val path: String, val list: String) {
-    POSTS("Posts", Icons.Posts, "", "posts"),
+    POSTS("Posts", Icons.File, "", "posts"),
     REPLIES("Replies", Icons.Reply, "/with_replies", "replies"),
     REPOSTS("Reposts", Icons.Repost, "/reposts", "reposts"),
     MEDIA("Media", Icons.Photo, "/media", "media")
@@ -196,12 +196,12 @@ class ProfileScreen(private val handle: String) : Screen {
         val listing = remember(live, live.account.self?.id) { live.feeds.follow(place.list) }
         val scroll = lists.getValue(part)
         val scope = rememberCoroutineScope()
-        val padding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)
+        val padding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(listing.known) { late = false; if (!listing.known) { delay(20_000); late = true } }
         when {
             listing.rows.isNotEmpty() -> if (part == Part.MEDIA) Grid(app, live, listing, scroll, place, padding) else Timeline(app, live, listing, scroll, place, padding)
-            listing.problem.isNotEmpty() || late && !listing.known -> Message("Something went wrong", "X did not answer in a way this app understands.", "Try again") { late = false; scope.launch { live.web.again(place) } }
+            listing.problem.isNotEmpty() || late && !listing.known -> Failure(app, place, listing.problem) { late = false; scope.launch { live.web.again(place) } }
             !listing.known -> Column(Modifier.verticalScroll(rememberScrollState())) { Bones() }
             own -> Message(if (part == Part.MEDIA) "No photos or videos yet" else "No ${part.label.lowercase()} yet", "When you ${if (part == Part.REPOSTS) "repost something" else if (part == Part.REPLIES) "reply to someone" else "post"}, it’ll show up here.")
             else -> Message("@$handle hasn’t ${when (part) { Part.POSTS -> "posted"; Part.REPLIES -> "replied"; Part.REPOSTS -> "reposted"; Part.MEDIA -> "posted media" }}", "When they do, it’ll show up here.")
@@ -341,7 +341,7 @@ class ProfileScreen(private val handle: String) : Screen {
                     }
                 }
                 if (author != null && profile?.person != null) Over(Icons.Search, "Search @${author.handle}’s posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
-                if (author != null && profile?.person != null) Over(Icons.Dots, "More") { app.show { PersonSheet(app, author, bond, own) } }
+                if (author != null && profile?.person != null) Over(Icons.More, "More") { app.show { PersonSheet(app, author, bond, own) } }
                 AnimatedVisibility(fold.closed && !own && author != null && bond?.follows == false && !bond.requested && !bond.blocking && profile?.person?.blocked == false, enter = fadeIn(Motion.quick()) + expandHorizontally(Motion.quick()), exit = fadeOut(Motion.quick()) + shrinkHorizontally(Motion.quick())) {
                     Pill("Follow", Modifier.padding(start = 4.dp), fill = Color.White, ink = Color.Black, height = 38.dp) { author?.let { app.follow(it, place) } }
                 }

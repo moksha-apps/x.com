@@ -187,7 +187,7 @@ class CommunityScreen(private val id: String) : Screen {
             }
             if (about != null) Over(Icons.Search, "Search this Community") { app.open(CommunitySearch(within = id, name = about.name)) }
             Over(Icons.Share, "Share Community") { app.share(Site.community(id)) }
-            if (about != null) Over(Icons.Dots, "More") { app.show { Menu(app, about, roll) } }
+            if (about != null) Over(Icons.More, "More") { app.show { Menu(app, about, roll) } }
         }
     }
 

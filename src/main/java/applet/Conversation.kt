@@ -77,7 +77,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
         if (drawn && app.visits.top === this && live.account.shown) Follow(app, live, talk, newest)
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
         var height by remember { mutableIntStateOf(0) }
         val room = with(LocalDensity.current) { height.toDp() }
         Box(Modifier.fillMaxSize().padding(bottom = bottom).consumeWindowInsets(PaddingValues(bottom = bottom)).imePadding()) {
@@ -115,7 +115,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
                     14, colors.strong, FontWeight.Bold, 1)
             }
             Round(Icons.Search, "Search messages and attachments") { app.open(ChatSearch(talk)) }
-            Round(Icons.Dots, "Conversation info") { app.info(talk) }
+            Round(Icons.More, "Conversation info") { app.info(talk) }
         }
     }
 
@@ -325,7 +325,7 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
     if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.edit(item) }
     val currentText = talk.edited[item.key] ?: item.words.text
     if (settled && currentText.isNotBlank()) SheetRow("Forward text", Icons.Share) {
-        app.open(NewMessageScreen(currentText))
+        app.live?.let { app.passOn(it, null, currentText) }
     }
     if (currentText.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(currentText) }
     SheetRow("Open on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
