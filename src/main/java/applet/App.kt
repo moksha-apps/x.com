@@ -226,9 +226,21 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     }
 
     /** Signing in happens on X, in the page that already asks for it. */
-    fun signIn() {
+    fun signIn() = front("Sign in", "This is the real x.com page. Moksha doesn’t read or keep what you type here.")
+
+    /** X holds the account back until the reader confirms something on its own page. */
+    fun unlock() = front("Security check", "X wants to check it’s you. Finish here and the applet carries on by itself.")
+
+    /** Another account can be used while X holds this one back. */
+    fun otherAccount() = front("Accounts", Site.note(Site.accounts), Site.accounts.path)
+
+    /** Shows the website before anybody is proven, as it stands or at [path]. */
+    private fun front(title: String, note: String, path: String? = null) {
         val session = live?.session ?: return
-        life.launch { runCatching { session.showWebsite(PRIMARY, WebsiteSheet("Sign in to X", color = palette.page.argb(), accent = palette.accent.argb())) } }
+        life.launch {
+            val shown = runCatching { if (path != null) session.loadPath(PRIMARY, path); session.showWebsite(PRIMARY, WebsiteSheet(title, note, palette.page.argb(), palette.accent.argb())) }
+            if (shown.getOrDefault(false) != true) tell("Couldn’t open X")
+        }
     }
 
     /** The reader asks for another try after X could not be reached. */
@@ -239,7 +251,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** The short touch that goes with something the reader just did. */
     fun tick() { context.window?.decorView?.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK) }
 
-    fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }
+    fun like(post: Post, from: Place) { val live = live ?: return; if (!live.feeds.mark(post).liked) tick(); live.actions.like(post, from) }
+    fun repost(post: Post, from: Place) { val live = live ?: return; if (!live.feeds.mark(post).reposted) tick(); live.actions.repost(post, from) }
+    fun save(post: Post, from: Place) { val live = live ?: return; if (!live.library.contains(post.id)) tick(); live.bookmarks.toggle(post, from) }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
     fun share(post: Post) = share(Site.post(post.author.handle, post.id))

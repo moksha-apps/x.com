@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.foundation.layout.*
 import java.net.URI
 import java.net.URLEncoder
 
@@ -52,6 +53,18 @@ object Site {
     val unsent = Place("/compose/post/unsent/drafts")
     val scheduled = Place("/compose/post/unsent/scheduled")
     val settings = Place("/settings")
+    /** Where X lets a person choose, add or leave an account. */
+    val accounts = Place("/account/switch")
+
+    /** What the reader should know about a page of X before using it. */
+    fun note(place: Place): String = when {
+        place.path == accounts.path -> "X keeps each account’s sign-in on its own page. Your other accounts stay signed in."
+        place.path == "/logout" -> "X asks once more before it signs this account out."
+        place.path == chat.path || place.path.startsWith("/i/chat/pin") -> "If X asks for your passcode, type it on this page. The applet never sees it."
+        place.path.startsWith("/i/jf/creators") -> "Numbers, earnings and uploads stay on X’s own page."
+        place.path.startsWith("/i/premium_sign_up") -> "Plans and payment are only on X’s own page. The applet never handles cards."
+        else -> "This part of x.com opens as its original page. Your sign-in carries over."
+    }
     val blocked = Place("/settings/blocked/all", "blocked")
     val muted = Place("/settings/muted/all", "muted")
     val mutedWords = Place("/settings/muted_keywords")

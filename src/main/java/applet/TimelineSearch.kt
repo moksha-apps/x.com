@@ -15,7 +15,7 @@ class TimelineSearch(private val title: String, override val place: Place) : Scr
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         TopBar(app, title)
-        Field(query, "Search loaded posts", Modifier.padding(horizontal = 16.dp), max = WORDS_MAX) { query = it }
+        SearchField(query, "Search loaded posts", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), WORDS_MAX) { query = it }
         val list = live.feeds.follow(place.list)
         val words = query.trim()
         val matches = remember(list.rows, words) {
@@ -27,7 +27,7 @@ class TimelineSearch(private val title: String, override val place: Place) : Scr
         }
         if (words.isNotEmpty()) {
             Pill("Search all of X", Modifier.padding(horizontal = 16.dp), quiet = true) { app.search(words) }
-            if (matches.isEmpty()) Blank("No matches", "Only posts already loaded in $title were searched.")
+            if (matches.isEmpty()) Blank("No matches", "Only posts already loaded in $title were searched.", art = Art.STILL)
             else LazyColumn(contentPadding = PaddingValues(bottom = NavHeight + 32.dp)) {
                 items(matches, { it.key }) { row -> PostRow(app, live, row, place) }
             }

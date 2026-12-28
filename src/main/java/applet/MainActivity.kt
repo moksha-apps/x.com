@@ -142,6 +142,8 @@ class MainActivity : ComponentActivity() {
                 when (live.account.phase) {
                     Phase.READY -> { live.account.cover(); if (!signal.visible) live.web.returned() }
                     Phase.STUCK -> if (!signal.visible) live.account.retry()
+                    // The website is somewhere else by now, if the account is free again.
+                    Phase.LOCKED -> if (!signal.visible) scope.launch { if (live.account.prove()) live.web.returned() }
                     else -> Unit
                 }
             }

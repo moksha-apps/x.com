@@ -265,7 +265,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     private fun Page(app: App, live: Live, list: HomeList, listing: Listing, seen: Boolean, padding: PaddingValues) {
         val scope = rememberCoroutineScope()
         val pull = remember(live, listing) {
-            Pull(scope) {
+            Pull(scope, app::tick) {
                 val began = undone
                 // Only X's own two tabs read their list again when they are pressed.
                 val done = if (list in own) live.actions.refresh(listing, list.place) else live.reload(list.place)
@@ -404,7 +404,7 @@ class DrawerSwipe(private val app: App) : NestedScrollConnection {
 
 /** Pull down at the top of a list to run [refresh]. */
 @Stable
-class Pull(private val scope: CoroutineScope, private val refresh: suspend () -> Unit) : NestedScrollConnection {
+class Pull(private val scope: CoroutineScope, private val tick: () -> Unit, private val refresh: suspend () -> Unit) : NestedScrollConnection {
     var offset by mutableFloatStateOf(0f)
         private set
     private var running = false
@@ -445,6 +445,7 @@ class Pull(private val scope: CoroutineScope, private val refresh: suspend () ->
 
     private fun move(by: Float) {
         motion?.cancel()
+        if (offset <= THRESHOLD && offset + by > THRESHOLD) tick()
         offset = (offset + by).coerceIn(0f, THRESHOLD * 2)
     }
 

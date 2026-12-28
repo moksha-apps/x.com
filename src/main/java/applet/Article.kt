@@ -2,26 +2,25 @@ package applet
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -66,7 +65,7 @@ class ArticleScreen(private val post: Post) : Screen {
                             Blank("This article didn’t load", "Try again, or read it on X.", action = "Try again") { listing.problem = ""; listing.known = false; scope.launch { live.web.again(place) } }
                             Pill("Open on X", Modifier.padding(start = 32.dp), quiet = true) { app.reveal(place, "Article") }
                         }
-                        else -> Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Ring() }
+                        else -> Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Bones(count = 3, pictures = false) }
                     }
                 }
             }

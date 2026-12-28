@@ -10,9 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -146,10 +144,9 @@ fun App.openSaved(live: Live, item: Saved) = open(if (live.feeds.unavailable(ite
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SavedRow(app: App, live: Live, item: Saved, list: Shelved, folder: Folder?, modifier: Modifier) {
-    val touch = LocalHapticFeedback.current
     val post = live.copy(item)
     val chosen = item.post.id in list.selection
-    fun pick() { touch.performHapticFeedback(HapticFeedbackType.LongPress); list.toggle(item.post.id) }
+    fun pick() { list.toggle(item.post.id) }
     val back by androidx.compose.animation.animateColorAsState(if (chosen) colors.soft else colors.page, Motion.quick(), label = "chosen")
     Column(modifier.fillMaxWidth().background(back)) {
         AnimatedContent(list.selecting, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "row") { selecting ->

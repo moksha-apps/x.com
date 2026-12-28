@@ -107,7 +107,11 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, new
     Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), Alignment.Center) {
         when {
             listing.problem.isNotEmpty() -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Label(if (listing.problem == "limit") "X is limiting how much you can load. It clears by itself." else "X didn’t answer.", size = 15, color = colors.quiet)
+                Label(when (listing.problem) {
+                    "limit" -> "X is limiting how much you can load. It clears by itself."
+                    "changed" -> "X changed this page, so the rest can’t be read yet."
+                    else -> "X didn’t answer."
+                }, size = 15, color = colors.quiet)
                 Pill("Try again", quiet = true) { live.retry(listing, place) }
             }
             listing.apart -> Pill("Show newest posts", fill = colors.action, ink = colors.onAction, action = newest)

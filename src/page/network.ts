@@ -51,7 +51,7 @@ function read(response: NetResponse, name: string) {
     if (batch && next) batch.append = true;
     for (const { post } of batch?.rows ?? []) for (const each of [post, post?.quote]) if (each && "id" in each) each.asked = response.sentAt ?? Date.now();
     if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh);
-    else reject(key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
+    else reject(key, response.status === 429 ? "limit" : response.status === 200 && !data?.errors ? "changed" : "failed");
   }
 }
 

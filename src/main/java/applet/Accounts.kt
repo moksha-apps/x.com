@@ -14,9 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 
 private val accountHandle = Regex("[A-Za-z0-9_]{1,15}")
-private val switching = Place("/account/switch")
 
 /** The handles X offers on this phone, by their stored key, in the order the reader gave them. Null while X has not said. */
 @Composable
@@ -44,10 +45,10 @@ private fun ColumnScope.AccountsSheet(app: App, live: Live) {
     Who(self.name, self.handle, self.avatar, true) { app.hide() }
     for (handle in all.orEmpty().values) if (!handle.equals(self.handle, true)) {
         Divider()
-        Who("@$handle", "", "", false) { app.reveal(switching, "Choose @$handle") }
+        Who("@$handle", "", "", false) { app.reveal(Site.accounts, "Choose @$handle") }
     }
     Divider()
-    SheetRow("Add another account", Icons.Plus) { app.reveal(switching, "Add an account") }
+    SheetRow("Add another account", Icons.Plus) { app.reveal(Site.accounts, "Add an account") }
     SheetRow("Manage accounts", Icons.Settings) { app.open(AccountsScreen()) }
     Label("Each account keeps its own sign-in, drafts and settings inside the X applet.", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), 13, colors.quiet)
 }
@@ -67,7 +68,7 @@ private fun Who(name: String, handle: String, picture: String, current: Boolean,
 /** Account changes stay on the visible site. Only the order of the currently offered handles is local. */
 internal class AccountsScreen : Screen {
     override val key = "accounts"
-    override val place = switching
+    override val place = Site.accounts
     private val scroll = LazyListState()
 
     override fun close(live: Live) = live.feeds.drop("accountChoices")
@@ -110,7 +111,35 @@ internal class AccountsScreen : Screen {
         if (mine) SheetRow("Notifications", Icons.Bell) { app.reveal(Place("/settings/notifications"), "Notifications") }
         else SheetRow("Switch to this account", Icons.Switch) { app.reveal(place, "Choose @$handle") }
         SheetRow("Sign in again", Icons.Reload) { app.reveal(place, "Accounts") }
-        if (mine) { SheetRow("Sign out", Icons.SignOut, colors.danger) { app.signOut() } }
+        if (mine) {
+            SheetRow("Sign out", Icons.SignOut) { app.signOut() }
+            SheetRow("Remove from this phone", Icons.Trash, colors.danger) { app.removeAccount() }
+        }
+    }
+}
+
+/** Signs out and leaves nothing of the account on this phone. The question comes once it is known what there is to lose. */
+private fun App.removeAccount() {
+    val live = live ?: return
+    val handle = live.account.self?.handle ?: return
+    hide()
+    fun busy() = live.library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || live.transfer.running || live.drafts.list.any { it.stage == Stage.SENDING }
+    scope.launch {
+        live.library.open()
+        if (live.library.shelf != Shelf.READY) return@launch tell("Your saved posts couldn’t be opened, so nothing was removed")
+        if (busy()) return@launch tell("Finish what is being sent or saved first")
+        val version = live.library.revision
+        val drafts = live.drafts.list.size
+        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now. Then X asks you to confirm signing out, here only.", "Remove") {
+            scope.launch {
+                if (busy()) return@launch tell("Finish what is being sent or saved first")
+                val error = said { live.library.erase(version); live.library.open() }
+                if (error.isNotEmpty()) return@launch tell(error)
+                live.chatDrafts.clear()
+                if (!live.drafts.list.toList().map(live.drafts::remove).awaitAll().all { it }) return@launch tell("Some drafts couldn’t be deleted. Try again.")
+                reveal(Place("/logout"), "Sign out")
+            }
+        }
     }
 }
 

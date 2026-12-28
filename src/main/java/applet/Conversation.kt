@@ -219,7 +219,7 @@ private fun Message(app: App, chats: Chats, talk: Talk, item: Item, last: Boolea
         last || item.line.startsWith("Edited") -> item.line
         else -> ""
     }
-    val menu = { app.tick(); app.show { MessageSheet(app, talk, item.key) } }
+    val menu = { app.show { MessageSheet(app, talk, item.key) } }
     Side(item.mine, Modifier.semantics(mergeDescendants = true) { contentDescription = (if (item.mine) "You" else item.from) + ", " + item.at }) {
         if (group && !item.mine && item.from.isNotEmpty()) Label(item.from, Modifier.padding(bottom = 4.dp), 12.5, colors.quiet, FontWeight.Bold, 1)
         Column(horizontalAlignment = if (item.mine) Alignment.End else Alignment.Start) {
@@ -300,7 +300,7 @@ private fun Quoted(name: String, text: String, mine: Boolean) {
 internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
     val shape = corner(12.dp)
     val card = Modifier.padding(6.dp).clip(shape).background(colors.page).border(1.dp, colors.line, shape)
-    val hold = { app.tick(); app.show { MessageSheet(app, talk, item.key) } }
+    val hold = { app.show { MessageSheet(app, talk, item.key) } }
     when (part.kind) {
         "picture" -> Shot(app, chats, talk, item, part, Modifier.padding(6.dp).width(240.dp).aspectRatio(part.ratio.coerceIn(.6f, 2f)).clip(shape), hold)
         "post" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open post") { app.link(part.to) }.widthIn(min = 200.dp).padding(bottom = 10.dp)) {

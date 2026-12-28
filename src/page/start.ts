@@ -1,7 +1,7 @@
 import { feed, readBatch, type PageRuntime } from "@moksha/page";
 import { noteOffsets } from "./dom.ts";
 import { publishChoices } from "./accounts.ts";
-import { viewer } from "./identity.ts";
+import { locked, viewer } from "./identity.ts";
 import { areas } from "./areas/index.ts";
 import { images, release, startNetwork, still } from "./network.ts";
 import { publishSelf } from "./self.ts";
@@ -30,7 +30,7 @@ export function start(page: PageRuntime) {
   let phase = "";
   const look = () => {
     const current = viewer(page.document);
-    const next = current ? "ready" : current === false ? "signin" : "pending";
+    const next = locked(page.document) ? "locked" : current ? "ready" : current === false ? "signin" : "pending";
     if (next !== phase) page.feed("session").set({ phase: phase = next });
     publishChoices(page.document, current);
     if (current) publishSelf(page);

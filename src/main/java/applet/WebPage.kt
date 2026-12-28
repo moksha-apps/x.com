@@ -135,7 +135,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         if (ready != null && account.prove()) ready()
         visits++
         account.visiting = true
-        val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, color = palette.page.argb(), accent = palette.accent.argb())) }
+        val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, Site.note(place), palette.page.argb(), palette.accent.argb())) }
             catch (_: ClientFailure) { false }
         account.visiting = shown
         shown

@@ -182,7 +182,7 @@ class PlayerScreen(private val post: Post, private val index: Int, private val f
             }
             if (films.size > 1) SheetRow(if (size == 0) "Quality: Auto" else "Quality: ${size}p", Icons.Settings) { sizes = true }
         }
-        SheetRow("Share post", Icons.Share) { app.hide(); app.share(post) }
+        SheetRow("Share post", Icons.Share) { app.sharing(post, Site.post(post.author.handle, post.id)) }
         SheetRow("Open post", Icons.File) { app.hide(); app.post(post) }
         SheetRow("Open on X", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
     }

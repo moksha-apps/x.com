@@ -78,8 +78,9 @@ private fun Stopped(app: App, draft: Draft) {
     }
 }
 
-private fun offline(read: Moment?): String {
-    val minutes = read?.let { (SystemClock.elapsedRealtime() - it.up) / 60_000 } ?: return "You’re offline"
+/** Says how old the posts are that can still be read. After a restart of the phone only its clock can tell. */
+internal fun offline(read: Moment?): String {
+    val minutes = read?.let { maxOf(SystemClock.elapsedRealtime() - it.up, System.currentTimeMillis() - it.wall, 0) / 60_000 } ?: return "You’re offline"
     val past = when {
         minutes < 1 -> "a moment"
         minutes < 60 -> if (minutes == 1L) "1 minute" else "$minutes minutes"

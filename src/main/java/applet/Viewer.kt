@@ -229,9 +229,9 @@ fun Credits(app: App, live: Live, post: Post, from: Place, modifier: Modifier = 
         Buttons {
             Act(Icons.Reply, "Reply", mark.replies, colors.text, size = 21.dp) { app.reply(post) }
             Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else colors.text, size = 21.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
-            Heart(mark, size = 21.dp, rest = colors.text) { live.actions.like(post, from) }
+            Heart(mark, size = 21.dp, rest = colors.text) { app.like(post, from) }
             Save(app, live, post, mark, from, size = 21.dp, rest = colors.text)
-            Act(Icons.Share, "Share", 0, colors.text, size = 21.dp) { app.share(post) }
+            Act(Icons.Share, "Share", 0, colors.text, size = 21.dp) { app.sharing(post, from) }
         }
     }
 }
@@ -266,7 +266,7 @@ private fun PictureMenu(app: App, frame: Frame, post: Post?) {
         app.scope.launch { if (app.images.keep(frame.url)) app.tell("Photo saved", glyph = Icons.Check) else app.tell("Couldn’t save the photo") }
     }
     if (post != null) {
-        SheetRow("Share post", Icons.Share) { app.hide(); app.share(post) }
+        SheetRow("Share post", Icons.Share) { app.sharing(post, Site.post(post.author.handle, post.id)) }
         SheetRow("Open post", Icons.File) { app.hide(); app.post(post) }
         SheetRow("Open on X", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
     }

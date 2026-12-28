@@ -162,7 +162,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 else -> null
             }
             if (instead != null) {
-                val pull = remember(live) { Pull(scope) { live.reload(place) } }
+                val pull = remember(live) { Pull(scope, app::tick) { live.reload(place) } }
                 Pulling(pull, Modifier.nestedScroll(pull).background(colors.page)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight)) {
                         if (!gone) Header(app, live, author, bond, profile, own)

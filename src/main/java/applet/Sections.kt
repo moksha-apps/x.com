@@ -106,7 +106,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     val place = section.place
     val listing = remember(live, live.account.self?.id, section) { live.feeds.follow(place.list) }
     val scope = rememberCoroutineScope()
-    val pull = remember(live, section) { Pull(scope) { live.reload(place) }.also { section.pull = it } }
+    val pull = remember(live, section) { Pull(scope, app::tick) { live.reload(place) }.also { section.pull = it } }
     var late by remember(section) { mutableStateOf(false) }
     var trying by remember(section) { mutableStateOf(false) }
     LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
@@ -161,6 +161,8 @@ fun Failure(app: App, place: Place?, problem: String = "", padding: PaddingValue
 fun Failed(app: App, place: Place?, problem: String = "", modifier: Modifier = Modifier, retry: () -> Unit) = when {
     problem == "limit" -> Blank("X is limiting how much you can load", "It clears by itself, usually within 15 minutes. Saved posts still open.", modifier, "Open saved", Art.DUSK,
         more = { Pill("Try again", quiet = true, height = 46.dp, action = retry) }) { app.open(SavedScreen()) }
+    problem == "changed" -> Blank("X changed its pages", "This version can’t read this one yet. An update usually follows within a day.", modifier, if (place == null) "Try again" else "Open original page", Art.RINGS,
+        more = place?.let { { Pill("Try again", quiet = true, height = 46.dp, action = retry) } }) { if (place == null) retry() else app.reveal(place, "Original page") }
     !online(app.context) -> Blank("You’re offline", "Connect to the internet, then try again. Saved posts still open.", modifier, "Try again", Art.HILLS, Icons.Reload,
         { Pill("Open saved", quiet = true, height = 46.dp) { app.open(SavedScreen()) } }, retry)
     else -> Blank("X didn’t answer", "Your connection is fine. This is usually short.", modifier, "Try again", Art.HILLS, Icons.Reload,

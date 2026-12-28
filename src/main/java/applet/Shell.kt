@@ -30,13 +30,15 @@ import androidx.compose.ui.unit.em
 fun Shell(app: App, reconnect: () -> Unit) {
     app.bars.travel = with(LocalDensity.current) { (BarHeight + TabsHeight).toPx() }
     val live = app.live
+    val online by connected(app.context)
     Box(Modifier.fillMaxSize()) {
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
             app.saved.view != null -> app.saved.view?.let { Early(app, it) }
             live == null || live.account.phase == Phase.STARTING -> Opening()
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
-            live.account.phase == Phase.STUCK -> Blank("X didn’t answer", "Check the connection, then try again.", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
+            live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
+            live.account.phase == Phase.STUCK -> Blank(if (online) "X didn’t answer" else "You’re offline", if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
             else -> Proven(live.account) { Signed(app, live) }
         }
@@ -146,6 +148,17 @@ fun Fab(app: App, glyph: Glyph, label: String, worded: Boolean = false, action: 
             }
         }
     }
+}
+
+/** X keeps the account shut until its owner has been to its own page. What was open waits underneath, out of sight. */
+@Composable
+private fun Held(app: App, handle: String?) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Box(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 16.dp), Alignment.CenterStart) {
+        Label(handle?.let { "@$it" } ?: "X", Modifier.padding(end = 48.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1)
+    }
+    Divider()
+    Message("X has locked this account", "They need you to confirm something on their own page. Nothing here is lost.", "Continue on x.com", art = Art.SHUT,
+        more = { Pill("Switch account", quiet = true, height = 46.dp) { app.otherAccount() } }) { app.unlock() }
 }
 
 /** The first moment, before the session answers. It already looks like Home. */

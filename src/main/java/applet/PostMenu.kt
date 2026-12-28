@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
     val mark = live.feeds.mark(post)
-    SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.hide(); live.actions.repost(post, from) }
+    SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.hide(); app.repost(post, from) }
     SheetRow("Quote", Icons.Edit) { app.quote(post) }
     if (post.counts.repost + post.counts.quote > 0) {
         SheetRow("See who shared it", Icons.Communities) { app.engagements(post) }

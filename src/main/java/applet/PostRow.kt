@@ -255,7 +255,7 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     Buttons(modifier) {
         Act(Icons.Reply, "Reply", mark.replies, quiet) { app.reply(post) }
         Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, on = mark.reposted, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
-        Heart(mark) { live.actions.like(post, from) }
+        Heart(mark) { app.like(post, from) }
         if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, quiet) { app.explain(post) }
         Save(app, live, post, mark, from)
         Act(Icons.Share, "Share", 0, quiet) { app.sharing(post, from) }

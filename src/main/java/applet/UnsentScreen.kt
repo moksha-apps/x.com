@@ -202,7 +202,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         val tick = { editing = true; ticked = if (on) ticked - id else ticked + id }
         Column(modifier.drawBehind { drawRect(fill) }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (editing) Modifier.toggleable(on, enabled = enabled, role = Role.Checkbox) { tick() }
-                else Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onLongClickLabel = "Select", onLongClick = { app.tick(); tick() }, onClick = open)).padding(start = 16.dp, end = 4.dp),
+                else Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onLongClickLabel = "Select", onLongClick = tick, onClick = open)).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (editing) Box(Modifier.padding(end = 12.dp)) { Tick(on) }
                 else if (glyph != null) Icon(glyph, colors.accent, Modifier.padding(end = 12.dp), 20.dp)

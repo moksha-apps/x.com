@@ -2,8 +2,9 @@ package applet
 
 import android.content.Context
 import android.os.SystemClock
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
@@ -21,7 +22,7 @@ import org.json.JSONObject
 data class Self(val id: String, val handle: String, val name: String, val avatar: String, val following: Long,
                 val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null)
 
-enum class Phase { STARTING, SIGN_IN, READY, STUCK }
+enum class Phase { STARTING, SIGN_IN, READY, STUCK, LOCKED }
 
 /**
  * Who is signed in, and whether that is proven right now.
@@ -81,8 +82,10 @@ class Account(private val app: App, private val session: Session, private val li
                         watch.states.takeWhile { it !is FeedState.Closed && it !is FeedState.Failed }.collectLatest { state ->
                             if (state !is FeedState.Rows) return@collectLatest
                             when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {
-                                "ready" -> { if (phase == Phase.SIGN_IN) app.closeWebsite(); prove() }
+                                "ready" -> { if (phase == Phase.SIGN_IN || phase == Phase.LOCKED) app.closeWebsite(); prove() }
                                 "signin" -> { forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false }
+                                // X still knows the person, so what is open waits for them. Nothing private shows meanwhile.
+                                "locked" -> { cover(); phase = Phase.LOCKED }
                                 "pending" -> lost()
                             }
                         }
@@ -142,7 +145,7 @@ class Account(private val app: App, private val session: Session, private val li
             if (phase == Phase.READY && !visiting) { cover(); phase = Phase.STUCK }
             return false
         }
-        val before = self?.id
+        val (before, handle) = self?.id to self?.handle
         if (before != null && before != found.id) forget()
         self = found
         if (before != found.id) app.welcome(found)
@@ -150,6 +153,7 @@ class Account(private val app: App, private val session: Session, private val li
         covered = false
         resting = false
         current.value = ++count
+        if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Undo") { app.reveal(Site.accounts, "Choose @$handle") }
         before == null || before == found.id
     }
 
