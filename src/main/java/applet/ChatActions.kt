@@ -15,10 +15,18 @@ import kotlinx.coroutines.launch
 
 // What the reader does in Chat. Everything shows at once and X's page does it after. One whose answer was lost is never repeated.
 
-/** Someone X found may have no conversation yet. Its address is then made of the two people. */
+internal fun forwarded(draft: String, words: String) =
+    if (draft.isBlank()) words else draft + "\n" + words
+
+/** Prefer X's conversation address, including group chats. Never guess a replacement for an invalid address. */
+internal fun chatTarget(self: String, person: Contact): Place? = runCatching {
+    if (person.path.isEmpty()) Site.talk(self, person.id) else Site.talk(person.path)
+}.getOrNull()
+
 fun App.talk(person: Contact) {
-    val path = person.path.ifEmpty { live?.account?.self?.let { runCatching { Site.talk(it.id, person.id).path }.getOrNull() } ?: return }
-    talk(path, person.name, person.avatar)
+    val target = chatTarget(live?.account?.self?.id ?: return, person)
+    if (target == null) tell("This conversation is unavailable")
+    else talk(target.path, person.name, person.avatar)
 }
 
 /** Sends what is typed, or saves it as the message being edited. */

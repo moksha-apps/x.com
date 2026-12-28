@@ -106,16 +106,16 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Delete a chat.
 - [ ] Search chats.
 - [ ] Answer a message request.
-- [ ] Start a chat.
+- [ ] ⚠️ Confirm a forwarded text or link reaches the selected conversation and preserves an existing draft.
 - [ ] Make a group.
 - [ ] Send a message.
 - [ ] Send a voice message.
 - [ ] React to, reply to or manage a message.
 - [ ] Delete a message.
 - [ ] Change a chat's settings.
-- [ ] See what was shared in a chat.
+- [ ] ⚠️ Search loaded messages and attachments, then open older media on X. Verify deleted rows disappear.
 - [ ] Manage a group.
-- [ ] Make a call.
+- [ ] ⚠️ Check whether X offers voice or video in an eligible chat. Confirm unavailable calls and call history behavior.
 
 ## 11. Profiles
 

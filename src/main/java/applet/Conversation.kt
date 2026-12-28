@@ -84,7 +84,11 @@ class TalkScreen(override val place: Place) : Screen {
                 }
             }
             if (!talk.known) Waiting(app, live, talk)
-            Composer(app, talk, Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height })
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }.background(colors.page)) {
+                if (talk.field.text.isNotEmpty() || talk.shots.isNotEmpty())
+                    Label("Sending as @" + live.account.self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp), 13, colors.quiet)
+                Composer(app, talk, Modifier)
+            }
         }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top + 4.dp), verticalAlignment = Alignment.Top) {
             Round(Icons.Back, "Back") { app.back() }
@@ -93,6 +97,7 @@ class TalkScreen(override val place: Place) : Screen {
                 Label(talk.name.ifEmpty { "Conversation" }, Modifier.offset(y = (-6).dp).padding(horizontal = 12.dp).shadow(3.dp, CircleShape).background(colors.card, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp).semantics { heading() },
                     14, colors.strong, FontWeight.Bold, 1)
             }
+            Round(Icons.Search, "Search messages and attachments") { app.open(ChatSearch(talk)) }
             Round(Icons.Dots, "Conversation info") { app.info(talk) }
         }
     }
@@ -220,7 +225,7 @@ private fun Quoted(name: String, text: String) = Column(Modifier.padding(bottom 
 }
 
 @Composable
-private fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
+internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
     val card = Modifier.padding(bottom = 3.dp).border(1.dp, colors.divider, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(colors.page)
     val hold = { app.show { MessageSheet(app, talk, item) } }
     when (part.kind) {
@@ -294,7 +299,11 @@ private fun MessageSheet(app: App, talk: Talk, item: Item) {
     if (item.at.isNotEmpty()) Label(item.at, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
     if (settled && talk.open) SheetRow("Reply", Icons.Reply) { app.hide(); talk.endEdit(); talk.answers = item }
     if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.edit(item) }
-    if (item.words.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(item.words.text) }
+    val currentText = talk.edited[item.key] ?: item.words.text
+    if (settled && currentText.isNotBlank()) SheetRow("Forward text", Icons.Share) {
+        app.open(NewMessageScreen(currentText))
+    }
+    if (currentText.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(currentText) }
     SheetRow("Open on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
     SheetRow("Delete for me", Icons.Trash, colors.danger) { app.delete(talk, item) }
 }
@@ -323,7 +332,7 @@ private fun Held(shot: Upload, modifier: Modifier) = Box(modifier.background(col
 private fun AddSheet(app: App, talk: Talk) {
     SheetRow("Photos and videos", Icons.Photo) { app.hide(); app.attach(talk) }
     SheetRow("GIF", Icons.Gif) { app.open(GifScreen(talk)) }
-    SheetRow("More on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
+    SheetRow("Voice messages and more on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
 }
 
 /** The field above the bottom bar, with what is being answered or edited above it. */

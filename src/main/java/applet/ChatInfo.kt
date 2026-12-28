@@ -39,7 +39,11 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
                     if (on == null) Ring(size = 20.dp) else Knob(on)
                 }
             }
-            for (name in listOf("Media, links and files", "Disappearing messages", "Safety number", "Nickname, search and archive", "Clear or delete conversation"))
+            SettingRow("Calls on X", Icons.Globe, detail = "Open this chat to check voice or video availability") {
+                app.reveal(talk.place, talk.name)
+            }
+            SettingRow("Search messages and attachments", Icons.Search, detail = "Messages loaded in this chat") { app.open(ChatSearch(talk)) }
+            for (name in listOf("Media, links and files on X", "Disappearing messages", "Safety number", "Nickname, search and archive", "Clear or delete conversation"))
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reveal(place, talk.name) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(name, Modifier.weight(1f), 16, colors.text)
                     Label("On X", size = 14, color = colors.quiet)

@@ -292,17 +292,52 @@ class NewMessageScreen(private val words: String = "") : Screen {
                         Icon(Icons.Right, colors.quiet, size = 18.dp)
                     }
                 }
-                items(people?.people.orEmpty(), { it.id }, { "contact" }) { person -> ContactRow(person) { open {
-                    val self = live.account.self ?: return@open
-                    val talk = chats.talk(Site.talk(self.id, person.id).path)
-                    if (words.isNotEmpty() && talk.field.text.isBlank()) talk.field = TextFieldValue(words, TextRange(words.length))
-                    app.back()
-                    app.talk(person)
-                } } }
+                if (words.isNotEmpty()) {
+                    val recent = chats.inbox.rows.filter {
+                        it.key !in chats.inbox.gone && it.path.isNotBlank() && it.name.contains(asked, ignoreCase = true)
+                    }.distinctBy { it.path }.take(8)
+                    if (recent.isNotEmpty()) item("recent") { Label("Recent conversations", Modifier.padding(16.dp), 16, colors.strong, FontWeight.Bold) }
+                    items(recent, { "recent " + it.path }) { thread ->
+                        val contact = Contact(thread.key, thread.name, "Conversation", thread.avatar, thread.path)
+                        ContactRow(contact) { open {
+                            if (thread.key !in chats.inbox.gone && thread in chats.inbox.rows) select(app, live, contact)
+                        } }
+                    }
+                }
+                val contacts = people?.takeIf { it.words == asked }?.people.orEmpty()
+                items(contacts, { "contact " + it.path.ifEmpty { it.id } }, { "contact" }) { person ->
+                    ContactRow(person) { open {
+                        if (chats.people === people && typed.text.trim() == asked) select(app, live, person)
+                    } }
+                }
                 if (failed) item("failed") { Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again") { again++ } }
                 else if (people == null) item("wait") { Bones(people = 40.dp) }
                 else if (people.people.isEmpty() && people.words == asked && asked.isNotEmpty()) item("none") { Label("No people found for “$asked”", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center) }
             }
+        }
+    }
+
+    private fun select(app: App, live: Live, person: Contact) {
+        val self = live.account.self ?: return
+        if (!live.account.shown || live.chats.lock.isNotEmpty()) return
+        val target = chatTarget(self.id, person) ?: return app.tell("This conversation is unavailable")
+        val talk = live.chats.talk(target.path)
+        fun proceed() {
+            if (!live.account.shown || live.account.self?.id != self.id || live.chats.lock.isNotEmpty()) return
+            if (words.isNotEmpty()) {
+                if (talk.edits != null) return app.tell("Finish editing the message in this chat first")
+                val text = forwarded(talk.field.text, words)
+                talk.field = TextFieldValue(text, TextRange(text.length))
+            }
+            app.back()
+            app.talk(target.path, person.name, person.avatar)
+        }
+        when {
+            words.isEmpty() -> proceed()
+            talk.edits != null -> app.tell("Finish editing the message in this chat first")
+            talk.field.text.isNotBlank() || talk.shots.isNotEmpty() || talk.answers != null ->
+                app.ask("Add to the existing draft?", "The message will open for review before you send it.", "Add", run = ::proceed)
+            else -> proceed()
         }
     }
 }
