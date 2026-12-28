@@ -29,7 +29,7 @@ private val rows = listOf(
     DrawerRow("Likes", Icons.Heart) { app, _ -> app.open(OnXScreen(true)) },
     DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
-    DrawerRow("Spaces", Icons.Mic) { app, _ -> app.open(SearchScreen("filter:spaces", opened = 1)) },
+    DrawerRow("Spaces", Icons.Mic) { app, _ -> app.open(SpacesScreen()) },
     DrawerRow(DRAFTS, Icons.File) { app, _ -> app.unsent() },
     site("Creator Studio", Icons.Poll, Place("/i/jf/creators/studio")),
     site("Premium", Icons.Premium, Place("/i/premium_sign_up")),

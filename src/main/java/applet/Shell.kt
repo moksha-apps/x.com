@@ -131,14 +131,20 @@ private fun Compose(app: App) {
     else if (app.visits.tab == Tab.HOME || app.visits.tab == Tab.EXPLORE) Fab(app, Icons.Edit, "New post") { app.compose() }
 }
 
-/** The gold button above the bottom bar, for the one thing a page is there to make. */
+/** The gold button above the bottom bar, for the one thing a page is there to make. [worded] shows its [label] as well. */
 @Composable
-fun Fab(app: App, glyph: Glyph, label: String, action: () -> Unit) {
+fun Fab(app: App, glyph: Glyph, label: String, worded: Boolean = false, action: () -> Unit) {
     val shape = if (colors.sharp) RoundedCornerShape(4.dp) else CircleShape
     val fill = Brush.verticalGradient(0f to colors.key.first(), .48f to colors.key[colors.key.size / 2], 1f to colors.key.last())
     Box(Modifier.fillMaxSize().navigationBarsPadding().padding(end = 16.dp, bottom = NavHeight + 16.dp), Alignment.BottomEnd) {
-        Box(Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.shadow(5.dp, shape).size(52.dp).clip(shape).background(fill).border(1.dp, colors.keyEdge, shape)
-            .clickable(role = Role.Button, onClick = action).semantics { contentDescription = label }, Alignment.Center) { Icon(glyph, colors.onKey, size = 22.dp) }
+        Box(Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.shadow(5.dp, shape).sizeIn(52.dp, 52.dp).clip(shape).background(fill).border(1.dp, colors.keyEdge, shape)
+            .clickable(role = Role.Button, onClick = action).semantics { contentDescription = label }, Alignment.Center) {
+            if (!worded) Icon(glyph, colors.onKey, size = 22.dp)
+            else Row(Modifier.padding(horizontal = 19.dp).clearAndSetSemantics { }, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Icon(glyph, colors.onKey, size = 22.dp)
+                Label(label, size = 15, color = colors.onKey, weight = FontWeight.Bold, lines = 1)
+            }
+        }
     }
 }
 

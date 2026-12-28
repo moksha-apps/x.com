@@ -208,13 +208,35 @@ function notice(content: Json) {
   } };
 }
 
+/** Spaces X has described, newest last. */
+const spaces = new Map<string, Json>();
+const SPACE = /^[A-Za-z0-9]{8,20}$/;
+
+/** X asks about each Space it draws a card for. Only one that is on, or still to come, is worth a row. */
+function space(data: Json) {
+  const about = data.audioSpace?.metadata;
+  const id = string(about?.rest_id, 20);
+  if (!SPACE.test(id)) return;
+  spaces.delete(id);
+  const state = ({ Running: "live", NotStarted: "planned" } as Record<string, string>)[string(about.state)];
+  const at = number(about.scheduled_start);
+  if (state && string(about.title, 140)) {
+    const held = data.audioSpace.participants ?? {};
+    const hosts = (Array.isArray(held.admins) ? held.admins : []).map((one: Json) => string(one?.display_name, 60)).filter(Boolean);
+    const host = author(about.creator_results?.result)?.name ?? hosts[0] ?? "";
+    spaces.set(id, { id, state, name: string(about.title, 140), host, others: Math.max(0, hosts.length - 1), listening: number(held.total), at });
+    if (spaces.size > 40) spaces.delete(spaces.keys().next().value!);
+  }
+  info("spaces", { all: [...spaces.values()].reverse() });
+}
+
 const SIDES = '[role="tablist"][aria-label="Trend Timeline"] [role="tab"]';
 
 /** Explore, search and notifications. */
 export const discover: Area = {
   lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList, explorePageQuery: explore, genericTimelineQuery: general, AiTrendById: storyLists,
     NotificationsTimeline: response => ({ key: notices(response), fresh: first(response) }) },
-  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread },
+  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread, AudioSpaceById: space },
   items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice },
   place: (path, doc) => {
     if (path === "/search") {

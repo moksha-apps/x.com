@@ -282,6 +282,9 @@ function attachment(tweet: Json): Pick<Post, "card" | "poll"> & { media?: Media[
     return choices.length > 1 ? { poll } : {};
   }
   if (say("unified_card", 20_000)) return unified(say("unified_card", 20_000));
+  // A Space comes with its number alone.
+  if (/(^|:)audiospace$/.test(string(legacy?.name)) && /^[A-Za-z0-9]{8,20}$/.test(say("id")))
+    return { card: { title: "Listen to this Space", site: "x.com", url: `https://x.com/i/spaces/${say("id")}`, image: "", large: false, ratio: 1 } };
   const title = say("title", 140);
   const url = https(list(tweet.url_entities).at(-1)?.expanded_url) || https(legacy?.url);
   if (!title || !url) return {};

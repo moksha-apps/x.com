@@ -160,7 +160,6 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 
     fun choose(tab: Tab) {
         when {
-            tab.make == null -> reveal(tab.place, tab.label)
             tab != visits.tab -> { bars.show(); visits.select(tab) }
             visits.stack.size > 1 -> { bars.show(); release(visits.reset()) }
             else -> scope.launch { bars.show(); visits.top.top(this@App) }
@@ -280,11 +279,11 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     }
 }
 
-/** The five places in the bottom bar. A tab without [make] still opens X. Give it its first page to make it native. */
-enum class Tab(val label: String, val glyph: Glyph, val place: Place, val make: ((App) -> Screen)?) {
+/** The five places in the bottom bar, with the first page of each. */
+enum class Tab(val label: String, val glyph: Glyph, val place: Place, val make: (App) -> Screen) {
     HOME("Home", Icons.Home, Site.forYou, { HomeScreen(it.pins) }),
     EXPLORE("Explore", Icons.Search, Site.explore, { ExploreScreen() }),
-    GROK("Grok", Icons.Grok, Site.grok, null),
+    GROK("Grok", Icons.Grok, Site.grok, { GrokScreen() }),
     NOTIFICATIONS("Alerts", Icons.Bell, Site.notifications, { NotificationsScreen() }),
     CHAT("Chat", Icons.Chat, Site.chat, { ChatScreen() })
 }
@@ -294,7 +293,7 @@ enum class Tab(val label: String, val glyph: Glyph, val place: Place, val make: 
 class Visits(private val app: App, private val scope: CoroutineScope) {
     var tab by mutableStateOf(Tab.HOME)
         private set
-    private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { tab.make?.let { add(it(app)) } } }
+    private val stacks = Tab.entries.associateWith { tab -> mutableStateListOf<Screen>().apply { add(tab.make(app)) } }
     val stack get() = stacks.getValue(tab)
     val top get() = stack.last()
     val home get() = stacks.getValue(Tab.HOME).first() as HomeScreen
@@ -382,6 +381,6 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         fading = null
         scope.launch { cover.snapTo(1f); turn.snapTo(1f) }
         tab = Tab.HOME
-        for ((tab, stack) in stacks) { stack.clear(); tab.make?.let { stack.add(it(app)) } }
+        for ((tab, stack) in stacks) { stack.clear(); stack.add(tab.make(app)) }
     }
 }

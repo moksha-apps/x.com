@@ -30,6 +30,13 @@ object Site {
     val likes = Place("/i/history/likes", "likes")
     val explore = Place("/explore", "explore:for_you")
     val grok = Place("/i/grok")
+    /** Grok's page with a question already in its field. */
+    fun grok(question: String) = Place("/i/grok?text=${coded(question)}")
+    /** Posts with a Space in them. X has no page of its own that lists Spaces. */
+    val spaces = search("filter:spaces", "live", "latest")
+    val newSpace = Place("/i/spaces/start")
+    private val room = Regex("[A-Za-z0-9]{8,20}")
+    fun space(id: String): Place { require(room.matches(id)); return Place("/i/spaces/$id") }
     val notifications = Place("/notifications", "notifications:all")
     val mentions = Place("/notifications/mentions", "notifications:mentions")
     val chat = Place("/i/chat")
