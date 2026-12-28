@@ -3,6 +3,7 @@ package applet
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -31,13 +32,18 @@ fun Shell(app: App, reconnect: () -> Unit) {
         when {
             app.ended -> Blank("X was disconnected", "Reconnect to go on.", Modifier.align(Alignment.Center), "Reconnect", reconnect)
             app.saved.view != null -> app.saved.view?.let { Early(app, it) }
-            live == null -> Opening()
+            live == null || live.account.phase == Phase.STARTING -> Opening()
             live.account.phase == Phase.SIGN_IN -> SignIn(app)
             live.account.phase == Phase.STUCK -> Column(Modifier.align(Alignment.Center)) {
                 Blank("Couldn’t reach your account", "Check the connection, then try again.", action = "Try again") { app.reconnect() }
                 Pill("Open X", Modifier.padding(start = 32.dp), quiet = true, height = 44.dp) { app.signIn() }
             }
             else -> Proven(live.account) { Signed(app, live) }
+        }
+        if ((app.ended || live?.account?.phase != Phase.READY) && !app.away) {
+            Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp)) {
+                computer.nirvana.moksha.runtime.MokshaSettings.show(app.context)
+            }
         }
         // A message can quote someone, so it needs somebody who may read it.
         if (live != null && !app.ended && !live.account.covered && !live.account.resting) ToastHost(app)
@@ -132,8 +138,12 @@ private fun Opening() = Column(Modifier.statusBarsPadding()) {
 @Composable
 private fun SignIn(app: App) = Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp)) {
     Icon(Icons.XLogo, colors.strong, Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally), 28.dp, "X")
-    Label("See what’s happening in the world right now.", Modifier.padding(top = 150.dp).semantics { heading() }, 32, colors.strong, FontWeight.ExtraBold, height = 38f)
-    Box(Modifier.padding(top = 48.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(50)).background(colors.follow)
-        .clickable(role = Role.Button) { app.signIn() }, Alignment.Center) { Label("Sign in", size = 17, color = colors.onFollow, weight = FontWeight.Bold) }
-    Label("You sign in on X’s own website. This app never sees your password.", size = 14, color = colors.quiet)
+    Label("X, made for your phone.", Modifier.padding(top = 64.dp).semantics { heading() }, 32, colors.strong, FontWeight.ExtraBold, height = 38f)
+    Box(Modifier.padding(top = 28.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(50)).background(colors.follow)
+        .clickable(role = Role.Button) { app.signIn() }, Alignment.Center) { Label("Sign in on x.com", size = 17, color = colors.onFollow, weight = FontWeight.Bold) }
+    Label("Read, post and message in the app. Sign in on X’s own page. Your password stays there.", size = 14, color = colors.quiet)
+    Label("Appearance", Modifier.padding(top = 24.dp).semantics { heading() }, 17, colors.strong, FontWeight.Bold)
+    Column(Modifier.selectableGroup()) {
+        for (look in Look.entries) Option(look.label, app.appearance.look == look) { app.appearance.choose(look) }
+    }
 }

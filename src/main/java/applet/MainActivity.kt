@@ -11,7 +11,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
@@ -33,17 +32,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DebugControls.install(this)
-        val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE))
+        val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE), resources.configuration.night)
         app = App(this, appearance, scope)
         app.saved.open { app.visits.home.lead(it.list) }
-        paint(appearance.palette(resources.configuration.night))
+        paint(appearance.palette())
         val root = FrameLayout(this)
         setContentView(root)
         val screen = ComposeView(this).apply {
             // Opening the session moves this view. Its pages must survive that.
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val palette = appearance.palette(LocalConfiguration.current.night)
+                val palette = appearance.palette()
                 val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
                 // Its own opaque background is the only one the graphics chip has to paint.
                 SideEffect { setBackgroundColor(palette.page.argb()) }

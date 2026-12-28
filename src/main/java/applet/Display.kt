@@ -1,6 +1,6 @@
 package applet
 
-import computer.nirvana.moksha.runtime.DebugControls
+import computer.nirvana.moksha.runtime.MokshaSettings
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,12 +34,9 @@ class AppearanceScreen : Screen {
     override fun Draw(app: App, live: Live) = SettingsBody(app, "Appearance", scroll) {
         val chosen = app.appearance.look
         Label("Choose how this app looks. The theme is for every X account on this phone, and does not change x.com.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 14, colors.quiet)
-        for (pair in Look.entries.drop(1).chunked(2)) Row(Modifier.padding(horizontal = 10.dp).selectableGroup()) {
-            for (look in pair) Preview(look, chosen == look, live.account.self, Modifier.weight(1f)) { app.appearance.choose(look) }
+        Column(Modifier.selectableGroup().padding(horizontal = 10.dp)) {
+            for (look in Look.entries) Preview(look, chosen == look, live.account.self, Modifier.fillMaxWidth()) { app.appearance.choose(look) }
         }
-        Spacer(Modifier.height(8.dp))
-        Option(Look.SYSTEM.label, chosen == Look.SYSTEM) { app.appearance.choose(Look.SYSTEM) }
-        Label("White by day and Black when this phone is in dark mode.", Modifier.padding(horizontal = 24.dp), 14, colors.quiet)
     }
 }
 
@@ -49,7 +46,7 @@ private fun Preview(look: Look, chosen: Boolean, self: Self?, modifier: Modifier
     val edge = if (chosen) colors.accent else colors.line
     val shape = RoundedCornerShape(14.dp)
     Column(modifier.padding(6.dp).clip(shape).selectable(chosen, role = Role.RadioButton, onClick = choose).semantics { contentDescription = look.label }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Themed(look.palette(false)) {
+        Themed(look.palette()) {
             Column(Modifier.fillMaxWidth().border(if (chosen) 2.dp else 1.dp, edge, shape).background(colors.page, shape).padding(12.dp).clearAndSetSemantics { }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(self?.avatar.orEmpty(), 28.dp)
@@ -90,7 +87,7 @@ class AccessibilityScreen : Screen {
         Switched("Reduce motion", "Pages, tabs and buttons change without moving.", Motion.calm, appearance::calm)
         SettingRow("Video autoplay", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
-        SettingRow("App shortcuts") { DebugControls.showSettings(app.context) }
+        SettingRow("Moksha Settings", detail = "Browser, debug mode and recordings") { MokshaSettings.show(app.context) }
         SettingRow("More accessibility settings", detail = "Contrast and image description reminders, on X") { app.reveal(address, "Accessibility") }
     }
 }

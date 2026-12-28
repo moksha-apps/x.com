@@ -80,9 +80,11 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
 }
 
 /** The reader's own picture at the top of a tab's first page. It opens the menu. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MenuButton(app: App, live: Live) =
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open menu", role = Role.Button) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(onClickLabel = "Open menu", role = Role.Button,
+        onLongClickLabel = "Switch account on X", onLongClick = { app.reveal(Place("/account/switch"), "Accounts") }) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
         Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
     }
 

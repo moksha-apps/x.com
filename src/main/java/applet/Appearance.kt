@@ -8,13 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 enum class Look(val label: String) {
-    SYSTEM("Use device settings"), WHITE("White"), BLACK("Black"), DIM("Dim"), MOKSHA("moksha-light-theme");
+    MOKSHA("Moksha theme"), WHITE("Classic Light"), BLACK("Classic Dark");
 
-    fun palette(night: Boolean): Palette = when (this) {
-        SYSTEM -> if (night) Black else White
+    fun palette(): Palette = when (this) {
         WHITE -> White
         BLACK -> Black
-        DIM -> Dim
         MOKSHA -> MokshaLight
     }
 }
@@ -26,8 +24,12 @@ enum class Autoplay(val label: String) { ALWAYS("Mobile data & Wi-Fi"), WIFI("Wi
 val TEXT = floatArrayOf(.88f, .94f, 1f, 1.1f, 1.22f)
 
 /** How the applet looks and moves. It belongs to this phone, not to an account, so it is known before anyone signs in. */
-class Appearance(private val store: SharedPreferences) {
-    var look by mutableStateOf(Look.entries.find { it.name == store.getString("look", null) } ?: Look.SYSTEM)
+class Appearance(private val store: SharedPreferences, night: Boolean) {
+    var look by mutableStateOf(when (val saved = store.getString("look", null)) {
+        "DIM" -> Look.BLACK
+        "SYSTEM" -> if (night) Look.BLACK else Look.WHITE
+        else -> Look.entries.find { it.name == saved } ?: Look.MOKSHA
+    })
         private set
     /** Which of [TEXT]. */
     var text by mutableIntStateOf(store.getInt("text", 2).coerceIn(TEXT.indices))
@@ -35,7 +37,10 @@ class Appearance(private val store: SharedPreferences) {
     var autoplay by mutableStateOf(Autoplay.entries.find { it.name == store.getString("autoplay", null) } ?: Autoplay.ALWAYS)
         private set
 
-    init { Motion.calm = store.getBoolean("calm", false) }
+    init {
+        Motion.calm = store.getBoolean("calm", false)
+        if (store.getString("look", null) in setOf("SYSTEM", "DIM")) choose(look)
+    }
 
     fun choose(next: Look) {
         look = next
@@ -57,7 +62,7 @@ class Appearance(private val store: SharedPreferences) {
         store.edit().putBoolean("calm", next).apply()
     }
 
-    fun palette(night: Boolean): Palette = look.palette(night)
+    fun palette(): Palette = look.palette()
 }
 
 fun App.autoplays() = when (appearance.autoplay) {

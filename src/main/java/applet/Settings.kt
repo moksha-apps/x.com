@@ -33,6 +33,7 @@ private val muting = listOf(
 )
 
 private val tree = listOf(
+    Setting("Switch or add an account", "/account/switch", Icons.PersonAdd, "sign in reconnect accounts"),
     Setting("Account", glyph = Icons.Person, inside = listOf(
         Setting("Account information", "/settings/your_x_data/account", about = "username phone email country automation verified", note = "See your username, phone number and email address."),
         Setting("Change your password", "/settings/password", note = "Change it at any time."),
@@ -57,10 +58,24 @@ private val tree = listOf(
     Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
     Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay debug diagnostics reports") { it.open(AccessibilityScreen()) },
-    Setting("Appearance", glyph = Icons.Edit, about = "theme dark mode black dim white moksha color display") { it.open(AppearanceScreen()) },
+    Setting("Moksha Settings", glyph = Icons.Settings, about = "browser webview geckoview debug diagnostics recording") { computer.nirvana.moksha.runtime.MokshaSettings.show(it.context) },
+    Setting("Appearance", glyph = Icons.Edit, about = "theme dark light mode black white moksha color display") { it.open(AppearanceScreen()) },
     Setting("Bookmark folders", glyph = Icons.Folder, about = "history order color rename delete notes") { it.open(FoldersScreen()) },
     Setting("Languages", "/settings/languages", Icons.Globe, "translate content"),
     Setting("Data usage", "/settings/data", Icons.Views, "data saver"),
+    Setting("About this app", glyph = Icons.Info, about = "version report problem help original page support") { app ->
+        app.show {
+            @Suppress("DEPRECATION")
+            val version = app.context.packageManager.getPackageInfo(app.context.packageName, 0).versionName.orEmpty()
+            SheetTitle("X · $version")
+            SheetRow("Open X", Icons.Globe) { app.hide(); app.reveal(Site.forYou, "X") }
+            SheetRow("Help Center", Icons.Help) { app.hide(); app.link("https://help.x.com/") }
+            SheetRow("Diagnostics and problem reports", Icons.Settings) {
+                app.hide()
+                computer.nirvana.moksha.runtime.MokshaSettings.show(app.context)
+            }
+        }
+    },
     Setting("Additional resources", "/settings/about", Icons.Info, "terms privacy policy help cookies ads info"),
 )
 
@@ -111,7 +126,12 @@ class SettingsScreen : Screen {
         }
         val bottom = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)
         if (words.isBlank()) LazyColumn(Modifier.fillMaxSize(), scroll, bottom) {
-            items(tree, { it.label }) { row -> SettingRow(row.label, row.glyph, value = if (row.label == "Account") "@" + live.account.self?.handle.orEmpty() else "") { app.open(row) } }
+            items(tree, { it.label }) { row -> SettingRow(row.label, row.glyph, value = when (row.label) {
+                "Account" -> "@" + live.account.self?.handle.orEmpty()
+                "Appearance" -> app.appearance.look.label
+                "Moksha Settings" -> computer.nirvana.moksha.runtime.MokshaSettings.engine(app.context).title
+                else -> ""
+            }) { app.open(row) } }
         } else {
             val found = remember(words) { find(words) }
             if (found.isEmpty()) Blank("No results for “${words.trim()}”", "Try another word.")

@@ -6,7 +6,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 - [ ] Sign in for the first time.
 - [ ] Add another account.
-- [ ] Switch account.
+- [ ] Hold the avatar or open Settings to switch accounts on X. Confirm the old account stays hidden until the new owner is known.
 - [ ] Reorder accounts and set switching rules.
 - [ ] Remove an account from this phone.
 - [ ] Sign out, and sign in again.
@@ -172,6 +172,9 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ## 16. Settings and help
 
+- [ ] Open Moksha Settings before sign-in, during startup and after a connection failure. Check GeckoView availability and return to X.
+- [ ] Select Moksha theme, Classic Light or Classic Dark and verify the choice after restart.
+
 - [ ] Find and change a setting.
 - [ ] Change your username.
 - [ ] Protect your posts.
@@ -223,7 +226,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ## Remaining verification
 
-- [ ] Open Settings and privacy, Accessibility, then App shortcuts with TalkBack enabled. Check the spoken labels, focus order and focus after closing the dialog.
+- [ ] Open Settings and privacy, Accessibility, then Moksha Settings with TalkBack enabled. Check the spoken labels, focus order and focus after closing the dialog.
 - [ ] With test data, start a diagnostic recording. Confirm the timer and Stop control stay visible across navigation, then stop and preview the report.
 - [ ] Delete the test report and reopen the menu. Confirm the report actions disappear.
 
