@@ -172,13 +172,17 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Settings](src/main/java/applet/Settings.kt) searches names, keywords and descriptions. Its main rows show the account handle, initial timeline, appearance and browser. About shows the app version and opens X, site help or Moksha diagnostics and problem reports.
 - [x] ✅ Account information, password, security and access, archive download, deactivation and sign-out open X pages. Account information is the entry point for username, phone, email and country.
 - [x] ✅ On the emulator, Moksha Settings opened while signed out. It showed WebView selected and explained the missing GeckoView companion. The default appearance was Moksha theme with Classic Light and Classic Dark available.
-- [x] ✅ After a signed Dev update on a Samsung phone, the signed-out start screen showed the Settings and sign-in controls. This observation ends before sign-in.
-- [x] ✅ The Dev APK contained the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses. The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
+- [x] ✅ An earlier Samsung check showed Settings and sign-in on the welcome screen. The Dev update for X `10d2bf4` with the Moksha SDK at `b996e3f` matched the installed app's signature and opened Welcome while signed out.
+- [x] ✅ On that update, the Samsung phone saved each [appearance choice](src/main/java/applet/Appearance.kt) in turn. The stored value matched Classic Dark, then Classic Light, then Moksha theme.
+- [x] ✅ The Dev APK for `10d2bf4` contained the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono, both font licenses and the shared license viewer.
+- [x] ✅ The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
 - [x] ✅ The [welcome screen](src/main/java/applet/Shell.kt) clips the Waves artwork above the heading. Appearance scrolls with the introduction and sign-in stays at the bottom. The [type styles](src/main/java/applet/Kit.kt) use Zen Maru Gothic for reading and IBM Plex Mono for labels.
-- [ ] Open the bundled font licenses through Moksha Settings and verify both complete notices. Provide a verified app update destination. The browser companion update is separate.
+- [ ] Open Licenses in Moksha Settings offline. Scroll to the end of each notice and compare it with the bundled text for [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
+- [ ] Provide a verified app update destination. The browser companion update is separate.
 - [ ] Check account labels, identity verification, linked sessions, delegated access, roles and parental controls on X. Add a discoverable route for any supported option missing from Settings.
 - [ ] Verify settings search, changes to current values, Back, recovery from connection failure and browser switching with an already compatible companion. Check problem reporting without sharing private data.
-- [ ] Check the signed-out Waves cover, sign-in and theme controls at narrow widths and large text sizes. Verify the floating action in every theme and restart after each Classic selection.
+- [ ] Check the signed-out Waves cover, sign-in and theme controls at narrow widths and large text sizes. Verify the floating action in every theme.
+- [ ] Restart after selecting each of the three themes. Check that Welcome shows the saved selection and uses its colors before sign-in.
 
 ## Interaction and library details
 
@@ -212,6 +216,11 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [ ] Open Settings and privacy, Accessibility, then Moksha Settings with TalkBack enabled. Check the spoken labels, focus order and focus after closing the dialog.
 - [ ] With test data, start a diagnostic recording. Confirm the timer and Stop control stay visible across navigation, then stop and preview the report.
 - [ ] Delete the test report and reopen the menu. Confirm the report actions disappear.
+
+### Signed-out startup
+
+- [x] ✅ In one cold launch of the debuggable Dev update on the Samsung phone, Android reported first display at 2,082 ms. Android marked 31 of 35 frames as janky in a 10-second sample. Network conditions varied. This sample covers signed-out startup only.
+- [ ] Repeat the same launch on the same phone under comparable network conditions. Separate the first launch after an update from later cold launches. Record the compilation and diagnostics settings, first display, time until sign-in responds and janky frames out of the total over 10 seconds. Measure first live Home content separately.
 
 ### Home timeline
 
