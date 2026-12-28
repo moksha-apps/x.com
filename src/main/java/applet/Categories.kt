@@ -181,8 +181,8 @@ private fun NoteField(text: String, change: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.SpaceBetween) {
-        Label("Only you can see this", size = 13, color = colors.quiet)
-        Label("${text.codePointCount(0, text.length)}/${grouped(Library.NOTE_MAX)}", size = 12.5, color = colors.quiet, family = Mono)
+        Label("Only you can see this", Modifier.weight(1f).padding(end = 8.dp), 13, colors.quiet)
+        Label("${text.codePointCount(0, text.length)}/${grouped(Library.NOTE_MAX)}", size = 12.5, color = colors.quiet, lines = 1, family = Mono)
     }
     Field(text, "Note", Modifier.padding(horizontal = 20.dp).focusRequester(focus), Library.NOTE_MAX, lines = 8, shown = "Why you kept it, or what to do with it", tall = true, change = change)
 }
@@ -195,7 +195,10 @@ fun NoteSheet(app: App, bookmarks: Bookmarks, item: Saved) {
     SheetTitle("Note")
     NoteField(text) { text = it }
     if (item.note.isEmpty()) Wide("Save note", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }
-    else Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+    else if (stacked) Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+        Wide("Save", enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }
+        Harm("Delete note", Modifier.fillMaxWidth()) { keep("", "Note deleted") }
+    } else Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
         Harm("Delete note", Modifier.weight(1f)) { keep("", "Note deleted") }
         Wide("Save", Modifier.weight(1f), enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }
     }

@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -44,7 +45,9 @@ fun Shell(app: App, reconnect: () -> Unit) {
             else -> Proven(live.account) { Signed(app, live) }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away) {
-            Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp)) {
+            Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),
+                // The picture behind it is as light in the dark.
+                if (live?.account?.phase == Phase.SIGN_IN && !app.ended) Color(0xff2a1a14) else colors.strong) {
                 computer.nirvana.moksha.runtime.MokshaSettings.show(app.context)
             }
         }

@@ -97,7 +97,9 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         if (joined) drawRect(line, Offset((Edge + Face / 2 - 1.dp).toPx(), 0f), Size(2.dp.toPx(), 8.dp.toPx()))
     }.padding(top = 10.dp)) {
         Column(Modifier.padding(horizontal = Edge)) {
-            Byline(app, post, end = if (offered) ({ FollowButton(app, live, post.author, place) }) else null) { app.options(post, place) }
+            val below = stacked
+            Byline(app, post, end = if (offered && !below) ({ FollowButton(app, live, post.author, place) }) else null) { app.options(post, place) }
+            if (offered && below) FollowButton(app, live, post.author, place)
             if (post.replyTo.isNotEmpty() && !joined) Row(Modifier.padding(top = 4.dp).clickable(null, null, onClickLabel = "Open profile") { app.person(post.replyTo) }) {
                 Label("Replying to ", size = 13.5, color = colors.quiet)
                 Label("@${post.replyTo}", size = 13.5, color = colors.link, weight = FontWeight.Medium, lines = 1)

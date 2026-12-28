@@ -97,6 +97,9 @@ fun Divider(modifier: Modifier = Modifier) {
 fun Tap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Color = colors.strong, size: Dp = 22.dp, enabled: Boolean = true, action: () -> Unit) =
     Box(modifier.size(46.dp).clip(corner(24.dp)).clickable(enabled = enabled, role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, if (enabled) tint else tint.copy(alpha = .4f), size = size, label = label) }
 
+/** The text is so large that a button beside words would leave them no room. It goes below them then. */
+val stacked: Boolean @Composable get() = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+
 /** A button with words. A [quiet] one has only an outline, whose colour can be a [tint], and a [wide] one fills its place. */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fill: Color = colors.follow, ink: Color = colors.onFollow,

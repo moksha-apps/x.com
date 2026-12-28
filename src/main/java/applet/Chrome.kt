@@ -88,10 +88,11 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
                 onLongClick = if (tab == Tab.EXPLORE) ({ app.find() }) else null) { app.choose(tab) }
                 .semantics(mergeDescendants = true) { selected = chosen; contentDescription = if (count > 0) "${tab.label}, $count new" else tab.label }.padding(top = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 val ink by animateColorAsState(if (chosen) colors.accent else colors.quiet, Motion.quick(), label = "tab")
-                Box(contentAlignment = Alignment.Center) {
+                // A count grown by large text spills over the icon and never moves the word below it.
+                Box(Modifier.size(23.dp), Alignment.Center) {
                     Icon(tab.glyph, ink, size = 23.dp, wash = chosen)
                     if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.offset(13.dp, (-9).dp).size(7.dp).background(colors.chip, corner(4.dp)))
-                    if (count > 0) Badge(count, Modifier.offset(14.dp, (-7).dp))
+                    if (count > 0) Badge(count, Modifier.wrapContentSize(unbounded = true).offset(14.dp, (-7).dp))
                 }
                 Label(tab.label, Modifier.clearAndSetSemantics { }, size, ink, if (chosen) FontWeight.Bold else FontWeight.Medium, 1)
             }

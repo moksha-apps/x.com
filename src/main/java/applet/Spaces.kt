@@ -71,13 +71,15 @@ class SpacesScreen : Screen {
     @Composable
     private fun Planned(data: JSONObject, open: () -> Unit) {
         val name = data.optString("name")
+        val remind = @Composable { Pill("Remind me", Modifier.semantics { contentDescription = "Remind me of $name, on X" }, quiet = true, height = 44.dp, action = open) }
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open on X", onClick = open).heightIn(min = 60.dp).padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.Calendar, colors.accent, size = 22.dp)
             Column(Modifier.weight(1f)) {
                 Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
                 Label(joined(starting(data.optLong("at")), data.optString("host")), size = 13.5, color = colors.quiet, lines = 2)
+                if (stacked) remind()
             }
-            Pill("Remind me", Modifier.semantics { contentDescription = "Remind me of $name, on X" }, quiet = true, height = 44.dp, action = open)
+            if (!stacked) remind()
         }
         Divider()
     }
