@@ -10,6 +10,8 @@ class SavePreferences(app: App) {
     private var folder by mutableStateOf("")
     var ask by mutableStateOf(false)
         private set
+    var check by mutableStateOf(false)
+        private set
     var offer by mutableStateOf(false)
         private set
 
@@ -17,6 +19,7 @@ class SavePreferences(app: App) {
         key = ownerKey(owner)
         folder = store.getString("$key.folder", "").orEmpty()
         ask = store.getBoolean("$key.ask", false)
+        check = store.getBoolean("$key.check", false)
         offer = store.getBoolean("$key.offer", false)
     }
 
@@ -24,18 +27,20 @@ class SavePreferences(app: App) {
         key = ""
         folder = ""
         ask = false
+        check = false
         offer = false
     }
 
     fun initial(library: Library) = listOfNotNull(folder.takeIf { library.name(it) != null })
 
-    fun update(id: String = folder, prompt: Boolean = ask, website: Boolean = offer) {
+    fun update(id: String = folder, prompt: Boolean = ask, website: Boolean = offer, launchCheck: Boolean = check) {
         if (key.isEmpty()) return
         folder = id
         ask = prompt
+        check = launchCheck
         offer = website
         store.edit().putString("$key.folder", id).putBoolean("$key.ask", prompt)
-            .putBoolean("$key.offer", website).apply()
+            .putBoolean("$key.offer", website).putBoolean("$key.check", launchCheck).apply()
     }
 }
 
@@ -46,6 +51,7 @@ fun SaveOptions(app: App, live: Live) {
     SheetTitle("Save preferences")
     Switched("Ask where to save", "Choose folders and add a private note before saving.", settings.ask) { settings.update(prompt = it) }
     Switched("Offer to bookmark on X", "Show a separate action after saving. Notes stay on this phone.", settings.offer) { settings.update(website = it) }
+    Switched("Check X bookmarks at launch", "Check the first page after Home loads. Review before importing anything.", settings.check) { settings.update(launchCheck = it) }
     if (library.shelf == Shelf.READY) {
         val current = settings.initial(library).firstOrNull()
         SheetTitle("Default folder")

@@ -21,10 +21,10 @@ private const val UNFILED = "unfiled"
 
 /** Saved copies and searches stay on this phone. Only On X and Likes subscribe to website lists. */
 @Stable
-class HistoryScreen : Screen {
+class HistoryScreen(onX: Boolean = false, onLikes: Boolean = false) : Screen {
     override val key = "history"
-    private var likes by mutableStateOf(false)
-    private var website by mutableStateOf(false)
+    private var likes by mutableStateOf(onLikes)
+    private var website by mutableStateOf(onX)
     private val transfer = BookmarkImport()
     private var words by mutableStateOf("")
     private var search by mutableStateOf(false)
@@ -79,7 +79,7 @@ class HistoryScreen : Screen {
         Divider()
         if (likes) return@Column Posts(app, live, liked)
         if (website) {
-            transfer.Progress(live)
+            transfer.Progress(app, live)
             return@Column Posts(app, live, saved)
         }
         if (search) Field(words, "Search saved posts and private notes", Modifier.padding(horizontal = 12.dp), max = 100) { words = it }

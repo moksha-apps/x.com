@@ -40,7 +40,10 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         scope.launch {
             library.open()
             val stored = load() ?: JSONObject()
-            if (library.shelf == Shelf.READY && library.count > 0) launch { said { library.index() } }
+            if (library.shelf == Shelf.READY) launch index@{
+                if (library.count > 0 && said { library.index() }.isNotEmpty()) return@index
+                app.live?.let { checkForBookmarks(app, it) }
+            }
             for (id in stored.keys()) unfinished.getOrPut(id) { choice(stored.getJSONObject(id)) }
             val left = left ?: return@launch
             val from = Site.post(left.post.author.handle, left.post.id)

@@ -166,7 +166,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] ⚠️ Use a saved item menu to select up to 100 posts. Check bulk folder changes and confirm removal on disposable copies.
 - [ ] Open a saved post that X no longer has.
 - [ ] Verify local searches with a private note. Confirm the local query stays off X.
-- [ ] ⚠️ Verify importing loaded bookmarks, duplicates, stopping and resuming. Add full pagination and opt-in launch checks.
+- [ ] ⚠️ Verify importing multiple bookmark pages, duplicates, stopping and resuming. Confirm launch checks are opt-in and never import automatically.
 - [ ] ⚠️ Check HTML, CSV and JSON in the Android picker, with and without private notes. Restore the JSON file twice. Check folders, missing notes, duplicates and a partial file.
 - [ ] Verify library clearing on disposable copies only. Check account isolation and conflicts.
 
