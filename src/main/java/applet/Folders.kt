@@ -164,8 +164,9 @@ fun FolderMenu(app: App, library: Library, folder: Folder, managed: Boolean = fa
                                 val page = library.page(folder.id, "", "")
                                 val ids = page.items.map { it.post.id }.toSet()
                                 if (ids.isEmpty()) break
-                                library.batch(ids, add = target.id, remove = folder.id)
-                                moved += ids.size
+                                val count = library.batch(ids, add = target.id, remove = folder.id)
+                                if (count == 0) throw LibraryError("REVISION_CONFLICT")
+                                moved += count
                             } while (page.next.isNotEmpty())
                         }
                         app.tell(if (error.isEmpty()) "Moved $moved saved posts" else "Stopped after $moved posts. $error")

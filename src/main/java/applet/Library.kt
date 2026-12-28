@@ -213,17 +213,28 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    suspend fun batch(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false): Unit = gate.withLock {
+    suspend fun batch(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false,
+                      expected: Long = revision): Int = gate.withLock {
         if (ids.isEmpty() || ids.size > 100) throw LibraryError("INVALID_BODY")
+        if (revision != expected || restoring) throw LibraryError("REVISION_CONFLICT")
+        // An earlier response may have been lost after storage committed the change.
+        val latest = request("GET", "")!!
+        if (latest.getJSONObject("namespace").getLong("revision") != expected) {
+            show(latest)
+            version++
+            throw LibraryError("REVISION_CONFLICT")
+        }
+        if (!account.shown || account.proof.value == 0L) throw LibraryError("OWNER_CHANGED")
         val body = JSONObject().put("itemIds", JSONArray(ids))
         if (erase) body.put("remove", true)
         else {
             if (add != null) body.put("addFolderIds", JSONArray(listOf(add)))
             if (remove != null) body.put("removeFolderIds", JSONArray(listOf(remove)))
         }
-        request("POST", "/bookmarks/batch", body)
+        val count = request("POST", "/bookmarks/batch", body)!!.getInt("changed")
         if (erase) ids.forEach { savedIds.remove(it) }
         changed()
+        count
     }
 
     suspend fun erase(expected: Long): Unit = gate.withLock {

@@ -34,6 +34,8 @@ class Shelved(private val library: Library, private val folder: String, private 
     var failed by mutableStateOf(false)
         private set
     private var next = ""
+    var loadedAt by mutableLongStateOf(-1L)
+        private set
     var selection by mutableStateOf(emptySet<String>())
     var selecting by mutableStateOf(false)
     private val reads = kotlinx.coroutines.sync.Mutex()
@@ -49,6 +51,8 @@ class Shelved(private val library: Library, private val folder: String, private 
     suspend fun more() = reads.withLock { if (next.isNotEmpty() && !loading) read { fill(items, next, items.size + PAGE) } }
 
     private suspend fun fill(start: List<Saved>, from: String, size: Int) {
+        val revision = library.revision
+        if (start.isNotEmpty() && loadedAt != revision) return
         val found = start.toMutableList()
         var after = from
         do {
@@ -57,6 +61,8 @@ class Shelved(private val library: Library, private val folder: String, private 
             page.items.filterTo(found) { !notes || it.note.isNotEmpty() }
             after = page.next
         } while (after.isNotEmpty() && found.size < size)
+        if (library.revision != revision) return
+        loadedAt = revision
         items = when (order) {
             SavedOrder.NEWEST -> found
             SavedOrder.OLDEST -> found.sortedBy { it.at }
@@ -88,7 +94,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
     }
     if (list.selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Label("${list.selection.size} / 100", Modifier.weight(1f))
-        Pill("Edit selected", enabled = list.selection.isNotEmpty()) { app.show { SelectedMenu(app, library, list) } }
+        Pill("Edit selected", enabled = list.selection.isNotEmpty() && list.loadedAt == library.revision) { app.show { SelectedMenu(app, library, list) } }
         Tap(Icons.Close, "Cancel selection") { list.cancel() }
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
@@ -140,24 +146,57 @@ private fun SavedRow(app: App, live: Live, item: Saved, list: Shelved) {
     }
 }
 
+/** Only reverse memberships this action actually changed. Other selected posts stay as they were. */
+internal fun folderChanges(ids: Set<String>, memberships: Map<String, List<String>>, folder: String, add: Boolean) =
+    ids.filterTo(linkedSetOf()) { id -> memberships[id]?.let { (folder in it) != add } == true }
+
 @Composable
 private fun SelectedMenu(app: App, library: Library, list: Shelved) {
+    val account = app.live?.account ?: return
+    val scope = remember(account) { account.scope }
     val ids = list.selection
-    fun change(add: String? = null, remove: String? = null, erase: Boolean = false) {
+    val revision = list.loadedAt
+    val memberships = remember(list.items, ids) {
+        list.items.filter { it.post.id in ids }.associate { it.post.id to it.folders }
+    }
+    fun change(targets: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false, expected: Long = revision) {
         app.hide()
-        app.scope.launch {
-            val problem = said { library.batch(ids, add, remove, erase) }
-            if (problem.isEmpty()) list.cancel()
-            app.tell(problem.ifEmpty { "Updated ${ids.size} saved posts" })
+        if (scope !== account.scope || !account.shown || targets.isEmpty()) return
+        scope.launch {
+            var count = 0
+            val problem = said { count = library.batch(targets, add, remove, erase, expected) }
+            if (problem.isNotEmpty()) {
+                app.tell(problem)
+                return@launch
+            }
+            list.cancel()
+            val after = library.revision
+            val label = if (count == 1) "Updated 1 saved post" else "Updated $count saved posts"
+            if (erase || count != targets.size) app.tell(label)
+            else app.tell(label, "Undo") {
+                if (scope === account.scope && account.shown) scope.launch {
+                    val error = said { library.batch(targets, add = remove, remove = add, expected = after) }
+                    app.tell(error.ifEmpty { "Folder change undone" })
+                }
+            }
         }
     }
     SheetTitle("${ids.size} selected")
+    if (ids.isEmpty() || memberships.size != ids.size || revision != library.revision) {
+        Label("This selection changed. Close the menu and review it again.", Modifier.padding(24.dp), color = colors.quiet)
+        return
+    }
+    SheetRow("Add to a new folder", Icons.Plus) {
+        app.show { NewFolderSheet(app, library) { folder -> change(ids, add = folder.id, expected = library.revision) } }
+    }
     for (folder in library.folders) {
-        SheetRow("Add to ${folder.name}", Icons.Folder) { change(add = folder.id) }
-        SheetRow("Take out of ${folder.name}", Icons.Close) { change(remove = folder.id) }
+        val add = folderChanges(ids, memberships, folder.id, true)
+        val remove = ids - add
+        if (add.isNotEmpty()) SheetRow("Add ${add.size} to ${folder.name}", Icons.Folder) { change(add, add = folder.id) }
+        if (remove.isNotEmpty()) SheetRow("Take ${remove.size} out of ${folder.name}", Icons.Close) { change(remove, remove = folder.id) }
     }
     SheetRow("Remove saved copies", Icons.Trash, colors.danger) {
-        app.ask("Remove ${ids.size} saved posts?", "This permanently removes the selected copies, their notes and folder memberships from this phone. X bookmarks stay unchanged.", "Remove") { change(erase = true) }
+        app.ask("Remove ${ids.size} saved posts?", "This permanently removes the selected copies, their notes and folder memberships from this phone. X bookmarks stay unchanged.", "Remove") { change(ids, erase = true) }
     }
 }
 

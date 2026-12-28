@@ -166,7 +166,8 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Delete a category.
 - [ ] Change one saved post.
 - [ ] Remove a post from saved.
-- [ ] ⚠️ Use a saved item menu to select up to 100 posts. Check bulk folder changes and confirm removal on disposable copies.
+- [x] ✅ Check mixed folder memberships with synthetic selections. Only count and undo the posts that changed.
+- [ ] ⚠️ Select up to 100 posts and create a folder. Check Undo after adding or removing a subset, a conflicting change and confirmed removal of disposable copies.
 - [ ] Open a saved post that X no longer has.
 - [ ] Verify local searches with a private note. Confirm the local query stays off X.
 - [ ] ⚠️ Verify importing multiple bookmark pages, duplicates, stopping and resuming. Confirm launch checks are opt-in and never import automatically.
