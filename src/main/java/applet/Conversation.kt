@@ -36,14 +36,21 @@ import kotlinx.coroutines.launch
 /** The reactions X offers first. */
 private val emojis = listOf("❤️", "👍", "🎉", "🔥", "🤠", "💯", "🤔", "😭", "😂", "👎", "😢", "😬")
 
+internal fun Talk.rowIndex(key: String): Int? {
+    if (key in gone) return null
+    val at = items.indexOfLast { it.key == key }
+    if (at < 0 || parcels.any { it.token == items[at].token }) return null
+    return parcels.size + items.lastIndex - at
+}
+
 /** One conversation, newest message at the bottom. Opening it marks it as read, as it does on X. */
 @Stable
-class TalkScreen(override val place: Place) : Screen {
+class TalkScreen(override val place: Place, private val initialKey: String? = null) : Screen {
     override val key = place.path
     override val steady get() = true
     private val scroll = LazyListState()
     /** The message at the bottom of the screen, to return to once X has shown it again. */
-    private var anchor: Pair<String, Int>? = null
+    private var anchor: Pair<String, Int>? = initialKey?.let { it to 0 }
 
     override suspend fun top(app: App) = scroll.animateScrollToItem(0)
     // The messages come one frame after the screen, so that a tap is answered at once.
@@ -55,13 +62,20 @@ class TalkScreen(override val place: Place) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) {
         val chats = live.chats
+        if (chats.lock.isNotEmpty()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                TopBar(app, "Conversation")
+                Locked(app, chats.lock)
+            }
+            return
+        }
         val talk = remember(chats, place) { chats.talk(place.path) }
         val rows = remember(talk.items) { talk.items.asReversed() }
         val newest = rows.firstOrNull()?.key
         val last = remember(talk.items) { talk.items.lastOrNull { it.kind == "message" }?.takeIf { it.mine }?.key }
         val group = talk.name.isNotEmpty() && !PAIR.containsMatchIn(place.path)
         LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
-        if (drawn) Follow(live, talk, newest)
+        if (drawn && app.visits.top === this && live.account.shown) Follow(app, live, talk, newest)
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         var height by remember { mutableIntStateOf(0) }
@@ -72,7 +86,9 @@ class TalkScreen(override val place: Place) : Screen {
                 items(rows, { it.key }, { it.kind }) { item ->
                     // One of the applet's own is drawn once, as the bubble above until X has sent it.
                     if (item.key !in talk.gone && talk.parcels.none { it.token == item.token }) when (item.kind) {
-                        "message" -> Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
+                        "message" -> Column(if (item.key == initialKey) Modifier.background(colors.unread) else Modifier) {
+                            Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
+                        }
                         "head" -> Head(app, talk, item)
                         else -> Label(item.words.text, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), 13, colors.quiet, FontWeight.Medium, align = TextAlign.Center)
                     }
@@ -104,20 +120,24 @@ class TalkScreen(override val place: Place) : Screen {
 
     /** Keeps the newest message in view for a reader who is there, and asks X for older ones in time. */
     @Composable
-    private fun Follow(live: Live, talk: Talk, newest: String?) {
+    private fun Follow(app: App, live: Live, talk: Talk, newest: String?) {
         val chats = live.chats
         val low by remember { derivedStateOf { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < 40 } }
         val near by remember(talk) { derivedStateOf { scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 12 } } }
         DisposableEffect(newest, talk.parcels.size) { if (low && anchor == null) scroll.requestScrollToItem(0); onDispose { } }
-        LaunchedEffect(talk) {
-            snapshotFlow { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String to scroll.firstVisibleItemScrollOffset }.collect { (key, offset) ->
-                if (talk.known) anchor = if (key == null || low) null else key to offset
+        LaunchedEffect(talk, talk.known) {
+            if (!talk.known) return@LaunchedEffect
+            anchor?.let { (key, offset) ->
+                val index = talk.rowIndex(key)
+                if (index != null) scroll.scrollToItem(index, offset)
+                else {
+                    anchor = null
+                    if (key == initialKey) app.tell("This message is no longer available")
+                }
             }
-        }
-        LaunchedEffect(talk.known) {
-            val (key, offset) = anchor?.takeIf { talk.known } ?: return@LaunchedEffect
-            val index = talk.items.asReversed().indexOfFirst { it.key == key }
-            if (index >= 0) scroll.scrollToItem(index + talk.parcels.size, offset)
+            snapshotFlow { scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String to scroll.firstVisibleItemScrollOffset }.collect { (key, offset) ->
+                if (key != null) anchor = if (low) null else key to offset
+            }
         }
         LaunchedEffect(near, talk.known, talk.whole, talk.items.size, talk.older) {
             if (!near || !talk.known || talk.whole || talk.older == "failed" || live.account.covered) return@LaunchedEffect

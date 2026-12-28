@@ -22,6 +22,11 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Conversation info") { }
+        if (!live.account.shown) return@Column
+        if (live.chats.lock.isNotEmpty()) {
+            Locked(app, live.chats.lock)
+            return@Column
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BarHeight + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(talk.avatar, 84.dp, Modifier.padding(top = 12.dp))
             Label(talk.name, Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2)
@@ -42,7 +47,8 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
             SettingRow("Calls on X", Icons.Globe, detail = "Open this chat to check voice or video availability") {
                 app.reveal(talk.place, talk.name)
             }
-            SettingRow("Search messages and attachments", Icons.Search, detail = "Messages loaded in this chat") { app.open(ChatSearch(talk)) }
+            SettingRow("Search messages and attachments", Icons.Search, detail = "Search this chat or load older messages") { app.open(ChatSearch(talk)) }
+            SettingRow("Photos", Icons.Search, detail = "Find a photo and show its message") { app.open(ChatSearch(talk, ChatFilter.MEDIA)) }
             for (name in listOf("Media, links and files on X", "Disappearing messages", "Safety number", "Nickname, search and archive", "Clear or delete conversation"))
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reveal(place, talk.name) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(name, Modifier.weight(1f), 16, colors.text)

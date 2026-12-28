@@ -120,7 +120,7 @@ private fun opener(app: App): (() -> Unit) -> Unit {
 
 /** X asks for the passcode on its own page, and this app never sees it. */
 @Composable
-private fun Locked(app: App, lock: String) =
+internal fun Locked(app: App, lock: String) =
     if (lock == "recovery") Blank("Your chats are locked", "X protects them with your passcode. Enter it on X, and they show here.", action = "Unlock on X") { app.reveal(Site.chat, "Chat") }
     else Blank("Set up Chat", "X keeps your messages encrypted and asks you to choose a passcode first.", action = "Set up on X") { app.reveal(Site.chat, "Chat") }
 

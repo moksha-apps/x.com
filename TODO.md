@@ -113,7 +113,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] React to, reply to or manage a message.
 - [ ] Delete a message.
 - [ ] Change a chat's settings.
-- [ ] ⚠️ Search loaded messages and attachments, then open older media on X. Verify deleted rows disappear.
+- [ ] ⚠️ Load older messages in search, show a match in context and return to the same results. Check locked, edited and deleted messages and the fallback to X.
 - [ ] Manage a group.
 - [ ] ⚠️ Check whether X offers voice or video in an eligible chat. Confirm unavailable calls and call history behavior.
 

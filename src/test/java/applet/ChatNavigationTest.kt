@@ -25,4 +25,31 @@ class ChatNavigationTest {
             assertEquals(1, ChatFilter.entries.drop(1).count { it.accepts(part) })
         }
     }
+
+    private fun row(key: String, text: String, token: String = "") = Item(key, "message", Words(text, emptyList()),
+        false, "Friend", "", "", "", "sent", "", "", "", emptyList(), emptyList(), token, "")
+
+    @Test fun searchUsesCurrentTextAndOmitsDeletedMessages() {
+        val talk = Talk("/i/chat/11-22")
+        talk.items = listOf(row("1", "Old"), row("2", "New"), row("3", "New"))
+        talk.edited["1"] = "New"
+        talk.gone["2"] = true
+        assertEquals(listOf("3", "1"), talk.matching(ChatFilter.ALL, "new").map { it.key })
+        assertTrue(talk.matching(ChatFilter.ALL, "old").isEmpty())
+        assertTrue(talk.matching(ChatFilter.MEDIA, "").isEmpty())
+    }
+
+    @Test fun jumpFindsTheSameKeyAfterHistoryAndPendingRowsChange() {
+        val talk = Talk("/i/chat/11-22")
+        val pending = Parcel("Sending", null, emptyList(), 0)
+        talk.items = listOf(row("1", "First"), row("2", "Second"))
+        assertEquals(1, talk.rowIndex("1"))
+        talk.parcels.add(pending)
+        talk.items = listOf(row("0", "Older")) + talk.items + row("3", "Sending", pending.token)
+        assertEquals(3, talk.rowIndex("1"))
+        assertNull(talk.rowIndex("3"))
+        assertNull(talk.rowIndex("missing"))
+        talk.gone["1"] = true
+        assertNull(talk.rowIndex("1"))
+    }
 }
