@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val ALL = ""
@@ -126,27 +127,11 @@ class HistoryScreen(onX: Boolean = false, onLikes: Boolean = false) : Screen {
     private fun Options(app: App, live: Live) {
         val library = live.library
         SheetTitle("${library.count} saved posts")
-        SheetRow("Save preferences", Icons.Settings) { app.show { SaveOptions(app, live) } }
-        SheetRow("Import X bookmarks", Icons.Bookmark) { app.hide(); website = true; back(); app.show { transfer.Options(app, live) } }
-        SheetRow("Save a copy", Icons.Share) { app.show { ExportSheet(app, live) } }
-        SheetRow("Restore a JSON backup", Icons.Folder) {
-            app.ask("Restore to this account?", "Choose a JSON backup you trust. Add missing copies, notes and folders to this phone. Existing posts stay unchanged. Nothing is sent to X.", "Choose file") {
-                (app.context as MainActivity).chooseBackup(live)
-            }
-        }
-        SheetRow("Clear saved library", Icons.Trash, colors.danger) {
-            val version = library.revision
-            app.ask("Clear the library on this phone?", "Permanently delete all ${library.count} saved posts, private notes and folders for this account. This cannot be undone. Bookmarks on X stay unchanged.", "Delete everything") {
-                app.scope.launch {
-                    if (library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || transfer.busy) app.tell("Finish pending saves and imports first")
-                    else {
-                        val error = said { library.erase(version); library.open() }
-                        if (error.isEmpty()) { shelves.clear(); chip = ALL; back() }
-                        app.tell(error.ifEmpty { "Saved library cleared" })
-                    }
-                }
-            }
-        }
+        SheetRow("Saved and categories", Icons.Settings, detail = "What Save does, and your usual category") { app.hide(); app.open(SavedSettingsScreen()) }
+        SheetRow("Bring over X bookmarks", Icons.Download) { app.hide(); website = true; back(); app.show { transfer.Options(app, live) } }
+        SheetRow("Save a copy as a file", Icons.Upload) { app.show { ExportSheet(app, live) } }
+        SheetRow("Bring in a file", Icons.File) { app.hide(); app.bringIn(live) }
+        SheetRow("Delete everything saved", Icons.Trash, colors.danger) { app.hide(); app.eraseSaved(live, transfer::busy) { shelves.clear(); chip = ALL; back() } }
     }
 
     /** One of X's own lists. It is read again when a post was added or taken away since, and stays on screen meanwhile. */

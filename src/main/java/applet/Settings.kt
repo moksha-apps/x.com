@@ -1,163 +1,189 @@
 package applet
 
-import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
-// The settings, in the order X's own app has them. What is not drawn here opens X's own page for it.
+// The settings. What protects the account or belongs to X alone opens X's own page, and its row says so.
 
-/** One row. It opens the pages [inside] it, a native screen, or else X at [path]. [about] is what else a search finds it by. */
-private class Setting(val label: String, val path: String = "", val glyph: Glyph? = null, val about: String = "", val note: String = "", val inside: List<Setting> = emptyList(), val open: ((App) -> Unit)? = null)
+/** One row. [run] opens it here, else X opens at [path]. [about] is what else a search finds it by, and [head] starts a new part of the page. */
+private class Setting(val label: String, val glyph: Glyph? = null, val path: String = "", val about: String = "", val detail: String = "", val head: String = "", val inside: Inside? = null,
+                      val value: (App, Live) -> String = { _, _ -> "" }, val run: ((App) -> Unit)? = null)
 
-private val muting = listOf(
-    Setting("Blocked accounts", about = "unblock") { it.open(PeopleSetting(true)) },
+/** The rows of a page inside another one. */
+private class Inside(val title: String, val note: String, val rows: List<Setting>)
+
+private fun page(label: String, vararg parts: String, glyph: Glyph? = null, about: String = "", head: String = "", note: String = "", value: (App, Live) -> String = { _, _ -> "" }) =
+    Setting(label, glyph, about = about, head = head, value = value) { it.open(SitePage(label, *parts, note = note)) }
+
+private fun choice(live: Live, path: String): String {
+    val rows = live.feeds.info("choices:$path").value?.optJSONArray("rows").items { it }
+    return rows.find { it.optBoolean("radio") && it.optBoolean("on") }?.optString("label").orEmpty()
+}
+
+private fun protected(live: Live): String {
+    val rows = live.feeds.info("choices:/settings/audience_and_tagging").value?.optJSONArray("rows").items { it }
+    val row = rows.find { it.optString("label").startsWith("Protect your posts") } ?: return ""
+    return if (row.optBoolean("on")) "People you approve" else "Everyone"
+}
+
+private val account = Inside("Your account", "", listOf(
+    Setting("Username", path = "/settings/screen_name", about = "handle change name", value = { _, live -> "@" + live.account.self?.handle.orEmpty() }),
+    Setting("Phone", path = "/settings/phone", about = "number"),
+    Setting("Email", path = "/settings/email", about = "address"),
+    Setting("Country", path = "/settings/country", about = "region location"),
+    page("Label this account", "/settings/account/automation", about = "automated bot parody commentary fan", note = "A label tells people what kind of account this is."),
+    Setting("Change password", Icons.Key, "/settings/password"),
+    Setting("Download your X data", Icons.Download, "/settings/download_your_data", "archive"),
+    Setting("Deactivate account", Icons.PersonOff, "/settings/deactivate", "delete close"),
+    Setting(SIGN_OUT, Icons.SignOut, about = "log out") { it.signOut() },
+))
+
+private const val SIGN_OUT = "Sign out on this phone"
+
+private val security = Inside("Security and access", "These protect your account, so they open on x.com.", listOf(
+    Setting("Two-step sign-in", path = "/settings/account/login_verification", about = "two-factor 2fa passkey security key"),
+    Setting("Extra password check", path = "/settings/security", about = "password reset protect verification"),
+    Setting("Apps and sessions", path = "/settings/apps_and_sessions", about = "devices login history"),
+    Setting("Connected accounts", path = "/settings/connected_accounts", about = "google apple"),
+    Setting("Shared access", path = "/settings/delegate", about = "delegate post for you team"),
+    Setting("Everything about security", path = "/settings/security_and_account_access", about = "id verification parental controls"),
+))
+
+private val privacy = Inside("Privacy and safety", "", listOf(
+    page("Who sees your posts", "/settings/audience_and_tagging", head = "What you share", about = "protect private audience videos", value = { _, live -> protected(live) }),
+    page("Photo tagging", "/settings/tagging", about = "tag", value = { _, live -> choice(live, "/settings/tagging").let { if (it.startsWith("Anyone")) "Anyone" else if (it.isEmpty()) "" else "People you follow" } }),
+    page("Your posts", "/settings/your_tweets", about = "sensitive media location"),
+    page("What X shows you", "/settings/content_you_see", head = "What you see", about = "sensitive media topics interests explore"),
     Setting("Muted accounts", about = "unmute") { it.open(PeopleSetting(false)) },
     Setting("Muted words", about = "mute word phrase hashtag filter") { it.open(MutedWordsScreen()) },
-    Setting("Muted notifications", "/settings/notifications/advanced_filters", about = "people you don’t follow new account default photo"),
-)
+    Setting("Blocked accounts", about = "unblock") { it.open(PeopleSetting(true)) },
+    page("Being found and contacts", "/settings/contacts", head = "Finding you", about = "email phone sync address book discoverability"),
+    page("About your account", "/settings/about_your_account", about = "country location based in region proxy vpn"),
+    page("Ads, partners and Grok", "/settings/ads_preferences", "/settings/data_sharing_with_business_partners", "/settings/location_information", "/settings/grok_settings", "/settings/account/personalization",
+        head = "Your data", about = "personalization training location sharing history"),
+    Setting("Your X data", path = "/settings/your_x_data/account", about = "archive information"),
+))
+
+private fun inside(page: Inside, glyph: Glyph, about: String = "") = Setting(page.title, glyph, about = about, inside = page) { it.open(SettingsPage(page)) }
 
 private val tree = listOf(
-    Setting("Switch or add an account", glyph = Icons.PersonAdd, about = "sign in reconnect reorder accounts") { it.open(AccountsScreen()) },
-    Setting("Account", glyph = Icons.Person, inside = listOf(
-        Setting("Account information", "/settings/your_x_data/account", about = "username phone email country automation verified", note = "See your username, phone number and email address."),
-        Setting("Change your password", "/settings/password", note = "Change it at any time."),
-        Setting("Download an archive of your data", "/settings/download_your_data", note = "See what information is stored for your account."),
-        Setting("Deactivate your account", "/settings/deactivate", about = "delete", note = "Find out how to deactivate it."),
-        Setting("Log out", "/logout", about = "sign out"),
-    )),
-    Setting("Security and access", "/settings/security_and_account_access", Icons.Lock, "two-factor authentication 2fa passkey apps sessions devices connected accounts delegate login"),
-    Setting("Privacy and safety", glyph = Icons.Shield, inside = listOf(
-        Setting("Audience and tagging", "/settings/audience_and_tagging", about = "protect your posts private photo tagging", note = "Who can see your posts and tag you."),
-        Setting("Your posts", "/settings/your_tweets", about = "sensitive media location", note = "What goes with the posts you write."),
-        Setting("Content you see", "/settings/content_you_see", about = "sensitive media topics interests", note = "What X shows you."),
-        Setting("Mute and block", note = "Accounts, words and notifications you muted or blocked.", inside = muting),
-        Setting("Discoverability and contacts", "/settings/contacts", about = "find by email phone sync", note = "How people find you, and the contacts you imported."),
-        Setting("About your account", "/settings/about_your_account", about = "country location based in", note = "What others see about where you are."),
-        Setting("Data sharing and personalization", "/settings/account/personalization", about = "ads preferences grok training location partners", note = "Ads, partners and what X learns about you."),
-    )),
-    Setting("Notifications", "/settings/notifications", Icons.Bell, "push email filters quality"),
-    Setting("Premium", "/i/premium_sign_up?referring_page=settings", Icons.Premium, "subscription"),
-    Setting("Chat", "/settings/direct_messages", Icons.Chat, "direct messages requests calls read receipts"),
-    Setting("Explore", "/settings/explore", Icons.Search, "trends location"),
-    Setting("Spaces", "/settings/spaces", Icons.Mic, "live audio"),
-    Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
-    Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay alt image description reminders debug diagnostics reports") { it.open(AccessibilityScreen()) },
-    Setting("Timeline and links", glyph = Icons.Globe, about = "initial home following for you browser destination source attached post") { app ->
-        app.show { ReadingOptions(app) }
-    },
-    Setting("Save preferences", glyph = Icons.Bookmark, about = "saved posts folder category bookmarks prompt notes") { app ->
-        app.live?.let { live -> app.show { SaveOptions(app, live) } }
-    },
-    Setting("Moksha Settings", glyph = Icons.Settings, about = "browser webview geckoview debug diagnostics recording") { computer.nirvana.moksha.runtime.MokshaSettings.show(it.context) },
-    Setting("Appearance", glyph = Icons.Edit, about = "theme dark light mode black white moksha color display") { it.open(AppearanceScreen()) },
-    Setting("Bookmark folders", glyph = Icons.Folder, about = "history order color rename delete notes") { it.open(FoldersScreen()) },
-    Setting("Languages", "/settings/languages", Icons.Globe, "translate content"),
-    Setting("Data usage", "/settings/data", Icons.Views, "data saver"),
-    Setting("About this app", glyph = Icons.Info, about = "version report problem help original page support") { app ->
-        app.show {
-            @Suppress("DEPRECATION")
-            val version = app.context.packageManager.getPackageInfo(app.context.packageName, 0).versionName.orEmpty()
-            SheetTitle("X · $version")
-            SheetRow("Open X", Icons.Globe) { app.hide(); app.reveal(Site.forYou, "X") }
-            SheetRow("Help Center", Icons.Help) { app.hide(); app.link("https://help.x.com/") }
-            SheetRow("Diagnostics and problem reports", Icons.Settings) {
-                app.hide()
-                computer.nirvana.moksha.runtime.MokshaSettings.show(app.context)
-            }
-        }
-    },
-    Setting("Additional resources", "/settings/about", Icons.Info, "terms privacy policy help cookies ads info"),
+    inside(account, Icons.Person, "account information"),
+    inside(security, Icons.Shield, "login"),
+    inside(privacy, Icons.Lock, "mute block"),
+    Setting("Notifications", Icons.Bell, about = "alerts push email filter quality") { it.open(alertSettings()) },
+    Setting("Premium", Icons.Premium, "/i/premium_sign_up?referring_page=settings", "subscription"),
+    Setting("Timeline and links", Icons.Lists, about = "home opens on following for you browser link post beside") { it.open(ReadingScreen()) },
+    page("Chat", "/settings/direct_messages", glyph = Icons.Chat, about = "direct messages requests calls read receipts relay"),
+    page("Explore", "/settings/explore", "/settings/sports", glyph = Icons.Search, about = "trends location places sport teams"),
+    page("Spaces", "/settings/spaces", glyph = Icons.Mic, about = "live audio listening"),
+    Setting("Accessibility and display", Icons.Reach, about = "text size font theme dark light mode color reduce motion animation video autoplay picture descriptions alt contrast data saver") { it.open(AccessibilityScreen()) },
+    page("Languages", "/settings/languages", glyph = Icons.Globe, about = "translate translations read"),
+    Setting("Saved and categories", Icons.Bookmark, head = "This applet", about = "folder library bookmarks import export backup copy notes delete") { it.open(SavedSettingsScreen()) },
+    Setting("Storage on this phone", Icons.Storage, about = "cache clear pictures space drafts") { it.open(StorageScreen()) },
+    Setting("About and help", Icons.Info, about = "version report problem original page licences terms privacy moksha browser diagnostics") { it.open(HelpScreen()) },
 )
 
-/** Every row with the names of the rows it is under. */
-private val every: List<Pair<Setting, String>> = buildList {
-    fun add(rows: List<Setting>, under: String) { for (row in rows) { add(row to under); add(row.inside, if (under.isEmpty()) row.label else "$under › ${row.label}") } }
-    add(tree, "")
-}
+/** Every row with the name of the page it is on. */
+private val every: List<Pair<Setting, String>> = tree.flatMap { row -> listOf(row to "Settings") + row.inside?.rows.orEmpty().map { it to row.label } }
 
 /** Rows with every word of [words] in them. Those that have them in the name come first. */
 private fun find(words: String): List<Pair<Setting, String>> {
     val asked = words.lowercase().split(' ').filter { it.isNotEmpty() }
-    return every.filter { (row, _) -> "${row.label} ${row.about} ${row.note}".lowercase().let { text -> asked.all { it in text } } }
+    return every.filter { (row, _) -> "${row.label} ${row.about}".lowercase().let { text -> asked.all { it in text } } }
         .sortedBy { (row, _) -> if (asked.all { it in row.label.lowercase() }) 0 else 1 }
 }
 
-private fun App.open(row: Setting) {
-    val run = row.open
-    when { run != null -> run(this); row.inside.isNotEmpty() -> open(SettingsPage(row.label, row.inside)); else -> reveal(Place(row.path), row.label) }
-}
+private fun App.open(row: Setting) { row.run?.invoke(this) ?: reveal(Place(row.path), row.label) }
 
 @Stable
 class SettingsScreen : Screen {
     override val key = "settings"
     override val address = Site.settings
+    private var searching by mutableStateOf(false)
     private var words by mutableStateOf("")
-    private val scroll = LazyListState()
+    private val scroll = ScrollState(0)
 
-    override fun back(): Boolean = words.isNotEmpty().also { words = "" }
-    override suspend fun top(app: App) = scroll.animateScrollToItem(0)
+    override fun back(): Boolean = searching.also { searching = false }
+    override suspend fun top(app: App) = scroll.animateScrollTo(0, Motion.page())
 
     @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        val focus = LocalFocusManager.current
-        Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap(Icons.Back, "Back") { app.back() }
-            BasicTextField(words, { words = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "Search settings" }, textStyle = style(16, colors.text), singleLine = true,
-                cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { focus.clearFocus() }) { inner ->
-                Row(Modifier.padding(start = 4.dp).background(colors.field, CircleShape).heightIn(min = 40.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Search, colors.quiet, size = 18.dp)
-                    Box(Modifier.padding(horizontal = 10.dp).weight(1f)) {
-                        if (words.isEmpty()) Label("Search settings", size = 16, color = colors.quiet, lines = 1)
-                        inner()
+    override fun Draw(app: App, live: Live) = AnimatedContent(searching, transitionSpec = { Motion.swap }, label = "settings search") { search ->
+        if (search) Search(app) else SettingsBody(app, "Settings", scroll) {
+            SearchBox(true, "Search settings", Modifier.padding(16.dp).clip(corner(22.dp)).clickable(role = Role.Button) { words = ""; searching = true }.semantics { contentDescription = "Search settings" }) {}
+            val self = live.account.self
+            if (self != null) {
+                Divider()
+                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClickLabel = "Manage accounts", role = Role.Button) { app.open(AccountsScreen()) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Avatar(self.avatar, 44.dp)
+                    Column(Modifier.weight(1f)) {
+                        Label(self.name, size = 15.5, color = colors.strong, weight = FontWeight.Bold, lines = 1)
+                        Label("@${self.handle}", size = 13.5, color = colors.quiet, lines = 1)
                     }
-                    if (words.isNotEmpty()) Tap(Icons.Close, "Clear", Modifier.size(40.dp), colors.quiet, 18.dp) { words = "" }
+                    Icon(Icons.Right, colors.quiet, size = 18.dp)
                 }
+                Divider()
+            }
+            for (row in tree) {
+                if (row.head.isNotEmpty()) Eyebrow(row.head)
+                Line(row.label, glyph = row.glyph, leads = false, out = row.run == null) { app.open(row) }
+                Divider()
             }
         }
-        val bottom = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)
-        if (words.isBlank()) LazyColumn(Modifier.fillMaxSize(), scroll, bottom) {
-            items(tree, { it.label }) { row -> SettingRow(row.label, row.glyph, value = when (row.label) {
-                "Account" -> "@" + live.account.self?.handle.orEmpty()
-                "Timeline and links" -> app.reading.start.label
-                "Appearance" -> app.appearance.look.label
-                "Moksha Settings" -> computer.nirvana.moksha.runtime.MokshaSettings.engine(app.context).title
-                else -> ""
-            }) { app.open(row) } }
-        } else {
-            val found = remember(words) { find(words) }
-            if (found.isEmpty()) Blank("No results for “${words.trim()}”", "Try another word.")
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = bottom) {
-                items(found, { it.second + it.first.label }) { (row, under) -> SettingRow(row.label, detail = under) { focus.clearFocus(); app.open(row) } }
+    }
+
+    @Composable
+    private fun Search(app: App) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        val focus = LocalFocusManager.current
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Tap(Icons.Back, "Back") { focus.clearFocus(); app.back() }
+            SearchField(words, "Search settings", Modifier.weight(1f).focusRequester(first), 60) { words = it }
+        }
+        val found = remember(words) { if (words.isBlank()) emptyList() else find(words) }
+        if (words.isNotBlank() && found.isEmpty()) Blank("Nothing called “${words.trim()}”", "Try another word.")
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
+            items(found, { it.second + it.first.label }) { (row, under) ->
+                Column(Modifier.animateItem()) { Line(row.label, detail = under, out = row.run == null) { focus.clearFocus(); app.open(row) }; Divider() }
             }
         }
     }
 }
 
 /** The rows inside another row. */
-private class SettingsPage(private val title: String, private val rows: List<Setting>) : Screen {
-    override val key = "settings:$title"
+private class SettingsPage(private val inside: Inside) : Screen {
+    override val key = "settings:${inside.title}"
     override val address = Site.settings
     private val scroll = ScrollState(0)
+    override suspend fun top(app: App) = scroll.animateScrollTo(0, Motion.page())
 
     @Composable
-    override fun Draw(app: App, live: Live) = SettingsBody(app, title, scroll) {
-        for (row in rows) SettingRow(row.label, detail = row.note, tint = if (row.path == "/logout") colors.danger else colors.strong) { app.open(row) }
+    override fun Draw(app: App, live: Live) = SettingsBody(app, inside.title, scroll) {
+        if (inside.note.isNotEmpty()) Label(inside.note, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 14, colors.quiet, height = 21f)
+        for (row in inside.rows) {
+            if (row.head.isNotEmpty()) Eyebrow(row.head)
+            val value = row.value(app, live)
+            // A glyph marks what is done rather than looked at, and there the words say where it leads.
+            Line(row.label, detail = if (row.glyph != null && row.run == null) "Opens x.com" else "", value = value, glyph = row.glyph,
+                tint = if (row.label == SIGN_OUT) colors.danger else colors.strong, leads = row.label != SIGN_OUT, out = row.run == null) { app.open(row) }
+            Divider()
+        }
     }
 }
 
@@ -167,16 +193,4 @@ fun SettingsBody(app: App, title: String, scroll: ScrollState, content: @Composa
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, title)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = NavHeight).navigationBarsPadding(), content = content)
-    }
-
-@Composable
-fun SettingRow(label: String, glyph: Glyph? = null, value: String = "", detail: String = "", tint: Color = colors.strong, open: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = open).padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (glyph != null) Icon(glyph, colors.quiet, Modifier.padding(end = 28.dp), 20.dp)
-        Column(Modifier.weight(1f)) {
-            Label(label, size = 16, color = tint, weight = FontWeight.SemiBold)
-            if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 1.dp), 14, colors.quiet)
-        }
-        if (value.isNotEmpty()) Label(value, Modifier.padding(start = 12.dp).widthIn(max = 160.dp), 15, colors.quiet, lines = 1)
-        Icon(Icons.Right, colors.quiet, Modifier.padding(start = 8.dp), 18.dp)
     }

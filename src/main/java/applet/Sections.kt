@@ -42,6 +42,8 @@ class Section(val label: String, val place: Place, val empty: String, val detail
               val draw: (@Composable (App, Live, PaddingValues) -> Unit)? = null, val link: NestedScrollConnection? = null,
               /** Shows above the first row, and scrolls away with the rows. */
               val head: (@Composable () -> Unit)? = null,
+              /** What is drawn while there is nothing to show, and whether the rows are people. */
+              val art: Art? = Art.ARCHES, val people: Boolean = false,
               val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
     internal var pull: Pull? = null
@@ -101,8 +103,8 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
                     trying = true
                     scope.launch { try { live.reload(place) } finally { trying = false } }
                 }
-                trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures) }
-                else -> Message(section.empty, section.detail, section.action, padding, section.head, run = section.run)
+                trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
+                else -> Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)
             }
         }
     }
@@ -123,7 +125,7 @@ suspend fun PagerState.turn(page: Int) = if (Motion.calm) scrollToPage(page) els
 
 /** Says something in place of a list. It scrolls, so it can be pulled down as the list can. */
 @Composable
-fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, art: Art = Art.ARCHES, glyph: Glyph? = null, more: (@Composable () -> Unit)? = null, run: () -> Unit = {}) =
+fun Message(title: String, text: String, action: String = "", padding: PaddingValues = PaddingValues(), head: (@Composable () -> Unit)? = null, art: Art? = Art.ARCHES, glyph: Glyph? = null, more: (@Composable () -> Unit)? = null, run: () -> Unit = {}) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding)) { head?.invoke(); Blank(title, text, action = action, art = art, glyph = glyph, more = more, run = run) }
 
 /** A list that did not come. It scrolls as [Message] does. */

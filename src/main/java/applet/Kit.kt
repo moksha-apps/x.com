@@ -182,9 +182,9 @@ fun Heading(text: String, modifier: Modifier = Modifier, action: String = "", ru
         if (action.isNotEmpty()) Say(action, action = run)
     }
 
-/** A line of a page that leads somewhere, or shows what is chosen there. */
+/** A line of a page that leads somewhere, or shows what is chosen there. One that leads [out] opens X's own page. */
 @Composable
-fun Line(title: String, modifier: Modifier = Modifier, detail: String = "", value: String = "", glyph: Glyph? = null, tint: Color = colors.strong, leads: Boolean = true, open: (() -> Unit)?) =
+fun Line(title: String, modifier: Modifier = Modifier, detail: String = "", value: String = "", glyph: Glyph? = null, tint: Color = colors.strong, leads: Boolean = true, out: Boolean = false, open: (() -> Unit)?) =
     Row(modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (open != null) Modifier.clickable(role = Role.Button, onClick = open) else Modifier).padding(horizontal = 16.dp, vertical = 11.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (glyph != null) Icon(glyph, if (tint == colors.strong) colors.quiet else tint, size = 21.dp)
@@ -193,7 +193,7 @@ fun Line(title: String, modifier: Modifier = Modifier, detail: String = "", valu
             if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 1.dp), 13, colors.quiet)
         }
         if (value.isNotEmpty()) Label(value, Modifier.widthIn(max = 150.dp), 13.5, colors.quiet, align = TextAlign.End, lines = 2)
-        if (open != null && leads) Icon(Icons.Right, colors.quiet, size = 18.dp)
+        if (open != null && (leads || out)) Icon(if (out) Icons.Expand else Icons.Right, colors.quiet, size = if (out) 17.dp else 18.dp)
     }
 
 /** The box of a choice that can be on or off beside others. */

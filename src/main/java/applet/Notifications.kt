@@ -42,15 +42,7 @@ class NotificationsScreen : Screen {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 MenuButton(app, live)
                 Box(Modifier.weight(1f), Alignment.Center) { Label("Notifications", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
-                Tap(Icons.Settings, "Notification settings") { app.show {
-                    SheetTitle("Notification settings")
-                    SheetRow("Manage notifications on X", Icons.BellFill) { app.hide(); app.reveal(Place("/settings/notifications"), "Notification settings") }
-                    for ((icon, name) in optionalAlerts) {
-                        Switched(name, "Show full alerts on this phone", icon !in app.reading.quiet) { show ->
-                            app.reduceAlerts(icon, !show)
-                        }
-                    }
-                } }
+                Tap(Icons.Settings, "Notification settings") { app.open(alertSettings()) }
             }
         }
     }
@@ -123,7 +115,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
     }
 }
 
-private val optionalAlerts = mapOf(
+internal val optionalAlerts = mapOf(
     "heart_icon" to "Likes",
     "retweet_icon" to "Reposts",
     "person_icon" to "New followers",
@@ -131,7 +123,7 @@ private val optionalAlerts = mapOf(
     "milestone_icon" to "Milestones"
 )
 
-private fun App.reduceAlerts(icon: String, reduce: Boolean) {
+internal fun App.reduceAlerts(icon: String, reduce: Boolean) {
     if (icon !in optionalAlerts) return
     reading.set(reduced = if (reduce) reading.quiet + icon else reading.quiet - icon)
     tell(if (reduce) "Alerts collapsed on this phone" else "Full alerts restored", "Undo") {

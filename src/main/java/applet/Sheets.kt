@@ -6,27 +6,26 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -122,9 +121,10 @@ fun AskHost(app: App) {
             FlowRow(Modifier.align(Alignment.End).padding(start = 12.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
                 Say(question.no, color = colors.strong) { app.answered(); question.refuse() }
                 val shape = corner(22.dp)
-                Box(Modifier.heightIn(min = 44.dp).clip(shape).border(1.dp, if (question.harm) colors.danger else colors.strong.copy(alpha = .55f), shape)
+                // What takes something away is only outlined, so it is never the loudest thing here.
+                Box(Modifier.heightIn(min = 44.dp).clip(shape).then(if (question.harm) Modifier.border(1.dp, colors.danger, shape) else Modifier.background(colors.action))
                     .clickable(role = Role.Button) { app.answered(); question.run() }.padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
-                    Label(question.yes, size = 14.5, color = if (question.harm) colors.danger else colors.strong, weight = FontWeight.Bold)
+                    Label(question.yes, size = 14.5, color = if (question.harm) colors.danger else colors.onAction, weight = FontWeight.Bold)
                 }
             }
         }
@@ -151,12 +151,6 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier) = Column(modifier) {
 /** Leaves the sheet as it is. */
 @Composable
 fun SheetDone(app: App, text: String = "Done", enabled: Boolean = true, run: () -> Unit = { app.hide() }) = Wide(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), enabled = enabled, action = run)
-
-@Composable
-fun LookSheet(app: App) {
-    SheetTitle("Theme")
-    Column(Modifier.selectableGroup()) { for (look in Look.entries) Option(look.label, app.appearance.look == look) { app.appearance.choose(look) } }
-}
 
 /** One of several choices, of which one holds. */
 @Composable

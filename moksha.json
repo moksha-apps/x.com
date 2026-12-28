@@ -139,6 +139,24 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "setChoice": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "muteWord": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
+    "unmuteWord": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "setBlocked": {
       "context": "primary",
       "actionClass": "toggle",

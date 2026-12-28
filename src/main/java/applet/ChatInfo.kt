@@ -44,11 +44,11 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
                     if (on == null) Ring(size = 20.dp) else Knob(on)
                 }
             }
-            SettingRow("Calls on X", Icons.Globe, detail = "Open this chat to check voice or video availability") {
+            Line("Calls on X", glyph = Icons.Phone, detail = "Open this chat to call by voice or video", out = true) {
                 app.reveal(talk.place, talk.name)
             }
-            SettingRow("Search messages and attachments", Icons.Search, detail = "Search this chat or load older messages") { app.open(ChatSearch(talk)) }
-            SettingRow("Photos", Icons.Search, detail = "Find a photo and show its message") { app.open(ChatSearch(talk, ChatFilter.MEDIA)) }
+            Line("Search messages and attachments", glyph = Icons.Search) { app.open(ChatSearch(talk)) }
+            Line("Photos", glyph = Icons.Photo) { app.open(ChatSearch(talk, ChatFilter.MEDIA)) }
             for (name in listOf("Media, links and files on X", "Disappearing messages", "Safety number", "Nickname, search and archive", "Clear or delete conversation"))
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reveal(place, talk.name) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(name, Modifier.weight(1f), 16, colors.text)

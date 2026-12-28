@@ -43,20 +43,3 @@ class SavePreferences(app: App) {
             .putBoolean("$key.offer", website).putBoolean("$key.check", launchCheck).apply()
     }
 }
-
-@Composable
-fun SaveOptions(app: App, live: Live) {
-    val settings = live.bookmarks.preferences
-    val library = live.library
-    SheetTitle("Save preferences")
-    Switched("Ask where to save", "Choose folders and add a private note before saving.", settings.ask) { settings.update(prompt = it) }
-    Switched("Offer to bookmark on X", "Show a separate action after saving. Notes stay on this phone.", settings.offer) { settings.update(website = it) }
-    Switched("Check X bookmarks at launch", "Check the first page after Home loads. Review before importing anything.", settings.check) { settings.update(launchCheck = it) }
-    if (library.shelf == Shelf.READY) {
-        val current = settings.initial(library).firstOrNull()
-        SheetTitle("Default folder")
-        Option("No folder", current == null) { settings.update(id = "") }
-        for (folder in library.folders) Option(folder.name, current == folder.id) { settings.update(id = folder.id) }
-        SheetRow("New folder", Icons.Plus) { app.show { NewFolderSheet(app, library) { settings.update(id = it.id) } } }
-    }
-}

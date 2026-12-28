@@ -24,10 +24,11 @@ internal fun initialLook(saved: String?, night: Boolean) = when (saved) {
 }
 
 /** When a video in a list starts by itself. */
-enum class Autoplay(val label: String) { ALWAYS("Mobile data & Wi-Fi"), WIFI("Wi-Fi only"), NEVER("Never") }
+enum class Autoplay(val label: String) { ALWAYS("On mobile data and Wi-Fi"), WIFI("On Wi-Fi only"), NEVER("Never") }
 
 /** The sizes of text the reader can choose from, next to the size set for the whole phone. */
 val TEXT = floatArrayOf(.88f, .94f, 1f, 1.1f, 1.22f)
+val TEXT_NAMES = listOf("Smallest", "Small", "Standard", "Large", "Largest")
 
 /** How the applet looks and moves. It belongs to this phone, not to an account, so it is known before anyone signs in. */
 class Appearance(private val store: SharedPreferences, night: Boolean) {

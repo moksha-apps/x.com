@@ -10,11 +10,11 @@ import java.net.URI
 import kotlinx.coroutines.launch
 
 enum class StartFeed(val label: String, val place: Place?) {
-    LAST("Last timeline", null), FOR_YOU("For you", Site.forYou), FOLLOWING("Following", Site.following)
+    LAST("Where I left off", null), FOR_YOU("For you", Site.forYou), FOLLOWING("Following", Site.following)
 }
 
 enum class Destination(val label: String) {
-    APP("In this app"), BROWSER("In browser"), ASK("Ask every time")
+    APP("Inside the applet"), BROWSER("In your browser"), ASK("Ask every time")
 }
 
 class ReadingPreferences(context: Context) {
@@ -63,18 +63,6 @@ class ReadingPreferences(context: Context) {
         quiet = reduced
         store.edit().putString("$key.start", feed.name).putString("$key.links", links.name)
             .putBoolean("$key.source", source).putStringSet("$key.alerts", reduced).apply()
-    }
-}
-
-@Composable
-fun ReadingOptions(app: App) {
-    val prefs = app.reading
-    SheetTitle("Initial timeline")
-    for (feed in StartFeed.entries) Option(feed.label, prefs.start == feed) { prefs.set(feed = feed) }
-    SheetTitle("Open outside links")
-    for (where in Destination.entries) Option(where.label, prefs.destination == where) { prefs.set(links = where) }
-    Switched("Show source post", "Show the author and an excerpt above a link card opened in the app.", prefs.attached) {
-        prefs.set(source = it)
     }
 }
 

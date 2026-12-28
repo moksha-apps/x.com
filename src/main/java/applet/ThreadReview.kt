@@ -33,9 +33,9 @@ internal fun ThreadReminder(app: App, live: Live) {
     val copies = live.bookmarks.threads ?: return
     if (!copies.visible()) return
     when {
-        copies.failed -> SettingRow("Retry loading pending thread saves") { live.account.scope.launch { copies.restore() } }
-        copies.pending != null -> SettingRow(if (copies.active) "Saving thread posts…" else "Review unfinished thread save",
-            Icons.Bookmark, detail = "${copies.pending?.posts?.size} left on this phone") {
+        copies.failed -> Line("Retry loading pending thread saves") { live.account.scope.launch { copies.restore() } }
+        copies.pending != null -> Line(if (copies.active) "Saving thread posts…" else "Review unfinished thread save",
+            glyph = Icons.Bookmark, detail = "${copies.pending?.posts?.size} left on this phone") {
             if (!copies.active) app.open(ThreadReview(copies))
         }
     }
@@ -94,7 +94,7 @@ internal class ThreadReview(
                         size = 14, color = colors.quiet)
                 }
                 if (!busy) {
-                    SettingRow("Folder", Icons.Folder, value = if (folder.isEmpty()) "No new folder" else name ?: "Choose again") {
+                    Line("Category", glyph = Icons.Folder, value = if (folder.isEmpty()) "No new folder" else name ?: "Choose again") {
                         app.show {
                             SheetTitle("Add to folder")
                             Option("No new folder", folder.isEmpty()) { folder = ""; app.hide() }

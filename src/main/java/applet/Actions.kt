@@ -432,6 +432,6 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         /** What X lets nobody take back. Without an answer it is left to the reader to look at on X. */
         val ONCE = setOf("votePoll")
         /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
-        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport")
+        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport", "muteWord")
     }
 }

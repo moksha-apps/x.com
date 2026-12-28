@@ -39,6 +39,9 @@ class Images(context: Context, private val scope: CoroutineScope) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
     private val shared = File(context.cacheDir, "photo-exports")
+    private val kept = File(context.cacheDir, "pictures")
+    /** Where pictures lie on the phone. */
+    val folders = listOf(kept, shared)
     private val resolver = context.contentResolver
     private val loading = HashMap<String, Deferred<ImageBitmap?>>()
     private val fetching = Semaphore(6)
@@ -46,7 +49,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
     init {
         scope.launch(Dispatchers.IO) {
-            runCatching { HttpResponseCache.install(File(context.cacheDir, "pictures"), 64L shl 20) }
+            runCatching { HttpResponseCache.install(kept, KEPT) }
             // The system grants a recipient temporary access. Clean up after an interrupted app process too.
             val cutoff = System.currentTimeMillis() - SHARE_TIME
             shared.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
@@ -132,6 +135,14 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
     fun trim() = memory.evictAll()
 
+    /** Forgets every picture. They load again when they are next shown. */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        memory.evictAll()
+        shared.listFiles()?.forEach { it.delete() }
+        runCatching { HttpResponseCache.getInstalled()?.delete(); HttpResponseCache.install(kept, KEPT) }
+        Unit
+    }
+
     private suspend fun read(url: String, width: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val bytes = fetching.withPermit { fetch(url) } ?: return@withContext null
         decoding.withPermit { runCatching { decode(bytes, width).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
@@ -169,6 +180,7 @@ class Images(context: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        private const val KEPT = 64L shl 20
         /** X's own pictures, and the GIFs it offers for a post. */
         private val HOSTS = Regex("^https://(pbs\\.twimg|abs\\.twimg|media\\d*\\.giphy|i\\.giphy)\\.com/")
 
