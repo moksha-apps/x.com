@@ -92,7 +92,7 @@ private fun Signed(app: App, live: Live) {
                         // Opaque before it has quite arrived, and for the whole of a Back swipe that is still undecided.
                         if (upper) alpha = if (page.clear) visits.cover.value else (visits.cover.value * 1.5f).coerceAtMost(1f)
                         if (upper && page.rises) translationY = away * size.height * .12f
-                        else if (upper && !page.clear) translationX = away * size.width * .14f
+                        else if (upper && !page.clear) { visits.width = size.width; translationX = Visits.aside(visits.cover.value) * size.width }
                         else if (under && !above.rises && !above.clear) translationX = -visits.cover.value * size.width * .05f
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }

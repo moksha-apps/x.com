@@ -27,17 +27,23 @@ import androidx.compose.ui.unit.dp
 
 // The places where the reader types. Every one of them has the same outline, which turns red while it is used or refused.
 
-/** One line, or a few, of the reader's own words. The [name] stands above it when the words alone would not say what it is for. */
+/**
+ * One line, or a few, of the reader's own words. The [name] stands above it when the words alone would not say what it is for,
+ * and beside that how many of [count] letters are used.
+ */
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, lines: Int = 1, action: ImeAction = ImeAction.Done,
           shown: String = hint, keys: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
-          name: String = "", wrong: Boolean = false, enabled: Boolean = true, tall: Boolean = false, end: (@Composable () -> Unit)? = null, done: () -> Unit = {}, change: (String) -> Unit) {
+          name: String = "", count: Int = 0, wrong: Boolean = false, enabled: Boolean = true, tall: Boolean = false, end: (@Composable () -> Unit)? = null, done: () -> Unit = {}, change: (String) -> Unit) {
     val source = remember { MutableInteractionSource() }
     BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = name.ifEmpty { hint } }, enabled, textStyle = style(15.5, if (enabled) colors.text else colors.quiet, height = 22f),
         singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent), interactionSource = source,
         keyboardOptions = keys, keyboardActions = if (keys.imeAction == ImeAction.Next) KeyboardActions.Default else KeyboardActions { done() }) { inner ->
         Column {
-            if (name.isNotEmpty()) Label(name, Modifier.padding(bottom = 6.dp).clearAndSetSemantics { }, 13, colors.strong, FontWeight.Bold)
+            if (name.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }, Arrangement.SpaceBetween) {
+                Label(name, size = 13, color = colors.strong, weight = FontWeight.Bold)
+                if (count > 0) Label("${value.codePointCount(0, value.length)} of $count", size = 13, color = colors.quiet)
+            }
             Row(Modifier.outlined(source, wrong).heightIn(min = if (tall) 96.dp else 46.dp).padding(start = 13.dp, end = if (end == null) 13.dp else 2.dp), verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).padding(vertical = 11.dp), Alignment.CenterStart) {
                     if (value.isEmpty()) Label(shown, Modifier.clearAndSetSemantics { }, 15.5, colors.quiet, lines = if (lines == 1) 1 else 3, height = 22f)

@@ -2,26 +2,18 @@ package applet
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /** What many people post about now: X's own stories, trends and posts, in tabs. */
@@ -49,7 +41,7 @@ class ExploreScreen : Screen {
 }
 
 /** The parts of one line, as in "2 · Travel · 12.4K posts". X joins its own with other dots. */
-private fun joined(vararg parts: String) = parts.flatMap { it.split(" · ", " • ") }.map(String::trim).filter { it.isNotEmpty() && it != "·" }.joinToString(" · ")
+internal fun joined(vararg parts: String) = parts.flatMap { it.split(" · ", " • ") }.map(String::trim).filter { it.isNotEmpty() && it != "·" }.joinToString(" · ")
 
 /** Words many people post. A paid one says who paid for it. */
 @Composable
@@ -149,7 +141,6 @@ private fun Promoted(by: String) = Row(Modifier.padding(top = 2.dp), Arrangement
 class StoryScreen(private val id: String, private val name: String, private val picture: String = "") : Screen {
     override val key = "story:$id"
     private val fold = Fold()
-    private var link: FoldScroll? = null
     private var sections = emptyList<Section>()
     private val pager = PagerState { 2 }
     private var whole by mutableStateOf(false)
@@ -164,34 +155,17 @@ class StoryScreen(private val id: String, private val name: String, private val 
 
     @Composable
     override fun Draw(app: App, live: Live) {
-        val link = link ?: FoldScroll(fold, app.bars).also { link = it }
         if (sections.isEmpty()) sections = listOf("Top" to "top", "Latest" to "latest").map { (label, side) ->
-            Section(label, Site.story(id, side), "No posts yet", "Posts about this story will show up here.", pictures = true, link = link)
-        }
-        // A list can only be further down while the header is out of sight.
-        LaunchedEffect(Unit) {
-            snapshotFlow { fold.shift < fold.range }.collect { open -> if (open) sections.forEachIndexed { index, section -> if (index != pager.currentPage) section.scroll.requestScrollToItem(0) } }
+            Section(label, Site.story(id, side), "No posts yet", "Posts about this story will show up here.", pictures = true, link = fold.link(app.bars))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "Story") { Tap(Icons.Share, "Share") { app.share(Site.story(id, "top")) } }
-            Layout({
-                Header(live, Modifier.nestedScroll(link).scrollable(rememberScrollableState { by -> -sections[pager.currentPage].scroll.dispatchRawDelta(-by) }, Orientation.Vertical))
-                Column(Modifier.background(colors.page)) { Sections(app, live, pager, Tabs.SEGMENTS) { sections } }
-            }, Modifier.fillMaxSize().clipToBounds()) { parts, limits ->
-                val header = parts[0].measure(Constraints.fixedWidth(limits.maxWidth))
-                fold.resize(header.height.toFloat())
-                val body = parts[1].measure(Constraints.fixed(limits.maxWidth, limits.maxHeight))
-                layout(limits.maxWidth, limits.maxHeight) {
-                    val top = header.height - fold.shift.roundToInt()
-                    body.placeWithLayer(0, top)
-                    header.placeWithLayer(0, top - header.height)
-                }
-            }
+            Folding(app, fold, pager, { sections }, { Header(live) }) { Sections(app, live, pager, Tabs.SEGMENTS) { sections } }
         }
     }
 
     @Composable
-    private fun Header(live: Live, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    private fun Header(live: Live) = BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
         val about = remember(live, live.account.self?.id) { live.feeds.info(key) }.value
         val listing = remember(live, live.account.self?.id) { live.feeds.follow(Site.story(id, "top").list) }

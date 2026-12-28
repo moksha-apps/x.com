@@ -15,15 +15,14 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
     private val name = author.handle.lowercase()
     override val key = "relations:$name"
     private val at = "@${author.handle}"
-    private val quiet = "When someone follows this account, they’ll show up here. Posting and interacting with others helps boost followers."
-    private val all = mapOf(
-        "verified" to Section("Verified Followers", place("/verified_followers", "verified"), if (own) "No verified followers yet" else "$at doesn’t have any verified followers", if (own) quiet else "When someone verified follows them, they’ll be listed here.", people = true),
-        "known" to Section("Followers you know", place("/followers_you_follow", "known"), "$at doesn’t have any followers you know yet", "When someone you know follows them, they’ll be listed here.", people = true),
-        "followers" to Section("Followers", place("/followers", "followers"), "Looking for followers?", quiet, people = true),
-        "following" to Section("Following", place("/following", "following"), if (own) "Be in the know" else "$at isn’t following anyone", if (own) "Following accounts is an easy way to curate your timeline and know what’s happening with the topics and people you’re interested in." else "Once they follow accounts, they’ll show up here.", people = true),
-        "affiliates" to Section("Affiliates", place("/affiliates", "affiliates"), "No affiliates yet", people = true)
+    private val all = linkedMapOf(
+        "followers" to Section("Followers", place("/followers", "followers"), if (own) "No followers yet" else "Nobody follows $at yet", if (own) "Whoever follows you shows up here." else "Whoever follows them shows up here.", people = true),
+        "following" to Section("Following", place("/following", "following"), if (own) "You don’t follow anyone yet" else "$at doesn’t follow anyone yet", if (own) "Their posts show on your Home." else "Whom they follow shows up here.", people = true),
+        "verified" to Section("Verified", place("/verified_followers", "verified"), "No verified followers yet", if (own) "Verified accounts that follow you show up here." else "Verified accounts that follow them show up here.", people = true),
+        "known" to Section("You know", place("/followers_you_follow", "known"), "Nobody you know yet", "People you follow who follow $at show up here.", people = true),
+        "affiliates" to Section("Affiliates", place("/affiliates", "affiliates"), "No affiliates yet", "Accounts that belong to $at show up here.", people = true)
     )
-    private var shown by mutableStateOf(all.filterKeys { it != "affiliates" && !(own && it == "known") }.keys.toList())
+    private var shown by mutableStateOf(all.keys.filter { it != "affiliates" && !(own && it == "known") })
     private val pager = PagerState(shown.indexOf(opened).coerceAtLeast(0)) { shown.size }
     override val place get() = all.getValue(shown[pager.settledPage.coerceAtMost(shown.lastIndex)]).place
 
@@ -39,7 +38,8 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
         val tabs = remember(live) { live.feeds.info("tabs:$name") }
         LaunchedEffect(tabs.value) {
             val said = tabs.value?.optJSONArray("tabs") ?: return@LaunchedEffect
-            List(said.length()) { said.getString(it) }.filter { it in all }.takeIf { it.isNotEmpty() }?.let { shown = it }
+            val names = List(said.length()) { said.getString(it) }
+            all.keys.filter { it in names }.takeIf { it.isNotEmpty() }?.let { shown = it }
         }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, author.name) { Tap(Icons.PersonAdd, "Find people to follow") { app.suggestions() } }

@@ -2,6 +2,8 @@ package applet
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
@@ -235,6 +237,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 
     suspend fun closeWebsite() { if (away) runCatching { live?.session?.showWebsite(PRIMARY, false) } }
 
+    /** The short touch that goes with something the reader just did. */
+    fun tick() { context.window?.decorView?.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK) }
+
     fun save(post: Post, from: Place) { live?.bookmarks?.toggle(post, from) }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
@@ -298,6 +303,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         private set
     /** How far the top page, or the one that is leaving, covers the one below. */
     val cover = Animatable(1f)
+    /** How wide the pages are. */
+    var width = 0f
     /** The page of the tab that was just left, while it fades. */
     var fading by mutableStateOf<Screen?>(null)
         private set
@@ -308,6 +315,11 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         private set
     private var motion: Job? = null
     private var turning: Job? = null
+
+    companion object {
+        /** How much of its width a page that covers [part] of the one below still stands to the side. */
+        fun aside(part: Float) = (1f - part) * .14f
+    }
 
     fun push(screen: Screen) {
         motion?.cancel()

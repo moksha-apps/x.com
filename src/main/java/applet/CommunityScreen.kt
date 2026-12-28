@@ -206,7 +206,7 @@ class CommunityScreen(private val id: String) : Screen {
     @Composable
     private fun About(app: App, live: Live, scroll: LazyListState, padding: PaddingValues) {
         val about = known(live)
-        LazyColumn(Modifier.fillMaxSize().nestedScroll(link!!), scroll, padding) {
+        LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
             if (about == null) return@LazyColumn item { Bones(count = 3, pictures = false) }
             item("facts") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {

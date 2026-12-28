@@ -110,8 +110,9 @@ fun Modifier.boxed(back: Color = colors.field) = clip(corner(12.dp)).background(
 fun Byline(app: App?, post: Post, modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null, menu: (() -> Unit)? = null) =
     Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         val author = post.author
-        val open = if (app == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open profile") { app.person(author.handle) }
-        Avatar(author.avatar, Face, open, author.square)
+        val face = remember { Spot() }
+        val open = if (app == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open profile") { app.person(author.handle, face.bounds) }
+        Avatar(author.avatar, Face, Modifier.spot(face).then(open), author.square)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Row(open, verticalAlignment = Alignment.CenterVertically) {
                 Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Bold, 1, height = 20f)

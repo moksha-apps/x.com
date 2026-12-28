@@ -181,8 +181,8 @@ fun Ticked(label: String, on: Boolean, modifier: Modifier = Modifier, detail: St
 
 /** A setting that is on or off at once. */
 @Composable
-fun Switched(label: String, detail: String, on: Boolean, change: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+fun Switched(label: String, detail: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, enabled, Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = colors.strong, weight = FontWeight.Medium)
             if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 1.dp), 13, colors.quiet)

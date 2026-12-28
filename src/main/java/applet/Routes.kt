@@ -10,7 +10,8 @@ import org.json.JSONObject
  */
 
 // People
-fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle)) } }
+/** [face] is where on screen the picture of this person is now. */
+fun App.person(handle: String, face: Rect? = null) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle, face)) } }
 fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site.talk(self.id, author.id) }?.let { talk(it.path, author.name, author.avatar) } } }
 /** [name] and [avatar] stand at the top until X shows its own. */

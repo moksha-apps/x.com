@@ -131,46 +131,49 @@ fun ListRow(app: App, live: Live, data: JSONObject) {
     val name = data.optString("name")
     val roll = remember(id, live) { live.rolls[id] }
     remember(data) { roll.take(data.optLong("at"), data.optBoolean("following"), data.optBoolean("pinned")) }
-    val own = data.optJSONObject("owner")?.optString("id").orEmpty() == live.account.self?.id
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open List") { app.list(id) }) {
-        val faces = remember(data) { data.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(data.optString("cover"), 46.dp)
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label(name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
-                    if (data.optBoolean("private")) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), 14.dp, "Private")
-                }
-                val handle = data.optJSONObject("owner")?.optString("handle").orEmpty()
-                Label(listOf(if (own) "By you" else if (handle.isEmpty()) "" else "By @$handle", data.optString("members")).filter { it.isNotEmpty() }.joinToString(" · "), size = 13, color = colors.quiet, lines = 1)
-                val followers = data.optString("followers")
-                if (followers.isNotEmpty()) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Faces(faces, 18.dp, Modifier.padding(end = 6.dp))
-                    Label(followers, size = 13, color = colors.quiet, lines = 1)
-                }
-            }
-            if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet, size = 20.dp) { app.pinList(id, name, !roll.pinned) }
-            else Pill("Follow", Modifier.padding(start = 10.dp, end = 12.dp).semantics { contentDescription = "Follow $name" }, height = 44.dp, fill = colors.follow, ink = colors.onFollow) { app.followList(id, name, true) }
+    val own = data.owned(live)
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open list") { app.list(id) }.padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(data.optString("cover"), 48.dp)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
+            val handle = data.optJSONObject("owner")?.optString("handle").orEmpty()
+            val people = data.optString("members").replace(" Members", " people").replace(" members", " people").replace("1 Member", "1 person")
+            Label(joined(if (own || handle.isEmpty()) "" else "By @$handle", people, if (data.optBoolean("private")) "Private" else ""), Modifier.padding(top = 1.dp), 13.5, colors.quiet, lines = 2)
         }
-        Divider()
+        if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet) { app.pinList(id, name, !roll.pinned) }
+        else Pill("Follow", Modifier.padding(start = 10.dp, end = 12.dp).semantics { contentDescription = "Follow $name" }, quiet = true, height = 44.dp) { app.followList(id, name, true) }
     }
+    Divider()
 }
+
+private fun JSONObject.owned(live: Live) = optJSONObject("owner")?.optString("id").orEmpty().let { it.isNotEmpty() && it == live.account.self?.id }
 
 /** The Lists of one account. The reader's own page also suggests new ones, as X does. */
 @Stable
 class ListsScreen(private val handle: String, private val own: Boolean) : Screen {
     override val key = "lists:${handle.lowercase()}"
     override val place = Site.lists(handle)
-    private val section = if (own) Section("Lists", place, "You haven’t created or followed any Lists", "When you do, they’ll show up here.")
-        else Section("Lists", place, "@$handle hasn’t created any Lists", "When they do, they’ll show up here.")
+    private var section: Section? = null
     private val pager = PagerState { 1 }
     private var read = -1
 
-    override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
+    override suspend fun top(app: App) { app.live?.let { section?.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
 
+    private fun section(app: App, live: Live) = section ?: (if (own) Section("Lists", place, NONE, WHY, action = "New list", art = Art.BANDS, head = { Head(app, live) }, groups = listOf(MINE, OTHERS, MORE),
+        // A list followed here stays where it is until the page is read again.
+        group = { row -> row.data?.takeIf { row.kind == "list" }?.let { if (it.owned(live)) MINE else if (it.optBoolean("following")) OTHERS else MORE } }) { app.open(ListForm(null)) }
+        else Section("Lists", place, "@$handle hasn’t made any lists", "When they do, they’ll show up here.", art = Art.BANDS)).also { section = it }
+
+    /** X suggests lists even to someone who has none, so the invitation stands above them. */
     @Composable
-    override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize()) {
+    private fun Head(app: App, live: Live) {
+        val rows = live.feeds.follow(place.list).rows
+        if (rows.isNotEmpty() && rows.none { it.kind == "list" && (it.data?.owned(live) == true || it.data?.optBoolean("following") == true) }) Blank(NONE, WHY, action = "New list", art = Art.BANDS) { app.open(ListForm(null)) }
+    }
+
+    @Composable
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // X does not add a List that was made or followed a moment ago to a page it has already read.
         val changes = live.rolls.changes
         val top = app.visits.top === this@ListsScreen
@@ -178,15 +181,20 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
             if (read < 0) read = changes
             if (own && top && read != changes) { delay(400); read = changes; live.reload(place) }
         }
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (own) Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tap(Icons.Back, "Back") { app.back() }
-                SearchBox("", Modifier.padding(horizontal = 4.dp).weight(1f), "Search for Lists") { app.open(SearchScreen(opened = 4)) }
-                Tap(Icons.More, "More") { app.show { SheetRow("Lists you’re on", Icons.Lists) { app.open(ListedScreen(handle)) } } }
-            } else TopBar(app, "Lists by @$handle")
-            Sections(app, live, pager) { listOf(section) }
+        TopBar(app, "Lists", if (own) "" else "@$handle") {
+            if (!own) return@TopBar
+            Tap(Icons.Search, "Search lists") { app.open(SearchScreen(opened = 4)) }
+            Tap(Icons.Plus, "New list") { app.open(ListForm(null)) }
         }
-        if (own) Fab(app, Icons.Plus, "Create a List") { app.open(ListForm(null)) }
+        Sections(app, live, pager) { listOf(section(app, live)) }
+    }
+
+    private companion object {
+        const val MINE = "Yours"
+        const val OTHERS = "You follow"
+        const val MORE = "Worth a look"
+        const val NONE = "Make a list"
+        const val WHY = "A list is a small timeline of people you choose. It can be private."
     }
 }
 
@@ -195,7 +203,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
 class ListedScreen(handle: String) : Screen {
     override val key = "listed:${handle.lowercase()}"
     override val place = Site.listsOn(handle)
-    private val section = Section("Lists", place, "You haven’t been added to any Lists yet", "When someone adds you to a List, it’ll show up here.")
+    private val section = Section("Lists", place, "You’re not on any lists", "When someone puts you on a public list, it shows up here.", art = Art.BANDS)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
@@ -212,14 +220,14 @@ class ListedScreen(handle: String) : Screen {
 class MoreListsScreen : Screen {
     override val key = "lists more"
     override val place = Site.moreLists
-    private val section = Section("Lists", place, "Nothing to suggest yet", "Follow more accounts, and X will find Lists for you.")
+    private val section = Section("Lists", place, "Nothing to suggest yet", "Follow more people, and X will find lists for you.", art = Art.BANDS)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app, "Suggested Lists")
+        TopBar(app, "Worth a look")
         Sections(app, live, pager) { listOf(section) }
     }
 }

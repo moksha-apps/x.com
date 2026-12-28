@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +71,7 @@ fun Drawer(app: App, self: Self?) {
                 }
                 Label(self?.name.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), 18, colors.strong, FontWeight.Bold, 2)
                 Label("@" + self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp), 13, colors.quiet, lines = 1)
-                FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
+                FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
                     if (self != null) Tally(self.following, "following") { app.relations(self, "following") }
                     if (self != null) Tally(self.followers, "followers") { app.relations(self, "followers") }
                 }
@@ -85,11 +86,4 @@ fun Drawer(app: App, self: Self?) {
             Spacer(Modifier.width(1.dp).fillMaxHeight().background(edge))
         }
     }
-}
-
-@Composable
-private fun Tally(count: Long, word: String, open: () -> Unit) = Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = open).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    // X may not have said how many yet.
-    if (count >= 0) Label("%,d ".format(count), size = 14, color = colors.strong, weight = FontWeight.Bold)
-    Label(word, size = 14, color = colors.quiet)
 }

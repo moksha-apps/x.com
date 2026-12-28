@@ -5,9 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,8 +72,8 @@ fun App.follow(author: Author, from: Place) {
     when {
         bond.blocking -> block(author, false)
         bond.requested -> ask("Take back your request?", "@${author.handle} will no longer see it.", "Take back") { follow(author, false, from) }
-        bond.follows -> ask("Unfollow @${author.handle}?", "Their posts leave your Home. You can still open their profile" + if (author.locked) ", but not their posts." else ".", "Unfollow") { follow(author, false, from) }
-        else -> follow(author, true, from)
+        bond.follows -> ask("Unfollow @${author.handle}?", "Their posts leave your Following timeline. You can still visit their profile" + if (author.locked) ", but not see their posts." else ".", "Unfollow") { follow(author, false, from) }
+        else -> { tick(); follow(author, true, from) }
     }
 }
 
@@ -83,7 +82,7 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
     bond.requested = now && author.locked && !bond.follows
     bond.follows = now && !bond.requested
 }, { result ->
-    if (on && result == Outcome.DONE && live?.feeds?.bond(author)?.follows == true) tell("Following @${author.handle}", "Get alerts") { person(author.handle) }
+    if (on && result == Outcome.DONE && live?.feeds?.bond(author)?.follows == true) tell("Following @${author.handle}", "Get alerts") { reveal(Site.profile(author.handle), "Alerts about @${author.handle}") }
 }) { next ->
     // The same button is in lists and on the profile. The page the reader is on is tried first.
     for (place in listOf(from, Site.profile(author.handle, list = "posts")).distinct()) {
@@ -99,13 +98,10 @@ private fun App.follow(author: Author, on: Boolean, from: Place) = change(author
     Outcome.FAILED
 }
 
-fun App.mute(author: Author, on: Boolean) {
-    fun go() {
-        change(author, "setMuted", on, if (on) "mute" else "unmute", { bond, now -> bond.muting = now }) { fromMenu("setMuted", author, it) }
-        tell(if (on) "@${author.handle} muted. They aren’t told." else "@${author.handle} unmuted", "Undo") { mute(author, !on) }
-    }
-    go()
-}
+/** What was done is said once X has taken it. */
+fun App.mute(author: Author, on: Boolean): Unit = change(author, "setMuted", on, if (on) "mute" else "unmute", { bond, now -> bond.muting = now }, { result ->
+    if (result == Outcome.DONE) tell(if (on) "@${author.handle} muted. They aren’t told." else "@${author.handle} unmuted", "Undo") { mute(author, !on) }
+}) { fromMenu("setMuted", author, it) }
 
 fun App.block(author: Author, on: Boolean) {
     val name = "@${author.handle}"
@@ -164,13 +160,13 @@ fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Mo
     val bond = remember(author.id, live) { live.feeds.bond(author) }
     val word = when {
         bond.blocking -> "Blocked"
-        bond.requested -> "Pending"
+        bond.requested -> "Requested"
         bond.follows -> "Following"
-        bond.back -> "Follow back"
+        author.locked -> "Ask to follow"
         else -> "Follow"
     }
-    Pill(word, modifier.semantics { contentDescription = "$word @${author.handle}" }, quiet = !bond.blocking && (bond.follows || bond.requested),
-        fill = if (bond.blocking) colors.danger else colors.follow, ink = if (bond.blocking) colors.page else colors.onFollow, height = height, wide = wide) { app.follow(author, from) }
+    Pill(word, modifier.semantics { contentDescription = "$word @${author.handle}" }, quiet = bond.blocking || bond.follows || bond.requested,
+        height = height, wide = wide, tint = if (bond.blocking) colors.danger else Color.Unspecified) { app.follow(author, from) }
 }
 
 /** What stands at the end of a person's row in place of the follow button, where a page offers something else. */
@@ -180,9 +176,10 @@ val LocalEnd = staticCompositionLocalOf<(@Composable (Author) -> Unit)?> { null 
 @Composable
 fun PersonRow(app: App, live: Live, person: Person, from: Place) {
     val author = person.author
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author.handle) }) {
+    val face = remember { Spot() }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author.handle, face.bounds) }) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-            Avatar(author.avatar, 44.dp, square = author.square)
+            Avatar(author.avatar, 44.dp, Modifier.spot(face), author.square)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)

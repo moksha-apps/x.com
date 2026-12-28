@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -44,9 +45,11 @@ class Section(val label: String, val place: Place, val empty: String, val detail
               val head: (@Composable () -> Unit)? = null,
               /** What is drawn while there is nothing to show, and whether the rows are people. */
               val art: Art? = Art.ARCHES, val people: Boolean = false,
+              /** Puts the rows in groups with a name each, in the order the names have. A row without a name is left out. */
+              val groups: List<String> = emptyList(), val group: (Entry) -> String? = { null },
               val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
-    internal var pull: Pull? = null
+    internal var pull by mutableStateOf<Pull?>(null)
 
     /** What tapping the open tab does: up to the first row, and from there a new look at X. */
     suspend fun top(app: App, live: Live) {
@@ -61,11 +64,11 @@ enum class Tabs { EVEN, WORDS, SEGMENTS }
 
 /** [sections] is asked each time, since the pager counts the tabs as they are now. */
 @Composable
-fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = Tabs.EVEN, sections: () -> List<Section>) {
+fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = Tabs.EVEN, names: List<String>? = null, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     val choose = { index: Int -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) }; Unit }
-    val names = sections().map { it.label }
+    val names = names ?: sections().map { it.label }
     if (names.size > 1 && tabs == Tabs.SEGMENTS) Segments(names, pager.targetPage.coerceAtMost(names.lastIndex), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), choose)
     else if (names.size > 1) WordTabs(names, pager, even = tabs == Tabs.EVEN, choose = choose)
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
@@ -86,7 +89,17 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
 }
 
 @Composable
-internal fun Section.Draw(app: App, live: Live, padding: PaddingValues) = draw?.invoke(app, live, padding) ?: SectionList(app, live, this, padding)
+internal fun Section.Draw(app: App, live: Live, padding: PaddingValues) =
+    if (draw == null) SectionList(app, live, this, padding)
+    else Box(if (link == null) Modifier else Modifier.nestedScroll(link)) { draw(app, live, padding) }
+
+/** Moves [content] down with the finger, and shows a ring above it. */
+@Composable
+fun Pulling(pull: Pull, modifier: Modifier = Modifier, top: Dp = 0.dp, content: @Composable () -> Unit) = Box(modifier.fillMaxSize()) {
+    val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
+    if (pulled) Ring(Modifier.align(Alignment.TopCenter).padding(top = top + 12.dp).graphicsLayer { alpha = (pull.offset / 60.dp.toPx()).coerceIn(0f, 1f) })
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) { content() }
+}
 
 @Composable
 private fun SectionList(app: App, live: Live, section: Section, padding: PaddingValues) {
@@ -94,26 +107,30 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     val listing = remember(live, live.account.self?.id, section) { live.feeds.follow(place.list) }
     val scope = rememberCoroutineScope()
     val pull = remember(live, section) { Pull(scope) { live.reload(place) }.also { section.pull = it } }
-    val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
     var late by remember(section) { mutableStateOf(false) }
     var trying by remember(section) { mutableStateOf(false) }
     LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
-    Box(Modifier.fillMaxSize().nestedScroll(pull).then(section.link?.let { Modifier.nestedScroll(it) } ?: Modifier)) {
-        if (pulled) Ring(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + 12.dp).graphicsLayer { alpha = (pull.offset / 60.dp.toPx()).coerceIn(0f, 1f) })
-        Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
-            when {
-                listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)
-                listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding, head = section.head)
-                (listing.problem.isNotEmpty() || late) && !trying -> Failure(app, place, listing.problem, padding, section.head) {
-                    late = false
-                    trying = true
-                    scope.launch { try { live.reload(place) } finally { trying = false } }
-                }
-                trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
-                else -> Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)
+    Pulling(pull, Modifier.nestedScroll(pull).then(section.link?.let { Modifier.nestedScroll(it) } ?: Modifier), padding.calculateTopPadding()) {
+        when {
+            listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)
+            listing.rows.isNotEmpty() && section.groups.isNotEmpty() -> Grouped(app, live, listing, section, padding)
+            listing.rows.isNotEmpty() -> Timeline(app, live, listing, section.scroll, place, padding, head = section.head)
+            (listing.problem.isNotEmpty() || late) && !trying -> Failure(app, place, listing.problem, padding, section.head) {
+                late = false
+                trying = true
+                scope.launch { try { live.reload(place) } finally { trying = false } }
             }
+            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
+            else -> Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)
         }
     }
+}
+
+@Composable
+private fun Grouped(app: App, live: Live, listing: Listing, section: Section, padding: PaddingValues) {
+    val rows = remember(listing.rows, section) { section.groups.flatMap { name -> listing.rows.filter { section.group(it) == name } } }
+    val first = remember(rows) { rows.distinctBy { section.group(it) }.mapTo(HashSet()) { it.key } }
+    Timeline(app, live, listing, section.scroll, section.place, padding, rows = rows, head = section.head) { row, _ -> if (row.key in first) Eyebrow(section.group(row).orEmpty()) }
 }
 
 /** A reader at the first row stays there when newer ones join above it. */

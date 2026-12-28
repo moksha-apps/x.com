@@ -1,24 +1,17 @@
 package applet
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.FileFailure
@@ -26,14 +19,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
 import java.util.UUID
+import org.json.JSONObject
 
 private data class Terms(val name: String = "", val text: String = "", val hidden: Boolean = false)
 
 /** Makes a List, or changes [about]. X's own form stays open on the hidden website, and nothing changes before it is saved. */
 @Stable
-class ListForm(private val about: Roster?) : Screen {
+class ListForm(private val about: Roster?, private var deleting: Boolean = false) : Screen {
     private val form = about?.id ?: "new"
     override val key = "list form:$form"
     override val place = if (about == null) Site.newList else Site.list(about.id, "/info", "")
@@ -65,44 +58,30 @@ class ListForm(private val about: Roster?) : Screen {
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(first == null, late) { if (first == null && !late) { delay(15_000); late = true } }
         LaunchedEffect(info.value) { info.value?.takeIf { it.optBoolean("open") }?.let { read(app, it) } }
+        LaunchedEffect(first != null) { if (deleting && first != null) { deleting = false; ask(app, live) } }
         // The keyboard would cover the question and the result.
         val focus = LocalFocusManager.current
         LaunchedEffect(leaving, saving) { if (leaving || saving) focus.clearFocus() }
         LaunchedEffect(leaving) {
             if (!leaving) return@LaunchedEffect
             leaving = false
-            app.ask("Discard changes?", if (about == null) "Your List won’t be created." else "Your List will stay as it was.", "Discard") { leave(app) }
+            app.ask("Discard changes?", if (about == null) "Your list won’t be made." else "Your list will stay as it was.", "Discard") { leave(app) }
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Word("Cancel", true) { app.back() }
-                Label(if (about == null) "Create your List" else "Edit List", Modifier.weight(1f).semantics { heading() }, 17, colors.strong, FontWeight.Bold, 1, TextAlign.Center)
-                if (saving) Box(Modifier.width(72.dp), Alignment.Center) { Ring(size = 22.dp) }
-                else Word("Done", first != null && changed && !placing && terms.name.isNotBlank()) { save(app, live) }
+            TopBar(app, if (about == null) "New list" else "Edit list", close = true) {
+                SaveButton(if (about == null) "Next" else "Save", saving, first != null && changed && !placing && terms.name.isNotBlank()) { save(app, live) }
             }
             if (late && first == null) return@Column Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                Column(Modifier.padding(16.dp), Arrangement.spacedBy(18.dp)) {
+                    Field(terms.name, "Name your list", max = 25, action = ImeAction.Next, name = "Name", count = 25, enabled = !saving) { terms = terms.copy(name = it) }
+                    Field(terms.text, "Optional", max = 100, lines = 4, name = "What it’s about", count = 100, enabled = !saving, tall = true) { terms = terms.copy(text = it) }
+                }
                 Photo(app, live, info.value?.optString("cover").orEmpty().ifEmpty { about?.cover.orEmpty() })
-                Line("Name", terms.name, "Enter a name", 25, !saving) { terms = terms.copy(name = it) }
-                Line("Description", terms.text, "What is it about?", 100, !saving, lines = 4) { terms = terms.copy(text = it) }
-                Row(Modifier.fillMaxWidth().toggleable(terms.hidden, !saving, Role.Switch) { terms = terms.copy(hidden = it) }.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                        Label("Private", size = 15, color = colors.strong, weight = FontWeight.Bold)
-                        Label("When you make a List private, only you can see it.", Modifier.padding(top = 2.dp), 14, colors.quiet)
-                    }
-                    Knob(terms.hidden)
-                }
-                Divider()
+                Switched("Private", "Only you can see it, and nobody is told they’re on it", terms.hidden, enabled = !saving) { terms = terms.copy(hidden = it) }
                 if (about == null) return@Column
-                Row(Modifier.fillMaxWidth().clickable(enabled = !saving, role = Role.Button) { app.open(RosterScreen(about.id, about.name)) }.heightIn(min = 52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label("Manage members", Modifier.weight(1f), 15, colors.strong, FontWeight.Bold)
-                    Icon(Icons.Right, colors.quiet, size = 18.dp)
-                }
-                Divider()
-                Box(Modifier.fillMaxWidth().clickable(enabled = !saving && first != null, role = Role.Button) {
-                    app.ask("Delete List?", "This can’t be undone and you’ll lose your List.", "Delete") { delete(app, live, about) }
-                }.heightIn(min = 56.dp), Alignment.Center) { Label("Delete List", size = 16, color = colors.danger) }
-                Divider()
+                Line("People on it", value = if (about.members >= 0) short(about.members) else "") { if (!saving) app.open(RosterScreen(about.id, about.name, about.members)) }
+                Line("Delete list", glyph = Icons.Trash, tint = colors.danger, leads = false) { if (!saving && first != null) ask(app, live) }
             }
         }
     }
@@ -118,6 +97,10 @@ class ListForm(private val about: Roster?) : Screen {
         cover = null
     }
 
+    private fun ask(app: App, live: Live) {
+        if (about != null) app.ask("Delete “${about.name}”?", "The people on it stay followed, but the list can’t be brought back.", "Delete") { delete(app, live, about) }
+    }
+
     private fun leave(app: App) {
         cover = null
         first?.let { terms = it } ?: run { terms = about?.let { Terms(it.name, it.text, it.hidden) } ?: Terms() }
@@ -127,11 +110,12 @@ class ListForm(private val about: Roster?) : Screen {
     @Composable
     private fun Photo(app: App, live: Live, before: String) {
         val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-        Box(Modifier.fillMaxWidth().aspectRatio(3f).background(colors.line).clickable(enabled = first != null && !placing && !saving, role = Role.Button) { choose(app, live) }
-            .semantics { contentDescription = "Change cover photo" }, Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(118.dp).background(colors.bones)) {
             val chosen = cover
-            if (chosen != null) New(chosen) else if (before.isNotEmpty()) Picture(before, width, Modifier.fillMaxSize(), back = colors.line)
-            if (chosen == null || chosen.picture != null || placing) Camera(placing, Modifier.fillMaxSize())
+            if (chosen != null) New(chosen) else if (before.isNotEmpty()) Picture(before, width, Modifier.fillMaxSize(), back = colors.bones)
+            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).background(colors.page, corner(22.dp))) {
+                PhotoButton(if (chosen == null && before.isEmpty()) "Add cover" else "Change cover", placing, first != null && !saving) { choose(app, live) }
+            }
         }
     }
 
@@ -156,7 +140,7 @@ class ListForm(private val about: Roster?) : Screen {
             // X leaves its form by itself once it is saved.
             val result = live.web.at(place) { live.actions.submit("saveList", target, args).also { live.web.lost() } } ?: Outcome.FAILED
             saving = false
-            if (result == Outcome.FAILED) return@launch app.tell(if (about == null) "Couldn’t create your List" else "Couldn’t save your List")
+            if (result == Outcome.FAILED) return@launch app.tell(if (about == null) "Couldn’t make your list" else "Couldn’t save your list")
             live.rolls.changes++
             if (about != null) live.rolls[about.id].changes++
             if (result == Outcome.UNSURE) app.tell("Not confirmed by X", "Check on X") { app.reveal(Site.lists(live.account.self?.handle ?: return@tell), "Lists") }
@@ -173,7 +157,7 @@ class ListForm(private val about: Roster?) : Screen {
                 // X fills in a List it has just made without asking for it, so its page has nothing to read until it is loaded again.
                 live.feeds.follow(Site.list(id, "/members", "members").list).run { known = true; more = false }
                 app.open(ListScreen(id, true))
-                app.open(RosterScreen(id, terms.name))
+                app.open(RosterScreen(id, terms.name, made = true))
             }
         }
     }
@@ -183,7 +167,7 @@ class ListForm(private val about: Roster?) : Screen {
         app.scope.launch {
             val result = live.web.at(place) { live.actions.submit("deleteList", "list delete ${about.id}", JSONObject().put("id", about.id)).also { live.web.lost() } } ?: Outcome.FAILED
             saving = false
-            if (result == Outcome.FAILED) return@launch app.tell("Couldn’t delete your List")
+            if (result == Outcome.FAILED) return@launch app.tell("Couldn’t delete your list")
             live.rolls.changes++
             leave(app)
             if (result == Outcome.UNSURE) return@launch app.tell("Not confirmed by X", "Check on X") { app.reveal(Site.lists(live.account.self?.handle ?: return@tell), "Lists") }

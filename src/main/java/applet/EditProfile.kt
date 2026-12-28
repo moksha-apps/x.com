@@ -4,17 +4,16 @@ import android.os.SystemClock
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -23,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.FileFailure
@@ -31,8 +29,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
-
-private val Header = 148.dp
 
 /** The words of a profile that can be changed here. */
 private data class Texts(val name: String = "", val bio: String = "", val place: String = "", val site: String = "")
@@ -109,12 +105,7 @@ class EditProfileScreen(private val self: Self) : Screen {
             app.ask("Discard changes?", "Your profile will stay as it was.", "Discard") { leave(app) }
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Word("Cancel", true) { app.back() }
-                Label("Edit profile", Modifier.weight(1f).semantics { heading() }, 17, colors.strong, FontWeight.Bold, 1, TextAlign.Center)
-                if (saving) Box(Modifier.width(72.dp), Alignment.Center) { Ring(size = 22.dp) }
-                else Word("Done", changed && placing.isEmpty() && words.name.isNotBlank()) { save(app, live) }
-            }
+            TopBar(app, "Edit profile", close = true) { SaveButton("Save", saving, changed && placing.isEmpty() && words.name.isNotBlank()) { save(app, live) } }
             if (late && first == null) {
                 Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
                 return@Column
@@ -122,15 +113,26 @@ class EditProfileScreen(private val self: Self) : Screen {
             val ready = first != null && !saving
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                 Photos(app, live, profile, ready && placing.isEmpty())
-                Divider()
                 // Until the form is open, the profile's own words hold the place.
                 val shown = if (first != null) words else Texts(self.name, profile?.person?.bio?.text.orEmpty(), profile?.place.orEmpty(), profile?.siteName.orEmpty())
-                Line("Name", shown.name, "Add your name", 50, ready) { words = words.copy(name = it) }
-                Line("Bio", shown.bio, "Add a bio to your profile", 160, ready, lines = 8) { words = words.copy(bio = it) }
-                Line("Location", shown.place, "Add your location", 30, ready) { words = words.copy(place = it) }
-                Line("Website", shown.site, "Add your website", 92, ready, address = true) { words = words.copy(site = it) }
-                Elsewhere("Birth date", profile?.born.orEmpty().ifEmpty { "Change on X" }) { app.reveal(place, "Edit profile") }
-                Elsewhere("Work", "Change on X") { app.reveal(place, "Edit profile") }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(18.dp)) {
+                    Field(shown.name, "Your name", max = 50, action = ImeAction.Next, name = "Name", count = 50, enabled = ready) { words = words.copy(name = it) }
+                    Field(shown.bio, "A few words about you", max = 160, lines = 8, name = "Bio", count = 160, enabled = ready, tall = true) { words = words.copy(bio = it) }
+                    Field(shown.place, "Where you are", max = 30, action = ImeAction.Next, name = "Location", enabled = ready) { words = words.copy(place = it) }
+                    Field(shown.site, "https://", max = 92, keys = Web, name = "Website", enabled = ready) { words = words.copy(site = it) }
+                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { app.reveal(place, "Edit profile") }.semantics(mergeDescendants = true) { }) {
+                        Label("Birth date", Modifier.padding(bottom = 6.dp), 13, colors.strong, FontWeight.Bold)
+                        // Who may see it is for X to say, so nothing is claimed about it here.
+                        Row(Modifier.fillMaxWidth().border(1.dp, colors.line, corner(12.dp)).heightIn(min = 46.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label(profile?.born.orEmpty().ifEmpty { "Not on your profile" }, Modifier.weight(1f), 15.5, colors.text)
+                            Icon(Icons.Right, colors.quiet, size = 18.dp)
+                        }
+                        Label("Changing it opens x.com.", Modifier.padding(top = 6.dp), 13, colors.quiet)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Line("Work", detail = "Changing it opens x.com.", out = true) { app.reveal(place, "Edit profile") }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -156,27 +158,26 @@ class EditProfileScreen(private val self: Self) : Screen {
     }
 
     @Composable
-    private fun Photos(app: App, live: Live, profile: Profile?, enabled: Boolean) = Box(Modifier.fillMaxWidth().height(Header + 44.dp)) {
+    private fun Photos(app: App, live: Live, profile: Profile?, enabled: Boolean) {
         val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
         val before = profile?.banner.orEmpty()
-        Box(Modifier.fillMaxWidth().height(Header).background(colors.line).clickable(enabled = enabled, role = Role.Button) {
-            if (banner == null && (cleared || before.isEmpty())) choose(app, live, "banner")
-            else app.show {
-                SheetRow("Choose a photo", Icons.Photo) { app.hide(); choose(app, live, "banner") }
-                SheetRow("Remove header photo", Icons.Trash, colors.danger) { app.hide(); banner = null; cleared = true }
-            }
-        }.semantics { contentDescription = "Change header photo" }, Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(118.dp).background(colors.bones)) {
             val chosen = banner
-            if (chosen != null) New(chosen)
-            else if (!cleared && before.isNotEmpty()) Picture(before, width, Modifier.fillMaxSize(), back = colors.line)
-            if (chosen == null || chosen.picture != null || placing == "banner") Camera(placing == "banner", Modifier.fillMaxSize())
+            if (chosen != null) New(chosen) else if (!cleared && before.isNotEmpty()) Picture(before, width, Modifier.fillMaxSize(), back = colors.bones)
+            Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).background(colors.page, corner(22.dp))) {
+                PhotoButton(if (banner == null && (cleared || before.isEmpty())) "Add header" else "Change header", placing == "banner", enabled) {
+                    if (banner == null && (cleared || before.isEmpty())) choose(app, live, "banner")
+                    else app.show {
+                        SheetRow("Choose a photo", Icons.Photo) { app.hide(); choose(app, live, "banner") }
+                        SheetRow("Remove header photo", Icons.Trash, colors.danger) { app.hide(); banner = null; cleared = true }
+                    }
+                }
+            }
         }
-        Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp).size(76.dp).clip(CircleShape).background(colors.page).padding(4.dp).clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button) { choose(app, live, "avatar") }.semantics { contentDescription = "Change profile photo" }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             val chosen = avatar
-            if (chosen != null) New(chosen)
-            else Avatar(profile?.person?.author?.avatar ?: self.avatar, 68.dp, before = 80.dp)
-            if (chosen == null || chosen.picture != null || placing == "avatar") Camera(placing == "avatar", Modifier.fillMaxSize())
+            Box(Modifier.size(68.dp).clip(CircleShape)) { if (chosen != null) New(chosen) else Avatar(profile?.person?.author?.avatar ?: self.avatar, 68.dp, before = 76.dp) }
+            PhotoButton("Change photo", placing == "avatar", enabled) { choose(app, live, "avatar") }
         }
     }
 
@@ -247,47 +248,25 @@ private suspend fun Actions.saveProfile(id: String, args: JSONObject, place: Pla
     return if (now > (before.toIntOrNull() ?: 0)) Outcome.DONE else Outcome.UNSURE
 }
 
+private val Web = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done)
+
+/** The one button of a page with a form. While [busy] it stays as wide, and can't be pressed twice. */
 @Composable
-internal fun Word(text: String, enabled: Boolean, action: () -> Unit) =
-    Box(Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = action).padding(horizontal = 12.dp), Alignment.Center) {
-        Label(text, size = 16, color = if (enabled) colors.strong else colors.quiet, weight = if (text == "Done") FontWeight.Bold else FontWeight.Normal, lines = 1)
-    }
+internal fun SaveButton(word: String, busy: Boolean, enabled: Boolean, action: () -> Unit) = Box(Modifier.padding(end = 8.dp), Alignment.Center) {
+    Pill(word, Modifier.graphicsLayer { alpha = if (busy) 0f else 1f }.then(if (busy) Modifier.clearAndSetSemantics { } else Modifier), enabled = enabled && !busy, height = 44.dp, action = action)
+    if (busy) Ring(size = 22.dp)
+}
+
+/** Asks for another picture, and turns while that one is on its way. */
+@Composable
+internal fun PhotoButton(word: String, busy: Boolean, enabled: Boolean, action: () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    Pill(word, Modifier.graphicsLayer { alpha = if (busy) 0f else 1f }, quiet = true, enabled = enabled && !busy, height = 44.dp, glyph = Icons.Camera, action = action)
+    if (busy) Ring(size = 22.dp)
+}
 
 /** The photo that was just chosen, or a sign for it. */
 @Composable
 internal fun New(chosen: Chosen) {
     if (chosen.picture != null) Image(chosen.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     else Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Icon(Icons.Photo, colors.accent, size = 28.dp) }
-}
-
-/** The camera over a picture that can be changed, or a ring while a new one is on its way. */
-@Composable
-internal fun Camera(busy: Boolean, modifier: Modifier) = Box(modifier.background(Color.Black.copy(alpha = .35f)), Alignment.Center) {
-    if (busy) Ring() else Icon(Icons.Camera, Color.White, size = 28.dp)
-}
-
-/** A name with the words behind it, which can be typed over. */
-@Composable
-internal fun Line(name: String, value: String, hint: String, max: Int, enabled: Boolean, lines: Int = 1, address: Boolean = false, change: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = if (lines > 1) 92.dp else 50.dp).padding(horizontal = 12.dp, vertical = 14.dp)) {
-        Label(name, Modifier.width(96.dp).clearAndSetSemantics { }, 15, colors.strong, FontWeight.Bold)
-        BasicTextField(value, { change(it.points(max)) }, Modifier.weight(1f).semantics { contentDescription = name }, enabled = enabled, textStyle = style(15, colors.link),
-            singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(if (address) KeyboardCapitalization.None else KeyboardCapitalization.Sentences, autoCorrectEnabled = !address,
-                keyboardType = if (address) KeyboardType.Uri else KeyboardType.Text, imeAction = if (lines == 1) ImeAction.Next else ImeAction.Default)) { inner ->
-            if (value.isEmpty()) Label(hint, size = 15, color = colors.quiet)
-            inner()
-        }
-    }
-    Divider()
-}
-
-/** What only X itself can change. */
-@Composable
-private fun Elsewhere(name: String, value: String, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 14.dp)) {
-        Label(name, Modifier.width(96.dp), 15, colors.strong, FontWeight.Bold)
-        Label(value, Modifier.weight(1f), 15, colors.link)
-    }
-    Divider()
 }

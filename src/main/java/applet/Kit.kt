@@ -97,17 +97,17 @@ fun Divider(modifier: Modifier = Modifier) {
 fun Tap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Color = colors.strong, size: Dp = 22.dp, enabled: Boolean = true, action: () -> Unit) =
     Box(modifier.size(46.dp).clip(corner(24.dp)).clickable(enabled = enabled, role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, if (enabled) tint else tint.copy(alpha = .4f), size = size, label = label) }
 
-/** A button with words. A [quiet] one has only an outline, and a [wide] one fills its place. */
+/** A button with words. A [quiet] one has only an outline, whose colour can be a [tint], and a [wide] one fills its place. */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fill: Color = colors.follow, ink: Color = colors.onFollow,
-         enabled: Boolean = true, height: Dp = 36.dp, wide: Boolean = false, glyph: Glyph? = null, action: () -> Unit) {
+         enabled: Boolean = true, height: Dp = 36.dp, wide: Boolean = false, glyph: Glyph? = null, tint: Color = Color.Unspecified, action: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(modifier.heightIn(min = 48.dp).clickable(source, null, enabled, role = Role.Button, onClick = action), Alignment.Center) {
         val shape = corner(24.dp)
         val back by animateColorAsState(if (quiet) Color.Transparent else if (enabled) fill else colors.bones, Motion.quick(), label = "fill")
-        val front = if (!enabled) colors.quiet else if (quiet) colors.strong else ink
+        val front = if (!enabled) colors.quiet else if (quiet) tint.takeOrElse { colors.strong } else ink
         Row(Modifier.then(if (wide) Modifier.fillMaxWidth() else Modifier).heightIn(min = height).clip(shape).background(back).indication(source, Press)
-            .then(if (quiet) Modifier.border(1.dp, if (enabled) colors.strong.copy(alpha = .55f) else colors.line, shape) else Modifier)
+            .then(if (quiet) Modifier.border(1.dp, if (enabled) tint.takeOrElse { colors.strong.copy(alpha = .55f) } else colors.line, shape) else Modifier)
             .padding(horizontal = if (height > 40.dp) 20.dp else 14.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (glyph != null) Icon(glyph, front, size = 18.dp)
             Label(text, size = if (height > 40.dp) 15 else 14, color = front, weight = FontWeight.Bold, lines = 1)
@@ -118,7 +118,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, fi
 /** A button as wide and as tall as a page's or a sheet's main step. */
 @Composable
 fun Wide(text: String, modifier: Modifier = Modifier, quiet: Boolean = false, enabled: Boolean = true, glyph: Glyph? = null, action: () -> Unit) =
-    Pill(text, modifier.fillMaxWidth(), quiet, colors.action, colors.onAction, enabled, 46.dp, true, glyph, action)
+    Pill(text, modifier.fillMaxWidth(), quiet, colors.action, colors.onAction, enabled, 46.dp, true, glyph, action = action)
 
 /** The wide button of a step that takes something away for good. */
 @Composable
