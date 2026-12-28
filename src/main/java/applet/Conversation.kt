@@ -103,6 +103,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
             Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }.background(colors.page)) {
                 if (talk.field.text.isNotEmpty() || talk.shots.isNotEmpty())
                     Label("Sending as @" + live.account.self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp), 13, colors.quiet)
+                ChatDraftBar(app, live, talk)
                 Composer(app, talk, Modifier)
             }
         }
@@ -191,13 +192,13 @@ private fun Message(app: App, chats: Chats, talk: Talk, item: Item, last: Boolea
         if (group && !item.mine && item.from.isNotEmpty()) Label(item.from, Modifier.padding(start = 12.dp, bottom = 2.dp), 12, colors.quiet, lines = 1)
         if (item.quoteText.isNotEmpty() || item.quoteName.isNotEmpty()) Quoted(item.quoteName, item.quoteText)
         Box {
-            Column(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "Message options", onLongClick = { app.show { MessageSheet(app, talk, item) } }) { },
+            Column(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "Message options", onLongClick = { app.show { MessageSheet(app, talk, item.key) } }) { },
                 horizontalAlignment = if (item.mine) Alignment.End else Alignment.Start) {
                 for (part in item.parts) Attached(app, chats, talk, item, part)
                 if (words.text.isNotEmpty()) Bubble(words, item.mine, app::link)
             }
             if (reactions.isNotEmpty()) Row(Modifier.align(Alignment.BottomEnd).offset((-8).dp, 17.dp).background(colors.page, CircleShape).padding(2.dp).background(if (item.mine) colors.action else colors.field, CircleShape)
-                .clickable(onClickLabel = "Change your reaction", role = Role.Button) { app.show { MessageSheet(app, talk, item) } }.padding(horizontal = 8.dp, vertical = 3.dp)) {
+                .clickable(onClickLabel = "Change your reaction", role = Role.Button) { app.show { MessageSheet(app, talk, item.key) } }.padding(horizontal = 8.dp, vertical = 3.dp)) {
                 for (given in reactions) Label(if (given.count > 1) "${given.emoji} ${given.count}" else given.emoji, size = 13, color = if (item.mine) colors.onAction else colors.text, lines = 1)
             }
         }
@@ -247,7 +248,7 @@ private fun Quoted(name: String, text: String) = Column(Modifier.padding(bottom 
 @Composable
 internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
     val card = Modifier.padding(bottom = 3.dp).border(1.dp, colors.divider, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(colors.page)
-    val hold = { app.show { MessageSheet(app, talk, item) } }
+    val hold = { app.show { MessageSheet(app, talk, item.key) } }
     when (part.kind) {
         "picture" -> Shot(app, chats, talk, item, part, hold)
         "post" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open post") { app.link(part.to) }.widthIn(min = 200.dp).padding(bottom = 10.dp)) {
@@ -309,7 +310,10 @@ class ShotScreen(id: String, private val picture: ImageBitmap, private val label
 }
 
 @Composable
-private fun MessageSheet(app: App, talk: Talk, item: Item) {
+private fun MessageSheet(app: App, talk: Talk, key: String) {
+    val item = currentMessage(app, talk, key) ?: return Label("Message unavailable", Modifier.padding(24.dp))
+    SheetRow("Select messages", Icons.Check) { app.open(MessageSelection(talk, key)) }
+    SheetRow("Message details", Icons.Info) { app.messageDetails(talk, key) }
     val mine = talk.reactions(item).filter { it.mine }.map { it.emoji }
     val settled = item.state == "sent"
     if (settled) for (row in emojis.chunked(6)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
@@ -333,9 +337,16 @@ private fun ParcelSheet(app: App, talk: Talk, parcel: Parcel) {
     if (parcel.state == Going.FAILED && parcel.shots.isNotEmpty()) SheetRow("Write again", Icons.Edit) {
         app.hide()
         app.tell(if (talk.rewrite(parcel)) "Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again" else "Finish the message you’re writing first")
-    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) { app.hide(); app.deliver(talk, parcel) }
+    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) {
+        app.hide()
+        if (parcel.state == Going.FAILED && parcel in talk.parcels && app.live?.canRead(talk) == true) app.deliver(talk, parcel)
+    }
     // It may have arrived, so it is not offered again.
     else SheetRow("Check on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
+    if (parcel.state == Going.FAILED && parcel.shots.isEmpty()) SheetRow("Write again", Icons.Edit) {
+        app.hide()
+        if (!talk.rewrite(parcel)) app.tell("Finish the message you’re writing first")
+    }
     if (parcel.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }
     SheetRow("Remove", Icons.Trash, colors.danger) { app.hide(); talk.parcels -= parcel }
 }
@@ -350,6 +361,7 @@ private fun Held(shot: Upload, modifier: Modifier) = Box(modifier.background(col
 /** What can go with a message. X keeps the rest, such as a voice note, on its own page. */
 @Composable
 private fun AddSheet(app: App, talk: Talk) {
+    SaveChatText(app, talk)
     SheetRow("Photos and videos", Icons.Photo) { app.hide(); app.attach(talk) }
     SheetRow("GIF", Icons.Gif) { app.open(GifScreen(talk)) }
     SheetRow("Voice messages and more on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
@@ -406,4 +418,4 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
 }
 
 /** What X's page can hand over in one piece. */
-private const val TEXT_MAX = 8_000
+internal const val TEXT_MAX = 8_000

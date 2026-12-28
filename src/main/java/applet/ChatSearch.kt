@@ -23,7 +23,7 @@ internal enum class ChatFilter(val label: String) {
 }
 
 internal fun Talk.matching(filter: ChatFilter, words: String) = items.asReversed().filter { item ->
-    item.kind == "message" && item.key !in gone && parcels.none { it.token == item.token } &&
+    visible(item) &&
         (filter == ChatFilter.ALL || item.parts.any(filter::accepts)) &&
         ((edited[item.key] ?: item.words.text).contains(words, true) || item.from.contains(words, true) ||
             item.parts.any { filter.accepts(it) && (it.name.contains(words, true) || it.text.contains(words, true) || it.to.contains(words, true)) })

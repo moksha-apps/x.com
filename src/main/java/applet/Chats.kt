@@ -99,6 +99,9 @@ class Talk(val path: String) {
     /** X's switches for it, once its details were open: "mute" and "shield". */
     val settings = mutableStateMapOf<String, Boolean>()
 
+    internal var savedDraft by mutableStateOf<ChatDraft?>(null)
+    internal var draftReady by mutableStateOf(false)
+    internal var draftChange by mutableIntStateOf(0)
     var field by mutableStateOf(TextFieldValue())
     /** The photos and GIFs X's page holds for the next message. */
     val shots = mutableStateListOf<Upload>()
@@ -130,6 +133,7 @@ class Talk(val path: String) {
     internal fun forget() {
         items = emptyList()
         known = false; whole = false; low = true; older = ""
+        savedDraft = null; draftReady = false
         edited.clear(); reacted.clear(); gone.clear()
     }
 }
@@ -176,6 +180,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { snapshotFlow { account.covered }.collect { if (it) clear() } }
         }
     }
+
+    internal fun current(talk: Talk) = talks[talk.path] === talk
 
     fun talk(path: String): Talk = talks.getOrPut(path) { Talk(path) }.also {
         while (talks.size > TALKS) talks.remove(talks.keys.first { it != path })

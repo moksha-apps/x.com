@@ -62,6 +62,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions)
     val rolls = Rolls()
+    internal val chatDrafts = ChatDrafts(app.context.applicationContext)
     val chats = Chats(account, web, feeds, actions)
     init {
         web.actions = actions
@@ -230,6 +231,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live?.feeds?.clear()
         live?.recents?.forget()
         live?.chats?.forget()
+        live?.chatDrafts?.let { drafts -> life.launch { drafts.clear() } }
         live?.drafts?.forget()
         reading.forget()
         pins.forget()

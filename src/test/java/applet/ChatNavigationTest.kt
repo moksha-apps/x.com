@@ -39,6 +39,36 @@ class ChatNavigationTest {
         assertTrue(talk.matching(ChatFilter.MEDIA, "").isEmpty())
     }
 
+    @Test fun selectionCopiesCurrentTextInChatOrderAndRejectsMissingRows() {
+        val talk = Talk("/i/chat/11-22")
+        talk.items = listOf(row("1", "First"), row("2", "Second"), row("3", ""))
+        val keys = linkedSetOf("2", "1")
+        assertEquals("First\nSecond", talk.selectedText(keys))
+        talk.edited["2"] = "Changed"
+        assertEquals("First\nChanged", talk.selectedText(keys))
+        assertNull(talk.selectedText(keys + "3"))
+        assertNull(talk.selectedText(keys + "missing"))
+        talk.gone["1"] = true
+        assertNull(talk.selectedText(keys))
+        talk.forget()
+        assertNull(talk.selectedText(setOf("2")))
+    }
+
+    @Test fun selectionExcludesPendingDuplicatesAndOversizeCopies() {
+        val talk = Talk("/i/chat/11-22")
+        val pending = Parcel("Test", null, emptyList(), 0)
+        talk.parcels.add(pending)
+        talk.items = listOf(row("1", "Test", pending.token), row("2", "x".repeat(64_001)))
+        assertNull(talk.selectedText(setOf("1")))
+        assertNull(talk.selectedText(setOf("2")))
+        assertTrue(talk.matching(ChatFilter.ALL, "Test").isEmpty())
+    }
+
+    @Test fun messageDetailsNeverInferReceiptFromSendState() {
+        val item = row("1", "Body")
+        assertEquals(listOf("From" to "Friend"), item.details())
+    }
+
     @Test fun jumpFindsTheSameKeyAfterHistoryAndPendingRowsChange() {
         val talk = Talk("/i/chat/11-22")
         val pending = Parcel("Sending", null, emptyList(), 0)

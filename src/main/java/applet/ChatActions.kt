@@ -45,6 +45,7 @@ fun App.send(talk: Talk) {
 
 fun App.deliver(talk: Talk, parcel: Parcel) {
     val chats = live?.chats ?: return
+    val saved = talk.savedDraft?.takeIf { it.text.trim() == parcel.text }
     parcel.state = Going.SENDING
     scope.launch {
         // X answers a message only while it draws it.
@@ -55,15 +56,20 @@ fun App.deliver(talk: Talk, parcel: Parcel) {
                 parcel.state = Going.FAILED
                 if (parcel.shots.isNotEmpty() && talk.rewrite(parcel)) tell("Not sent. Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again.")
             }
-            Outcome.UNSURE -> parcel.state = Going.UNSURE
-            // X's own bubble takes its place as soon as it is read.
-            else -> { delay(5_000); talk.parcels -= parcel }
+            Outcome.UNSURE, Outcome.CHANGED -> parcel.state = Going.UNSURE
+            Outcome.DONE -> {
+                if (saved != null) changeChatDraft(talk, saved, null)
+                // X's own bubble takes its place as soon as it is read.
+                delay(5_000)
+                talk.parcels -= parcel
+            }
         }
     }
 }
 
 /** Puts a message that was not sent back into the composer. One that somebody uses already is left alone, and the message stays where it is. */
 fun Talk.rewrite(parcel: Parcel): Boolean {
+    if (parcel.state != Going.FAILED || parcel !in parcels) return false
     if (field.text.isNotEmpty() || edits != null || answers != null || shots.isNotEmpty()) return false
     field = TextFieldValue(parcel.text, TextRange(parcel.text.length))
     answers = parcel.answers
@@ -157,7 +163,9 @@ fun App.delete(talk: Talk, item: Item) = ask("Delete message?", "This message wi
 
 /** Words of a message, which the phone's clipboard may show and share. */
 fun App.copyWords(text: String) {
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Message", text))
+    val clip = ClipData.newPlainText("Message", text)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     if (Build.VERSION.SDK_INT < 33) tell("Copied")
 }
 
@@ -187,12 +195,19 @@ fun App.pin(box: Inbox, thread: Thread) {
 }
 
 fun App.delete(box: Inbox, thread: Thread) = ask("Delete conversation?", "This conversation will be deleted from your inbox. Others in the conversation will still see it.", "Delete") {
-    val chats = live?.chats ?: return@ask
+    val live = live ?: return@ask
+    val chats = live.chats
+    val owner = live.account.self?.id ?: return@ask
+    val address = runCatching { chatAddress(owner, thread.path) }.getOrNull()
     box.gone[thread.key] = true
     scope.launch {
         val result = chats.write(box.place, "row", thread.key, "Delete conversation")
         // X has taken it out of its own list by now.
-        if (result == Outcome.DONE) { chats.evict(thread.path); delay(2_000) }
+        if (result == Outcome.DONE) {
+            chats.evict(thread.path)
+            if (address != null) live.chatDrafts.remove(address)
+            delay(2_000)
+        }
         box.gone.remove(thread.key)
         if (result == Outcome.FAILED) tell("Couldn’t delete this conversation") else if (result != Outcome.DONE) tell("Not confirmed by X", "Check on X") { reveal(box.place, "Chat") }
     }
