@@ -46,9 +46,15 @@ fun App.media(post: Post, index: Int, start: Rect? = null) = when {
     post.media[index].type == "photo" -> open(ViewerScreen(post.frames(), index, post, visits.top.place, start))
     // A post from an earlier run is kept without the address of its video.
     post.media[index].video.isEmpty() -> post(post)
-    else -> play(post, index)
+    else -> play(post, index, start)
 }
-fun App.play(post: Post, index: Int) = open(PlayerScreen(post, index, visits.top.place))
+/** [from] is the list whose next video follows. */
+fun App.play(post: Post, index: Int, start: Rect? = null, from: Place? = visits.top.place) {
+    // The one in the small window goes on in the player.
+    if (small?.id == "${post.id}/$index") playback.pass()
+    small = null
+    open(PlayerScreen(Clip(post, index), from, start))
+}
 
 // Writing
 fun App.compose() = open(ComposerScreen(Draft()))

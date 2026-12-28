@@ -57,7 +57,9 @@ class Words(val text: String, val spans: List<Span>) {
 }
 
 @Immutable
-class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>, val downloadBlocked: Boolean = false)
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>, val downloadBlocked: Boolean = false,
+            /** Lists what else X has of a video, such as its captions. */
+            val stream: String = "")
 
 /** One size of a video. [size] is its shorter side. */
 @Immutable
@@ -221,7 +223,7 @@ object Read {
             liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
-                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked")) },
+                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked"), it.optString("stream")) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
                 it.optDouble("ratio", 1.91).toFloat()) },

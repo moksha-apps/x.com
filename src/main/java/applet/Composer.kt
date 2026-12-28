@@ -29,6 +29,7 @@ class ComposerScreen(val draft: Draft, first: String = "") : Screen {
     override val key = "composer"
     override val place = draft.place
     override val bare = true
+    override val alone = true
     override val rises = true
 
     /** What is open over the composer: "gifs", "people", "time", "edit" or "alt". */

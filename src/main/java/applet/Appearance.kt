@@ -39,6 +39,9 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
         private set
     var autoplay by mutableStateOf(Autoplay.entries.find { it.name == store.getString("autoplay", null) } ?: Autoplay.ALWAYS)
         private set
+    /** The player goes on to the next video of the list. */
+    var follows by mutableStateOf(store.getBoolean("follows", true))
+        private set
 
     init {
         Motion.reduced = store.getBoolean("calm", false)
@@ -58,6 +61,11 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
     fun play(next: Autoplay) {
         autoplay = next
         store.edit().putString("autoplay", next.name).apply()
+    }
+
+    fun follow(next: Boolean) {
+        follows = next
+        store.edit().putBoolean("follows", next).apply()
     }
 
     fun calm(next: Boolean) {

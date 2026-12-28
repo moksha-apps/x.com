@@ -115,6 +115,7 @@ private fun Signed(app: App, live: Live) {
             }
             Drawer(app, live.account.self)
         }
+        SmallHost(app, live)
         SheetHost(app)
         AskHost(app)
     }
@@ -132,7 +133,8 @@ fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSem
 /** The button for a new post, or in Chat for a new message. It shows on a tab's first page and drops with the bottom bar. */
 @Composable
 private fun Compose(app: App) {
-    if (app.visits.stack.size > 1) return
+    // The small window has that corner.
+    if (app.visits.stack.size > 1 || app.small != null) return
     if (app.visits.tab == Tab.CHAT) Fab(app, Icons.Edit, "New message") { app.open(NewMessageScreen()) }
     else if (app.visits.tab == Tab.HOME || app.visits.tab == Tab.EXPLORE) Fab(app, Icons.Edit, "New post") { app.compose() }
 }

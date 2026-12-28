@@ -136,10 +136,11 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val page = LocalPage.current
     LaunchedEffect(scroll) {
         var mine = ""
-        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page, app.live?.account?.shown) }.collectLatest { (moving, _, top) ->
+        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page, app.live?.account?.shown, app.small) }.collectLatest { (moving, _, top) ->
             // Under another page nothing plays, unless that page plays something itself.
             if (top == false) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
-            if (moving == true || !app.autoplays()) return@collectLatest
+            // The small window keeps what it plays.
+            if (app.small != null || moving == true || !app.autoplays()) return@collectLatest
             delay(180)
             val layout = scroll.layoutInfo
             val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2

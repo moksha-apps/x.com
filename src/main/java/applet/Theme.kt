@@ -99,6 +99,22 @@ val MokshaLight = Palette(
     key = listOf(Color(0xfff7d98c), Color(0xffe8ba5c), Color(0xffd29a3c)), keyEdge = Color(0xffc99636), onKey = Color(0xff2a1406), scrim = Color(0x801e1419),
 )
 
+/** What a photo or a video is shown in while Moksha's own look is chosen. */
+private val MokshaNight = Palette(
+    dark = true, sharp = true, page = Color(0xff231a1d), card = Color(0xff2e2427), field = Color(0xff2e2427),
+    soft = Color(0xff3a2f32), bones = Color(0xff3a2f32),
+    text = Color(0xfff1e8da), strong = Color(0xfff7f1e6), calm = Color(0xffe0d5c8), quiet = Color(0xffb9a9a0),
+    divider = Color(0x24f7f1e6), line = Color(0x40f7f1e6), edge = Color(0xffa47f70), accent = Color(0xffecc6a0), link = Color(0xffecc6a0),
+    action = Color(0xff5e1a14), onAction = Color(0xfffbf7ef), follow = Color(0xfff7f1e6), onFollow = Color(0xff22100c),
+    unread = Color(0xff3a2f32), like = Color(0xffe8705f), repost = Color(0xffecc6a0),
+    danger = Color(0xffe8705f), warning = Color(0xffe8ba5c), toast = Color(0xff22100c), onToast = Color(0xfff7f1e6), toastAction = Color(0xffecc6a0),
+    chip = Color(0xffa0322f), onChip = Color.White,
+    key = MokshaLight.key, keyEdge = MokshaLight.keyEdge, onKey = MokshaLight.onKey, scrim = Color(0x801e1419),
+)
+
+/** The dark colours around a photo or a video, in the look the reader chose. */
+val night: Palette @Composable get() = if (colors.sharp) MokshaNight else Black
+
 private val current = staticCompositionLocalOf { White }
 
 val colors: Palette @Composable get() = current.current

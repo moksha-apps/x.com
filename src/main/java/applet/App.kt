@@ -1,5 +1,7 @@
 package applet
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
@@ -27,6 +29,10 @@ interface Screen {
     @Composable fun Draw(app: App, live: Live)
     /** The page fills the screen, without the bottom bar. */
     val bare: Boolean get() = false
+    /** How far above the bottom edge a message stands on a bare page. */
+    val foot: Dp get() = 16.dp
+    /** It needs all of the screen, so no small video plays over it. */
+    val alone: Boolean get() = false
     /** The page comes up from the bottom, as the composer does, instead of in from the side. */
     val rises: Boolean get() = false
     /** The page lets the one below show through, as a photo does while it is dragged away. It fades in and out. */
@@ -87,6 +93,8 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     val saved = SavedHome(context.applicationContext, life) { visits.clear() }
     val bars = Bars(life)
     val playback = Playback(context.applicationContext) { live?.account?.shown == true }
+    /** The video that plays on over the other pages. */
+    var small by mutableStateOf<Small?>(null)
     var live by mutableStateOf<Live?>(null)
     /** The session ended. Only a new Activity can open another. */
     var ended by mutableStateOf(false)
@@ -276,6 +284,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live?.drafts?.forget()
         reading.forget()
         pins.forget()
+        small = null
         playback.stop()
         sheet = null
         question = null
@@ -289,6 +298,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         saved.close()
         away = false
         ended = true
+        small = null
         playback.stop()
     }
 }

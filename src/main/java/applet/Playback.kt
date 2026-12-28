@@ -42,6 +42,11 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         private set
     var failed by mutableStateOf(false)
         private set
+    /** It came to its end, and does not begin again by itself. */
+    var ended by mutableStateOf(false)
+        private set
+    /** Words are shown for the videos that have them. It stays for the next ones. */
+    var captions by mutableStateOf(false)
     /** Stays for the next videos in the player. A list always plays at 1. */
     var speed by mutableFloatStateOf(1f)
         private set
@@ -60,6 +65,8 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private val positions = HashMap<String, Int>()
     private var size = 0 to 0
     private var loops = true
+    /** Another view is about to take the video that plays, so losing this one does not end it. */
+    private var passing = false
 
     /** The player goes on where the list was, and the other way round. */
     private fun spot(id: String) = if ('/' in id) id else "$id/0"
@@ -79,7 +86,17 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         current = ""
         going = false
         failed = false
+        ended = false
+        passing = false
         hear()
+    }
+
+    /** The player and the small window hand one video to each other, and it plays on meanwhile. */
+    fun pass() { passing = current.isNotEmpty() && !failed }
+
+    fun repeat(on: Boolean) {
+        loops = on
+        runCatching { player?.isLooping = on }
     }
 
     private fun close(then: () -> Unit = {}) {
@@ -97,6 +114,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     fun play() {
         if (current.isEmpty() || !allowed()) return
         going = true
+        ended = false
         player?.let { if (ready) runCatching { it.start(); pace(it) } }
         hear()
     }
@@ -110,6 +128,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
 
     fun seek(to: Int) {
         val within = to.coerceIn(0, maxOf(0, length))
+        ended = false
         positions[spot(current)] = within
         if (ready) runCatching { player?.seekTo(within.toLong(), MediaPlayer.SEEK_CLOSEST) }
     }
@@ -159,9 +178,23 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     }
 
     internal fun start(id: String, url: String, view: TextureView, surface: SurfaceTexture) {
-        if (id != current || player != null) return
+        if (id != current) return
+        player?.let { held ->
+            if ('/' in id && shown?.second !== surface) {
+                passing = false
+                shown = view to surface
+                runCatching {
+                    held.setSurface(Surface(surface))
+                    // A paused video has no next frame of its own for the new view.
+                    if (ready && !going) held.seekTo(held.currentPosition.toLong(), MediaPlayer.SEEK_CLOSEST)
+                }
+                fill(view)
+            }
+            return
+        }
+        passing = false
         shown = view to surface
-        if (!url.startsWith("https://video.twimg.com/")) { failed = true; return }
+        if (!url.startsWith(VIDEOS)) { failed = true; return }
         val next = MediaPlayer()
         player = next
         failed = false
@@ -181,7 +214,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
                 false
             }
             next.setOnErrorListener { _, _, _ -> if (player === next) fail(); true }
-            next.setOnCompletionListener { if (player === next) { going = false; hear() } }
+            next.setOnCompletionListener { if (player === next) { going = false; ended = true; hear() } }
             next.setOnPreparedListener {
                 if (player !== next) return@setOnPreparedListener
                 ready = true
@@ -204,7 +237,9 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     }
 
     internal fun release(id: String, surface: SurfaceTexture) {
-        if (id == current && shown?.second === surface) stop()
+        if (id == current && shown?.second === surface) {
+            if (passing) { shown = null; runCatching { player?.setSurface(null) } } else stop()
+        }
         closing.execute { surface.release() }
     }
 

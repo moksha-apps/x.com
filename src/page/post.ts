@@ -33,6 +33,8 @@ export interface Media {
   ms?: number;
   /** Every size X offers, the smallest first. `size` is the shorter side. */
   films?: { url: string; size: number }[];
+  /** The playlist that names a video's captions. */
+  stream?: string;
 }
 
 export interface Words {
@@ -262,7 +264,9 @@ function media(items: Json[]): Media[] {
       const side = /\/(\d+)x(\d+)\//.exec(variant.url);
       return side ? [{ url: https(variant.url), size: Math.min(Number(side[1]), Number(side[2])) }] : [];
     });
-    return [{ ...base, ...(chosen ? { video: https(chosen.url), films } : {}), ms: number(item.video_info?.duration_millis) }];
+    const stream = list(item.video_info?.variants).map(variant => variant.content_type === "application/x-mpegURL" ? https(variant.url) : "")
+      .find(url => url.startsWith("https://video.twimg.com/"));
+    return [{ ...base, ...(chosen ? { video: https(chosen.url), films } : {}), ...(stream ? { stream } : {}), ms: number(item.video_info?.duration_millis) }];
   });
 }
 

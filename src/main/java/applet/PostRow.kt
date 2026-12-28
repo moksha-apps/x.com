@@ -240,8 +240,8 @@ private fun BoxScope.Video(app: App, post: Post, media: Media) {
 }
 
 /** What lies on a picture keeps its colours in every theme. */
-private val Shade = Color(0xff22100c)
-private val OnShade = Color(0xfff7f1e6)
+internal val Shade = Color(0xff22100c)
+internal val OnShade = Color(0xfff7f1e6)
 
 @Composable
 fun Tag(text: String, modifier: Modifier) =
