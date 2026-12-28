@@ -24,6 +24,57 @@ class MainActivity : ComponentActivity() {
     // Compose's own dispatcher, because the pages animate from here.
     private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
     private lateinit var app: App
+    private var pendingRestore: Pair<String, CoroutineScope>? = null
+    private val openBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val (owner, accountScope) = pendingRestore ?: return@registerForActivityResult
+        pendingRestore = null
+        val live = app.live ?: return@registerForActivityResult
+        if (uri?.scheme != "content" || live.account.scope !== accountScope || live.account.self?.id != owner)
+            return@registerForActivityResult
+        accountScope.launch {
+            if (live.account.prove() && live.account.shown && owner == live.account.self?.id)
+                restoreBackup(app, live, uri)
+            else app.tell("Check your account before restoring again")
+        }
+    }
+
+    fun chooseBackup(live: Live) {
+        val owner = live.account.self?.id ?: return
+        if (!live.account.shown) return
+        pendingRestore = owner to live.account.scope
+        try { openBackup.launch(arrayOf("application/json")) }
+        catch (_: android.content.ActivityNotFoundException) {
+            pendingRestore = null
+            app.tell("No file picker available")
+        }
+    }
+
+    private var pendingExport: ExportRequest? = null
+    private val createDocument = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val request = pendingExport ?: return@registerForActivityResult
+        pendingExport = null
+        val uri = result.data?.data ?: return@registerForActivityResult
+        if (result.resultCode != RESULT_OK || uri.scheme != "content") return@registerForActivityResult
+        val live = app.live ?: return@registerForActivityResult
+        if (request.owner != live.account.self?.id || request.scope !== live.account.scope) return@registerForActivityResult
+        request.scope.launch {
+            if (live.account.prove() && live.account.shown && request.owner == live.account.self?.id)
+                request.write(app, live.library, uri)
+            else app.tell("Check your account before exporting again")
+        }
+    }
+
+    fun export(request: ExportRequest) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType(request.format.mime)
+            .putExtra(android.content.Intent.EXTRA_TITLE, "saved-posts." + request.format.extension)
+        pendingExport = request
+        try { createDocument.launch(intent) }
+        catch (_: android.content.ActivityNotFoundException) {
+            pendingExport = null
+            app.tell("No file picker available")
+        }
+    }
     private var session: Session? = null
     /** The applet's view fills the window, so nothing shows the window's own background. */
     private var filled = false

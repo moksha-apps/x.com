@@ -17,6 +17,12 @@ enum class Look(val label: String) {
     }
 }
 
+internal fun initialLook(saved: String?, night: Boolean) = when (saved) {
+    "DIM" -> Look.BLACK
+    "SYSTEM" -> if (night) Look.BLACK else Look.WHITE
+    else -> Look.entries.find { it.name == saved } ?: Look.MOKSHA
+}
+
 /** When a video in a list starts by itself. */
 enum class Autoplay(val label: String) { ALWAYS("Mobile data & Wi-Fi"), WIFI("Wi-Fi only"), NEVER("Never") }
 
@@ -25,11 +31,7 @@ val TEXT = floatArrayOf(.88f, .94f, 1f, 1.1f, 1.22f)
 
 /** How the applet looks and moves. It belongs to this phone, not to an account, so it is known before anyone signs in. */
 class Appearance(private val store: SharedPreferences, night: Boolean) {
-    var look by mutableStateOf(when (val saved = store.getString("look", null)) {
-        "DIM" -> Look.BLACK
-        "SYSTEM" -> if (night) Look.BLACK else Look.WHITE
-        else -> Look.entries.find { it.name == saved } ?: Look.MOKSHA
-    })
+    var look by mutableStateOf(initialLook(store.getString("look", null), night))
         private set
     /** Which of [TEXT]. */
     var text by mutableIntStateOf(store.getInt("text", 2).coerceIn(TEXT.indices))

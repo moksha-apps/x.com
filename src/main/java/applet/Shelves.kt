@@ -18,10 +18,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import computer.nirvana.moksha.client.ClientFailure
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+
+enum class SavedOrder(val label: String) {
+    NEWEST("Newest saved"), OLDEST("Oldest saved"), POSTED("Post date"), LIKES("Most likes"), AUTHOR("Author")
+}
 
 /** What one chip lists: a folder, every note, or what a search found. It is read from this phone, so it works without X. */
 @Stable
-class Shelved(private val library: Library, private val folder: String, private val notes: Boolean, private val words: String, val scroll: LazyListState = LazyListState()) {
+class Shelved(private val library: Library, private val folder: String, private val notes: Boolean, private val words: String, val scroll: LazyListState = LazyListState(), private val order: SavedOrder = SavedOrder.NEWEST) {
     var items by mutableStateOf<List<Saved>>(emptyList())
         private set
     var loading by mutableStateOf(true)
@@ -29,11 +34,19 @@ class Shelved(private val library: Library, private val folder: String, private 
     var failed by mutableStateOf(false)
         private set
     private var next = ""
+    var selection by mutableStateOf(emptySet<String>())
+    var selecting by mutableStateOf(false)
+    private val reads = kotlinx.coroutines.sync.Mutex()
+    fun toggle(id: String) {
+        selecting = true
+        selection = if (id in selection) selection - id else if (selection.size < 100) selection + id else selection
+    }
+    fun cancel() { selection = emptySet(); selecting = false }
 
     /** Reads again after a change, as far down as the reader had come. */
-    suspend fun load() = read { fill(emptyList(), "", items.size.coerceAtLeast(PAGE)) }
+    suspend fun load() = reads.withLock { read { fill(emptyList(), "", items.size.coerceAtLeast(PAGE)) } }
 
-    suspend fun more() { if (next.isNotEmpty() && !loading) read { fill(items, next, items.size + PAGE) } }
+    suspend fun more() = reads.withLock { if (next.isNotEmpty() && !loading) read { fill(items, next, items.size + PAGE) } }
 
     private suspend fun fill(start: List<Saved>, from: String, size: Int) {
         val found = start.toMutableList()
@@ -44,7 +57,14 @@ class Shelved(private val library: Library, private val folder: String, private 
             page.items.filterTo(found) { !notes || it.note.isNotEmpty() }
             after = page.next
         } while (after.isNotEmpty() && found.size < size)
-        items = found.distinctBy { it.post.id }
+        items = when (order) {
+            SavedOrder.NEWEST -> found
+            SavedOrder.OLDEST -> found.sortedBy { it.at }
+            SavedOrder.POSTED -> found.sortedByDescending { it.post.at }
+            SavedOrder.LIKES -> found.sortedByDescending { it.post.counts.like }
+            SavedOrder.AUTHOR -> found.sortedBy { it.post.author.handle.lowercase() }
+        }.distinctBy { it.post.id }
+        if (selecting) selection = selection.intersect(items.mapTo(mutableSetOf()) { it.post.id })
         next = after
     }
 
@@ -66,10 +86,15 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
         snapshotFlow { (list.scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.items.size - 6 && !list.loading && !list.failed }
             .collect { if (it) list.more() }
     }
+    if (list.selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label("${list.selection.size} / 100", Modifier.weight(1f))
+        Pill("Edit selected", enabled = list.selection.isNotEmpty()) { app.show { SelectedMenu(app, library, list) } }
+        Tap(Icons.Close, "Cancel selection") { list.cancel() }
+    }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
     when {
         list.items.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(top = top, bottom = bottom)) {
-            items(list.items, { it.post.id }) { SavedRow(app, live, it) }
+            items(list.items, { it.post.id }) { SavedRow(app, live, it, list) }
             if (list.failed) item { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.Center) { Pill("Try again", quiet = true) { scope.launch { list.load() } } } }
         }
         list.failed -> Message("Couldn’t read this folder", "", "Try again", PaddingValues(top = top)) { scope.launch { list.load() } }
@@ -80,7 +105,15 @@ fun ShelfList(app: App, live: Live, list: Shelved, empty: String, detail: String
 
 /** The whole post when it has been read since the applet started, or else the excerpt kept here. Then the note and anything left to do. */
 @Composable
-private fun SavedRow(app: App, live: Live, item: Saved) {
+private fun SavedRow(app: App, live: Live, item: Saved, list: Shelved) {
+    if (list.selecting) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { list.toggle(item.post.id) }
+            .semantics { selected = item.post.id in list.selection }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tick(item.post.id in list.selection)
+            Label("@${item.post.author.handle}  ${item.post.text}", Modifier.padding(start = 12.dp), lines = 3)
+        }
+        return
+    }
     val post = live.feeds.post(item.post.id)
     Column {
         if (post != null) PostRow(app, live, Entry(post.id, "post", post, false, false, ""), Site.bookmarks, edge = false) else Excerpt(app, item)
@@ -90,23 +123,52 @@ private fun SavedRow(app: App, live: Live, item: Saved) {
             Label(item.note, Modifier.padding(start = 12.dp), 15, colors.text)
         }
         val left = live.bookmarks.left(item.post.id)
-        val mark = remember(item.post.id, live) { live.feeds.mark(item.post) }
         if (left != null) Left(live, left)
-        else if (mark.known && !mark.saved && mark.busy.isEmpty() && !live.bookmarks.busy(item.post.id)) Step("No longer bookmarked on X.") {
-            Pill("Save on X", quiet = true) { app.save(shown, Site.bookmarks) }
-            Pill("Remove local copy", Modifier.padding(start = 8.dp), quiet = true) { live.bookmarks.removeCopy(item) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label(item.folders.mapNotNull(live.library::name).joinToString(", ").ifEmpty { "No folder" }, Modifier.weight(1f), 14, colors.quiet)
+            Tap(Icons.More, "Saved post options") {
+                app.show {
+                    SheetTitle("Saved on this phone")
+                    SheetRow("Folders and private note", Icons.Note) { app.file(shown, Site.bookmarks) }
+                    SheetRow("Select several", Icons.Check) { app.hide(); list.toggle(item.post.id) }
+                    SheetRow("Share post link", Icons.Share) { app.hide(); app.share(shown) }
+                    SheetRow("Remove saved copy", Icons.Trash, colors.danger) { live.bookmarks.removeCopy(item) }
+                }
+            }
         }
         Divider()
+    }
+}
+
+@Composable
+private fun SelectedMenu(app: App, library: Library, list: Shelved) {
+    val ids = list.selection
+    fun change(add: String? = null, remove: String? = null, erase: Boolean = false) {
+        app.hide()
+        app.scope.launch {
+            val problem = said { library.batch(ids, add, remove, erase) }
+            if (problem.isEmpty()) list.cancel()
+            app.tell(problem.ifEmpty { "Updated ${ids.size} saved posts" })
+        }
+    }
+    SheetTitle("${ids.size} selected")
+    for (folder in library.folders) {
+        SheetRow("Add to ${folder.name}", Icons.Folder) { change(add = folder.id) }
+        SheetRow("Take out of ${folder.name}", Icons.Close) { change(remove = folder.id) }
+    }
+    SheetRow("Remove saved copies", Icons.Trash, colors.danger) {
+        app.ask("Remove ${ids.size} saved posts?", "This permanently removes the selected copies, their notes and folder memberships from this phone. X bookmarks stay unchanged.", "Remove") { change(erase = true) }
     }
 }
 
 /** What X has done and this phone has not, or what X never confirmed. */
 @Composable
 fun Left(live: Live, choice: Choice) = Step(when {
+    choice.local -> "Local save interrupted. Review your folders and note."
     choice.remove -> if (choice.onX) "Removed on X, still in your folders." else "Removal not confirmed by X."
     else -> if (choice.onX) "Saved on X. Folder not confirmed." else "Not confirmed by X. Your folder choice is kept."
 }) {
-    Pill(if (!choice.onX) "Check again" else if (choice.remove) "Finish removal" else "Finish filing", quiet = true) { if (choice.remove) live.bookmarks.finishRemoval(choice) else live.bookmarks.finish(choice, Site.bookmarks) }
+    Pill(if (choice.local) "Review" else if (!choice.onX) "Check again" else if (choice.remove) "Finish removal" else "Finish filing", quiet = true) { if (choice.local) live.bookmarks.choose(choice.post, Site.bookmarks) else if (choice.remove) live.bookmarks.finishRemoval(choice) else live.bookmarks.finish(choice, Site.bookmarks) }
     if (!choice.onX) Pill(if (choice.remove) "Keep it" else "Discard", Modifier.padding(start = 8.dp), quiet = true) { live.bookmarks.drop(choice) }
 }
 

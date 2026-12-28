@@ -152,28 +152,30 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ## 15. Local saves
 
-- [ ] Save a post.
-- [ ] Save to categories.
+- [ ] ⚠️ Save without contacting X, restart and confirm the filled icon and local copy. Check the separate Bookmark on X action on a controlled post.
+- [ ] Verify default folder, folder prompts and the optional Bookmark on X shortcut under Save preferences. Switch accounts to check isolation.
 - [ ] Make a category while saving.
-- [ ] Open and browse the library.
+- [ ] ⚠️ Verify Saved, On X and Likes separately. Check uncategorized posts, notes and sorting across multiple pages.
 - [ ] Make a category in the library.
 - [ ] Rename or recolour a category.
-- [ ] Reorder categories.
-- [ ] Move everything to another category.
+- [ ] Check long-press dragging between visible folders and the Move up and Move down buttons.
+- [ ] ⚠️ Move all posts between two folders. Check a partial failure and retry with overlapping memberships.
 - [ ] Delete a category.
 - [ ] Change one saved post.
 - [ ] Remove a post from saved.
-- [ ] Work on several posts at once.
+- [ ] ⚠️ Use a saved item menu to select up to 100 posts. Check bulk folder changes and confirm removal on disposable copies.
 - [ ] Open a saved post that X no longer has.
-- [ ] Search saved posts.
-- [ ] Bring over X bookmarks.
-- [ ] Save a copy as a file.
-- [ ] Delete everything saved.
+- [ ] Verify local searches with a private note. Confirm the local query stays off X.
+- [ ] ⚠️ Verify importing loaded bookmarks, duplicates, stopping and resuming. Add full pagination and opt-in launch checks.
+- [ ] ⚠️ Check HTML, CSV and JSON in the Android picker, with and without private notes. Restore the JSON file twice. Check folders, missing notes, duplicates and a partial file.
+- [ ] Verify library clearing on disposable copies only. Check account isolation and conflicts.
 
 ## 16. Settings and help
 
-- [ ] Open Moksha Settings before sign-in, during startup and after a connection failure. Check GeckoView availability and return to X.
-- [ ] Select Moksha theme, Classic Light or Classic Dark and verify the choice after restart.
+- [x] ✅ Open Moksha Settings while signed out. Check that WebView is selected and GeckoView explains the missing companion.
+- [ ] Check Back, recovery after a connection failure and browser switching with a compatible companion already installed.
+- [x] ✅ Confirm the signed-out screen starts with Moksha theme and offers Classic Light and Classic Dark.
+- [ ] Select Classic Light and Classic Dark and verify the choice after restart.
 
 - [ ] Find and change a setting.
 - [ ] Change your username.
@@ -191,10 +193,10 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Keep photo position and post actions available in the viewer.
 - [ ] Support crop, exposure, people tags and image descriptions up to 1,000 characters in composition.
 - [ ] Start polls with two choices, allow more, and validate 25 characters per choice and a duration between five minutes and seven days.
-- [ ] Show save feedback for five seconds.
+- [ ] Confirm five seconds of save feedback and open the folder picker before it closes.
 - [ ] Offer a category picker on long press and a menu alternative to bulk-selection gestures.
 - [ ] Preserve local notes if copying a bookmark fails.
-- [ ] Allow one searchable private note of up to 1,000 characters per item.
+- [ ] ⚠️ Check search and edits across 280 and 1,000 code points. Verify a legacy note and a new extended note after restart.
 - [ ] Offer six category colors and reject duplicate names regardless of case.
 - [ ] Let people choose uncategorized or a dedicated category for imports and opt into checks at launch. Count new and duplicate items, keep partial results and offer stop and resume without changing the site's list.
 - [ ] Export a readable web page, a CSV table or a restorable backup through the system file picker. Let the owner omit notes.

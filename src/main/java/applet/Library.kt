@@ -43,7 +43,27 @@ class Library(private val session: Session, private val account: Account) {
     private var owner = ""
     private var base = ""
     private var railSize = 0
+    var revision by mutableLongStateOf(0L)
+        private set
+    var count by mutableIntStateOf(0)
+        private set
+    var restoring by mutableStateOf(false)
+    var restored by mutableIntStateOf(0)
     private val gate = Mutex()
+    private val savedIds = mutableStateMapOf<String, Boolean>()
+    fun contains(id: String) = savedIds[id] == true
+
+    /** Read only identifiers for timeline icons. Never fetch the full library on startup. */
+    suspend fun index() = gate.withLock {
+        if (shelf != Shelf.READY) return@withLock
+        var after = ""
+        do {
+            val page = request("GET", "/bookmark-ids?limit=2000&after=" + Uri.encode(after))!!
+            val ids = page.getJSONArray("itemIds")
+            savedIds.putAll((0 until ids.length()).associate { ids.getString(it) to true })
+            after = if (page.isNull("next")) "" else page.getString("next")
+        } while (after.isNotEmpty())
+    }
 
     suspend fun open() = gate.withLock {
         val self = account.self ?: return@withLock
@@ -79,6 +99,11 @@ class Library(private val session: Session, private val account: Account) {
         owner = ""
         base = ""
         folders = emptyList()
+        savedIds.clear()
+        count = 0
+        restoring = false
+        restored = 0
+        revision = 0L
         shelf = Shelf.LOADING
     }
 
@@ -90,7 +115,7 @@ class Library(private val session: Session, private val account: Account) {
     suspend fun page(folder: String, words: String, after: String): Found {
         val query = Uri.Builder().appendQueryParameter("limit", "$PAGE")
         if (folder.isNotEmpty()) query.appendQueryParameter("folder", folder)
-        if (words.isNotBlank()) query.appendQueryParameter("q", words.trim().take(100))
+        if (words.isNotBlank()) query.appendQueryParameter("q", words.trim().points(100))
         if (after.isNotEmpty()) query.appendQueryParameter("after", after)
         val body = request("GET", "/bookmarks?" + query.build().encodedQuery)!!
         return Found(body.getJSONArray("bookmarks").objects().map(::saved), if (body.isNull("next")) "" else body.getString("next"))
@@ -102,24 +127,30 @@ class Library(private val session: Session, private val account: Account) {
      */
     suspend fun keep(snapshot: JSONObject, folders: List<String>, note: String, seen: Long?, savedAt: Long? = null): Unit = gate.withLock {
         val id = snapshot.getString("id")
-        var now = item(id)
-        val done = { item: Saved? -> item?.folders.orEmpty().toSet() == folders.toSet() && item?.note.orEmpty() == note }
-        if (!done(now)) {
-            if (now?.revision != seen) throw LibraryError("REVISION_CONFLICT")
-            if (now == null) now = saved(request("PUT", "/bookmarks/$id", JSONObject().put("url", Site.address(Site.post(snapshot.getJSONObject("author").getString("handle"), id)))
-                .put("snapshot", snapshot).put("searchText", words(snapshot)).put("note", note).put("folderIds", JSONArray(folders)).put("savedAtMs", savedAt)
-                .put("revision", JSONObject.NULL))!!)
-            if (now.folders.toSet() != folders.toSet()) now = saved(request("PUT", "/bookmarks/$id/folders", JSONObject().put("folderIds", JSONArray(folders)).put("revision", now.revision))!!)
-            if (now.note != note) now = saved(request("PUT", "/bookmarks/$id/note", JSONObject().put("note", note).put("revision", now.revision))!!)
-            if (!done(now)) throw LibraryError("NOT_KEPT")
+        val now = item(id)
+        if (now != null && now.folders.toSet() == folders.toSet() && now.note == note) {
+            savedIds[id] = true
+            return@withLock
         }
-        // An item with neither a folder nor a note is of no use to anyone.
-        if (now != null && folders.isEmpty() && note.isEmpty()) request("DELETE", "/bookmarks/$id?revision=${now.revision}", missing = "BOOKMARK_NOT_FOUND")
+        if (now?.revision != seen) throw LibraryError("REVISION_CONFLICT")
+        // The service note field is limited to 280 code points. Store longer notes in
+        // the private snapshot and index them in the same revision-checked write.
+        val copy = JSONObject(snapshot.toString())
+        val short = note.points(280)
+        copy.put("privateNote", note.takeIf { it != short })
+        val body = JSONObject().put("url", Site.address(Site.post(copy.getJSONObject("author").getString("handle"), id)))
+            .put("snapshot", copy).put("searchText", (note + " " + words(copy)).bytes(4096))
+            .put("note", short).put("folderIds", JSONArray(folders)).put("savedAtMs", savedAt)
+            .put("revision", seen ?: JSONObject.NULL)
+        val stored = saved(request("PUT", "/bookmarks/$id", body)!!)
+        if (stored.folders.toSet() != folders.toSet() || stored.note != note) throw LibraryError("REVISION_CONFLICT")
+        savedIds[id] = true
         changed()
     }
 
     suspend fun remove(id: String, revision: Long): Unit = gate.withLock {
         request("DELETE", "/bookmarks/$id?revision=$revision", missing = "BOOKMARK_NOT_FOUND")
+        savedIds.remove(id)
         changed()
     }
 
@@ -148,23 +179,30 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    /** Deletes a folder and then whatever it leaves with neither a folder nor a note. Returns how many of those remain. */
-    suspend fun delete(folder: Folder): Int = gate.withLock {
-        val inside = mutableListOf<String>()
-        var after = ""
-        do {
-            val page = page(folder.id, "", after)
-            page.items.mapTo(inside) { it.post.id }
-            after = page.next
-        } while (after.isNotEmpty())
+    /** Deleting a folder removes memberships only, even for posts without a note. */
+    suspend fun delete(folder: Folder): Unit = gate.withLock {
         request("DELETE", "/folders/${folder.id}?revision=${folder.revision}", missing = "FOLDER_NOT_FOUND")
-        var left = 0
-        for (id in inside) try {
-            val item = item(id) ?: continue
-            if (item.folders.isEmpty() && item.note.isEmpty()) request("DELETE", "/bookmarks/$id?revision=${item.revision}", missing = "BOOKMARK_NOT_FOUND")
-        } catch (_: LibraryError) { left++ } catch (_: ClientFailure) { left++ }
         changed()
-        left
+    }
+
+    suspend fun batch(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false): Unit = gate.withLock {
+        if (ids.isEmpty() || ids.size > 100) throw LibraryError("INVALID_BODY")
+        val body = JSONObject().put("itemIds", JSONArray(ids))
+        if (erase) body.put("remove", true)
+        else {
+            if (add != null) body.put("addFolderIds", JSONArray(listOf(add)))
+            if (remove != null) body.put("removeFolderIds", JSONArray(listOf(remove)))
+        }
+        request("POST", "/bookmarks/batch", body)
+        if (erase) ids.forEach { savedIds.remove(it) }
+        changed()
+    }
+
+    suspend fun erase(expected: Long): Unit = gate.withLock {
+        if (restoring || expected != revision) throw LibraryError("REVISION_CONFLICT")
+        request("DELETE", "?revision=$expected")
+        clear()
+        version++
     }
 
     private suspend fun changed() {
@@ -173,6 +211,8 @@ class Library(private val session: Session, private val account: Account) {
     }
 
     private fun show(body: JSONObject) {
+        revision = body.getJSONObject("namespace").getLong("revision")
+        count = body.getJSONObject("counts").getInt("all")
         railSize = body.toString().toByteArray().size
         folders = body.getJSONArray("folders").objects().map(::folder)
     }
@@ -201,7 +241,7 @@ class Library(private val session: Session, private val account: Account) {
     private fun saved(json: JSONObject): Saved {
         val snapshot = open(json.getJSONObject("snapshot"))
         val folders = json.getJSONArray("folderIds")
-        return Saved(Read.post(snapshot), snapshot, json.getString("note"), List(folders.length()) { folders.getString(it) }, json.getLong("revision"), json.getLong("savedAtMs"))
+        return Saved(Read.post(snapshot), snapshot, json.getJSONObject("snapshot").optString("privateNote", json.getString("note")), List(folders.length()) { folders.getString(it) }, json.getLong("revision"), json.getLong("savedAtMs"))
     }
 
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -209,12 +249,12 @@ class Library(private val session: Session, private val account: Account) {
 
     private fun words(snapshot: JSONObject): String {
         val author = snapshot.getJSONObject("author")
-        return listOf(author.optString("name"), author.optString("handle"), snapshot.optString("text")).joinToString(" ").bytes(1_024)
+        return listOf(author.optString("name"), author.optString("handle"), snapshot.optString("text")).joinToString(" ").bytes(4096)
     }
 
     companion object {
         const val NAME_MAX = 80
-        const val NOTE_MAX = 280
+        const val NOTE_MAX = 1_000
         private const val SPACES = "spaces"
         private const val PAGE = 6
         private const val RAIL_MAX = 53_000
@@ -227,10 +267,11 @@ class Library(private val session: Session, private val account: Account) {
 
         /** The least that names a post: who wrote it, how it starts and where it is. Nothing but its address is kept of one that is not known to be public. */
         fun snapshot(post: Post): JSONObject {
-            val text = if (post.author.open) post.text.bytes(1_000) else ""
+            val text = if (post.author.open) post.text.bytes(3_200) else ""
             return JSONObject().put("kind", "post").put("id", post.id).put("at", post.at).put("capturedAt", System.currentTimeMillis())
                 .put("author", JSONObject().put("handle", post.author.handle).put("name", if (post.author.open) post.author.name.points(60) else "").put("locked", post.author.locked).put("open", post.author.open))
-                .put("text", text).put("more", text != post.text)
+                .put("text", text).put("more", post.more || text != post.text)
+                .put("counts", if (post.author.open) JSONObject().put("like", post.counts.like) else null)
         }
     }
 }

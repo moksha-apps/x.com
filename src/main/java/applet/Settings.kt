@@ -58,6 +58,9 @@ private val tree = listOf(
     Setting("Spaces", "/settings/spaces", Icons.Spaces, "live audio"),
     Setting("Sports", "/settings/sports", Icons.Flag, "teams leagues"),
     Setting("Accessibility", glyph = Icons.Reach, about = "font text size reduce motion animation video autoplay debug diagnostics reports") { it.open(AccessibilityScreen()) },
+    Setting("Save preferences", glyph = Icons.Bookmark, about = "saved posts folder category bookmarks prompt notes") { app ->
+        app.live?.let { live -> app.show { SaveOptions(app, live) } }
+    },
     Setting("Moksha Settings", glyph = Icons.Settings, about = "browser webview geckoview debug diagnostics recording") { computer.nirvana.moksha.runtime.MokshaSettings.show(it.context) },
     Setting("Appearance", glyph = Icons.Edit, about = "theme dark light mode black white moksha color display") { it.open(AppearanceScreen()) },
     Setting("Bookmark folders", glyph = Icons.Folder, about = "history order color rename delete notes") { it.open(FoldersScreen()) },

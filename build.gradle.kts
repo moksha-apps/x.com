@@ -10,6 +10,7 @@ plugins {
 android {
     namespace = "applet.android"
     compileSdk = 37
+    testBuildType = "developer"
     defaultConfig {
         applicationId = "app.moksha.a7f7ed12dfe7af503db4f"
         versionCode = 2
@@ -58,13 +59,17 @@ val checkServices by tasks.registering {
 }
 tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkServices) }
 
-androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
+androidComponents.beforeVariants {
+    it.enable = it.buildType in setOf("developer", "release")
+    it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = it.name == "standaloneDeveloper"
+}
 
 dependencies {
     implementation("computer.nirvana.moksha:diagnostics:0.12.0")
     add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:0.12.0")
     add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:0.12.0")
     implementation("computer.nirvana.moksha:sdk-kotlin:0.12.0")
+    testImplementation(libs.junit)
     implementation(libs.androidx.activity)
     implementation(libs.compose.foundation)
 }

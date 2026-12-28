@@ -287,14 +287,16 @@ fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier
 /** Tap saves or removes. A long press goes straight to the folders. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, size: Dp, modifier: Modifier, count: Boolean = false, rest: Color = colors.quiet) =
+fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, size: Dp, modifier: Modifier, count: Boolean = false, rest: Color = colors.quiet) {
+    val saved = live.library.contains(post.id)
     Row(modifier.fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, null, role = Role.Button, onLongClickLabel = "Choose folders",
         onLongClick = { app.file(post, from) }) { app.save(post, from) }
-        .semantics(mergeDescendants = true) { contentDescription = if (mark.saved) "Remove bookmark" else "Bookmark" }, verticalAlignment = Alignment.CenterVertically) {
-        val tint = if (mark.saved) colors.accent else rest
-        Icon(if (mark.saved) Icons.BookmarkFill else Icons.Bookmark, tint, size = size)
+        .semantics(mergeDescendants = true) { contentDescription = if (saved) "Remove saved copy" else "Save on this phone" }, verticalAlignment = Alignment.CenterVertically) {
+        val tint = if (saved) colors.accent else rest
+        Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, size = size)
         if (count && mark.saves > 0) Count(mark.saves, colors.quiet, "setSaved" in mark.busy, Modifier.padding(start = 4.dp))
     }
+}
 
 /** Like, with a short burst for a tap. */
 @Composable

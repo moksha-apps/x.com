@@ -69,6 +69,7 @@ fun Problem(text: String) {
 suspend fun said(change: suspend () -> Unit): String = try { change(); "" }
 catch (error: LibraryError) {
     when (error.code) {
+        "MEMBERSHIP_LIMIT" -> "A post can belong to up to 20 folders."
         "FOLDER_NAME_TAKEN" -> "You already have a folder with this name."
         "FOLDER_LIMIT", "FOLDER_QUOTA_EXCEEDED" -> "You have as many folders as this app can keep."
         "REVISION_CONFLICT", "FOLDER_NOT_FOUND", "INVALID_ORDER" -> "This folder has changed. Close this and look again."
@@ -93,7 +94,7 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
             held = library.item(post.id)
             // A choice that did not get through comes back as it was made.
             val kept = bookmarks.unfinished[post.id]?.takeIf { !it.remove }
-            chosen = (kept?.folders ?: held?.folders).orEmpty().toSet()
+            chosen = (kept?.folders ?: held?.folders ?: bookmarks.preferences.initial(library)).filter { library.name(it) != null }.toSet()
             note = kept?.note ?: held?.note.orEmpty()
         }.isNotEmpty()
         ready = !failed
@@ -102,11 +103,11 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
         app.hide()
         // Folders that are gone by now are left out.
         val folders = library.folders.map { it.id }.filter { it in chosen }
-        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision), held, from)
+        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision, local = true), from)
     }
     Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        SheetTitle("Add to folder", Modifier.weight(1f))
-        if (ready) Pill("Done", action = done)
+        SheetTitle("Folders and note", Modifier.weight(1f))
+        if (ready) Pill("Done", enabled = chosen.size <= 20, action = done)
     }
     Label(listOf("@${post.author.handle}", post.text.replace('\n', ' ')).filter { it.isNotEmpty() }.joinToString("  "), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), 14, colors.quiet, lines = 1)
     when {
@@ -117,9 +118,10 @@ fun FolderSheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, fr
         }
         !ready -> Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { Ring() }
         else -> {
+            if (chosen.size > 20) Problem("Choose up to 20 folders for a saved post.")
             for (folder in library.folders) Check(folder, folder.id in chosen) { chosen = if (it) chosen + folder.id else chosen - folder.id }
             NewFolder(app, library) { chosen = chosen + it.id }
-            Field(note, "Add a note", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), Library.NOTE_MAX, lines = 5) { note = it }
+            Field(note, "Private note · up to 1,000 characters", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), Library.NOTE_MAX, lines = 5) { note = it }
             Label("Folders and notes are kept on this phone. They are not on X or your other devices.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
         }
     }
@@ -134,15 +136,6 @@ private fun Check(folder: Folder, on: Boolean, change: (Boolean) -> Unit) =
         Label(folder.name, Modifier.padding(horizontal = 16.dp).weight(1f), 16, colors.strong, FontWeight.Medium, 2)
         Tick(on)
     }
-
-/** Asked only when a note would be lost with the bookmark. */
-@Composable
-fun RemoveSheet(app: App, remove: () -> Unit) {
-    SheetTitle("Remove bookmark and note?")
-    Label("Your note about this post is only on this phone and goes with the bookmark.", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), 15, colors.quiet)
-    SheetRow("Remove", Icons.Trash, colors.danger) { app.hide(); remove() }
-    SheetRow("Keep", Icons.Close) { app.hide() }
-}
 
 @Composable
 fun NewFolderSheet(app: App, library: Library, made: (Folder) -> Unit) {
@@ -159,6 +152,28 @@ fun NewFolderSheet(app: App, library: Library, made: (Folder) -> Unit) {
 fun FolderMenu(app: App, library: Library, folder: Folder, managed: Boolean = false) {
     SheetTitle(folder.name)
     SheetRow("Rename folder", Icons.Edit) { app.show { RenameSheet(app, library, folder) } }
+    if (folder.count > 0 && library.folders.size > 1) SheetRow("Move everything", Icons.Folder) {
+        app.show {
+            SheetTitle("Move posts to")
+            for (target in library.folders.filter { it.id != folder.id }) SheetRow(target.name, Icons.Folder) {
+                app.ask("Move all posts?", "Move all saved posts in ${folder.name} to ${target.name}. Other folders and notes stay unchanged.", "Move") {
+                    app.scope.launch {
+                        var moved = 0
+                        val error = said {
+                            do {
+                                val page = library.page(folder.id, "", "")
+                                val ids = page.items.map { it.post.id }.toSet()
+                                if (ids.isEmpty()) break
+                                library.batch(ids, add = target.id, remove = folder.id)
+                                moved += ids.size
+                            } while (page.next.isNotEmpty())
+                        }
+                        app.tell(if (error.isEmpty()) "Moved $moved saved posts" else "Stopped after $moved posts. $error")
+                    }
+                }
+            }
+        }
+    }
     SheetRow("Change color", Icons.Folder) { app.show { ColorSheet(app, library, folder) } }
     if (!managed) SheetRow("Manage folders", Icons.Settings) { app.hide(); app.open(FoldersScreen()) }
     SheetRow("Delete folder", Icons.Trash, colors.danger) { app.show { DeleteSheet(app, library, folder) } }
@@ -186,15 +201,12 @@ private fun RenameSheet(app: App, library: Library, folder: Folder) {
 @Composable
 private fun DeleteSheet(app: App, library: Library, folder: Folder) {
     SheetTitle("Delete “${folder.name}”?")
-    Label("Its posts stay bookmarked on X, and your notes stay here.", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), 15, colors.quiet)
+    Label("This only removes the folder. All saved posts, private notes and X bookmarks stay as they are.", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), 15, colors.quiet)
     SheetRow("Delete", Icons.Trash, colors.danger) {
         app.hide()
         app.scope.launch {
-            // Its posts are looked at one by one.
-            if (folder.count > 20) app.tell("Deleting folder…")
-            var left = 0
-            val problem = said { left = library.delete(folder) }
-            app.tell(when { problem.isNotEmpty() -> problem; left > 0 -> "Folder deleted. $left empty items could not be cleared."; else -> "Folder deleted" })
+            val problem = said { library.delete(folder) }
+            app.tell(problem.ifEmpty { "Folder deleted" })
         }
     }
     SheetRow("Keep", Icons.Close) { app.hide() }

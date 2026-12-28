@@ -3,6 +3,10 @@ package applet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,7 +50,25 @@ class FoldersScreen : Screen {
             else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight)) {
                 itemsIndexed(library.folders, { _, it -> it.id }) { at, folder ->
                     val move = { by: Int -> app.scope.launch { said { library.move(folder, by) }.let { if (it.isNotEmpty()) app.tell(it) } }; Unit }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = "Folder options") { app.show { FolderMenu(app, library, folder, true) } }.padding(start = 16.dp, end = 4.dp),
+                    var offset by remember(folder.id) { mutableFloatStateOf(0f) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .zIndex(if (offset != 0f) 1f else 0f).graphicsLayer { translationY = offset }
+                        .background(colors.page)
+                        .pointerInput(folder.id, at) {
+                            detectDragGesturesAfterLongPress(
+                                onDragCancel = { offset = 0f },
+                                onDragEnd = {
+                                    val rows = scroll.layoutInfo.visibleItemsInfo
+                                    val start = rows.firstOrNull { it.key == folder.id }
+                                    if (start != null) {
+                                        val drop = start.offset + start.size / 2 + offset
+                                        val row = rows.minByOrNull { kotlin.math.abs(drop - it.offset - it.size / 2) }
+                                        if (row != null && row.index != at) move(row.index - at)
+                                    }
+                                    offset = 0f
+                                }
+                            ) { change, amount -> change.consume(); offset += amount.y }
+                        }.clickable(onClickLabel = "Folder options") { app.show { FolderMenu(app, library, folder, true) } }.padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Folder, tint(folder.color) ?: colors.strong)
                         Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -66,7 +88,7 @@ class FoldersScreen : Screen {
 fun ColorSheet(app: App, library: Library, folder: Folder) {
     var problem by remember { mutableStateOf("") }
     SheetTitle("Folder color")
-    for ((name, color) in tints) {
+    for ((name, color) in tints.filterKeys { it in setOf("blue", "green", "yellow", "red", "pink", "purple") }) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(folder.color == name, role = Role.RadioButton) {
             app.scope.launch { problem = said { library.edit(folder, color = name) }; if (problem.isEmpty()) app.hide() }
         }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {

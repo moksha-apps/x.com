@@ -112,7 +112,7 @@ fun ToastHost(app: App) {
         if (current != null) {
             last = current
             shown.animateTo(1f, Motion.rise())
-            delay(if (current.action == null) 3_000 else 6_000)
+            delay(if (current.glyph == Icons.Bookmark) 5_000 else if (current.action == null) 3_000 else 6_000)
             app.quiet(current)
         } else {
             shown.animateTo(0f, Motion.fall())

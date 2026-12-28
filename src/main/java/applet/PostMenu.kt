@@ -54,7 +54,10 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }
     row("Embed post", Icons.Link) { app.website(post, "Embed post", "Embed post") }
     Gap()
-    row("Add to folder", Icons.Folder) { app.file(post, from) }
+    row("Folders and private note", Icons.Folder) { app.file(post, from) }
+    row(if (mark.saved) "Remove bookmark on X" else "Bookmark on X", Icons.Bookmark) {
+        live.bookmarks.website(post, !mark.saved, from)
+    }
     row("Open on X", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }
 

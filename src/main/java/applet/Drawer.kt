@@ -27,7 +27,7 @@ private val main = listOf(
     DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.handle) },
     site("Premium", Icons.SealLine) { Place("/i/premium_sign_up") },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
-    DrawerRow("History", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
+    DrawerRow("Saved and likes", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
     DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
     site("Creator Studio", Icons.Rocket) { Place("/i/jf/creators/studio") },
 )
