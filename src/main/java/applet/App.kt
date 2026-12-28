@@ -144,7 +144,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     }
 
     /** What was being written when the applet ended is open again. */
-    private suspend fun resume(live: Live) {
+    suspend fun resume(live: Live) {
         val draft = live.drafts.start() ?: return
         if (visits.top !is ComposerScreen) open(ComposerScreen(draft))
     }

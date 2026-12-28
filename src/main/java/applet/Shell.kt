@@ -34,7 +34,8 @@ fun Shell(app: App, reconnect: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
-            app.saved.view != null -> app.saved.view?.let { Early(app, it) }
+            // X holds the account back, so not even an earlier Home stands in for it.
+            app.saved.view != null && live?.account?.phase != Phase.LOCKED -> app.saved.view?.let { Early(app, it) }
             live == null || live.account.phase == Phase.STARTING -> Opening()
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
             live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
@@ -48,7 +49,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             }
         }
         // A message can quote someone, so it needs somebody who may read it.
-        if (live != null && !app.ended && !live.account.covered && !live.account.resting) ToastHost(app)
+        if (live != null && !app.ended && !live.account.covered && !live.account.resting) key(live.account.self?.id) { ToastHost(app) }
     }
 }
 

@@ -49,7 +49,8 @@ function choices(doc: Document): Choice[] {
   return [...page?.querySelectorAll(`h2, h3, [role="heading"], ${CONTROLS}`) ?? []].flatMap(element => {
     if (!element.matches(CONTROLS)) { head = tidy(element.textContent, 80); return []; }
     const label = name(element);
-    if (!label) return [];
+    // One that does not say whether it is on is left out. Guessing "off" could change it the wrong way.
+    if (!label || !(element instanceof HTMLInputElement) && !["true", "false"].includes(element.getAttribute("aria-checked") ?? "")) return [];
     const input = element instanceof HTMLInputElement ? element : null;
     const radio = input ? input.type === "radio" : element.getAttribute("role") === "radio";
     // It is part of a name that can be no longer than 256.

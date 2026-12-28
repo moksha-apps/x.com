@@ -170,7 +170,10 @@ fun ToastHost(app: App) {
             .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toast.glyph?.let { Icon(it, colors.onToast, size = 19.dp) }
             Label(toast.text, Modifier.weight(1f).padding(vertical = 11.dp), 14.5, colors.onToast, lines = 3)
-            toast.action?.let { action -> Say(action, color = colors.toastAction) { app.quiet(toast); toast.run() } }
+            toast.action?.let { action -> Say(action, color = colors.toastAction) {
+                // One that is on its way out no longer answers.
+                if (app.toast === toast) { app.quiet(toast); toast.run() }
+            } }
         }
     }
 }

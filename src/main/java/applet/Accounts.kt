@@ -127,6 +127,7 @@ private fun App.removeAccount() {
     scope.launch {
         live.library.open()
         if (live.library.shelf != Shelf.READY) return@launch tell("Your saved posts couldn’t be opened, so nothing was removed")
+        if (live.drafts.unread) return@launch tell("Your drafts couldn’t be opened, so nothing was removed")
         if (busy()) return@launch tell("Finish what is being sent or saved first")
         val version = live.library.revision
         val drafts = live.drafts.list.size

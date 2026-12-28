@@ -98,11 +98,13 @@ class UnsentScreen(first: Int = 0) : Screen {
         val place = if (page == 0) Site.unsent else Site.scheduled
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(said == null, late, pager.settledPage) { if (said == null && !late && pager.settledPage == page) { delay(12_000); late = true } }
-        if (said != null && posts.isEmpty() && here.isEmpty() && !said.optBoolean("more")) return Message(
+        val unread = page == 0 && live.drafts.unread
+        if (!unread && said != null && posts.isEmpty() && here.isEmpty() && !said.optBoolean("more")) return Message(
             if (page == 0) "No drafts" else "Nothing scheduled",
             if (page == 0) "Leave a post half-written and it waits here." else "A post you give a time waits here until it goes out.",
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
+            if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
             items(here, { it.token }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {

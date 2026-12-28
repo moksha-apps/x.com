@@ -275,10 +275,14 @@ class Drafts(private val session: Session, private val account: Account, private
     private val records = HashMap<String, Records>()
     private var owner = ""
 
+    /** What is kept here could not be read, which is not the same as nothing being here. [start] can be called again. */
+    var unread by mutableStateOf(false)
+        private set
+
     /** Reads what was left. Gives back the one that was still open. */
     suspend fun start(): Draft? {
         val id = account.self?.id ?: return null
-        if (owner == id) return null
+        if (owner == id && !unread) return null
         owner = id
         val mine = records.getOrPut(id) { Records(session, ownerKey(id)) }
         var stored: List<JSONObject>? = null
@@ -286,6 +290,7 @@ class Drafts(private val session: Session, private val account: Account, private
             stored = try { mine.all() } catch (_: ClientFailure) { delay(wait); null }
             if (stored != null) break
         }
+        unread = stored == null
         if (stored == null) { tell("Couldn’t open the drafts on this phone"); return null }
         val found = stored.mapNotNull { runCatching { Draft.read(it) }.getOrNull() }.filter { one -> list.none { it.token == one.token } }.sortedByDescending { it.changed }
         found.forEach {
@@ -330,7 +335,7 @@ class Drafts(private val session: Session, private val account: Account, private
     suspend fun settle(recorded: Set<String>) = list.filter { it.cut && it.attempt.isNotEmpty() && it.attempt !in recorded }.forEach { ended(it.attempt, Outcome.FAILED) }
 
     /** Another account is signed in. */
-    fun forget() { owner = ""; list.clear() }
+    fun forget() { owner = ""; unread = false; list.clear() }
 
     private fun store(draft: Draft, text: String?): Deferred<Boolean> {
         if (draft.owner.isEmpty()) draft.owner = owner
