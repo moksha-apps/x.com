@@ -38,3 +38,32 @@ test("media restrictions stay with the correct photo", () => {
   ] }).media;
   assert.deepEqual(photos.map(photo => photo.downloadBlocked), [true, undefined, true]);
 });
+
+test("thread membership needs exact identifiers, never a truncated match", () => {
+  const read = (parent, legacy) => post({ ...sample, reply_to_results: { rest_id: parent }, legacy });
+  const linked = read("11", { conversation_id_str: "10" });
+  assert.equal(linked.parent, "11");
+  assert.equal(linked.thread, "10");
+  assert.equal(read(undefined, { in_reply_to_status_id_str: "11" }).parent, "11");
+  assert.equal(read("11", { in_reply_to_status_id_str: "10" }).threadExcluded, true);
+  assert.equal(read("11", { is_quote_status: true }).threadExcluded, true);
+  for (const id of ["11x", "1".repeat(21), 11, "-11", "0"]) {
+    assert.equal(read(id, {}).threadExcluded, true);
+    assert.equal(read("11", { conversation_id_str: id }).threadExcluded, true);
+  }
+});
+
+test("a promoted or recommended reply is excluded even with the same author and parent", async () => {
+  globalThis.MutationObserver = class {};
+  await import("../../page/areas/index.ts");
+  delete globalThis.MutationObserver;
+  const { timeline } = await import("../../page/timeline.ts");
+  const row = (entry_id, extra) => timeline({ instructions: [{ __typename: "TimelineAddEntries", entries: [
+    { entry_id, content: { itemContent: { __typename: "TimelineTweet", ...extra,
+      tweet_results: { result: { ...sample, reply_to_results: { rest_id: "11" } } } } } },
+  ] }] }, "11").rows[0].post;
+  assert.equal(row("tweet-12", {}).parent, "11");
+  assert.equal(row("tweet-12", { promotedMetadata: {} }).ad, true);
+  assert.equal(row("recommended-tweet-12", {}).threadExcluded, true);
+  assert.equal(row("tweet-12", { social_context: { context_type: "Recommendation" } }).threadExcluded, true);
+});

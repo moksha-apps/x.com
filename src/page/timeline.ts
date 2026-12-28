@@ -68,7 +68,8 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
   const result = content.tweet_results?.result;
   const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus });
   if (!value) return { key, kind: "gone", group };
-  if (content.promotedMetadata) value.ad = true;
+  if (content.promotedMetadata || content.promoted_metadata) value.ad = true;
+  if (focus && (content.social_context || /recommend|suggest|promoted|related|who-to-follow/i.test(key + " " + group))) value.threadExcluded = true;
   const context = content.social_context;
   if (typeof context?.text === "string" && !value.repostedBy) {
     value.context = context.text.slice(0, 120);

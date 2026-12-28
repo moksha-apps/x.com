@@ -30,21 +30,30 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** The one to offer first, and the one of a single post. Nothing is offered while it is still being done. */
     val left get() = unfinished.values.filter { it.post.id !in running }.let { all -> all.firstOrNull { it.onX } ?: all.firstOrNull() }
     fun left(id: String) = unfinished[id].takeIf { id !in running }
-    val busy get() = running.isNotEmpty()
-    fun busy(id: String) = id in running
+    internal var threads by mutableStateOf<ThreadSaves?>(null)
+        private set
+    val busy get() = running.isNotEmpty() || threads?.idle != true
+    fun busy(id: String) = id in running || threads?.running(id) == true
     private val lock = Mutex()
     val preferences = SavePreferences(app)
 
     fun start() {
-        preferences.open(account.self?.id ?: return)
+        val owner = account.self?.id ?: return
+        preferences.open(owner)
+        val copies = ThreadSaves(session, account, owner, library) {
+            lock.withLock {
+                val stored = session.get(COLLECTION, ownerKey(owner), Json)?.value ?: return@withLock
+                for (id in stored.keys()) unfinished.getOrPut(id) { choice(stored.getJSONObject(id)) }
+            }
+        }
+        threads = copies
         scope.launch {
             library.open()
-            val stored = load() ?: JSONObject()
             if (library.shelf == Shelf.READY) launch index@{
                 if (library.count > 0 && said { library.index() }.isNotEmpty()) return@index
                 app.live?.let { checkForBookmarks(app, it) }
             }
-            for (id in stored.keys()) unfinished.getOrPut(id) { choice(stored.getJSONObject(id)) }
+            copies.restore()
             val left = left ?: return@launch
             val from = Site.post(left.post.author.handle, left.post.id)
             if (left.local) interrupted(left, from)
@@ -55,6 +64,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     }
 
     fun clear() {
+        threads = null
         preferences.close()
         unfinished.clear()
         running = emptySet()
@@ -165,7 +175,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     private fun run(choice: Choice, step: suspend () -> Unit) = run(choice.post.id, step)
 
     private fun run(id: String, step: suspend () -> Unit) {
-        if (id in running) return
+        if (busy(id)) return
         running = running + id
         scope.launch {
             try { step() } catch (_: LibraryError) { app.tell("Couldn’t open your folders") } catch (_: ClientFailure) { app.tell("Couldn’t open your folders") }
@@ -173,8 +183,6 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             finally { if (isActive) running = running - id }
         }
     }
-
-    private suspend fun load() = account.self?.let { try { session.get(COLLECTION, ownerKey(it.id), Json)?.value } catch (_: ClientFailure) { null } }
 
     private suspend fun store(choice: Choice, gone: Boolean = false): Unit = lock.withLock {
         val id = choice.post.id

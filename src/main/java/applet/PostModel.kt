@@ -99,7 +99,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String,
            /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long,
-           val edited: Boolean = false, val editableUntil: Long = 0L) {
+           val edited: Boolean = false, val editableUntil: Long = 0L,
+           val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false) {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -229,7 +230,8 @@ object Read {
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
             quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"),
-            edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"))
+            edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
+            parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"))
     }
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),

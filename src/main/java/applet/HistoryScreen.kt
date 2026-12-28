@@ -105,7 +105,10 @@ class HistoryScreen(onX: Boolean = false, onLikes: Boolean = false) : Screen {
         if (library.restoring) Label("Restored ${library.restored} posts…", Modifier.padding(16.dp))
         Trouble(live)
         if (library.shelf == Shelf.FAILED || library.shelf == Shelf.FOREIGN) return@Column
-        if (chip == ALL) Unfinished(app, live)
+        if (chip == ALL) {
+            Unfinished(app, live)
+            ThreadReminder(app, live)
+        }
         val list = remember(chip, settled, order, library.shelf) {
             val key = if (chip == NOTES) "" else chip
             if (settled.isEmpty() && order == SavedOrder.NEWEST) shelves.getOrPut(chip) { Shelved(library, key, chip == NOTES, "") }

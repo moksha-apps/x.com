@@ -73,6 +73,7 @@ export interface Post {
   replyTo?: string;
   parent?: string;
   thread?: string;
+  threadExcluded?: boolean;
   repostedBy?: string;
   context?: string;
   /** What the context is about: "pin", or the number of the community the post is in. */
@@ -308,6 +309,8 @@ function unified(text: string): ReturnType<typeof attachment> {
   return { ...(film.length ? { media: film } : {}), ...(url && (title || site || image) ? { card: { title, site, url, image, large: !!image, ratio: ratio(shown?.original_info) } } : {}) };
 }
 
+const validId = (id: unknown): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
+
 /** `full` keeps the whole of a long post, for its own page. */
 export function post(result: any, options: { full?: boolean; nested?: boolean } = {}): Post | null {
   const outer = unwrap(result);
@@ -365,12 +368,16 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (attached.length || value.quote || quotedId || long) value.text = value.text.replace(/\s*https:\/\/t\.co\/\w+$/, "");
   if (cut || (long && !options.full)) value.more = true;
   if (inner) value.repostedBy = author(outer.core?.user_results?.result)?.name ?? "";
-  const parent = string(tweet.reply_to_results?.rest_id, 20);
-  if (parent) value.parent = parent;
+  const parent = tweet.reply_to_results?.rest_id ?? tweet.legacy?.in_reply_to_status_id_str;
+  const legacyParent = tweet.legacy?.in_reply_to_status_id_str;
+  const conversation = tweet.legacy?.conversation_id_str;
+  if (validId(parent)) value.parent = parent;
+  if (validId(conversation)) value.thread = conversation;
+  if ((parent != null && !validId(parent)) || (legacyParent != null && legacyParent !== parent) ||
+      (conversation != null && !validId(conversation)) || tweet.legacy?.is_quote_status === true ||
+      tweet.legacy?.quoted_status_id_str || outer.legacy?.retweeted_status_results) value.threadExcluded = true;
   const replyTo = string(tweet.reply_to_user_results?.result?.core?.screen_name, 20);
   if (replyTo) value.replyTo = replyTo;
-  const conversation = string(tweet.legacy?.conversation_id_str, 20);
-  if (conversation) value.thread = conversation;
   if (tweet.legacy?.possibly_sensitive === true) value.sensitive = true;
   if (tweet.content_disclosure?.ai_generated_disclosure?.has_ai_generated_media === true) value.ai = true;
   const added = options.nested ? undefined : note(tweet);

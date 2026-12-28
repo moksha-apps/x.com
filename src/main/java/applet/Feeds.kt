@@ -92,6 +92,8 @@ class Feeds(private val session: Session, private val account: Account) {
     /** A post read since the applet started, whichever list it came from. */
     fun post(id: String): Post? = posts[id]
 
+    internal fun unavailable(id: String) = marks[id]?.let { it.hidden || it.deleted } == true
+
     /** What every button for this person shows. */
     fun bond(author: Author): Bond = bonds.getOrPut(author.id) { Bond().apply { guess(author) } }
 

@@ -133,6 +133,34 @@ class Library(private val session: Session, private val account: Account) {
             return@withLock
         }
         if (now?.revision != seen) throw LibraryError("REVISION_CONFLICT")
+        write(snapshot, folders, note, seen, savedAt)
+    }
+
+    /** A thread can only create a new copy or add membership to the latest existing one. */
+    internal suspend fun collect(snapshot: JSONObject, folder: String, guard: () -> Unit): CopyResult = gate.withLock {
+        guard()
+        val id = snapshot.getString("id")
+        val held = item(id)
+        guard()
+        val result = copyResult(held?.folders, folder)
+        when (result) {
+            CopyResult.NEW -> write(snapshot, listOf(folder).filter(String::isNotEmpty), "", null, null)
+            CopyResult.FILED -> {
+                val item = requireNotNull(held)
+                val folders = item.folders + folder
+                val body = JSONObject().put("folderIds", JSONArray(folders)).put("revision", item.revision)
+                val updated = saved(request("PUT", "/bookmarks/$id/folders", body)!!)
+                if (updated.folders.toSet() != folders.toSet() || updated.note != item.note) throw LibraryError("REVISION_CONFLICT")
+                savedIds[id] = true
+                changed()
+            }
+            CopyResult.EXISTING -> savedIds[id] = true
+        }
+        result
+    }
+
+    private suspend fun write(snapshot: JSONObject, folders: List<String>, note: String, seen: Long?, savedAt: Long?) {
+        val id = snapshot.getString("id")
         // The service note field is limited to 280 code points. Store longer notes in
         // the private snapshot and index them in the same revision-checked write.
         val copy = JSONObject(snapshot.toString())

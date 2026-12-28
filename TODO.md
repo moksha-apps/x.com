@@ -154,6 +154,9 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 - [ ] ⚠️ Save without contacting X, restart and confirm the filled icon and local copy. Check the separate Bookmark on X action on a controlled post.
 - [ ] Verify default folder, folder prompts and the optional Bookmark on X shortcut under Save preferences. Switch accounts to check isolation.
+- [x] ✅ Check thread links with synthetic posts. Keep direct author replies in order and exclude ads, quotes, recommendations, private posts, gaps and ambiguous branches.
+- [x] ✅ Check duplicate handling, proof loss and interrupted progress with synthetic storage operations. Identify when an existing copy needs only a folder change.
+- [ ] ⚠️ In Post options, choose Save posts from this thread. Review a loaded subset, choose or create a folder, stop and reopen Saved. Confirm recovery after restart, account isolation, existing notes and that X bookmarks stay unchanged.
 - [ ] Make a category while saving.
 - [ ] ⚠️ Verify Saved, On X and Likes separately. Check uncategorized posts, notes and sorting across multiple pages.
 - [ ] Make a category in the library.
@@ -175,6 +178,8 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [x] ✅ Open Moksha Settings while signed out. Check that WebView is selected and GeckoView explains the missing companion.
 - [ ] Check Back, recovery after a connection failure and browser switching with a compatible companion already installed.
 - [x] ✅ Confirm the signed-out screen starts with Moksha theme and offers Classic Light and Classic Dark.
+- [x] ✅ Check the default Dev package for the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses.
+- [ ] Check that the signed-out Waves cover clears the heading at narrow widths and large text sizes. Verify the pinned sign-in action, theme controls and floating action in each theme.
 - [ ] Select Classic Light and Classic Dark and verify the choice after restart.
 
 - [ ] Find and change a setting.
@@ -224,7 +229,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Handle vanished content, failed links, Grok limits and partial imports.
 - [ ] Verify editing eligibility and duration, analytics, calls, Spaces, account restrictions and consequential actions.
 - [ ] Reconcile length warnings, engagement counts, alert summaries, blocks, group membership and active filter totals.
-- [ ] Define chat-start and group-add destinations, backup restoration, post-label return, link settings naming, sign-out versus removal retention and whole-thread saving.
+- [ ] Define chat-start and group-add destinations, backup restoration, post-label return, link settings naming, and sign-out versus removal retention.
 - [ ] Check entry points for edit history, reply moderation, snoozing, phone alerts, long-press menus, affiliates, privacy, removal and conflicting edits.
 - [ ] Test repost reversal after confirmation, refused writes and repeated taps. Confirm profile pin changes still require confirmation.
 

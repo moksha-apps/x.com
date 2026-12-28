@@ -63,6 +63,9 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     row("Request Community Note", Icons.Note) { app.reveal(Place("/i/communitynotes/noterequest/${post.id}"), "Community Note") }
     row("Embed post", Icons.Link) { app.website(post, "Embed post", "Embed post") }
     Gap()
+    if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) {
+        row("Save posts from this thread", Icons.Bookmark) { app.reviewThread(live, from, post) }
+    }
     row("Folders and private note", Icons.Folder) { app.file(post, from) }
     row(if (mark.saved) "Remove bookmark on X" else "Bookmark on X", Icons.Bookmark) {
         live.bookmarks.website(post, !mark.saved, from)
