@@ -148,7 +148,7 @@ fun AltPanel(shot: Upload, close: () -> Unit) {
     PanelBar("Description", close, "Done") { shot.alt = words.trim(); close() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         val shape = RoundedCornerShape(12.dp)
-        if (shot.picture != null) Image(shot.picture, null, Modifier.heightIn(max = 220.dp).clip(shape))
+        if (shot.picture != null) Image(photoPreview(shot), null, Modifier.heightIn(max = 220.dp).clip(shape))
         else Picture(shot.url, 700, Modifier.height(180.dp).aspectRatio(shot.ratio.coerceIn(.5f, 1.8f)), shape)
         Field(words, "Describe this for people who can’t see it", Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus), lines = 12) { words = it.points(1_000) }
         Label("${words.codePointCount(0, words.length)}/1,000", size = 13, color = colors.quiet)

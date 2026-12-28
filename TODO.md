@@ -73,7 +73,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Add photos or video.
 - [ ] Add a GIF.
 - [ ] ⚠️ Check five-minute and seven-day poll requests against X. Verify the confirmed quarter-hour ending, expired confirmation and emoji choice lengths.
-- [ ] ⚠️ Verify text post reordering and draft recovery. Preserve attachment positions before enabling reordering with media.
+- [ ] ⚠️ Reorder picked files and their posts before Attach. Check expiry, dismissal and partial transfers. Uploaded files and GIFs keep their positions on X.
 - [ ] Quote a post.
 - [ ] Reply on a full page.
 - [ ] Add a place, a label or Grok's help.
@@ -191,7 +191,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Roll back rejected changes with an explanation.
 - [ ] Offer Undo for reversible switches, reposts, feed preferences, pins, mutes and saved-item changes.
 - [ ] Keep photo position and post actions available in the viewer.
-- [ ] Support crop and exposure. Verify people tags and image descriptions up to 1,000 characters in composition.
+- [ ] ⚠️ Check crop, position and exposure against an edited still upload. Verify Reset uses the original, preview limits, tags and 1,000-character descriptions.
 - [ ] Check optional image description reminders across accounts and restarts. Verify Describe, dismissal and posting without descriptions on controlled drafts.
 - [ ] Start polls with two choices, allow more, and validate 25 characters per choice and a duration between five minutes and seven days.
 - [ ] Confirm five seconds of save feedback and open the folder picker before it closes.

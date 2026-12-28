@@ -35,6 +35,8 @@ class Upload(kind: String, val picture: ImageBitmap?, val url: String, val ratio
     var tile by mutableStateOf("")
     val placed get() = tile.isNotEmpty()
     var alt by mutableStateOf("")
+    internal var pending by mutableStateOf<computer.nirvana.moksha.runtime.FileGrant?>(null)
+    internal var edit by mutableStateOf(Adjustment())
 }
 
 /** One post of a thread. */
@@ -43,6 +45,12 @@ class Piece(text: String = "") {
     var field by mutableStateOf(TextFieldValue(text, TextRange(text.length)))
     val shots = mutableStateListOf<Upload>()
     val tagged = mutableStateListOf<Author>()
+    internal fun shift(shot: Upload, by: Int) {
+        val from = shots.indexOf(shot)
+        val to = from + by
+        if (from < 0 || shot.pending == null || shots.getOrNull(to)?.pending == null) return
+        shots.add(to, shots.removeAt(from))
+    }
     val text get() = field.text
     val empty get() = text.isBlank() && shots.isEmpty()
 }
@@ -87,6 +95,18 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var cut = false
     /** It could not be stored the last time, which is said once. */
     var failing = false
+
+    internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
+
+    internal fun move(part: Piece, by: Int) {
+        val from = parts.indexOf(part)
+        val to = from + by
+        if (from < 0 || to !in parts.indices || parts.slice(minOf(from, to)..maxOf(from, to)).any { piece ->
+            piece.shots.any { it.pending == null }
+        }) return
+        parts.add(to, parts.removeAt(from))
+        active = to
+    }
 
     fun undescribed() = parts.firstNotNullOfOrNull { part ->
         part.shots.firstOrNull { it.kind != "video" && it.alt.isBlank() }

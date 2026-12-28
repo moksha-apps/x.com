@@ -46,8 +46,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Where a post is written. The words live here and reach X's composer only when they are sent. A picture goes there at
- * once, because it is lent only to the page that is open while it is chosen.
+ * Keep picked files local until Attach. X holds uploaded media by its thread position.
+ * A draft keeps the words, never the temporary grants.
  */
 @Stable
 class ComposerScreen(val draft: Draft) : Screen {
@@ -64,8 +64,10 @@ class ComposerScreen(val draft: Draft) : Screen {
     private var open by mutableStateOf(false)
     private var done = false
     private var typing = true
+    private var attaching by mutableStateOf(false)
 
     override fun back(): Boolean {
+        if (attaching) return true
         if (panel.isNotEmpty()) { panel = ""; return true }
         if (done || draft.empty) return false
         asking = true
@@ -73,7 +75,25 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     /** An empty one leaves nothing behind. */
-    override fun close(live: Live) { if (!done && draft.empty) live.discard(draft) }
+    override fun close(live: Live) {
+        for (part in draft.parts) releasePending(live, part)
+        if (!done && draft.empty) live.discard(draft)
+    }
+
+    private fun releasePending(live: Live, part: Piece) {
+        for (upload in part.shots.filter { it.pending != null }) {
+            part.shots.remove(upload)
+            release(live, upload)
+        }
+    }
+
+    private fun release(live: Live, upload: Upload) {
+        val file = upload.pending ?: return
+        upload.pending = null
+        live.account.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) { runCatching { live.session.release(file) } }
+        }
+    }
 
     @Composable
     override fun Draw(app: App, live: Live) {
@@ -93,6 +113,7 @@ class ComposerScreen(val draft: Draft) : Screen {
                 "gifs" -> GifPanel(app, live, this@ComposerScreen)
                 "people" -> TagPanel(app, live, this@ComposerScreen)
                 "time" -> TimePanel(draft.at, draft.scheduled.isEmpty(), { panel = "" }) { at -> draft.at = at; panel = "" }
+                "edit" -> shot?.let { PhotoEditor(it) { panel = "" } }
                 "alt" -> shot?.let { AltPanel(it) { panel = "" } }
                 else -> Page(app, live)
             }
@@ -106,14 +127,14 @@ class ComposerScreen(val draft: Draft) : Screen {
         snapshotFlow { info.value to draft.parts.sumOf { part -> part.shots.count { it.placed } } }.collect { (now) ->
             val here = now?.optBoolean("open") == true && now.optString("at") == place.path
             if (!here) return@collect
-            val media = now!!.media()
+            val media = now.media()
             if (!open) {
                 val shots = draft.parts.map { part -> part.shots.filter { it.placed }.map { it.tile } }
                 // X keeps what was not sent. Pictures of another draft must not go out with this one.
                 val other = media.map { post -> post.map { it.id } }.dropLastWhile { it.isEmpty() } != shots.dropLastWhile { it.isEmpty() }
                 val leftover = other || draft.at == 0L && now.optBoolean("scheduled")
                 if (leftover && draft.unsent.isEmpty() && draft.scheduled.isEmpty()) {
-                    if (shots.any { it.isNotEmpty() }) { draft.parts.forEach { it.shots.clear(); it.tagged.clear() }; app.tell("X let go of your pictures. Choose them again.") }
+                    if (shots.any { it.isNotEmpty() }) { draft.parts.forEach { releasePending(live, it); it.shots.clear(); it.tagged.clear() }; app.tell("X let go of your pictures. Choose them again.") }
                     live.web.again(place)
                     if (live.feeds.info("composer").value?.media()?.any { it.isNotEmpty() } == true) return@collect
                 }
@@ -131,6 +152,10 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     private fun leaving(app: App, live: Live) {
+        if (draft.pending) return app.ask("Leave picked files?", "Unattached files and photo edits will be lost. You can still save your words.", "Remove files") {
+            draft.parts.forEach { releasePending(live, it) }
+            if (draft.empty) app.back() else leaving(app, live)
+        }
         val said = if (draft.scheduled.isEmpty()) "You can save this to send later from your drafts." else "The scheduled post stays as it was."
         if (draft.scheduled.isNotEmpty()) return app.ask("Discard changes?", said, "Discard") { drop(app, live) }
         app.ask("Save post?", said, "Save", "Delete", { drop(app, live) }) { done = true; app.back(); app.shelve(draft) }
@@ -182,10 +207,13 @@ class ComposerScreen(val draft: Draft) : Screen {
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Close, "Close") { app.back() }
             Spacer(Modifier.weight(1f))
-            if (draft.empty && draft.replyTo == null && draft.quote == null) Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { app.back(); app.unsent() }.padding(horizontal = 14.dp), Alignment.Center) {
+            if (!attaching && draft.empty && draft.replyTo == null && draft.quote == null) Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { app.back(); app.unsent() }.padding(horizontal = 14.dp), Alignment.Center) {
                 Label("Drafts", size = 15, color = colors.accent, weight = FontWeight.Bold)
             }
-            Pill(if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post", fill = colors.action, ink = colors.onAction, enabled = draft.ready, height = 36.dp) { focus.clearFocus(); send(app) }
+            if (draft.pending || attaching) Pill(if (attaching) "Preparing…" else "Attach to X", enabled = !attaching) {
+                focus.clearFocus()
+                attachPicked(app, live)
+            } else Pill(if (draft.at > 0) "Schedule" else if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post", fill = colors.action, ink = colors.onAction, enabled = draft.ready, height = 36.dp) { focus.clearFocus(); send(app) }
         }
         Label("Posting as @" + self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), 14, colors.quiet)
         val word = draft.part.word()
@@ -283,31 +311,23 @@ class ComposerScreen(val draft: Draft) : Screen {
                         inner()
                     }
                 }
-                if (draft.thread && draft.parts.none { it.shots.isNotEmpty() }) {
+                if (draft.thread && !attaching && part.shots.all { it.pending != null }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label("Post ${index + 1} of ${draft.parts.size}", Modifier.weight(1f), 14, colors.quiet)
-                        if (index > 0) Pill("Move up", quiet = true) { move(part, -1) }
-                        if (!last) Pill("Move down", quiet = true) { move(part, 1) }
+                        if (index > 0 && draft.parts[index - 1].shots.all { it.pending != null }) Pill("Move up", quiet = true) { draft.move(part, -1) }
+                        if (!last && draft.parts[index + 1].shots.all { it.pending != null }) Pill("Move down", quiet = true) { draft.move(part, 1) }
                     }
                 }
                 Shots(app, live, index, part)
                 if (poll != null) PollBox(app, poll) { draft.poll = null }
             }
-            if (index > 0) Tap(Icons.Close, "Remove post ${index + 1}", tint = colors.quiet, size = 18.dp) { removePart(live, index) }
+            if (index > 0 && !attaching) Tap(Icons.Close, "Remove post ${index + 1}", tint = colors.quiet, size = 18.dp) { removePart(live, index) }
         }
     }
 
-    // X attaches media by position. Only a text thread can move without re-uploading.
-    private fun move(part: Piece, by: Int) {
-        val from = draft.parts.indexOf(part)
-        val to = from + by
-        if (from < 0 || to !in draft.parts.indices || draft.parts.any { it.shots.isNotEmpty() }) return
-        draft.parts.add(to, draft.parts.removeAt(from))
-        draft.active = to
-    }
-
     private fun removePart(live: Live, index: Int) {
-        val held = draft.parts.any { it.shots.isNotEmpty() }
+        releasePending(live, draft.parts[index])
+        val held = draft.parts.any { piece -> piece.shots.any { it.placed } }
         draft.parts.removeAt(index)
         draft.active = (index - 1).coerceAtLeast(0)
         // X has the pictures by the place of their post, so its composer loses that post too.
@@ -319,37 +339,58 @@ class ComposerScreen(val draft: Draft) : Screen {
         if (part.shots.isEmpty()) return
         val focus = LocalFocusManager.current
         val single = part.shots.size == 1
+        if (part.shots.any { it.pending != null }) Label("Review the order, then attach within five minutes. Attach before tagging people.", size = 14, color = colors.quiet)
         Row(Modifier.padding(top = 4.dp).then(if (single) Modifier else Modifier.horizontalScroll(rememberScrollState())), Arrangement.spacedBy(8.dp)) {
             part.shots.forEach { shot -> key(shot) {
                 val shape = RoundedCornerShape(12.dp)
                 val size = if (single) Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(shot.ratio.coerceIn(.6f, 2.6f)) else Modifier.size(200.dp * shot.ratio.coerceIn(.6f, 1.4f), 200.dp)
                 val name = when (shot.kind) { "gif" -> "GIF"; "video" -> "Video"; else -> "Photo" }
-                Box(size.clip(shape).background(colors.field)) {
-                    if (shot.picture != null) Image(shot.picture, shot.alt.ifEmpty { name }, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else if (shot.url.isNotEmpty()) Picture(shot.url, 700, Modifier.fillMaxSize(), label = shot.alt.ifEmpty { name })
-                    else if (shot.state != "busy") Icon(if (shot.kind == "video") Icons.Play else Icons.Photo, colors.quiet, Modifier.align(Alignment.Center), 40.dp, name)
-                    if (shot.kind == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
-                    Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { removeShot(app, live, index, part, shot) }, Alignment.Center) {
-                        Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove $name")
+                Column(Modifier.then(if (single) Modifier.fillMaxWidth() else Modifier)) {
+                    Box(size.clip(shape).background(colors.field)) {
+                        if (shot.picture != null) Image(photoPreview(shot), shot.alt.ifEmpty { name }, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else if (shot.url.isNotEmpty()) Picture(shot.url, 700, Modifier.fillMaxSize(), label = shot.alt.ifEmpty { name })
+                        else if (shot.state != "busy") Icon(if (shot.kind == "video") Icons.Play else Icons.Photo, colors.quiet, Modifier.align(Alignment.Center), 40.dp, name)
+                        if (shot.kind == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
+                        Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { removeShot(app, live, index, part, shot) }, Alignment.Center) {
+                            Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove $name")
+                        }
+                        if (!attaching && shot.kind != "video") Box(Modifier.align(Alignment.BottomEnd).heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Describe this picture") { focus.clearFocus(); this@ComposerScreen.shot = shot; panel = "alt" }.padding(8.dp), Alignment.Center) {
+                            Label(if (shot.alt.isEmpty()) "+ALT" else "ALT ✓", Modifier.background(Color.Black.copy(.7f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), 13, Color.White, FontWeight.Bold)
+                        }
+                        if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
+                        if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {
+                            Label("X couldn’t take this", size = 15, color = Color.White, weight = FontWeight.Bold)
+                            Pill("Try again", fill = Color.White, ink = Color.Black) { live.account.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("tile", shot.tile)) } } }
+                        }
                     }
-                    if (shot.kind != "video") Box(Modifier.align(Alignment.BottomEnd).heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Describe this picture") { focus.clearFocus(); this@ComposerScreen.shot = shot; panel = "alt" }.padding(8.dp), Alignment.Center) {
-                        Label(if (shot.alt.isEmpty()) "+ALT" else "ALT ✓", Modifier.background(Color.Black.copy(.7f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp), 13, Color.White, FontWeight.Bold)
-                    }
-                    if (shot.state == "busy") Box(Modifier.matchParentSize().background(Color.Black.copy(.35f)), Alignment.Center) { Ring() }
-                    if (shot.state == "failed") Column(Modifier.matchParentSize().background(Color.Black.copy(.6f)), Arrangement.Center, Alignment.CenterHorizontally) {
-                        Label("X couldn’t take this", size = 15, color = Color.White, weight = FontWeight.Bold)
-                        Pill("Try again", fill = Color.White, ink = Color.Black) { live.account.scope.launch { live.web.at(place) { live.actions.compose("retry", JSONObject().put("tile", shot.tile)) } } }
+                    if (!attaching && shot.pending != null) {
+                        val at = part.shots.indexOf(shot)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (part.shots.getOrNull(at - 1)?.pending != null) Tap(Icons.Left, "Move earlier") { part.shift(shot, -1) }
+                            if (shot.picture != null) Pill(if (shot.edit == Adjustment()) "Edit" else "Edited", quiet = true) {
+                                focus.clearFocus()
+                                this@ComposerScreen.shot = shot
+                                panel = "edit"
+                            }
+                            if (part.shots.getOrNull(at + 1)?.pending != null) Tap(Icons.Right, "Move later") { part.shift(shot, 1) }
+                        }
                     }
                 }
             } }
         }
-        if (part.shots.any { it.kind != "gif" }) Row(Modifier.clickable(role = Role.Button) { focus.clearFocus(); panel = "people" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!attaching && part.shots.all { it.placed } && part.shots.any { it.kind != "gif" }) Row(Modifier.clickable(role = Role.Button) { focus.clearFocus(); panel = "people" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Person, colors.accent, size = 18.dp)
             Label(if (part.tagged.isEmpty()) "Tag people" else part.tagged.joinToString { "@${it.handle}" }, Modifier.padding(start = 6.dp), 14, colors.accent, lines = 1)
         }
     }
 
     private fun removeShot(app: App, live: Live, index: Int, part: Piece, shot: Upload) {
+        if (attaching) return
+        if (shot.pending != null) {
+            part.shots.remove(shot)
+            release(live, shot)
+            return
+        }
         if (!shot.placed) return
         app.scope.launch {
             if (shot !in part.shots) return@launch
@@ -362,21 +403,63 @@ class ComposerScreen(val draft: Draft) : Screen {
 
     /** The website's composer must be open first, because a picked file is lent only to the page that is open then. */
     fun pick(app: App, live: Live) {
+        if (attaching) return
+        val owner = live.account.self?.id ?: return
         val part = draft.part
+        attaching = true
         app.scope.launch {
-            if (!ready(app, live)) return@launch
-            val files = try { live.session.pickFiles(TYPES, multiple = true) } catch (failure: FileFailure) { if (failure.code != FailureCode.cancelled) app.tell("Couldn’t open your photos"); return@launch }
-            val room = SHOTS_MAX - part.shots.size
-            if (files.size > room) app.tell("A post can have $SHOTS_MAX photos or videos")
-            files.drop(room.coerceAtLeast(0)).forEach { runCatching { live.session.release(it) } }
-            val chosen = files.take(room.coerceAtLeast(0)).map { file ->
-                val picture = try { live.session.preview(file, 1024, 1024).asImageBitmap() } catch (_: ClientFailure) { null } catch (_: FileFailure) { null }
-                file to Upload(if (picture == null) "video" else "photo", picture, "", picture?.let { it.width.toFloat() / it.height } ?: 1.6f)
-            }
-            part.shots += chosen.map { it.second }
-            for ((file, shot) in chosen) {
-                place(app, live, part, shot, "attach", JSONObject().put("files", JSONArray(listOf(file.handle))))
-                runCatching { live.session.release(file) }
+            try {
+                if (!ready(app, live)) return@launch
+                val files = live.session.pickFiles(TYPES, multiple = true)
+                val unused = files.toMutableList()
+                try {
+                    if (!live.account.prove() || !live.account.shown || live.account.self?.id != owner ||
+                        app.visits.top !== this@ComposerScreen || part !in draft.parts) return@launch
+                    val room = (SHOTS_MAX - part.shots.size).coerceAtLeast(0)
+                    if (files.size > room) app.tell("A post can have $SHOTS_MAX photos or videos")
+                    for (file in files.take(room)) {
+                        val picture = try { live.session.preview(file, 1024, 1024).asImageBitmap() }
+                            catch (_: ClientFailure) { null } catch (_: FileFailure) { null }
+                        if (!live.account.shown || live.account.self?.id != owner || app.visits.top !== this@ComposerScreen) break
+                        part.shots += Upload(if (picture == null) "video" else "photo", picture, "", picture?.let { it.width.toFloat() / it.height } ?: 1.6f)
+                            .apply { pending = file; state = "picked" }
+                        unused.remove(file)
+                    }
+                } finally { withContext(NonCancellable) { unused.forEach { runCatching { live.session.release(it) } } } }
+            } catch (failure: FileFailure) {
+                if (failure.code != FailureCode.cancelled) app.tell("Couldn’t open your photos")
+            } catch (_: ClientFailure) { app.tell("Couldn’t open your photos") }
+            finally { attaching = false }
+        }
+    }
+
+    private fun attachPicked(app: App, live: Live) {
+        if (attaching) return
+        val owner = live.account.self?.id ?: return
+        attaching = true
+        app.scope.launch {
+            try {
+                for (part in draft.parts.toList()) for (upload in part.shots.toList()) {
+                    val grant = upload.pending ?: continue
+                    if (!live.account.prove() || !live.account.shown || live.account.self?.id != owner ||
+                        app.visits.top !== this@ComposerScreen || upload !in part.shots || part !in draft.parts) return@launch
+                    if (android.os.SystemClock.elapsedRealtime() >= grant.expiresMs) {
+                        app.tell("The file expired. Remove it and choose it again.")
+                        return@launch
+                    }
+                    upload.state = "busy"
+                    live.withPhoto(app, upload) { file ->
+                        place(app, live, part, upload, "attach", JSONObject().put("files", JSONArray(listOf(file.handle))))
+                    }
+                    release(live, upload)
+                    if (!upload.placed) return@launch
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                app.tell("Attachment interrupted. Check the draft on X before continuing.")
+            } finally {
+                for (part in draft.parts) for (upload in part.shots) if (upload.pending != null) upload.state = "picked"
+                attaching = false
             }
         }
     }
@@ -387,6 +470,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             // X needs the post of a thread before it can hold a picture for it.
             if (draft.thread && !live.arrange(draft)) return@at ""
             val index = draft.parts.indexOf(part)
+            if (index < 0 || shot !in part.shots || app.visits.top !== this@ComposerScreen) return@at ""
             val known = draft.parts.flatMap { it.shots }.map { it.tile }
             if (!live.actions.compose(how, args.put("index", index))) return@at ""
             val info = live.feeds.info("composer")
@@ -412,18 +496,18 @@ class ComposerScreen(val draft: Draft) : Screen {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val gif = part.shots.any { it.kind == "gif" }
             val polling = draft.poll != null
-            Tool(Icons.Photo, "Photos and videos", !polling && !gif && part.shots.size < SHOTS_MAX) { focus.clearFocus(); pick(app, live) }
-            Tool(Icons.Gif, "GIF", !polling && part.shots.isEmpty()) { focus.clearFocus(); app.scope.launch { if (ready(app, live)) panel = "gifs" } }
+            Tool(Icons.Photo, "Photos and videos", !attaching && !polling && !gif && part.shots.size < SHOTS_MAX) { focus.clearFocus(); pick(app, live) }
+            Tool(Icons.Gif, "GIF", !attaching && !polling && part.shots.isEmpty()) { focus.clearFocus(); app.scope.launch { if (ready(app, live)) panel = "gifs" } }
             if (draft.replyTo == null && draft.quote == null) {
-                Tool(Icons.Poll, "Poll", !polling && draft.at == 0L && !draft.thread && part.shots.isEmpty()) { draft.poll = Poll() }
-                Tool(Icons.Clock, "Schedule", !polling && !draft.thread) { focus.clearFocus(); panel = "time" }
+                Tool(Icons.Poll, "Poll", !attaching && !polling && draft.at == 0L && !draft.thread && part.shots.isEmpty()) { draft.poll = Poll() }
+                Tool(Icons.Clock, "Schedule", !attaching && !polling && !draft.thread) { focus.clearFocus(); panel = "time" }
             }
             Spacer(Modifier.weight(1f))
             Counter(part.text)
             if (draft.quote == null && draft.scheduled.isEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 // Always at the end, so that X's pictures keep their posts.
-                val more = !part.empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
+                val more = !attaching && !part.empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(more, role = Role.Button) { draft.parts += Piece(); draft.active = draft.parts.lastIndex }, Alignment.Center) {
                     Icon(Icons.Plus, colors.onAction, Modifier.alpha(if (more) 1f else .5f).background(colors.accent, CircleShape).padding(5.dp), 16.dp, "Add a post")
                 }
