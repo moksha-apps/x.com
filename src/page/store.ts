@@ -13,6 +13,7 @@ interface List {
   top: bigint;
   bottom: bigint;
   more: boolean;
+  ended: boolean;
   problem: string;
   /** Replies seen, good or bad. The evidence that asking for more had an answer. */
   replies: number;
@@ -56,7 +57,7 @@ export const list = (key: string) => lists.get(key);
 function open(key: string): List {
   const fresh: List = {
     run: `${Date.now().toString(36)}-${++runs}`, batches: 0, newer: 0, rows: 0, top: 0n, bottom: 0n,
-    more: true, problem: "", replies: lists.get(key)?.replies ?? 0, order: [],
+    more: true, ended: false, problem: "", replies: lists.get(key)?.replies ?? 0, order: [],
   };
   lists.delete(key);
   lists.set(key, fresh);
@@ -65,8 +66,8 @@ function open(key: string): List {
 }
 
 function announce(key: string, current: List) {
-  const { run, batches, newer, more, problem, replies } = current;
-  page?.feed("timeline", key).set({ run, batches, newer, more, problem, replies });
+  const { run, batches, newer, more, ended, problem, replies } = current;
+  page?.feed("timeline", key).set({ run, batches, newer, more, ended, problem, replies });
 }
 
 function send(key: string, rows: Row[]) {
@@ -88,7 +89,10 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
       current.replies++;
       current.problem = "";
       // The website answered with the same place again, so asking once more would not move on.
-      if (!batch.into) current.more = batch.more && (batch.append ? batch.rows.length > 0 : batch.bottom < current.bottom);
+      if (!batch.into) {
+        current.more = batch.more && (batch.append ? batch.rows.length > 0 : batch.bottom < current.bottom);
+        current.ended = batch.ended === true;
+      }
       if (batch.rows.length) {
         send(`${key}/${current.run}/${current.batches++}`, batch.rows);
         current.order.push(...ids);
@@ -115,6 +119,7 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
   current.top = batch.top;
   current.bottom = batch.bottom;
   current.more = batch.more;
+  current.ended = batch.ended === true;
   current.order = ids;
   send(`${key}/${current.run}/0`, batch.rows);
   current.batches = 1;
@@ -124,6 +129,7 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
 export function reject(key: string, problem: string) {
   const current = lists.get(key) ?? open(key);
   current.replies++;
+  current.ended = false;
   current.problem = problem;
   announce(key, current);
 }

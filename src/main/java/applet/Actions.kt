@@ -379,6 +379,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             // X has answered once this is true. Without anything new nothing arrives here, which is no failure.
             val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
             if (done) withTimeoutOrNull(2_000) { while (listing.asked && !listing.refused) delay(30) } else web.doubt()
+            if (!done) listing.ended = false
             return done && !listing.refused
         } finally { listing.asked = false }
     }

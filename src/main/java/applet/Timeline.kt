@@ -105,6 +105,7 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, new
             }
             listing.apart -> Pill("Show newest posts", fill = colors.action, ink = colors.onAction, action = newest)
             listing.more -> Ring()
+            listing.caughtUp -> Label("You’re caught up", Modifier.padding(16.dp), 16, colors.strong, FontWeight.Bold)
             else -> Spacer(Modifier.size(5.dp).background(colors.divider, androidx.compose.foundation.shape.CircleShape))
         }
     }

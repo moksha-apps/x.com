@@ -85,3 +85,14 @@ internal fun profileCode(address: String): Array<BooleanArray> {
     }
     return cells
 }
+
+/** Export the same modules as the screen with a white, four-module margin on every side. */
+internal class ProfileImage(rows: Array<BooleanArray>) {
+    private val scale = 16
+    val side = (rows.size + 8) * scale
+    val pixels = IntArray(side * side) { at ->
+        val y = at / side / scale - 4
+        val x = at % side / scale - 4
+        if (y in rows.indices && x in rows.indices && rows[y][x]) 0xff000000.toInt() else 0xffffffff.toInt()
+    }
+}

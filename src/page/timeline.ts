@@ -27,6 +27,8 @@ export interface Batch {
   /** Sort position of the last row. Newer rows can come without a place to continue from. */
   low: bigint;
   more: boolean;
+  /** Pagination can also stop without an explicit end from X. */
+  ended?: boolean;
   /** The website says this continues what it sent before. */
   append: boolean;
   /** The conversation already in the list that these rows belong to. */
@@ -131,6 +133,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   let append = false;
   let into = "";
   let ended = false;
+  let bottomEnded = false;
   const add = (entry: Json) => {
     const at = position(entry.sort_index);
     if (at > top) top = at;
@@ -186,6 +189,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
         break;
       case "TimelineTerminateTimeline":
         if (step.direction !== "Top") ended = true;
+        if (step.direction === "Bottom") bottomEnded = true;
         break;
     }
   }
@@ -196,5 +200,5 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   }
   // A reply with a cursor and no posts is how the website ends a list.
   if (rows.length === 0 || ended) more = false;
-  return { rows, top, bottom, low, more, append, into };
+  return { rows, top, bottom, low, more, append, into, ended: bottomEnded };
 }

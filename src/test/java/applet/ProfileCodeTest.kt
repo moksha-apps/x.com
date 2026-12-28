@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProfileCodeTest {
+    @Test fun exportedPixelsPreserveEveryModuleAndQuietZone() {
+        val rows = profileCode(Site.address(Site.profile("test_fixture")))
+        val image = ProfileImage(rows)
+        assertEquals(528, image.side)
+        for (y in 0 until image.side) for (x in 0 until image.side) {
+            val black = rows.getOrNull(y / 16 - 4)?.getOrNull(x / 16 - 4) == true
+            assertEquals(if (black) 0xff000000.toInt() else -1, image.pixels[y * image.side + x])
+        }
+    }
+
     @Test fun profilesMatchTheScannedSymbols() {
         val expected = mapOf(
             "a" to "28c417ab2ab943a9fd47beb3c8e3b378239392a7794d6430a1ef95912508f45b",

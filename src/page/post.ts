@@ -85,7 +85,7 @@ export interface Post {
   ai?: boolean;
   /** What other readers added to the post. */
   note?: Words & { id: string };
-  article?: { title: string; image: string; preview: string };
+  article?: { title: string; image: string; preview: string; canFollow?: boolean };
   /** The text in the reader's language, and the language it was written in. */
   translation?: Words & { from: string; more?: boolean };
   /** X offers to explain this post. */
@@ -408,7 +408,12 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
   else if (!options.nested && quotedId) value.quote = { gone: true };
   if (article && string(article.title)) {
+    const user = tweet.core.user_results.result;
+    const relation = user.relationship_perspectives;
+    const canFollow = by.following === false && relation?.blocking === false && relation.blocked_by === false
+      && user.follow_request_sent === false && (by.open || by.locked);
     value.article = {
+      canFollow: canFollow || undefined,
       title: string(article.title, 160), preview: string(article.preview_text, 200),
       image: https(article.cover_media_results?.result?.media_info?.original_img_url),
     };

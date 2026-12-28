@@ -236,7 +236,7 @@ private object Shape {
         }
     }
 
-    private fun post(post: Post): JSONObject = words(post.words).put("id", post.id).put("anyone", post.anyone).put("at", post.at).put("more", post.more).put("replyTo", post.replyTo)
+    private fun post(post: Post): JSONObject = words(post.words).put("id", post.id).put("anyone", post.anyone).put("at", post.at).put("more", post.more).put("replyTo", post.replyTo).put("ai", post.ai)
         .put("author", post.author.run { JSONObject().put("id", id).put("name", name).put("handle", handle).put("avatar", avatar).put("verified", verified).put("square", square).put("badge", badge).put("open", open) })
         .put("counts", post.counts.run { JSONObject().put("reply", reply).put("repost", repost).put("like", like).put("quote", quote).put("bookmark", bookmark).put("view", view) })
         .put("media", list(post.media) { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt).put("ms", it.ms) })

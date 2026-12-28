@@ -22,6 +22,34 @@ class HomeOptionsTest {
         assertTrue(activeTopics(stored, now + WEEK_MS).isEmpty())
     }
 
+    @Test fun homeNeedsTheCurrentTailAndNoOutstandingPage() {
+        val feed = Listing("home:following")
+        val rows = listOf(item("a", "a", 1, 0), item("b", "b", 2, 0))
+        with(feed) {
+            this.rows = rows
+            site = rows
+            known = true
+            more = false
+            assertFalse(caughtUp)
+            ended = true
+            assertTrue(caughtUp)
+            loading = true
+            assertFalse(caughtUp)
+            loading = false
+            asked = true
+            assertFalse(caughtUp)
+            asked = false
+            problem = "failed"
+            assertFalse(caughtUp)
+            problem = ""
+            waiting = rows
+            assertFalse(caughtUp)
+            waiting = emptyList()
+            site = rows.take(1)
+            assertFalse(caughtUp)
+        }
+    }
+
     private fun item(key: String, group: String, at: Long, likes: Long): Entry {
         val post = Post(key, Author("1", "Sample", "sample", "", "", false, "", false, false),
             at, Words("Sample", emptyList()), false, Counts(0, 0, likes, 0, 0, 0), false, false, false, emptyList(),

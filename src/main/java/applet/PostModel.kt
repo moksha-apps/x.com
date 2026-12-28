@@ -75,7 +75,7 @@ class Ballot(val choices: List<Choice>, val ends: Long, val final: Boolean, val 
 
 /** The front of an article: what a post shows of it. */
 @Immutable
-class Cover(val title: String, val image: String, val preview: String)
+class Cover(val title: String, val image: String, val preview: String, val canFollow: Boolean = false)
 
 /** What readers added to a post. [id] names it on X. */
 @Immutable
@@ -100,7 +100,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val quieted: Boolean, val kept: Boolean, val audience: String,
            /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long,
            val edited: Boolean = false, val editableUntil: Long = 0L,
-           val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false) {
+           val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false,
+           val ai: Boolean = false) {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -224,13 +225,13 @@ object Read {
                 it.optDouble("ratio", 1.91).toFloat()) },
             poll = json.optJSONObject("poll")?.let { Ballot(it.optJSONArray("choices").items { one -> Ballot.Choice(one.optString("label"), one.optLong("count"), one.optString("image")) },
                 it.optLong("ends"), it.optBoolean("final"), it.optInt("chosen")) },
-            article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview")) },
+            article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview"), it.opt("canFollow") == true) },
             translation = json.optJSONObject("translation")?.let { Translation(it.optString("from"), words(it), it.optBoolean("more")) },
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
             quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"),
-            edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
+            ai = json.opt("ai") == true, edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
             parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"))
     }
 

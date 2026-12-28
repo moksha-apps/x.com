@@ -67,3 +67,58 @@ test("a promoted or recommended reply is excluded even with the same author and 
   assert.equal(row("recommended-tweet-12", {}).threadExcluded, true);
   assert.equal(row("tweet-12", { social_context: { context_type: "Recommendation" } }).threadExcluded, true);
 });
+
+test("AI disclosure stays with the post that explicitly declares it", () => {
+  const media = flag => ({ ...sample, content_disclosure: { ai_generated_disclosure: { has_ai_generated_media: flag } } });
+  for (const value of [false, undefined, 1, "true"]) assert.equal(post(media(value)).ai, undefined);
+  assert.equal(post(media(true)).ai, true);
+  const outer = post({ ...sample, quoted_tweet_results: { result: { ...media(true), rest_id: "15" } } });
+  assert.equal(outer.ai, undefined);
+  assert.equal(outer.quote.ai, true);
+});
+
+test("article follow needs an explicit relationship for this author", () => {
+  const result = sample.core.user_results.result;
+  const relation = { following: false, blocking: false, blocked_by: false };
+  const author = { ...result, follow_request_sent: false, relationship_perspectives: relation };
+  const eligible = change => post({
+    ...sample, article: { article_results: { result: { title: "Test" } } },
+    core: { user_results: { result: { ...author, ...change } } },
+  }).article.canFollow;
+  assert.equal(eligible({}), true);
+  assert.equal(eligible({ privacy: { protected: true } }), true);
+  for (const change of [{ privacy: {} }, { follow_request_sent: true }, { follow_request_sent: undefined }])
+    assert.equal(eligible(change), undefined);
+  for (const key of Object.keys(relation)) for (const value of [true, undefined, "false"])
+    assert.equal(eligible({ relationship_perspectives: { ...relation, [key]: value } }), undefined);
+});
+
+test("only an explicit bottom termination confirms the end of Home", async () => {
+  globalThis.MutationObserver = class {};
+  await import("../../page/areas/index.ts");
+  delete globalThis.MutationObserver;
+  const { timeline } = await import("../../page/timeline.ts");
+  const { accept, connect, reject } = await import("../../page/store.ts");
+  let latest;
+  connect({ feed: () => ({ publish() {}, set(value) { latest = value; } }) });
+  const home = "home:following";
+  const entries = [
+    { entry_id: "tweet-12", sort_index: "20", content: { itemContent: { __typename: "TimelineTweet", tweet_results: { result: sample } } } },
+    { sort_index: "10", content: { __typename: "TimelineTimelineCursor", cursor_type: "Bottom", value: "again" } },
+  ];
+  const stop = direction => ({ __typename: "TimelineTerminateTimeline", direction });
+  const page = (...steps) => timeline({ instructions: [{ __typename: "TimelineAddEntries", entries }, ...steps] });
+  accept(home, page(), true);
+  assert.equal(latest.more, true);
+  accept(home, { ...page(), append: false, top: 10n });
+  assert.equal(latest.more, false);
+  assert.equal(latest.ended, false);
+  for (const direction of ["Top", undefined, "unknown"]) assert.equal(page(stop(direction)).ended, false);
+  accept(home, timeline({ instructions: [stop("Bottom")] }));
+  assert.equal(latest.ended, true);
+  assert.equal(latest.more, false);
+  reject(home, "failed");
+  assert.equal(latest.ended, false);
+  accept(home, page(), true);
+  assert.equal(latest.ended, false);
+});

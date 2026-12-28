@@ -57,7 +57,7 @@ class ArticleScreen(private val post: Post) : Screen {
         LaunchedEffect(listing, listing.known, listing.problem) { if (!listing.known && listing.problem.isEmpty()) { delay(20_000); listing.problem = "failed" } }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight + 24.dp)) {
-                item("head", "head") { Head(app, about) }
+                item("head", "head") { Head(app, live, about) }
                 items(listing.rows, { it.key }, { it.data?.optString("type") }) { row -> row.data?.let { Part(app, it, posts, place) } }
                 item("foot", "foot") {
                     when {
@@ -81,7 +81,7 @@ class ArticleScreen(private val post: Post) : Screen {
     }
 
     @Composable
-    private fun Head(app: App, about: JSONObject?) = Column {
+    private fun Head(app: App, live: Live, about: JSONObject?) = Column {
         if (cover.isEmpty()) Spacer(Modifier.statusBarsPadding().height(56.dp))
         else BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2.5f).background(colors.field)) {
             Picture(cover, constraints.maxWidth, Modifier.fillMaxSize())
@@ -93,6 +93,16 @@ class ArticleScreen(private val post: Post) : Screen {
             Avatar(post.author.avatar, 24.dp, square = post.author.square)
             Label(post.author.name, Modifier.padding(start = 8.dp).weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
             Seals(post.author)
+        }
+        val proof by live.account.proof.collectAsState()
+        val owner = live.account.self?.id
+        val author = post.author
+        if (proof > 0 && live.account.shown && !owner.isNullOrBlank() && owner != author.id && post.article?.canFollow == true &&
+            author.id.matches(Regex("[1-9][0-9]{0,19}")) && author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) {
+            val bond = live.feeds.bond(author)
+            if (!bond.blocking && !bond.blocked && !bond.follows && !bond.requested) {
+                FollowButton(app, live, author, place, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp))
+            }
         }
         val at = about?.optLong("at")?.takeIf { it > 0 } ?: post.at
         val minutes = about?.optInt("minutes") ?: 0

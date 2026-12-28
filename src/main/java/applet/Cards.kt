@@ -153,6 +153,7 @@ fun QuoteCard(app: App, post: Post, modifier: Modifier) =
                 Avatar(post.author.avatar, 20.dp, square = post.author.square)
                 Byline(post, Modifier.padding(start = 6.dp).weight(1f), small = true)
             }
+            if (post.ai) MediaDisclosure()
             if (post.bare) Unread(Modifier)
             if (post.text.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
                 if (media != null) Glimpse(post, media, Modifier.padding(top = 4.dp, end = 10.dp).size(92.dp).clip(RoundedCornerShape(8.dp)))

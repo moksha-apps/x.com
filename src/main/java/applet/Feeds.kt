@@ -32,9 +32,12 @@ class Listing(val key: String) {
     /** "", "limit", "changed", "failed" or "stopped". */
     var problem by mutableStateOf("")
     /** The reader pulled to refresh, so new posts may go straight to the top. */
-    internal var asked = false
+    internal var asked by mutableStateOf(false)
     /** The website could not read the list since the reader asked. */
-    internal var refused = false
+    internal var refused by mutableStateOf(false)
+    internal var ended by mutableStateOf(false)
+    val caughtUp get() = key.startsWith("home:") && ended && known && !more && !loading && !asked && !refused &&
+        problem.isEmpty() && !apart && waiting.isEmpty() && rows.isNotEmpty() && rows.last().key == site.lastOrNull()?.key
     /** For a Home list, all that the website holds of it now. The [rows] can be from before it started again. */
     internal var site by mutableStateOf(emptyList<Entry>())
     /** For a Home list, the rows that can be brought back. What the website takes away or replaces changes here too. */
@@ -334,6 +337,7 @@ class Feeds(private val session: Session, private val account: Account) {
         listing.held = batches
         listing.newer = meta.getInt("newer")
         listing.more = meta.optBoolean("more")
+        listing.ended = meta.opt("ended") == true
         listing.problem = meta.optString("problem")
         listing.known = batches > 0 || listing.problem.isNotEmpty()
     }

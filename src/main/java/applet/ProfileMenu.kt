@@ -23,7 +23,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     val place = Site.profile(author.handle)
     val name = "@${author.handle}"
     SheetRow("Share", Icons.Share) { app.hide(); app.share(place) }
-    SheetRow("QR code", Icons.Share) { app.show { ProfileCode(app, place, name) } }
+    if (author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) SheetRow("QR code", Icons.Share) { app.show { ProfileCode(app, place, name) } }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     SheetRow("Send via Chat", Icons.Chat) { app.open(NewMessageScreen(Site.address(place))) }
     if (own) {
@@ -63,6 +63,7 @@ private fun ProfileCode(app: App, place: Place, name: String) {
         }
     }
     Label(address, Modifier.padding(20.dp))
+    SheetRow("Share QR image", Icons.Share) { app.hide(); app.shareCode(rows) }
     SheetRow("Share profile link", Icons.Share) { app.hide(); app.share(place) }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(address) }
 }

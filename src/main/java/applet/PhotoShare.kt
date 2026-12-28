@@ -4,22 +4,33 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import androidx.core.content.FileProvider
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class PhotoProvider : FileProvider()
 
 /** Distinct from the post link. The receiver gets a read grant only for this public photo. */
-internal fun App.sharePhoto(url: String, copy: Boolean) {
+internal fun App.sharePhoto(url: String, copy: Boolean) =
+    shareImage("photo", copy) { images.shareFile(url) }
+
+internal fun App.shareCode(rows: Array<BooleanArray>) =
+    shareImage("QR image", false) { images.shareCodeFile(rows) }
+
+private fun App.shareImage(label: String, copy: Boolean, prepare: suspend () -> File?) {
     val account = live?.account ?: return
     val owner = account.self?.id ?: return
-    if (!account.shown) return
+    val proof = account.proof.value
+    fun current() = account.shown && live?.account === account && account.self?.id == owner &&
+        proof > 0 && account.proof.value == proof
+    if (!current()) return
     account.scope.launch {
         try {
-            val file = images.shareFile(url) ?: return@launch tell("Couldn’t load the photo")
-            if (!account.shown || account.self?.id != owner) return@launch
+            val file = prepare()
+            if (!current()) return@launch
+            if (file == null) return@launch tell("Couldn’t load the $label")
             val uri = FileProvider.getUriForFile(context, context.packageName + ".photos", file)
-            val clip = ClipData.newUri(context.contentResolver, "Photo", uri)
+            val clip = ClipData.newUri(context.contentResolver, "X $label", uri)
             if (copy) {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 if (android.os.Build.VERSION.SDK_INT < 33) tell("Photo copied")
@@ -30,11 +41,11 @@ internal fun App.sharePhoto(url: String, copy: Boolean) {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(intent, "Share photo"))
+                context.startActivity(Intent.createChooser(intent, "Share $label"))
             }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            tell(if (copy) "Couldn’t copy this photo" else "Couldn’t share this photo")
+            if (current()) tell(if (copy) "Couldn’t copy this photo" else "Couldn’t share this $label")
         }
     }
 }

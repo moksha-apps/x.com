@@ -180,6 +180,7 @@ fun Body(app: App, live: Live?, entry: Entry, post: Post, from: Place) {
 /** What hangs below a post's text: pictures, a video, a link, a poll or a quoted post. [start] is the room to its left on the screen, and the [whole] of it is on the post's own page. */
 @Composable
 fun Extras(app: App, live: Live?, post: Post, from: Place, modifier: Modifier, start: Dp, whole: Boolean = false) {
+    if (post.ai) MediaDisclosure(modifier)
     if (post.media.isNotEmpty()) Gallery(app, post, modifier.padding(top = 8.dp), start)
     post.article?.let { ArticleCard(it, modifier.padding(top = 8.dp)) { app.article(post) } }
     post.card?.let { if (post.media.isEmpty()) LinkCard(it, modifier.padding(top = 8.dp)) { app.link(it.url, post) } else LinkLine(it, modifier) { app.link(it.url, post) } }
@@ -188,6 +189,10 @@ fun Extras(app: App, live: Live?, post: Post, from: Place, modifier: Modifier, s
     if (post.quoteGone) Label("This post is unavailable.", modifier.padding(top = 8.dp).fillMaxWidth().border(1.dp, colors.divider, RoundedCornerShape(12.dp)).padding(12.dp), 15, colors.quiet)
     post.note?.let { NoteCard(app, it, modifier.padding(top = 8.dp), whole) }
 }
+
+@Composable
+internal fun MediaDisclosure(modifier: Modifier = Modifier) =
+    Label("Includes AI-generated media", modifier.padding(top = 6.dp), 14, colors.quiet, FontWeight.Medium)
 
 @Composable
 private fun Gallery(app: App, post: Post, modifier: Modifier, start: Dp) {

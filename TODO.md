@@ -19,7 +19,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ Tapping Following again offers X's order, Latest and Trending. Trending ranks loaded groups by engagement. Tapping For you again offers seven-day word and hashtag snoozes. Both changes have Undo. [Host tests](src/test/java/applet/HomeOptionsTest.kt) cover grouping, literal matches and expiry.
 - [x] ✅ [Post rows](src/main/java/applet/PostRow.kt) and [cards](src/main/java/applet/Cards.kt) show pins, reposts, replies, quotes, ads, verification, links, articles, galleries, GIFs, video, sensitive covers, descriptions, supplied translations and original text. Polls show choices, voting, time left and results. Community notes show context.
 - [x] ✅ Find people opens follow suggestions. [Saved Home](src/main/java/applet/SavedHome.kt) limits the encrypted startup preview to eligible public rows among the first 20, for less than a day.
-- [ ] Add a caught-up marker that distinguishes the end of available posts from a pending or failed page.
+- [x] ✅ [Home](src/main/java/applet/Feeds.kt) shows “You’re caught up” only when X explicitly ends the bottom of the current list and there are no pending, failed or waiting pages. [Page tests](src/test/page/post.test.mjs) distinguish a repeated cursor from an explicit end.
+- [ ] Reach the end of For you and Following on a phone. Confirm which responses X supplies and check the marker after refresh, an error and Undo.
 - [ ] Verify swipes, tab positions, search, pins, unpinning on X and local reordering after restart. Check sorting and snoozes across paging, refresh, expiry, autoplay and account changes.
 - [ ] Verify suggestions, sensitive media, translations, poll votes and fresh content on a slow connection. See the [startup and refresh cases](#home-timeline).
 
@@ -42,7 +43,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Author actions](src/main/java/applet/PostActions.kt) confirm profile pin, unpin and delete, change who can reply and restore a post after failed deletion. Highlight and analytics open X.
 - [ ] Add author controls for hiding and restoring replies. Viewing hidden replies and dismissing a Home recommendation do not moderate a reply.
 - [ ] Provide posting and editing paths for ad and AI disclosures. Define the return after editing labels.
-- [ ] Display the AI media indicator already read by the [adapter](src/page/post.ts). The [post model](src/main/java/applet/PostModel.kt) currently drops that field.
+- [x] ✅ The [post model](src/main/java/applet/PostModel.kt) carries X’s AI media disclosure into post rows, post detail, quotes and eligible Home previews. Page tests keep a quoted disclosure separate from the outer post.
+- [ ] Compare disclosed and undisclosed posts and quotes with X on a phone, including a sensitive photo before and after reveal.
 - [ ] Confirm X's promotion destination and add an explicit handoff. Check whether analytics shows views, interactions, opens, profile visits, follows and replies, including delayed counts.
 - [ ] Verify eligible and expired edit windows, history, actual menu text, conflicting edits, pin replacement and reversal, reply audience changes and confirmed deletion on disposable posts.
 
@@ -53,7 +55,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ The [player](src/main/java/applet/Player.kt) offers playback, seeking, sound, speed, available quality levels and full screen. The app keeps the playback position in memory when leaving a video.
 - [x] ✅ [Link preferences](src/main/java/applet/ReadingPreferences.kt) can attach a public, non-sensitive source excerpt to a link card. The shared WebView sheet shortens the header on scroll and offers return, share, copy, an external browser and Reader on eligible pages.
 - [x] ✅ [Articles](src/main/java/applet/Article.kt) show the author, date and available reading time. The byline opens the profile. Unsupported blocks can open on X.
-- [ ] Add Follow to the article header for eligible authors.
+- [x] ✅ The article header offers the shared Follow action for a different author when X supplies the relationship and privacy fields and neither account blocks the other. A current follow or pending request hides the control.
+- [ ] Check which public and protected article authors provide all fields. Verify Follow, a request, a refused change and account switching with fixtures on a phone.
 - [ ] Add image search with an explicit destination that respects photo restrictions. Offer captions when a video provides a supported track.
 - [ ] Verify the selected photo, controls, copy and share, refused downloads, expired recipient grants and absence of export actions on private post photos. Check autoplay, quality changes and return from full screen.
 - [ ] Verify scroll and pull gestures on linked pages, including return to discussion when opened from a timeline. Check Reader, page actions, failed links and long articles.
@@ -105,7 +108,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Profiles](src/main/java/applet/Profile.kt) show Posts, Replies, Reposts and Media. They distinguish protected, blocked, blocked-by, missing and suspended states. [Connections](src/main/java/applet/Circles.kt) include affiliates when X returns that tab.
 - [x] ✅ [Profile options](src/main/java/applet/ProfileMenu.kt) include account details, Lists, follow controls, mute, block, reporting, sharing and a QR code. My likes and Edit profile appear for the owner. Alerts and repost preferences open the followed account on X.
 - [x] ✅ [Edit profile](src/main/java/applet/EditProfile.kt) covers name, bio, location, website and photos. Birth date opens X. [Host fixtures](src/test/java/applet/ProfileCodeTest.kt) compare generated QR grids for three profile links.
-- [ ] Let the reader share the QR image itself. The current QR screen shares the profile link.
+- [x] ✅ [Share QR image](src/main/java/applet/PhotoShare.kt) exports a temporary PNG through a read-only Android content URI. A host test compares the pixels and white border with the displayed grid.
+- [ ] Share a QR image into a test receiver, scan it, cancel sharing and check expiry and account changes on a phone.
 - [ ] Provide a Highlights view or a verified X destination. Highlighting an individual post does not open a profile's collection.
 - [ ] Verify protected and mutually restricted accounts, follow requests, unfollowing, alerts, disabling reposts, affiliate visibility, follower lists, account details and profile edits. Open My likes and return. Scan the QR code in each theme and check the exact profile link.
 
@@ -166,7 +170,8 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ On the emulator, Moksha Settings opened while signed out. It showed WebView selected and explained the missing GeckoView companion. The default appearance was Moksha theme with Classic Light and Classic Dark available.
 - [x] ✅ After a signed Dev update on a Samsung phone, the signed-out start screen showed the Settings and sign-in controls. This observation ends before sign-in.
 - [x] ✅ The Dev APK contained the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses. The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
-- [ ] Expose the bundled licenses in About and provide a verified app update destination. The browser companion update is separate.
+- [x] ✅ The [welcome screen](src/main/java/applet/Shell.kt) clips the Waves artwork above the heading. Appearance scrolls with the introduction and sign-in stays at the bottom. The [type styles](src/main/java/applet/Kit.kt) use Zen Maru Gothic for reading and IBM Plex Mono for labels.
+- [ ] Open the bundled font licenses through Moksha Settings and verify both complete notices. Provide a verified app update destination. The browser companion update is separate.
 - [ ] Check account labels, identity verification, linked sessions, delegated access, roles and parental controls on X. Add a discoverable route for any supported option missing from Settings.
 - [ ] Verify settings search, changes to current values, Back, recovery from connection failure and browser switching with an already compatible companion. Check problem reporting without sharing private data.
 - [ ] Check the signed-out Waves cover, sign-in and theme controls at narrow widths and large text sizes. Verify the floating action in every theme and restart after each Classic selection.

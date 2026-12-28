@@ -69,12 +69,28 @@ class Images(context: Context, private val scope: CoroutineScope) {
         val bytes = fetching.withPermit { fetch(original) } ?: return@withContext null
         val type = photoType(bytes) ?: return@withContext null
         ensureActive()
+        export(type) { it.writeBytes(bytes) }
+    }
+
+    internal suspend fun shareCodeFile(rows: Array<BooleanArray>): File = withContext(Dispatchers.IO) {
+        val image = ProfileImage(rows)
+        val bitmap = Bitmap.createBitmap(image.pixels, image.side, image.side, Bitmap.Config.ARGB_8888)
+        try {
+            export("png") { file ->
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun export(type: String, write: (File) -> Unit): File {
         check(shared.isDirectory || shared.mkdirs() || shared.isDirectory)
         val file = File.createTempFile("photo-", ".$type", shared)
         try {
-            file.writeBytes(bytes)
+            write(file)
             scope.launch(Dispatchers.IO) { delay(SHARE_TIME); file.delete() }
-            file
+            return file
         } catch (error: Exception) {
             file.delete()
             throw error

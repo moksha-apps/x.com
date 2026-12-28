@@ -38,6 +38,8 @@ class Bond {
         internal set
     var blocking by mutableStateOf(false)
         internal set
+    var blocked by mutableStateOf(false)
+        private set
     private var known = false
     private var pending = 0
     private var changed = 0L
@@ -50,6 +52,7 @@ class Bond {
         if (pending > 0 || person.at < changed) return
         known = true
         back = person.back
+        blocked = person.blocked
         person.follows?.let { follows = it }
         person.requested?.let { requested = it }
         person.muting?.let { muting = it }
