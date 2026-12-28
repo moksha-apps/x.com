@@ -240,4 +240,10 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 
 ### Page adapter
 
-- [x] Check the page adapter with strict TypeScript settings against the workspace SDK and ES2023 libraries.
+- [x] ✅ Check the page adapter with strict TypeScript settings against the workspace SDK and ES2023 libraries.
+
+### Interrupted actions
+
+- [ ] Restart with a pending poll and more than 40 unrelated receipts on a fixture. Verify the uncertain vote remains visible until reconciled and cannot be sent twice.
+- [ ] Leave a List form while its roster loads. Verify the late result cannot reopen the form or replace the current tab.
+- [ ] Compare simultaneous matching chat photos from two controlled clients. If the sender cannot distinguish them, keep the outcome uncertain.

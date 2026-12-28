@@ -10,6 +10,14 @@ A tap saves the post on X. Add a folder or note and the applet keeps those detai
 - [Library](src/main/java/applet/Library.kt) checks account ownership and calls the bundled `library` service.
 - [The page adapter](src/page/module.ts) supplies data to the [native screens](src/main/java/applet/).
 
+## Home and account changes
+
+[Saved Home](src/main/java/applet/SavedHome.kt) stores a bounded preview of the last settled For you or Following list. Only eligible public posts among the first 20 qualify. The encrypted file stays out of backups and expires within a day. Keep this preview separate from private feeds. A pending Like can change the displayed heart, but it must wait for a matching owner and fresh target before dispatch. Discard pending taps on account mismatch.
+
+Undo refresh restores the previous order and the visible occurrence with its offset. Keep the latest content, deletions and confirmed actions. Hold newer arrivals for the next refresh. A late response must respect the current list and generation. Undo never reverses a website action.
+
+See [site observations](docs/site.md) for route availability and [SPEC.md](SPEC.md) for the intended journeys.
+
 ## Build the Dev APK
 
 The Kotlin feeds require a Moksha checkout that includes `Session.observeObjects` from commit `3d0645c3`.

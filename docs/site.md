@@ -4,9 +4,9 @@ Problem ID: x-applet
 Problem: Build a new X applet from scratch on the Moksha platform
 Spirit animal: 🦜 Parrot
 
-Checked on 24 December 2026 in signed-in mobile x.com on a phone. [official-app.md](official-app.md) describes the experience. This page decides what gets built: a feature is built when the website offers it, and dropped when only the official app has it.
+These observations come from a signed-in mobile browser on 24 December 2026. The tables record the routes available then. Use the [spec](../SPEC.md) for current intent and the [checklist](../TODO.md) for open questions. A missing control in this sample does not rule out future support.
 
-**Native** means the applet draws the screen. **Site** means the applet opens the website's own page. **Drop** means neither exists.
+**Native** means the applet draws the screen. **Site** means the applet opens the website's own page. **Drop** means the control was missing in this sample.
 
 ## Reading
 
@@ -62,7 +62,7 @@ Checked on 24 December 2026 in signed-in mobile x.com on a phone. [official-app.
 | --- | --- | --- |
 | Lists: yours, discover, search, one list, create, edit, members | `/<handle>/lists`, `/i/lists/<id>`, `/i/lists/create`; listsManagementQuery | Native |
 | Communities: home, explore, topics, one community, join and leave | `/<handle>/communities`, `/communities/explore`, `/i/communities/<id>`; four communities queries | Native |
-| Chat | `/i/chat` | Built last. X asks for the account holder's recovery PIN |
+| Chat | `/i/chat` | X asks for the account holder's recovery PIN |
 | Grok | `/i/grok`, which redirects | Site |
 | Settings | `/settings` | Native root and applet settings; blocked, muted accounts and muted words native; every other page is the site's |
 | Premium, Creator Studio, Business, Ads | Drawer links | Site |
