@@ -71,7 +71,8 @@ private fun App.explainOnX(post: Post) = reveal(Site.post(post.author.handle, po
 fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
 fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
-fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
+/** With [join] it asks at once whether the reader wants in. */
+fun App.community(id: String, join: Boolean = false) { site { Site.community(id) }?.let { open(CommunityScreen(id, join)) } }
 fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
 /** The reader's Lists, to put this person on them or take them off. */
 fun App.enlist(author: Author) = open(EnlistScreen(author))

@@ -1,27 +1,21 @@
 package applet
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -29,7 +23,8 @@ import org.json.JSONObject
 
 // X's communities: posts from the reader's own, posts by topic, a search, and joining or leaving one.
 
-fun App.joinCommunity(id: String, name: String, on: Boolean) {
+/** [left] runs once X has confirmed that the reader is out. */
+fun App.joinCommunity(id: String, name: String, on: Boolean, left: () -> Unit = {}) {
     val live = live ?: return
     val roll = live.rolls[id]
     // X pins a community by itself once it is joined.
@@ -42,7 +37,7 @@ fun App.joinCommunity(id: String, name: String, on: Boolean) {
                 else -> live.actions.submit("setCommunityJoined", "community join $id", JSONObject().put("id", id).put("on", next))
             }
         } ?: Outcome.FAILED
-    }, { if (it == Outcome.DONE) live.rolls.joins++ }) { result, held ->
+    }, { if (it == Outcome.DONE) { live.rolls.joins++; if (!on) { tell("You left $name"); left() } } }) { result, held ->
         show(held)
         unproven(result, "Couldn’t ${if (held) "leave" else "join"} $name", Site.community(id), name)
     }
@@ -65,37 +60,42 @@ fun App.pinCommunity(id: String, name: String, on: Boolean) {
     }
 }
 
-fun members(count: Long) = "${short(count)} ${if (count == 1L) "member" else "members"}"
+fun members(count: Long) = "${grouped(count.toInt())} ${if (count == 1L) "member" else "members"}"
 
+/** One community. [joining] offers the reader a way in, and [mine] is one they are already in. */
 @Composable
-fun CommunityRow(app: App, data: JSONObject) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open Community") { app.community(data.optString("id")) }) {
-    val faces = remember(data) { data.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
-    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(data.optString("cover"), 72.dp)
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Label(data.optString("name"), size = 16, color = colors.strong, weight = FontWeight.Bold, lines = 2)
-            Label(listOf(members(data.optLong("members")), data.optString("topic")).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(top = 2.dp), 14, colors.quiet, lines = 1)
-            Faces(faces, 22.dp, Modifier.padding(top = 6.dp))
+fun CommunityRow(app: App, data: JSONObject, joining: Boolean = false, mine: Boolean = false) {
+    val (id, name) = data.optString("id") to data.optString("name")
+    val roll = app.live?.rolls?.get(id)
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open community") { app.community(id) }) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Cover(data.optString("cover"), 48.dp)
+            Column(Modifier.weight(1f)) {
+                Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
+                Label(joined(members(data.optLong("members")), if (mine) "" else data.optString("topic")), Modifier.padding(top = 1.dp), 13.5, colors.quiet, lines = 2)
+            }
+            // Joining means agreeing to rules that only the community's own page has.
+            if (joining && roll != null) if (data.optBoolean("member") || roll.follows) Label("Joined", size = 14, color = colors.quiet) else Pill("Join", Modifier.semantics { contentDescription = "Join $name" }, height = 44.dp) { app.community(id, join = true) }
         }
+        Divider()
     }
-    Divider()
 }
 
-/** Posts from the reader's own communities, and from everyone's by topic. */
+/** The reader's own communities with their posts, and others by topic. */
 @Stable
 class CommunitiesScreen(private val handle: String) : Screen {
     override val key = "communities"
-    private val home = Section("Home", Site.communities(handle), "It’s quiet around here — for now", "Looks like your Communities don’t have any posts yet. When they do, you’ll see them here.", head = { Mine() })
+    private val home = Section("Yours", Site.communities(handle), "No posts yet", "What people post in your communities shows up here.", head = { Mine() })
     /** X has no page for someone in no community: it sends them to Explore. */
-    private val none = Section("Home", home.place, "", draw = { app, _, padding ->
-        val scope = rememberCoroutineScope()
-        Message("You’re not in a Community yet", "Find one to join, and its posts show up here.", "Explore Communities", padding) { scope.launch { pager.turn(1) } }
+    private val none = Section("Yours", home.place, "", draw = { app, _, padding ->
+        Message("You’re not in a community yet", "Find one to join, and its posts show up here.", "Explore communities", padding, art = Art.FLOWER) { app.scope.launch { pager.turn(1) } }
     })
     private val explored = HashMap<String, Section>()
     private var topic by mutableStateOf("")
     private val pager = PagerState { 2 }
     private var app: App? = null
     private var read = -1
+    private var all by mutableStateOf(false)
     private val sections get() = listOf(if (app?.live?.feeds?.info("communities")?.value?.optJSONArray("all")?.length() == 0) none else home, about(topic))
     override val place get() = sections[pager.settledPage].place
 
@@ -117,32 +117,27 @@ class CommunitiesScreen(private val handle: String) : Screen {
         // X keeps what it read before a community was joined or left.
         LaunchedEffect(joins, top) {
             if (read < 0) read = joins
-            if (top && read != joins) { delay(400); read = joins; live.reload(home.place) }
+            if (top && read != joins) { delay(400); read = joins; app.scope.launch { live.reload(home.place) } }
         }
         FoldingSections(app, live, pager, sections) {
-            TopBar(app, "Communities") { Tap(Icons.Search, "Search Communities") { app.open(CommunitySearch()) } }
+            TopBar(app, "Communities", edge = false) { Tap(Icons.Search, "Search communities") { app.open(CommunitySearch()) } }
         }
     }
 
-    /** The reader's own communities, side by side. */
+    /** The reader's own communities. More than a few stay folded, so that the posts below are in reach. */
     @Composable
     private fun Mine() {
-        val live = app?.live ?: return
+        val app = app ?: return
+        val live = app.live ?: return
         val info = remember(live) { live.feeds.info("communities") }
         val mine = remember(info.value) { info.value?.optJSONArray("all").items { it } }
-        if (mine.isEmpty()) return
-        LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(), PaddingValues(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(mine, { it.optString("id") }) { one ->
-                Column(Modifier.width(92.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open Community") { app?.community(one.optString("id")) }) {
-                    Cover(one.optString("cover"), 92.dp)
-                    Label(one.optString("name"), Modifier.padding(top = 6.dp), 14, colors.strong, FontWeight.Bold, 2)
-                }
-            }
+        Column(Modifier.animateContentSize(Motion.quick())) {
+            for (one in if (all) mine else mine.take(FEW)) key(one.optString("id")) { CommunityRow(app, one, mine = true) }
+            if (mine.size > FEW && !all) Line("Show all ${mine.size}", glyph = Icons.Down, leads = false) { all = true }
         }
-        Divider()
     }
 
-    private val slide = androidx.compose.foundation.ScrollState(0)
+    private val slide = ScrollState(0)
 
     /** X's topics. An open one stands first, with the topics it has inside. */
     @Composable
@@ -152,22 +147,22 @@ class CommunitiesScreen(private val handle: String) : Screen {
         val all = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         val whole = all.find { it.optString("id") == topic || it.optJSONArray("parts").items { part -> part.optString("id") }.contains(topic) }
         LaunchedEffect(whole) { slide.scrollTo(0) }
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).horizontalScroll(slide).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (whole == null) for (one in all) Chip(one, false)
+        if (all.isEmpty()) return
+        Row(Modifier.fillMaxWidth().horizontalScroll(slide).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (whole == null) for (one in all) Topic(one)
             else {
-                Tap(Icons.ArrowUp, "All topics", Modifier.width(40.dp)) { topic = "" }
-                Chip(whole, whole.optString("id") == topic)
-                for (part in whole.optJSONArray("parts").items { it }) Chip(part, part.optString("id") == topic)
+                Chip("All", false, glyph = Icons.Left) { topic = "" }
+                Topic(whole)
+                for (part in whole.optJSONArray("parts").items { it }) Topic(part)
             }
         }
+        Divider()
     }
 
     @Composable
-    private fun Chip(one: JSONObject, chosen: Boolean) = Box(Modifier.heightIn(min = 48.dp).selectable(chosen, remember { MutableInteractionSource() }, null, role = Role.Tab) { topic = one.optString("id") }, Alignment.Center) {
-        Box(Modifier.heightIn(min = 36.dp).then(if (chosen) Modifier.background(colors.follow, CircleShape) else Modifier.border(1.dp, colors.line, CircleShape)).padding(horizontal = 16.dp, vertical = 7.dp), Alignment.Center) {
-            Label(one.optString("name"), size = 15, color = if (chosen) colors.onFollow else colors.strong, weight = FontWeight.Bold, lines = 1)
-        }
-    }
+    private fun Topic(one: JSONObject) = one.optString("id").let { id -> Chip(one.optString("name"), id == topic) { topic = id } }
+
+    private companion object { const val FEW = 4 }
 }
 
 /** Communities by name, and the posts in all of them. In [within], only the posts of that community. */
@@ -191,7 +186,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
 
     private fun search(live: Live, words: String) {
         val old = asked to sections
-        val empty = "No results for “$words”"
+        val empty = "Nothing for “$words”"
         asked = words
         sections = when {
             words.isEmpty() -> emptyList()
@@ -216,12 +211,13 @@ class CommunitySearch(private val within: String = "", private val name: String 
             if (words.isNotEmpty()) delay(500)
             if (words != asked) search(live, words)
         }
-        val hint = if (within.isEmpty()) "Search Communities" else "Search $name"
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val hint = if (within.isEmpty()) "Search communities" else "Search $name"
+        Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { app.back() }
-            Field(typed, hint, Modifier.padding(start = 4.dp).weight(1f).focusRequester(focus), WORDS_MAX) { typed = it }
+            SearchField(typed, hint, Modifier.padding(start = 4.dp).weight(1f).focusRequester(focus), WORDS_MAX) { typed = it }
         }
-        if (sections.isEmpty()) Label(if (within.isEmpty()) "Search for Communities by name, or for words in their posts" else "Search the posts in this Community", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
+        Divider()
+        if (sections.isEmpty()) Blank(if (within.isEmpty()) "Find a community" else "Search this community", if (within.isEmpty()) "Search by name, or for words in people’s posts." else "Look for words in its posts.", art = null)
         // The pager may still ask for a tab in the moment after the words are cleared.
         else key(asked) { val shown = sections; Sections(app, live, pager) { shown } }
     }
@@ -234,10 +230,10 @@ class CommunitySearch(private val within: String = "", private val name: String 
         var late by remember(words) { mutableStateOf(false) }
         LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
         when {
-            found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }) { CommunityRow(app, it) } }
-            info.value != null -> Message("No results for “$words”", "Try another name.", padding = padding)
+            found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }) { CommunityRow(app, it, joining = true) } }
+            info.value != null -> Message("Nothing for “$words”", "Try another name.", padding = padding)
             late -> Failure(app, place, padding = padding) { late = false; live.account.scope.launch { live.web.again(place) } }
-            else -> Bones(Modifier.padding(padding), 8, false)
+            else -> Bones(Modifier.padding(padding), 8, false, 48.dp, square = true)
         }
     }
 }

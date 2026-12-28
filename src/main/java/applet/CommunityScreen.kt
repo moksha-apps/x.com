@@ -1,40 +1,23 @@
 package applet
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.json.JSONObject
-import kotlin.math.roundToInt
-
-private val BannerHeight = 165.dp
 
 /** What X says about one community. */
 @Immutable
@@ -44,10 +27,9 @@ class Community(json: JSONObject) {
     val text: String = json.optString("text")
     val cover: String = json.optString("cover")
     val members = json.optLong("members")
-    val faces = json.optJSONArray("faces")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
     val adult = json.optBoolean("adult")
     val created = json.optLong("created")
-    val owner: String = json.optString("owner")
+    val owner: Author? = json.optJSONObject("owner")?.let(Read::author)
     val member = json.optBoolean("member")
     /** X lets the reader in at once. Otherwise they have to ask, or cannot. */
     val joinable = json.optBoolean("joinable")
@@ -62,30 +44,30 @@ class Community(json: JSONObject) {
 
 /** One community: its posts, pictures and rules. */
 @Stable
-class CommunityScreen(private val id: String) : Screen {
+class CommunityScreen(private val id: String, private var join: Boolean = false) : Screen {
     override val key = "community:$id"
-    override val tall = true
     private val fold = Fold()
-    private var link: FoldScroll? = null
     private var sections = emptyList<Section>()
     private val pager = PagerState { 4 }
-    override val place get() = sections.getOrNull(pager.settledPage)?.place ?: Site.community(id)
+    private val own = Site.community(id)
+    override val place get() = sections.getOrNull(pager.settledPage)?.place ?: own
 
-    override suspend fun top(app: App) { fold.shift = 0f; app.live?.let { sections[pager.currentPage].top(app, it) } }
+    override suspend fun top(app: App) { fold.shift = 0f; app.live?.let { sections.getOrNull(pager.currentPage)?.top(app, it) } }
 
     override fun close(live: Live) {
         for (section in sections) live.feeds.forget(section.place.list)
         live.feeds.drop(key)
     }
 
-    private fun sections(link: FoldScroll): List<Section> {
-        val (empty, detail) = "No posts yet" to "Posts in this Community will show up here."
+    private fun sections(app: App): List<Section> {
+        val link = fold.link(app.bars)
+        val (empty, detail) = "No posts yet" to "What its members post shows up here."
         val about = LazyListState()
         return listOf(
-            Section("Top", Site.community(id), empty, detail, pictures = true, link = link),
+            Section("Top", own, empty, detail, pictures = true, link = link),
             Section("Latest", Site.community(id, "/latest", "community:latest"), empty, detail, pictures = true, link = link),
-            Section("Media", Site.community(id, "/media", "community:media"), "No photos or videos yet", "They will show up here once someone posts one.", grid = true, link = link),
-            Section("About", Site.community(id), "", scroll = about, link = link, draw = { app, live, padding -> About(app, live, about, padding) }))
+            Section("Media", Site.community(id, "/media", "community:media"), "No photos or videos yet", "They show up here once someone posts one.", grid = true, link = link),
+            Section("About", own, "", scroll = about, link = link, draw = { app, live, padding -> About(app, live, about, padding) }))
     }
 
     @Composable
@@ -96,111 +78,78 @@ class CommunityScreen(private val id: String) : Screen {
 
     @Composable
     override fun Draw(app: App, live: Live) {
-        val link = link ?: FoldScroll(fold, app.bars).also { link = it }
-        if (sections.isEmpty()) sections = sections(link)
+        if (sections.isEmpty()) sections = sections(app)
         val about = known(live)
         val roll = remember(live) { live.rolls[id] }
         remember(about) { about?.let { roll.take(it.at, it.member, it.pinned) } }
-        // A list can only be further down while the header is out of sight.
-        LaunchedEffect(Unit) {
-            snapshotFlow { fold.shift < fold.range }.collect { open -> if (open) sections.forEachIndexed { index, section -> if (index != pager.currentPage) section.scroll.requestScrollToItem(0) } }
-        }
-        val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val drag = Modifier.nestedScroll(link).scrollable(rememberScrollableState { by -> -sections[pager.currentPage].scroll.dispatchRawDelta(-by) }, Orientation.Vertical)
-        Layout({
-            Column(Modifier.background(colors.page)) { Sections(app, live, pager) { sections } }
-            Header(app, about, roll, drag)
-            Strip(app, about, roll, status)
-        }, Modifier.fillMaxSize().clipToBounds()) { parts, limits ->
-            val wide = Constraints.fixedWidth(limits.maxWidth)
-            val header = parts[1].measure(wide)
-            val strip = parts[2].measure(wide)
-            fold.resize((header.height - strip.height).toFloat())
-            val body = parts[0].measure(Constraints.fixed(limits.maxWidth, (limits.maxHeight - strip.height).coerceAtLeast(0)))
-            layout(limits.maxWidth, limits.maxHeight) {
-                val top = header.height - fold.shift.roundToInt()
-                body.placeWithLayer(0, top)
-                header.placeWithLayer(0, top - header.height)
-                strip.place(0, 0)
+        LaunchedEffect(about != null) { if (join && about != null) { join = false; if (!roll.follows) enter(app, about) } }
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            TopBar(app, about?.name ?: "Community") {
+                if (about != null) {
+                    Tap(Icons.Search, "Search this community") { app.open(CommunitySearch(within = id, name = about.name)) }
+                    Tap(Icons.More, "Community options") { app.show { Menu(app, about, roll) } }
+                }
             }
+            Folding(app, fold, pager, { sections }, { Header(app, about, roll) }) { Sections(app, live, pager) { sections } }
         }
+        // X names who sees a post only in its own form, so a post for these members is finished there.
+        if (about != null && roll.follows && pager.targetPage != 3) Fab(app, Icons.Edit, "Post in ${about.name}") { app.reveal(own, "Post in ${about.name}") }
     }
 
     @Composable
-    private fun Header(app: App, about: Community?, roll: Roll, drag: Modifier) = Column(Modifier.fillMaxWidth().background(colors.page).then(if (fold.closed) Modifier.clearAndSetSemantics { } else Modifier).then(drag)) {
+    private fun Header(app: App, about: Community?, roll: Roll) = Column(Modifier.fillMaxWidth().background(colors.page)) {
         val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-        Box(Modifier.fillMaxWidth().height(BannerHeight).background(colors.line)) {
-            if (!about?.cover.isNullOrEmpty()) Picture(about.cover, width, Modifier.fillMaxSize(), back = colors.line)
-            Spacer(Modifier.fillMaxWidth().height(100.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(.45f), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().height(110.dp).background(colors.bones)) {
+            if (!about?.cover.isNullOrEmpty()) Picture(about.cover, width, Modifier.fillMaxSize(), back = colors.bones)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 6.dp).heightIn(min = 116.dp)) {
-            if (about == null) return@Column Column(Modifier.clearAndSetSemantics { contentDescription = "Loading" }) {
-                for ((size, top) in listOf(.7f to 6.dp, .35f to 22.dp, .85f to 26.dp)) Spacer(Modifier.padding(top = top).fillMaxWidth(size).height(14.dp).background(colors.field, CircleShape))
-            }
-            Label(about.name, Modifier.semantics { heading() }, 24, colors.strong, FontWeight.ExtraBold, 3)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (about == null) return@Column Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).clearAndSetSemantics { contentDescription = "Loading" }) {
+            for ((size, top) in listOf(.5f to 10.dp, .7f to 18.dp)) Spacer(Modifier.padding(top = top).fillMaxWidth(size).height(12.dp).background(colors.bones, corner(4.dp)))
+            Spacer(Modifier.height(12.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Label(about.name, Modifier.semantics { heading() }, 22, colors.strong, FontWeight.Bold, 3, height = 30f)
                 // X counts the reader in only when it is asked again.
                 val count = about.members + (if (roll.follows) 1 else 0) - (if (about.member) 1 else 0)
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Show members", role = Role.Button) { app.open(CommunityPeople(about)) }, verticalAlignment = Alignment.CenterVertically) {
-                    Faces(about.faces, 24.dp, Modifier.padding(end = 8.dp))
-                    Label(members(count), size = 15, color = colors.quiet, lines = 1)
+                Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = "Show its people") { app.open(CommunityPeople(about)) }, Alignment.CenterStart) {
+                    Label(joined(members(count), if (about.open) "Anyone can join" else "People ask to join"), size = 14, color = colors.quiet)
                 }
-                Joining(app, about, roll)
             }
-            if (about.text.isNotEmpty()) Label(about.text, Modifier.padding(top = 2.dp, bottom = 8.dp), 15, colors.text, lines = 3)
-        }
-    }
-
-    @Composable
-    private fun Joining(app: App, about: Community, roll: Roll) = when {
-        roll.follows -> Pill("Joined", quiet = true, height = 36.dp) {
-            if (about.member && !about.leavable) app.reveal(Site.community(id), about.name)
-            else app.ask("Leave ${about.name}?", "You’ll lose access to the Community and will no longer be able to participate, but your previous posts will still be visible.", "Leave") { app.joinCommunity(id, about.name, false) }
-        }
-        about.joinable || about.member -> Pill("Join", height = 36.dp) { app.show { Rules(app, about) } }
-        // X takes the reader's answer to the moderators in its own form.
-        about.asks -> Pill("Ask to join", height = 36.dp) { app.reveal(Site.community(id), about.name) }
-        else -> Unit
-    }
-
-    /** X shows a community's rules before it lets anyone in. */
-    @Composable
-    private fun Rules(app: App, about: Community) {
-        SheetTitle("Join ${about.name}?")
-        Label("Your posts here and your membership are visible to anyone. By joining you agree to follow these rules.", Modifier.padding(horizontal = 16.dp), 15, colors.quiet)
-        Column(Modifier.padding(top = 8.dp)) { about.rules.forEachIndexed { index, (name, text) -> Rule(index + 1, name, text) } }
-        Pill("Agree and join", Modifier.fillMaxWidth().padding(16.dp), height = 46.dp, wide = true) { app.hide(); app.joinCommunity(id, about.name, true) }
-    }
-
-    @Composable
-    private fun Strip(app: App, about: Community?, roll: Roll, status: Dp) = Box(Modifier.fillMaxWidth().height(status + BarHeight)) {
-        val low = with(LocalDensity.current) { (BannerHeight - status - BarHeight).toPx() }
-        val passed by remember(low) { derivedStateOf { fold.shift > low * 1.5f } }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (fold.shift / low).coerceIn(0f, 1f) }.background(colors.line)) {
-            if (!about?.cover.isNullOrEmpty()) Picture(about.cover, 24, Modifier.fillMaxSize(), back = colors.line)
-            Spacer(Modifier.fillMaxSize().background(Color.Black.copy(.5f)))
-        }
-        Row(Modifier.fillMaxSize().padding(top = status, start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Over(Icons.Back, "Back") { app.back() }
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                androidx.compose.animation.AnimatedVisibility(passed, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) { Label(about?.name.orEmpty(), size = 17, color = Color.White, weight = FontWeight.Bold, lines = 1) }
+            if (!roll.follows) {
+                if (about.joinable || about.member) Pill("Join", height = 44.dp) { enter(app, about) }
+                // X takes the reader's answer to the moderators in its own form.
+                else if (about.asks) Pill("Ask to join", height = 44.dp) { app.reveal(own, about.name) }
             }
-            if (about != null) Over(Icons.Search, "Search this Community") { app.open(CommunitySearch(within = id, name = about.name)) }
-            Over(Icons.Share, "Share Community") { app.share(Site.community(id)) }
-            if (about != null) Over(Icons.More, "More") { app.show { Menu(app, about, roll) } }
+        }
+    }
+
+    private fun enter(app: App, about: Community) {
+        if (about.asks) return app.reveal(own, about.name)
+        if (!about.joinable && !about.member) return
+        app.show {
+            SheetTitle("Join ${about.name}?")
+            val rules = about.rules.size
+            Label("Your posts there are public." + if (rules == 0) "" else " By joining you agree to its ${if (rules == 1) "rule" else "$rules rules"}.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 15, colors.text)
+            Wide("Join", Modifier.padding(horizontal = 16.dp)) { app.hide(); app.joinCommunity(id, about.name, true) }
+            if (rules > 0) Box(Modifier.fillMaxWidth(), Alignment.Center) { Say("Read the rules") { app.hide(); app.scope.launch { pager.turn(3) } } }
         }
     }
 
     @Composable
     private fun Menu(app: App, about: Community, roll: Roll) {
-        val own = Site.community(id)
-        if (roll.follows) SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinCommunity(id, about.name, !roll.pinned) }
-        SheetRow("Members", Icons.Person) { app.open(CommunityPeople(about)) }
+        SheetTitle(about.name)
         if (roll.follows) {
-            SheetRow("Post, invite or set notifications on X", Icons.Globe) { app.reveal(own, about.name) }
+            SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinCommunity(id, about.name, !roll.pinned) }
+            SheetRow("Notifications", Icons.Bell, detail = "On X’s own page") { app.reveal(own, "Notifications") }
         }
-        SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(own)) }
-        SheetRow("Report Community", Icons.Flag) { app.reveal(own, "Report Community") }
+        SheetRow("Share", Icons.Share) { app.hide(); app.share(own) }
+        if (roll.follows) SheetRow("Leave", Icons.SignOut, colors.danger) {
+            if (about.member && !about.leavable) app.reveal(own, about.name)
+            else app.ask("Leave ${about.name}?", "You can’t post there any more. What you already posted stays.", "Leave") {
+                app.joinCommunity(id, about.name, false) { if (app.visits.top === this@CommunityScreen) app.back() }
+            }
+        }
+        SheetRow("Report", Icons.Flag, colors.danger) { app.reveal(own, "Report community") }
     }
 
     @Composable
@@ -209,45 +158,32 @@ class CommunityScreen(private val id: String) : Screen {
         LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
             if (about == null) return@LazyColumn item { Bones(count = 3, pictures = false) }
             item("facts") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Label("Community info", Modifier.semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
-                    if (about.text.isNotEmpty()) Label(about.text, Modifier.padding(top = 10.dp, bottom = 6.dp), 15, colors.text)
-                    Fact(Icons.Person, "Only members can post.")
-                    Fact(Icons.Globe, "All Communities are publicly visible.")
-                    if (!about.open) Fact(Icons.Lock, "People have to ask before they can join.")
-                    if (about.adult) Fact(Icons.Flag, "It may show adult content.")
-                    if (about.created > 0) Fact(Icons.Calendar, "Created ${date("MMMMdyyyy", about.created)}" + if (about.owner.isEmpty()) "" else " by @${about.owner}", if (about.owner.isEmpty()) null else ({ app.person(about.owner) }))
-                    for (tag in about.tags) Fact(Icons.Search, "#${tag.removePrefix("#")}") { app.search("#${tag.removePrefix("#")}") }
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    if (about.text.isNotEmpty()) Label(about.text, Modifier.padding(bottom = 4.dp), 16, colors.text, height = 25f)
+                    Label("Everyone can read it. Only members can post." + if (about.adult) " It may show adult content." else "", size = 13.5, color = colors.quiet)
+                    if (about.created > 0) Label("Started ${date("MMMMyyyy", about.created)}", Modifier.padding(top = 2.dp), 13.5, colors.quiet)
                 }
-                Divider()
+                if (about.tags.isNotEmpty()) Chips(Modifier.padding(bottom = 8.dp)) { for (tag in about.tags) "#${tag.removePrefix("#")}".let { Chip(it, false) { app.search(it) } } }
             }
             if (about.rules.isNotEmpty()) {
-                item("rules") {
-                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 4.dp)) {
-                        Label("Rules", Modifier.semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
-                        Label("These are set and enforced by Community admins and are in addition to X’s rules.", Modifier.padding(top = 4.dp), 15, colors.quiet)
-                    }
-                }
+                item("rules") { Eyebrow("Rules") }
                 itemsIndexed(about.rules, { index, _ -> "rule $index" }) { index, (name, text) -> Rule(index + 1, name, text) }
             }
+            about.owner?.let { item("owner") { Eyebrow("Run by"); PersonLine(it) { app.person(it.handle) }; Divider() } }
         }
     }
 }
 
 @Composable
-private fun Fact(glyph: Glyph, text: String, open: (() -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)), verticalAlignment = Alignment.CenterVertically) {
-        Icon(glyph, colors.quiet, size = 20.dp)
-        Label(text, Modifier.padding(start = 12.dp), 15, colors.text)
+private fun Rule(number: Int, name: String, text: String) = Column {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp)) {
+        Label("$number", Modifier.widthIn(min = 14.dp), 18, colors.accent, FontWeight.Bold, height = 22f)
+        Column(Modifier.weight(1f)) {
+            Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium, height = 22f)
+            if (text.isNotEmpty()) Label(text, Modifier.padding(top = 2.dp), 13.5, colors.quiet)
+        }
     }
-
-@Composable
-private fun Rule(number: Int, name: String, text: String) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-    Box(Modifier.size(32.dp).background(colors.field, CircleShape), Alignment.Center) { Label("$number", size = 14, color = colors.strong, weight = FontWeight.Bold) }
-    Column(Modifier.padding(start = 12.dp, top = 5.dp).weight(1f)) {
-        Label(name, size = 15, color = colors.strong, weight = FontWeight.Bold)
-        if (text.isNotEmpty()) Label(text, Modifier.padding(top = 2.dp), 14, colors.quiet)
-    }
+    Divider()
 }
 
 /** Who is in a community, and who looks after it. */
@@ -255,8 +191,8 @@ private fun Rule(number: Int, name: String, text: String) = Row(Modifier.fillMax
 class CommunityPeople(private val about: Community) : Screen {
     override val key = "community people:${about.id}"
     private val sections = listOf(
-        Section("Members", Site.community(about.id, "/members", "community:members"), "Nobody to show", "X shows no members of this Community."),
-        Section("Moderators", Site.community(about.id, "/moderators", "community:moderators"), "Nobody to show", "X shows no moderators of this Community."))
+        Section("Members", Site.community(about.id, "/members", "community:members"), "Nobody to show", "X shows no members of this community.", people = true),
+        Section("Moderators", Site.community(about.id, "/moderators", "community:moderators"), "Nobody to show", "X shows no moderators of this community.", people = true))
     private val pager = PagerState { sections.size }
     override val place get() = sections[pager.settledPage].place
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }

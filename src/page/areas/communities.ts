@@ -2,7 +2,7 @@ import type { Command, NetResponse } from "@moksha/page";
 import { first, pick, variable, type Area, type Call, type Json } from "../area.ts";
 import { covered } from "../dom.ts";
 import { begin, settled } from "../evidence.ts";
-import { https, string } from "../post.ts";
+import { author, https, string } from "../post.ts";
 import { info } from "../store.ts";
 import { pinnedList } from "./feed.ts";
 import { answerButton, SLOW } from "./people.ts";
@@ -19,6 +19,7 @@ function brief(community: Json | undefined) {
   return {
     id, name: string(community.name, 80), members: Number(community.member_count) || 0, topic: string(community.primary_community_topic?.topic_name, 60),
     faces: faces(community.members_facepile_results), cover: https(banner?.original_img_url), adult: community.is_nsfw === true,
+    ...(community.viewer_relationship?.role && { member: community.viewer_relationship.role !== "NonMember" }),
   };
 }
 
@@ -29,7 +30,7 @@ function about(data: Json) {
   const known = brief(community);
   if (!known || !community.viewer_relationship) return;
   info(`community:${known.id}`, {
-    ...known, text: string(community.description, 1_000), created: Number(community.created_at) || 0, owner: string(community.creator_results?.result?.core?.screen_name, 15),
+    ...known, text: string(community.description, 1_000), created: Number(community.created_at) || 0, owner: author(community.creator_results?.result),
     // X tells non-members alone whether they may join at once, have to ask, or cannot.
     member: !/^NonMember$/.test(community.viewer_relationship.role ?? "NonMember"),
     joinable: community.actions?.join_action_result?.__typename === "CommunityJoinAction",

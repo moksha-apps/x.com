@@ -634,7 +634,7 @@ fun AudienceSheet(app: App, now: String, choose: (String) -> Unit) {
 
 @Composable
 fun PersonLine(author: Author, choose: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = choose).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = choose).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(author.avatar, 40.dp, square = author.square)
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1); Seals(author) }

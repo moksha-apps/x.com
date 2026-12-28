@@ -74,7 +74,7 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
         .padding(horizontal = 16.dp, vertical = 14.dp), 14, colors.link, FontWeight.Bold)
     "note" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 15, colors.quiet)
     "list" -> row.data?.let { ListRow(app, live, it) } ?: Unit
-    "community" -> row.data?.let { CommunityRow(app, it) } ?: Unit
+    "community" -> row.data?.let { CommunityRow(app, it, joining = true) } ?: Unit
     "trend" -> row.data?.let { TrendRow(app, it, place) } ?: Unit
     "story" -> row.data?.let { StoryRow(app, it, place == Site.explore && listing.rows.firstOrNull { each -> each.kind == "story" } === row) } ?: Unit
     "event" -> row.data?.let { EventRow(app, it) } ?: Unit
