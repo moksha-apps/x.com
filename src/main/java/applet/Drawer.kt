@@ -76,7 +76,7 @@ fun Drawer(app: App, self: Self?) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(self?.avatar.orEmpty(), 40.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); self?.let { app.person(it.handle) } })
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable { app.closeMenu(); app.reveal(Place("/account/switch"), "Accounts") }, Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable { app.closeMenu(); app.open(AccountsScreen()) }, Alignment.Center) {
                         Box(Modifier.size(22.dp).border(1.6.dp, colors.strong, CircleShape), Alignment.Center) { Icon(Icons.More, colors.strong, size = 13.dp, label = "Accounts") }
                     }
                 }

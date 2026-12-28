@@ -33,7 +33,7 @@ private val muting = listOf(
 )
 
 private val tree = listOf(
-    Setting("Switch or add an account", "/account/switch", Icons.PersonAdd, "sign in reconnect accounts"),
+    Setting("Switch or add an account", glyph = Icons.PersonAdd, about = "sign in reconnect reorder accounts") { it.open(AccountsScreen()) },
     Setting("Account", glyph = Icons.Person, inside = listOf(
         Setting("Account information", "/settings/your_x_data/account", about = "username phone email country automation verified", note = "See your username, phone number and email address."),
         Setting("Change your password", "/settings/password", note = "Change it at any time."),

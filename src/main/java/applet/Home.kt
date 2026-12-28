@@ -50,13 +50,15 @@ private class Before(val list: HomeList, val listing: Listing, val changed: Bool
     }
 }
 
-/** The names on Home's tabs after X's own two, in X's order. They are kept on this phone for each account, so Home starts with them. */
+/** X supplies the pinned tabs. Each account can choose their order after the two fixed Home tabs. */
 @Stable
 class Pins(context: Context) {
     private val store = context.getSharedPreferences("home", Context.MODE_PRIVATE)
     private var key = ""
-    var tabs by mutableStateOf(emptyList<String>())
-        private set
+    private var siteTabs by mutableStateOf(emptyList<String>())
+    internal val tabOrder = PhoneOrder(context, "tabOrder")
+    internal val accountOrder = PhoneOrder(context, "accountOrder")
+    val tabs by derivedStateOf { displayOrder(siteTabs, tabOrder.preference) }
 
     internal var order by mutableStateOf(FollowingOrder.SITE)
         private set
@@ -86,19 +88,23 @@ class Pins(context: Context) {
         val records = store.getStringSet("$key.paused", null).orEmpty()
         paused = activeTopics(records, System.currentTimeMillis())
         if (paused.size != records.size) pause(paused)
-        tabs = store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
+        tabOrder.open(key)
+        accountOrder.open(key)
+        siteTabs = store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
     }
 
     fun forget() {
         key = ""
-        tabs = emptyList()
+        siteTabs = emptyList()
+        tabOrder.open("")
+        accountOrder.open("")
         order = FollowingOrder.SITE
         paused = emptyMap()
     }
 
     fun keep(next: List<String>) {
-        if (next == tabs || key.isEmpty()) return
-        tabs = next
+        if (next == siteTabs || key.isEmpty()) return
+        siteTabs = next
         store.edit().putString(key, next.joinToString("\n")).apply()
     }
 }

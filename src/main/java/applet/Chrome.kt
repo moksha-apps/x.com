@@ -84,7 +84,7 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
 @Composable
 fun MenuButton(app: App, live: Live) =
     Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(onClickLabel = "Open menu", role = Role.Button,
-        onLongClickLabel = "Switch account on X", onLongClick = { app.reveal(Place("/account/switch"), "Accounts") }) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
+        onLongClickLabel = "Switch or reorder accounts", onLongClick = { app.open(AccountsScreen()) }) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
         Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
     }
 

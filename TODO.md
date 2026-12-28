@@ -7,7 +7,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Sign in for the first time.
 - [ ] Add another account.
 - [ ] Hold the avatar or open Settings to switch accounts on X. Confirm the old account stays hidden until the new owner is known.
-- [ ] Reorder accounts and set switching rules.
+- [ ] ⚠️ Move accounts shown by X, restart, undo and reset on this phone. Verify switching on X and define link and alert routing rules.
 - [ ] Remove an account from this phone.
 - [ ] Sign out, and sign in again.
 - [ ] Unlock an account X has locked.
@@ -17,7 +17,7 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 - [ ] Read and move between timelines.
 - [ ] ⚠️ Tap Following again. Check Latest and Trending over loaded groups, undo, paging, refresh, and the original X order.
 - [ ] Pin a topic or list to Home.
-- [ ] Reorder or unpin timelines.
+- [ ] ⚠️ Move pinned timelines on this phone, undo and reset the order. Verify unpinning on X and changes to the available tabs.
 - [ ] ⚠️ Tap For you again. Check local word and hashtag snoozes, expiry after seven days, undo, autoplay and account isolation.
 - [ ] Vote in a poll.
 - [ ] Follow suggested people.

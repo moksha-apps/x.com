@@ -39,7 +39,7 @@ class Offer(row: JSONObject) {
 
 private val HOME = Place("/home")
 
-/** Which topics and lists have a tab on Home. X keeps their order, and only its own page can change that. */
+/** Which topics and lists have a tab on Home. Local ordering leaves the website’s tabs alone. */
 @Stable
 class TimelinesScreen : Screen {
     override val key = "timelines"
@@ -88,10 +88,15 @@ class TimelinesScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val offers = live.feeds.info("offers")
-        val tabs = live.feeds.info("tabs").value?.optJSONArray("pins")?.let { pins -> List(pins.length()) { pins.getString(it) } }.orEmpty()
+        val source = live.feeds.info("tabs").value
+        LaunchedEffect(source) {
+            val names = source?.optJSONArray("pins") ?: return@LaunchedEffect
+            app.pins.keep(List(names.length()) { names.getString(it) })
+        }
+        val tabs = app.pins.tabs
         // The tabs know a new order at once, and X's list of offers only after its page was loaded anew.
         val pinned = remember(offers.value, tabs) { offers.value?.optJSONArray("pinned").offers().sortedBy { tabs.indexOf(it.tab).let { at -> if (at < 0) tabs.size else at } } }
-        val all = remember(offers.value) { (pinned + offers.value?.optJSONArray("all").offers()).distinctBy { it.id } }
+        val all = remember(offers.value, pinned) { (pinned + offers.value?.optJSONArray("all").offers()).distinctBy { it.id } }
         LaunchedEffect(offers.value) { wanted.keys.retainAll { it in busy } }
         LaunchedEffect(tries) {
             // What X said before this page opened arrives at once. X says it again only after its page was loaded anew.
@@ -123,6 +128,10 @@ class TimelinesScreen : Screen {
         val fits = { offer: Offer -> offer.name.contains(typed.trim(), true) }
         val (on, off) = all.partition { wanted[it.id] ?: (it.id in was) }
         val mine = on.filter(fits)
+        val tabs = app.pins.tabs
+        val order = app.pins.tabOrder
+        val canMove = editing && typed.isBlank() && busy.isEmpty() && tabs.size > 1 &&
+            on.map { it.tab } == tabs
         val (others, topics) = off.filter(fits).partition { it.list }
         val parts = others.groupBy { it.word }
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
@@ -136,8 +145,20 @@ class TimelinesScreen : Screen {
                         }
                     }
                 }
+                if (canMove) item("local") {
+                    Label("Move pinned tabs on this phone", Modifier.padding(horizontal = 16.dp), 14, colors.quiet)
+                }
+                if (editing && typed.isNotBlank()) item("clear") {
+                    SettingRow("Clear search to reorder tabs") { typed = "" }
+                }
                 items(mine, { "row ${it.id}" }) { offer ->
-                    OfferRow(offer, Modifier.animateItem(), offer.word, editing, Icons.Minus, colors.danger, "Unpin") { set(app, live, offer, false) }
+                    Column(Modifier.animateItem()) {
+                        OfferRow(offer, Modifier, offer.word, editing, Icons.Minus, colors.danger, "Unpin") { set(app, live, offer, false) }
+                        if (canMove) OrderButtons(offer.name, offer.tab, tabs) { order.change(app, it) }
+                    }
+                }
+                if (editing && order.preference.isNotEmpty()) item("reset") {
+                    SettingRow("Use X’s timeline order") { order.change(app, emptyList()) }
                 }
                 if (editing && on.size > 1) item("order") {
                     Label("Change the order on X", Modifier.fillMaxWidth().clickable(role = Role.Button) { reorder(app, live) }.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.link)

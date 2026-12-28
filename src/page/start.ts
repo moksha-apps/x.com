@@ -1,5 +1,6 @@
 import { feed, readBatch, type PageRuntime } from "@moksha/page";
 import { noteOffsets } from "./dom.ts";
+import { publishChoices } from "./accounts.ts";
 import { viewer } from "./identity.ts";
 import { areas } from "./areas/index.ts";
 import { images, release, startNetwork, still } from "./network.ts";
@@ -31,6 +32,7 @@ export function start(page: PageRuntime) {
     const current = viewer(page.document);
     const next = current ? "ready" : current === false ? "signin" : "pending";
     if (next !== phase) page.feed("session").set({ phase: phase = next });
+    publishChoices(page.document, current);
     if (current) publishSelf(page);
     noteOffsets(page.document);
     if (current) for (const area of areas) area.look?.(page);
