@@ -2,18 +2,17 @@ package applet
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 fun App.info(talk: Talk) = open(TalkInfoScreen(talk))
-fun App.info(path: String, name: String, avatar: String) { live?.chats?.talk(path)?.let { it.introduce(name, avatar); info(it) } }
 
-/** Who a conversation is with, and X's settings for it. */
+/** Who a chat is with, what was shared in it, and X's settings for it. */
 @Stable
 class TalkInfoScreen(private val talk: Talk) : Screen {
     override val key = "${talk.path}/info"
@@ -21,49 +20,67 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app, "Conversation info") { }
+        val group = several(talk.path)
+        TopBar(app, if (group) "Group details" else "Chat details")
         if (!live.account.shown) return@Column
-        if (live.chats.lock.isNotEmpty()) {
-            Locked(app, live.chats.lock)
-            return@Column
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NavHeight + 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(talk.avatar, 84.dp, Modifier.padding(top = 12.dp))
-            Label(talk.name, Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2)
-            if (talk.handle.isNotEmpty()) {
-                Label("@${talk.handle}", size = 15, color = colors.quiet, lines = 1)
-                Pill("View profile", Modifier.padding(top = 8.dp), quiet = true) { app.person(talk.handle) }
+        if (live.chats.lock.isNotEmpty()) return@Column Locked(app, live.chats.lock, Modifier.weight(1f).padding(bottom = NavHeight))
+        val onX = { app.reveal(place, talk.name) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight + 24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Face(talk.name, talk.avatar, 80.dp)
+                Label(talk.name, Modifier.padding(top = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.Bold, 2, TextAlign.Center)
+                if (talk.handle.isNotEmpty()) Label("@${talk.handle}", Modifier.padding(top = 2.dp), 13.5, colors.quiet, lines = 1)
+                if (group) Say("Edit name, photo and people", Modifier.padding(top = 4.dp), action = onX)
             }
-            Spacer(Modifier.height(16.dp))
-            for ((label, name) in listOf("mute" to "Mute notifications", "shield" to "Block screenshots")) {
-                val on = talk.settings[label]
-                // X leaves out what does not fit the conversation.
-                if (on == null && talk.settings.isNotEmpty()) continue
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).then(if (on == null) Modifier else Modifier.toggleable(on, role = Role.Switch) { app.set(talk, label, name, it) }).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label(name, Modifier.weight(1f), 16, colors.text)
-                    if (on == null) Ring(size = 20.dp) else Knob(on)
-                }
+            if (!group && talk.handle.isNotEmpty()) { Line("View profile", glyph = Icons.Person, leads = false) { app.person(talk.handle) }; Divider() }
+            Line("Photos, links and files", glyph = Icons.Photo, leads = false) { app.open(SharedScreen(talk)) }
+            Divider()
+            Line("Search this chat", glyph = Icons.Search, leads = false) { app.open(ChatSearch(talk)) }
+            Divider()
+            // X leaves out what does not fit the conversation.
+            val mute = talk.settings["mute"]
+            val known = talk.settings.isNotEmpty()
+            if (mute != null || !known) {
+                Line("Mute", value = when (mute) { null -> "…"; true -> "On"; false -> "Off" }, open = if (mute == null) null else { { app.show { MuteSheet(app, talk) } } })
+                Divider()
             }
-            Line("Calls on X", glyph = Icons.Phone, detail = "Open this chat to call by voice or video", out = true) {
-                app.reveal(talk.place, talk.name)
-            }
-            Line("Search messages and attachments", glyph = Icons.Search) { app.open(ChatSearch(talk)) }
-            Line("Photos", glyph = Icons.Photo) { app.open(ChatSearch(talk, ChatFilter.MEDIA)) }
-            for (name in listOf("Media, links and files on X", "Disappearing messages", "Safety number", "Nickname, search and archive", "Clear or delete conversation"))
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reveal(place, talk.name) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label(name, Modifier.weight(1f), 16, colors.text)
-                    Label("On X", size = 14, color = colors.quiet)
-                    Icon(Icons.Right, colors.quiet, Modifier.padding(start = 6.dp), 16.dp)
-                }
+            Line("Disappearing messages", out = true, open = onX)
+            Divider()
+            val shield = talk.settings["shield"]
+            if (shield != null) { Switched("Block screenshots", "Theirs too, where the phone allows it", shield) { app.set(talk, "shield", it) } }
+            Line("Background", glyph = Icons.Colour, out = true, open = onX)
+            Divider()
+            val person = talk.person(live.account.self?.id)
+            if (group) Line("Leave group", glyph = Icons.SignOut, tint = colors.danger, out = true, open = onX)
+            else if (person != null) Line("Block @${person.handle}", glyph = Icons.Block, tint = colors.danger, leads = false) { app.block(person, true) }
+            Divider()
+            val row = live.chats.inbox.rows.find { it.path == talk.path }
+            Line("Delete chat", glyph = Icons.Trash, tint = colors.danger, leads = false, out = row == null) { if (row == null) onX() else app.delete(live.chats.inbox, row) }
+            Divider()
         }
     }
 }
 
-private fun App.set(talk: Talk, id: String, name: String, on: Boolean) {
+/** X's page has one switch for this, so no hours are offered. */
+@Composable
+private fun MuteSheet(app: App, talk: Talk) {
+    val on = talk.settings["mute"] == true
+    SheetTitle("Mute this chat")
+    Option("Off", !on) { app.hide(); if (on) app.set(talk, "mute", false) }
+    Option("Until I turn it back on", on) { app.hide(); if (!on) app.set(talk, "mute", true) }
+}
+
+/** Changes one of X's settings of a chat. It is right to ask for one that holds already. */
+internal fun App.set(talk: Talk, id: String, on: Boolean) {
     val live = live ?: return
     val place = Place("${talk.path}/info")
-    live.actions.wish("chat ${talk.path} $id", on, {}, { talk.settings[id] = it }, { live.chats.write(place, "set", id, on = it) }) { result, held ->
-        talk.settings[id] = held
-        if (result == Outcome.FAILED) tell("Couldn’t change “$name”") else tell("Not confirmed by X", "Check on X") { reveal(place, talk.name) }
+    val before = talk.settings[id]
+    val what = if (id == "mute") (if (on) "mute" else "unmute") + " this chat" else "change this"
+    live.actions.wish("chat ${talk.path} $id", on, {}, { talk.settings[id] = it }, { live.chats.write(place, "set", id, on = it) }, done = {
+        if (it == Outcome.DONE && id == "mute") tell(if (on) "Chat muted" else "Chat unmuted", glyph = if (on) Icons.BellOff else Icons.Bell)
+    }) { result, held ->
+        // What nobody had read yet is unknown again.
+        if (before == null) talk.settings.remove(id) else talk.settings[id] = held
+        if (result == Outcome.FAILED) tell("Couldn’t $what") else tell("Not confirmed by X", "Check on X") { reveal(place, talk.name) }
     }
 }

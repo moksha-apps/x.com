@@ -71,6 +71,8 @@ enum class Going { SENDING, FAILED, UNSURE }
 class Parcel(val text: String, val answers: Item?, val shots: List<Upload>, /** The [WebPage.visits] its files were chosen in. */ val visit: Int) {
     val token: String = UUID.randomUUID().toString()
     var state by mutableStateOf(Going.SENDING)
+    /** Its bubble has risen from the field already. */
+    internal var risen = false
 }
 
 /** One conversation, for as long as the applet may remember it. What is typed stays when the rest is forgotten, with the message it answers or changes. */
@@ -134,7 +136,7 @@ class Talk(val path: String) {
         items = emptyList()
         known = false; whole = false; low = true; older = ""
         savedDraft = null; draftReady = false
-        edited.clear(); reacted.clear(); gone.clear()
+        edited.clear(); reacted.clear(); gone.clear(); settings.clear()
     }
 }
 

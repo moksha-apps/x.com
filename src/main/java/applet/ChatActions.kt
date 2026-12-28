@@ -149,8 +149,9 @@ fun Talk.reactions(item: Item): List<Reaction> {
     return changed + taps.filter { (emoji, on) -> on && item.reactions.none { it.emoji == emoji } }.map { Reaction(it.key, 1, true) }
 }
 
-fun App.delete(talk: Talk, item: Item) = ask("Delete message?", "This message will be deleted for you. Others in the conversation will still see it.", "Delete for me") {
-    val chats = live?.chats ?: return@ask
+/** Takes a message out of the reader's own copy of the conversation. */
+fun App.delete(talk: Talk, item: Item) {
+    val chats = live?.chats ?: return
     talk.gone[item.key] = true
     scope.launch {
         chats.view(talk.place, "bring", item.key)
@@ -194,12 +195,14 @@ fun App.pin(box: Inbox, thread: Thread) {
     }
 }
 
-fun App.delete(box: Inbox, thread: Thread) = ask("Delete conversation?", "This conversation will be deleted from your inbox. Others in the conversation will still see it.", "Delete") {
+fun App.delete(box: Inbox, thread: Thread) = ask("Delete this chat?", "It’s removed for you. ${if (several(thread.path)) "The others keep" else "${thread.name.substringBefore(' ')} keeps"} their copy.", "Delete") {
     val live = live ?: return@ask
     val chats = live.chats
     val owner = live.account.self?.id ?: return@ask
     val address = runCatching { chatAddress(owner, thread.path) }.getOrNull()
     box.gone[thread.key] = true
+    // X deletes it from the list, so its own pages step aside first.
+    if (visits.top is TalkInfoScreen) choose(Tab.CHAT)
     scope.launch {
         val result = chats.write(box.place, "row", thread.key, "Delete conversation")
         // X has taken it out of its own list by now.

@@ -1,5 +1,7 @@
 package applet
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Modifier
@@ -41,7 +44,9 @@ fun Modifier.spot(spot: Spot) = onPlaced { spot.at = it }
 
 /** One picture in a viewer. [ratio] is how much wider than high it is, and [film] says it opens the player. */
 @Immutable
-class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false, val downloadBlocked: Boolean = false)
+class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false, val downloadBlocked: Boolean = false,
+            /** A picture of a chat. It is in memory only, so nothing offers to save or share it. */
+            val image: ImageBitmap? = null)
 
 fun Post.frames() = media.mapIndexed { index, it ->
     Frame(it.image, it.alt.ifEmpty { if (it.type != "photo") "Video" else if (media.size > 1) "Photo ${index + 1} of ${media.size}" else "Photo" },
@@ -82,7 +87,7 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                 val frame = frames[at]
                 val own = at == pager.settledPage
                 Shown(app, frame, area, if (own) page else null, scope, if (at == index) start else null, grown, { controls = !controls },
-                    hold = { app.show { PictureMenu(app, frame, post) } }, play = { post?.let { app.play(it, at) } }) {
+                    hold = { if (frame.image == null) app.show { PictureMenu(app, frame, post) } }, play = { post?.let { app.play(it, at) } }) {
                     if (at == index && start != null) scope.launch { grown.animateTo(0f, Motion.fall()) }
                     app.back()
                 }
@@ -91,7 +96,7 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - abs(page.shift.y) / size.height * 6f).coerceIn(0f, 1f).takeIf { page.level == 1f } ?: 1f }) {
                     Row(Modifier.fillMaxWidth().statusBarsPadding().displayCutoutPadding().padding(4.dp), Arrangement.SpaceBetween) {
                         Over(Icons.Back, "Back") { app.back() }
-                        Over(Icons.More, "Picture options") { app.show { PictureMenu(app, frames[pager.currentPage], post) } }
+                        if (frames[pager.currentPage].image == null) Over(Icons.More, "Picture options") { app.show { PictureMenu(app, frames[pager.currentPage], post) } }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade()) {
                         val alt = frames[pager.currentPage].alt
@@ -193,6 +198,7 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
             clip = true
             shape = GenericShape { size, _ -> addRect(Rect(Offset((size.width - seen.width) / 2, (size.height - seen.height) / 2), seen)) }
         }
+        if (frame.image != null) { Image(frame.image, frame.label, modifier, contentScale = ContentScale.Fit); return@Box }
         val images = LocalImages.current
         // What a row already loaded stands in until the larger one is here.
         val small = remember(frame) { listOf(1_000, 400).firstOrNull { images.ready(Images.sized(frame.url, it)) != null } ?: 0 }

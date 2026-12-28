@@ -159,7 +159,6 @@ class SitePage(private val title: String, private vararg val parts: String, priv
                     }
                 }
             }
-            Divider()
         }
         for (link in links) {
             val to = link.optString("to")

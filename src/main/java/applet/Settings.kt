@@ -88,7 +88,7 @@ private val tree = listOf(
     Setting("Notifications", Icons.Bell, about = "alerts push email filter quality") { it.open(alertSettings()) },
     Setting("Premium", Icons.Premium, "/i/premium_sign_up?referring_page=settings", "subscription"),
     Setting("Timeline and links", Icons.Lists, about = "home opens on following for you browser link post beside") { it.open(ReadingScreen()) },
-    page("Chat", "/settings/direct_messages", glyph = Icons.Chat, about = "direct messages requests calls read receipts relay"),
+    Setting("Chat", Icons.Chat, about = "direct messages requests calls read receipts relay") { it.open(chatSettings()) },
     page("Explore", "/settings/explore", "/settings/sports", glyph = Icons.Search, about = "trends location places sport teams"),
     page("Spaces", "/settings/spaces", glyph = Icons.Mic, about = "live audio listening"),
     Setting("Accessibility and display", Icons.Reach, about = "text size font theme dark light mode color reduce motion animation video autoplay picture descriptions alt contrast data saver") { it.open(AccessibilityScreen()) },

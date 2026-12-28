@@ -192,7 +192,6 @@ private fun SavedBody(app: App, live: Live, item: Saved, post: Post, lines: Int,
 private fun SavedMenu(app: App, live: Live, item: Saved, list: Shelved, folder: Folder?) {
     val place = Site.post(item.post.author.handle, item.post.id)
     SheetTitle("Saved post")
-    Divider()
     SheetRow("Change categories", Icons.Folder, end = { if (item.folders.isNotEmpty()) Label("${item.folders.size}", size = 13, color = colors.quiet, family = Mono) }) { live.bookmarks.choose(item.post, Site.bookmarks, true) }
     SheetRow(if (item.note.isEmpty()) "Add a note" else "Edit note", Icons.Edit) { app.show { NoteSheet(app, live.bookmarks, item) } }
     SheetRow("Open the post", Icons.Expand) { app.hide(); app.openSaved(live, item) }

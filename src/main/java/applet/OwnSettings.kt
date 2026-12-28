@@ -32,16 +32,18 @@ class ReadingScreen : Screen {
     override fun Draw(app: App, live: Live) = SettingsBody(app, "Timeline and links", scroll) {
         val prefs = app.reading
         Eyebrow("Open links")
-        Column(Modifier.selectableGroup()) { for (where in Destination.entries) { Option(where.label, prefs.destination == where) { prefs.set(links = where) }; Divider() } }
+        Column(Modifier.selectableGroup()) { for (where in Destination.entries) { Option(where.label, prefs.destination == where) { prefs.set(links = where) } } }
         AnimatedVisibility(prefs.destination != Destination.BROWSER, enter = Motion.unfold, exit = Motion.fold) {
-            Column { Switched("Keep the post beside the link", "Shows who posted it and how it starts above the page you opened", prefs.attached) { prefs.set(source = it) }; Divider() }
+            Column { Switched("Keep the post beside the link", "Shows who posted it and how it starts above the page you opened", prefs.attached) { prefs.set(source = it) } }
         }
         Eyebrow("Home opens on")
-        Column(Modifier.selectableGroup()) { for (feed in StartFeed.entries) { Option(feed.label, prefs.start == feed) { prefs.set(feed = feed) }; Divider() } }
+        Column(Modifier.selectableGroup()) { for (feed in StartFeed.entries) { Option(feed.label, prefs.start == feed) { prefs.set(feed = feed) } } }
     }
 }
 
 /** X decides what is sent. How much of it is shown here is the reader's own choice. */
+fun chatSettings() = SitePage("Chat", "/settings/direct_messages")
+
 fun alertSettings() = SitePage("Notifications", "/settings/notifications/filters",
     before = { app, _ ->
         Line("What to alert me about") { app.open(SitePage("What to alert me about", "/settings/push_notifications")) }
@@ -51,7 +53,7 @@ fun alertSettings() = SitePage("Notifications", "/settings/notifications/filters
     },
     after = { app, _ ->
         Eyebrow("Show in full here")
-        for ((icon, name) in optionalAlerts) { Switched(name, "", icon !in app.reading.quiet) { app.reduceAlerts(icon, !it) }; Divider() }
+        for ((icon, name) in optionalAlerts) { Switched(name, "", icon !in app.reading.quiet) { app.reduceAlerts(icon, !it) } }
     })
 
 /** What saving a post does, and what can be done with everything saved. */
@@ -67,14 +69,12 @@ class SavedSettingsScreen : Screen {
         val ready = library.shelf == Shelf.READY
         Eyebrow("When you save")
         Switched("Ask for a category every time", "Otherwise Save is one tap", settings.ask) { settings.update(prompt = it) }
-        Divider()
         if (ready) {
             val usual = settings.initial(library).firstOrNull()
             Line("Usual category", value = library.name(usual.orEmpty()) ?: "None") { app.show { UsualSheet(app, library, settings) } }
             Divider()
         }
         Switched("Also save on X", "X bookmarks. Your notes stay on this phone.", settings.both) { settings.update(website = it) }
-        Divider()
         Eyebrow("Your library")
         Line("Bring over X bookmarks", glyph = Icons.Download) { app.open(BringScreen()) }
         Divider()

@@ -175,14 +175,11 @@ class BringScreen : Screen {
                         Eyebrow("Put them in")
                         Column(Modifier.selectableGroup()) {
                             Option("No category", !fresh) { fresh = false }
-                            Divider()
                             Option("A new category", fresh, detail = "Named “$FROM_X”") { fresh = true }
-                            Divider()
                         }
                         Eyebrow("And after that")
                         val prefs = live.bookmarks.preferences
                         Switched("Check for new ones when the applet opens", "It tells you, and copies nothing by itself", prefs.check) { prefs.update(launchCheck = it) }
-                        Divider()
                     }
                     Foot {
                         Wide("Start") {

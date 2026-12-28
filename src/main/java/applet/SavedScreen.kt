@@ -185,7 +185,6 @@ class ShelfScreen(private val shelf: String) : Screen {
                 if (shelf.isEmpty()) Chip(kind.label, kind != SavedKind.ANY, opens = true) {
                     app.show {
                         SheetTitle("Show")
-                        Divider()
                         Column(Modifier.selectableGroup()) { for (each in SavedKind.entries) Option(each.label, kind == each) { kind = each; app.hide() } }
                     }
                 }
@@ -206,7 +205,6 @@ class ShelfScreen(private val shelf: String) : Screen {
     @Composable
     private fun Sorting(app: App) {
         SheetTitle("Sort by")
-        Divider()
         Column(Modifier.selectableGroup()) { for (each in SavedOrder.entries) Option(each.label, order == each) { order = each; app.hide() } }
         Label("Likes are counted as they were when you saved.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), 13, colors.quiet)
     }
@@ -214,7 +212,6 @@ class ShelfScreen(private val shelf: String) : Screen {
     @Composable
     private fun Options(app: App, live: Live, title: String, folder: Folder?, list: Shelved) {
         SheetTitle(title)
-        Divider()
         SheetRow("Sort", Icons.Sort, end = { Label(order.label, size = 13, color = colors.quiet) }) { app.show { Sorting(app) } }
         SheetRow("Select", Icons.Check) { app.hide(); list.select() }
         if (folder != null) SheetRow("Edit category", Icons.Folder, detail = "Name, colour, order, or delete it") { app.show { CategoryMenu(app, live, folder) } }

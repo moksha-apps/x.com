@@ -26,10 +26,8 @@ import kotlinx.coroutines.launch
 fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
     val mark = live.feeds.mark(post)
     SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.hide(); live.actions.repost(post, from) }
-    Divider()
     SheetRow("Quote", Icons.Edit) { app.quote(post) }
     if (post.counts.repost + post.counts.quote > 0) {
-        Divider()
         SheetRow("See who shared it", Icons.Communities) { app.engagements(post) }
     }
 }
@@ -51,7 +49,6 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
 @Composable
 private fun Rows(rows: List<MenuRow>) = rows.forEach { row ->
     SheetRow(row.label, row.glyph, if (row.harm) colors.danger else colors.strong, row.detail, action = row.run)
-    Divider()
 }
 
 private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
@@ -121,13 +118,10 @@ fun ShareSheet(app: App, live: Live, post: Post, from: Place) {
         Divider()
     }
     SheetRow("Send in Chat", Icons.Chat) { app.passOn(live, null, address) }
-    Divider()
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(address) }
     // A picture would outlive the author's own choice of who may read them.
-    if (!post.author.locked) { Divider(); SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } } }
-    Divider()
+    if (!post.author.locked) { SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } } }
     SheetRow("Share with another app", Icons.Expand) { app.hide(); app.share(Site.post(post.author.handle, post.id)) }
-    Divider()
     SheetRow("Save to a category", Icons.Bookmark) { app.file(post, from) }
 }
 

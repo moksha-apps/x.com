@@ -171,20 +171,16 @@ class MuteWordScreen : Screen {
             Field(word, "Word, phrase, @name or #tag", Modifier.padding(16.dp), 140, name = "Word to mute", enabled = !saving) { word = it }
             Divider()
             Switched("In Home", "", home) { if (!saving) home = it }
-            Divider()
             Switched("In notifications", "", alerts) { if (!saving) alerts = it }
-            Divider()
             AnimatedVisibility(alerts, enter = Motion.unfold, exit = Motion.fold) {
                 Column(Modifier.selectableGroup()) {
                     Eyebrow("Notifications from")
                     Option("Anyone", !strangers) { if (!saving) strangers = false }
-                    Divider()
                     Option("People you don’t follow", strangers) { if (!saving) strangers = true }
-                    Divider()
                 }
             }
             Eyebrow("For how long")
-            Column(Modifier.selectableGroup()) { for (each in Lasting.entries) { Option(each.label, span == each) { if (!saving) span = each }; Divider() } }
+            Column(Modifier.selectableGroup()) { for (each in Lasting.entries) { Option(each.label, span == each) { if (!saving) span = each } } }
             Spacer(Modifier.height(24.dp))
         }
     }

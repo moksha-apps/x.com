@@ -92,11 +92,9 @@ class AccessibilityScreen : Screen {
         Line("Theme", value = appearance.look.label) { app.open(AppearanceScreen()) }
         Divider()
         Switched("Reduce motion", "Pages, tabs and buttons change without moving", Motion.reduced, change = appearance::calm)
-        Divider()
         Line("Play videos by themselves", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
         Switched("Remind me to describe pictures", "Asks before you post a picture without a description", app.reading.remindAlt, change = app.reading::remind)
-        Divider()
         Line("Contrast on x.com", detail = "Changes X’s own pages", out = true) { app.reveal(address, "Accessibility") }
         Divider()
         Line("Data saver", detail = "Kept by X for your account", out = true) { app.reveal(Place("/settings/data"), "Data usage") }

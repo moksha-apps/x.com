@@ -180,9 +180,7 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
             Leading(app, "Posted", now.posted.ifEmpty { "Any time" }) { Posted(app) }
             Leading(app, "Language", LANGUAGES.firstOrNull { it.second == now.language }?.first ?: now.language) { Languages(app) }
             Switched("Leave out replies", "", now.replies == "-filter:replies") { wanted = wanted.copy(replies = if (it) "-filter:replies" else "") }
-            Divider()
             Switched("Only replies", "", now.replies == "filter:replies") { wanted = wanted.copy(replies = if (it) "filter:replies" else "") }
-            Divider()
             Eyebrow("At least")
             Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                 Least("Replies", now.minReplies) { wanted = wanted.copy(minReplies = it) }

@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -20,6 +21,9 @@ fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path
 fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
 fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
+/** A photo of a chat, which grows out of its bubble at [start]. */
+fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
+    open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
 /** [ratio] is how much wider than high the picture is. */
 fun App.picture(url: String, label: String, ratio: Float) = open(ViewerScreen(listOf(Frame(url, label, ratio)), 0, null, null, null))
 fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }

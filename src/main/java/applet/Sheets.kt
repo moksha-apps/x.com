@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
@@ -134,9 +135,13 @@ fun AskHost(app: App) {
     }
 }
 
+/** The hairline under every row of a sheet or a list of choices. The row draws it, so none is missed or doubled. */
+@Composable
+fun Modifier.ruled(): Modifier = colors.divider.let { line -> drawWithContent { drawContent(); val wide = 1.dp.toPx(); drawRect(line, Offset(0f, size.height - wide), Size(size.width, wide)) } }
+
 @Composable
 fun SheetRow(label: String, glyph: Glyph? = null, tint: Color = colors.strong, detail: String = "", end: (@Composable () -> Unit)? = null, action: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = action).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = action).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (glyph != null) Icon(glyph, if (tint == colors.strong) colors.quiet else tint, size = 21.dp)
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = tint, weight = FontWeight.Medium)
@@ -158,7 +163,7 @@ fun SheetDone(app: App, text: String = "Done", enabled: Boolean = true, run: () 
 /** One of several choices, of which one holds. */
 @Composable
 fun Option(label: String, chosen: Boolean, modifier: Modifier = Modifier, detail: String = "", glyph: Glyph? = null, choose: () -> Unit) =
-    Row(modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(chosen, role = Role.RadioButton, onClick = choose).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).selectable(chosen, role = Role.RadioButton, onClick = choose).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (glyph != null) Icon(glyph, colors.quiet, size = 21.dp)
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = colors.strong, weight = FontWeight.Medium)
@@ -170,7 +175,7 @@ fun Option(label: String, chosen: Boolean, modifier: Modifier = Modifier, detail
 /** One of several choices that can each be on or off. */
 @Composable
 fun Ticked(label: String, on: Boolean, modifier: Modifier = Modifier, detail: String = "", enabled: Boolean = true, start: (@Composable () -> Unit)? = null, change: (Boolean) -> Unit) =
-    Row(modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, enabled, Role.Checkbox, onValueChange = change).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).toggleable(on, enabled, Role.Checkbox, onValueChange = change).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         start?.invoke()
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = colors.strong, weight = FontWeight.Medium)
@@ -182,7 +187,7 @@ fun Ticked(label: String, on: Boolean, modifier: Modifier = Modifier, detail: St
 /** A setting that is on or off at once. */
 @Composable
 fun Switched(label: String, detail: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, enabled, Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).toggleable(on, enabled, Role.Switch, onValueChange = change).padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = colors.strong, weight = FontWeight.Medium)
             if (detail.isNotEmpty()) Label(detail, Modifier.padding(top = 1.dp), 13, colors.quiet)

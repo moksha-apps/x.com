@@ -23,10 +23,8 @@ fun ExportSheet(app: App, live: Live, folder: Folder? = null) {
     var format by remember { mutableStateOf(CopyFormat.PAGE) }
     var notes by remember { mutableStateOf(false) }
     SheetTitle("Save a copy as a file")
-    Divider()
     if (folder != null) Label("${posts(folder.count)} in ${folder.name}", Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), 13.5, colors.quiet)
     Column(Modifier.selectableGroup()) { for (each in CopyFormat.entries) Option(each.label, format == each, detail = each.detail) { format = each } }
-    Divider()
     Ticked("Include notes", notes, detail = "Anyone with the file can read them") { notes = it }
     Wide("Choose where to save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         val owner = live.account.self?.id

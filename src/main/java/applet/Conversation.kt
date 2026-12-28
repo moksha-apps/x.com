@@ -1,30 +1,48 @@
 package applet
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.Image
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -33,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The reactions X offers first. */
-private val emojis = listOf("❤️", "👍", "🎉", "🔥", "🤠", "💯", "🤔", "😭", "😂", "👎", "😢", "😬")
+/** The reactions X offers first. The first five are one tap away. */
+private val emojis = listOf("❤️", "👍", "😂", "🤔", "👎", "🎉", "🔥", "🤠", "💯", "😭", "😢", "😬")
 
 internal fun Talk.rowIndex(key: String): Int? {
     if (key in gone) return null
@@ -48,6 +66,7 @@ internal fun Talk.rowIndex(key: String): Int? {
 class TalkScreen(override val place: Place, private val initialKey: String? = null) : Screen {
     override val key = place.path
     override val steady get() = true
+    override val bare get() = true
     private val scroll = LazyListState()
     /** The message at the bottom of the screen, to return to once X has shown it again. */
     private var anchor: Pair<String, Int>? = initialKey?.let { it to 0 }
@@ -60,62 +79,52 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
     override fun close(live: Live) = live.chats.talk(place.path).shots.clear()
 
     @Composable
-    override fun Draw(app: App, live: Live) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val chats = live.chats
-        if (chats.lock.isNotEmpty()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                TopBar(app, "Conversation")
-                Locked(app, chats.lock)
-            }
-            return
-        }
         val talk = remember(chats, place) { chats.talk(place.path) }
+        val group = several(place.path)
+        val asked = chats.requests.rows.any { it.path == talk.path }
+        val focus = LocalFocusManager.current
+        TopBar(app, talk.name.ifEmpty { "Chat" }, if (group) "Group" else if (talk.handle.isNotEmpty()) "@${talk.handle}" else "", leave = { focus.clearFocus(); app.back() }) {
+            if (chats.lock.isEmpty()) {
+                if (!asked) Tap(Icons.Phone, "Call on X") { focus.clearFocus(); app.reveal(place, talk.name) }
+                Tap(Icons.Info, "Chat details") { focus.clearFocus(); app.info(talk) }
+            }
+        }
+        if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f).navigationBarsPadding())
         val rows = remember(talk.items) { talk.items.asReversed() }
         val newest = rows.firstOrNull()?.key
         val last = remember(talk.items) { talk.items.lastOrNull { it.kind == "message" }?.takeIf { it.mine }?.key }
-        val group = talk.name.isNotEmpty() && !PAIR.containsMatchIn(place.path)
         LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
-        if (drawn && app.visits.top === this && live.account.shown) Follow(app, live, talk, newest)
-        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
-        var height by remember { mutableIntStateOf(0) }
-        val room = with(LocalDensity.current) { height.toDp() }
-        Box(Modifier.fillMaxSize().padding(bottom = bottom).consumeWindowInsets(PaddingValues(bottom = bottom)).imePadding()) {
-            if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top + 72.dp, bottom = room + 4.dp), reverseLayout = true) {
-                items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel) }
+        if (drawn && app.visits.top === this@TalkScreen && live.account.shown) Follow(app, live, talk, newest)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
+                // X's own row takes over from the bubble that was sent, at the same place, so neither fades.
+                items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel, Modifier.animateItem(null, Motion.settle(), null)) }
                 items(rows, { it.key }, { it.kind }) { item ->
                     // One of the applet's own is drawn once, as the bubble above until X has sent it.
-                    if (item.key !in talk.gone && talk.parcels.none { it.token == item.token }) when (item.kind) {
-                        "message" -> Column(if (item.key == initialKey) Modifier.background(colors.unread) else Modifier) {
-                            Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
+                    if (item.key !in talk.gone && talk.parcels.none { it.token == item.token }) Column(Modifier.animateItem(if (item.mine) null else Motion.quick(), Motion.settle(), Motion.press())) {
+                        when (item.kind) {
+                            "message" -> Column(if (item.key == initialKey) Modifier.background(colors.unread) else Modifier) {
+                                Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
+                            }
+                            "head" -> Head(app, talk, item)
+                            else -> Label(item.words.text, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), 13, colors.quiet, align = TextAlign.Center)
                         }
-                        "head" -> Head(app, talk, item)
-                        else -> Label(item.words.text, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), 13, colors.quiet, FontWeight.Medium, align = TextAlign.Center)
                     }
                 }
                 if (talk.known && !talk.whole) item("older") {
                     Box(Modifier.fillMaxWidth().height(56.dp), Alignment.Center) {
-                        if (talk.older == "failed") Pill("Look for older messages", quiet = true) { talk.older = "" } else Ring()
+                        if (talk.older == "failed") Pill("Look for older messages", quiet = true) { talk.older = "" } else Ring(size = 22.dp)
                     }
                 }
             }
             if (!talk.known) Waiting(app, live, talk)
-            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { height = it.height }.background(colors.page)) {
-                if (talk.field.text.isNotEmpty() || talk.shots.isNotEmpty())
-                    Label("Sending as @" + live.account.self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp), 13, colors.quiet)
-                ChatDraftBar(app, live, talk)
-                Composer(app, talk, Modifier)
-            }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = top + 4.dp), verticalAlignment = Alignment.Top) {
-            Round(Icons.Back, "Back") { app.back() }
-            Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Conversation info", role = Role.Button) { app.info(talk) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(talk.avatar, 44.dp)
-                Label(talk.name.ifEmpty { "Conversation" }, Modifier.offset(y = (-6).dp).padding(horizontal = 12.dp).shadow(3.dp, CircleShape).background(colors.card, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp).semantics { heading() },
-                    14, colors.strong, FontWeight.Bold, 1)
-            }
-            Round(Icons.Search, "Search messages and attachments") { app.open(ChatSearch(talk)) }
-            Round(Icons.More, "Conversation info") { app.info(talk) }
+        if (asked) return@Column Asking(app, live, talk)
+        Column(Modifier.fillMaxWidth().background(colors.field)) {
+            ChatDraftBar(app, live, talk)
+            Composer(app, talk, Modifier.navigationBarsPadding())
         }
     }
 
@@ -149,33 +158,55 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         // X's page tells of a new message only while it shows the last ones itself.
         LaunchedEffect(low, talk.known) { if (low && talk.known) { delay(300); if (!talk.low) chats.view(place, "latest") } }
     }
-
-    private companion object { val PAIR = Regex("/\\d+-\\d+$") }
 }
 
 @Composable
 private fun BoxScope.Waiting(app: App, live: Live, talk: Talk) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(late) { if (!late) { delay(20_000); late = true } }
-    Box(Modifier.align(Alignment.Center)) {
-        when {
-            live.chats.lock.isNotEmpty() -> Blank("Your chats are locked", "X protects them with your passcode. Enter it on X, and they show here.", action = "Unlock on X") { app.reveal(Site.chat, "Chat") }
-            late -> Blank("This conversation didn’t load", "Check the connection, then try again.", action = "Try again") { late = false; app.scope.launch { live.web.again(talk.place) } }
-            else -> Ring()
+    if (late) Blank("This chat didn’t load", "Check the connection, then try again.", Modifier.align(Alignment.CenterStart), action = "Try again", art = Art.HILLS) { late = false; app.scope.launch { live.web.again(talk.place) } }
+    else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clearAndSetSemantics { }) {
+        // Shaped like the messages that are about to come.
+        for ((mine, wide) in listOf(false to .62f, true to .5f, false to .44f, true to .68f)) Side(mine, Modifier) { Spacer(Modifier.fillMaxWidth(wide).height(42.dp).background(colors.bones, corner(18.dp))) }
+    }
+}
+
+/** Who the other person is, above the first message. The line under the name is X's. */
+@Composable
+private fun Head(app: App, talk: Talk, item: Item) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Face(talk.name, talk.avatar, 72.dp)
+    if (talk.name.isNotEmpty()) Label(talk.name, Modifier.padding(top = 12.dp), 18, colors.strong, FontWeight.Bold, 2, TextAlign.Center)
+    val about = item.words.text.lines().filter { it.isNotBlank() && it != talk.name && it != "@${talk.handle}" }.joinToString("\n")
+    if (about.isNotEmpty()) Label(about, Modifier.padding(top = 3.dp), 13.5, colors.quiet, align = TextAlign.Center)
+    if (talk.handle.isNotEmpty()) Say("View profile", Modifier.padding(top = 2.dp)) { app.person(talk.handle) }
+}
+
+/** X takes the answer to a request on its own page, where the conversation then opens. */
+@Composable
+private fun Asking(app: App, live: Live, talk: Talk) = Column(Modifier.fillMaxWidth().background(colors.field)) {
+    Divider()
+    Column(Modifier.navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            Harm("Delete", Modifier.weight(1f)) { app.reveal(talk.place, talk.name) }
+            Wide("Accept", Modifier.weight(1f)) { app.reveal(talk.place, talk.name) }
+        }
+        Label("You confirm it on X’s own page.", Modifier.padding(top = 8.dp), 13, colors.quiet)
+        val person = talk.person(live.account.self?.id)
+        if (person != null) Say("Block or report", color = colors.danger) {
+            app.show {
+                SheetTitle(talk.name)
+                SheetRow("Block @${person.handle}", Icons.Block, colors.danger) { app.block(person, true) }
+                SheetRow("Report @${person.handle}", Icons.Flag, colors.danger, end = { Out() }) { app.hide(); app.report(person) }
+            }
         }
     }
 }
 
-/** A round button that floats over the messages. */
-@Composable
-private fun Round(glyph: Glyph, label: String, action: () -> Unit) =
-    Box(Modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(colors.card).clickable(role = Role.Button, onClick = action), Alignment.Center) { Icon(glyph, colors.strong, size = 22.dp, label = label) }
-
-/** What X tells about the other person above the first message. */
-@Composable
-private fun Head(app: App, talk: Talk, item: Item) = Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Label(item.words.text, size = 14, color = colors.quiet, align = TextAlign.Center)
-    if (talk.handle.isNotEmpty()) Pill("View profile", Modifier.padding(top = 4.dp), quiet = true) { app.person(talk.handle) }
+/** The other person of a conversation of two. X writes both of them in its address. */
+internal fun Talk.person(self: String?): Author? {
+    if (self == null || handle.isEmpty() || several(path)) return null
+    val id = path.substringAfterLast('/').split('-').singleOrNull { it != self } ?: return null
+    return Author(id, name, handle, avatar, "", false, "", false, false)
 }
 
 @Composable
@@ -188,76 +219,97 @@ private fun Message(app: App, chats: Chats, talk: Talk, item: Item, last: Boolea
         last || item.line.startsWith("Edited") -> item.line
         else -> ""
     }
-    Side(item.mine, Modifier.padding(bottom = if (reactions.isEmpty() || note.isNotEmpty()) 0.dp else 17.dp).semantics(mergeDescendants = true) { contentDescription = (if (item.mine) "You" else item.from) + ", " + item.at }) {
-        if (group && !item.mine && item.from.isNotEmpty()) Label(item.from, Modifier.padding(start = 12.dp, bottom = 2.dp), 12, colors.quiet, lines = 1)
-        if (item.quoteText.isNotEmpty() || item.quoteName.isNotEmpty()) Quoted(item.quoteName, item.quoteText)
-        Box {
-            Column(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "Message options", onLongClick = { app.show { MessageSheet(app, talk, item.key) } }) { },
-                horizontalAlignment = if (item.mine) Alignment.End else Alignment.Start) {
+    val menu = { app.tick(); app.show { MessageSheet(app, talk, item.key) } }
+    Side(item.mine, Modifier.semantics(mergeDescendants = true) { contentDescription = (if (item.mine) "You" else item.from) + ", " + item.at }) {
+        if (group && !item.mine && item.from.isNotEmpty()) Label(item.from, Modifier.padding(bottom = 4.dp), 12.5, colors.quiet, FontWeight.Bold, 1)
+        Column(horizontalAlignment = if (item.mine) Alignment.End else Alignment.Start) {
+            Bubble(item.mine, Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "Message options", onLongClick = menu) { }) {
+                Quoted(item.quoteName, item.quoteText, item.mine)
                 for (part in item.parts) Attached(app, chats, talk, item, part)
-                if (words.text.isNotEmpty()) Bubble(words, item.mine, app::link)
+                if (words.text.isNotEmpty()) Said(words, item.mine, app::link)
             }
-            if (reactions.isNotEmpty()) Row(Modifier.align(Alignment.BottomEnd).offset((-8).dp, 17.dp).background(colors.page, CircleShape).padding(2.dp).background(if (item.mine) colors.action else colors.field, CircleShape)
-                .clickable(onClickLabel = "Change your reaction", role = Role.Button) { app.show { MessageSheet(app, talk, item.key) } }.padding(horizontal = 8.dp, vertical = 3.dp)) {
-                for (given in reactions) Label(if (given.count > 1) "${given.emoji} ${given.count}" else given.emoji, size = 13, color = if (item.mine) colors.onAction else colors.text, lines = 1)
+            // It overlaps the lower edge of the bubble.
+            AnimatedVisibility(reactions.isNotEmpty(), Modifier.layout { it, limits -> val drawn = it.measure(limits); val up = 9.dp.roundToPx(); layout(drawn.width, (drawn.height - up).coerceAtLeast(0)) { drawn.place(0, -up) } },
+                enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .4f), exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f)) {
+                val shown = kept(reactions.ifEmpty { null }).orEmpty()
+                Row(Modifier.background(colors.page, corner(12.dp)).border(1.dp, colors.line, corner(12.dp)).clip(corner(12.dp))
+                    .clickable(onClickLabel = "Change your reaction", role = Role.Button) { app.show { MessageSheet(app, talk, item.key) } }.padding(horizontal = 7.dp, vertical = 2.dp), Arrangement.spacedBy(6.dp)) {
+                    for (given in shown) Label(if (given.count > 1) "${given.emoji} ${given.count}" else given.emoji, size = 12.5, color = if (given.mine) colors.accent else colors.text, weight = if (given.mine) FontWeight.Bold else FontWeight.Normal, lines = 1)
+                }
             }
         }
-        if (note.isNotEmpty()) Label(note, Modifier.padding(start = 4.dp, end = 4.dp, top = if (reactions.isEmpty()) 2.dp else 19.dp, bottom = 2.dp), 12, if (note == "Not sent") colors.danger else colors.quiet, lines = 1)
+        if (note.isNotEmpty()) Label(note, Modifier.padding(top = 3.dp), 12.5, if (note == "Not sent") colors.danger else colors.quiet, if (note == "Not sent") FontWeight.Bold else FontWeight.Normal, 1)
     }
 }
 
-/** A message of the reader that X has not shown yet. */
+/** The last thing that was there, for what still shows it while it goes. */
 @Composable
-private fun Sent(app: App, talk: Talk, parcel: Parcel) = Side(true, Modifier) {
-    parcel.answers?.let { Quoted("Replied to ${if (it.mine) "You" else it.from}", it.words.text) }
-    Box(if (parcel.state == Going.SENDING) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "What to do with it", role = Role.Button) { app.show { ParcelSheet(app, talk, parcel) } }) {
-        Column(horizontalAlignment = Alignment.End) {
-            for (shot in parcel.shots) Held(shot, Modifier.padding(bottom = 3.dp).width(240.dp).aspectRatio(shot.ratio.coerceIn(.6f, 2f)).clip(RoundedCornerShape(18.dp)))
-            if (parcel.text.isNotEmpty()) Bubble(remember(parcel) { Words(parcel.text, emptyList()) }, true, null)
+internal fun <T : Any> kept(now: T?): T? {
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (now != null) last[0] = now
+    @Suppress("UNCHECKED_CAST") return last[0] as T?
+}
+
+/** A message of the reader that X has not shown yet. It rises from the field once. */
+@Composable
+private fun Sent(app: App, talk: Talk, parcel: Parcel, modifier: Modifier) {
+    val rise = remember(parcel) { Animatable(if (parcel.risen) 1f else 0f) }
+    LaunchedEffect(parcel) { parcel.risen = true; rise.animateTo(1f, Motion.settle()) }
+    Side(true, modifier.graphicsLayer { translationY = (1f - rise.value) * 28.dp.toPx(); alpha = rise.value }) {
+        Bubble(true, if (parcel.state == Going.SENDING) Modifier else Modifier.clickable(onClickLabel = "What to do with it", role = Role.Button) { app.show { ParcelSheet(app, talk, parcel) } }) {
+            parcel.answers?.let { Quoted(if (it.mine) "You" else it.from, it.words.text.ifEmpty { "Attachment" }, true) }
+            for (shot in parcel.shots) Held(shot, Modifier.padding(6.dp).width(240.dp).aspectRatio(shot.ratio.coerceIn(.6f, 2f)).clip(corner(12.dp)))
+            if (parcel.text.isNotEmpty()) Said(remember(parcel) { Words(parcel.text, emptyList()) }, true, null)
         }
+        val bad = parcel.state != Going.SENDING
+        Label(when (parcel.state) { Going.SENDING -> "Sending"; Going.FAILED -> "Not sent. Tap to try again."; Going.UNSURE -> "Not confirmed by X. Tap to check." },
+            Modifier.then(if (bad) Modifier.clickable(role = Role.Button) { app.show { ParcelSheet(app, talk, parcel) } } else Modifier).padding(top = 3.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            12.5, if (bad) colors.danger else colors.quiet, if (bad) FontWeight.Bold else FontWeight.Normal)
     }
-    val (text, color) = when (parcel.state) {
-        Going.SENDING -> "Sending" to colors.quiet
-        Going.FAILED -> "Not sent. Tap to try again" to colors.danger
-        Going.UNSURE -> "Not confirmed by X. Tap to check" to colors.danger
-    }
-    Label(text, Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, 12, color, lines = 1)
 }
 
 @Composable
 private fun Side(mine: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.5.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = minOf(LocalConfiguration.current.screenWidthDp * .78f, 480f).dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start, content = content)
     }
 
 @Composable
-private fun Bubble(words: Words, mine: Boolean, open: ((Span) -> Unit)?) {
-    val ink = if (mine) colors.onAction else colors.text
-    Linked(words, 16, 21f, Modifier.background(if (mine) colors.action else colors.field, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 7.dp), ink = ink, link = if (mine) ink else colors.link, underline = mine, open = open)
+private fun Bubble(mine: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = corner(18.dp).let { shape ->
+    Column(Modifier.clip(shape).background(if (mine) colors.action else colors.field).then(if (mine) Modifier else Modifier.border(1.dp, colors.line, shape)).then(modifier), content = content)
 }
 
 @Composable
-private fun Quoted(name: String, text: String) = Column(Modifier.padding(bottom = 3.dp)) {
-    Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Reply, colors.quiet, size = 13.dp)
-        Label(name, Modifier.padding(start = 4.dp), 12, colors.quiet, FontWeight.Bold, 1)
+private fun Said(words: Words, mine: Boolean, open: ((Span) -> Unit)?) {
+    val ink = if (mine) colors.onAction else colors.text
+    Linked(words, 15, 21.5f, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), ink = ink, link = if (mine) ink else colors.link, underline = mine, open = open)
+}
+
+/** The message that this one answers, inside its bubble. */
+@Composable
+private fun Quoted(name: String, text: String, mine: Boolean) {
+    if (name.isEmpty() && text.isEmpty()) return
+    val ink = if (mine) colors.onAction else colors.calm
+    Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).background(if (mine) Color.Black.copy(.16f) else colors.soft, corner(12.dp)).padding(horizontal = 9.dp, vertical = 6.dp)) {
+        if (name.isNotEmpty()) Label(name, size = 12.5, color = ink, weight = FontWeight.Bold, lines = 1)
+        if (text.isNotEmpty()) Label(text, size = 13, color = ink, lines = 2)
     }
-    if (text.isNotEmpty()) Label(text, Modifier.border(1.dp, colors.divider, RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 7.dp), 14, colors.quiet, lines = 2)
 }
 
 @Composable
 internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
-    val card = Modifier.padding(bottom = 3.dp).border(1.dp, colors.divider, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(colors.page)
-    val hold = { app.show { MessageSheet(app, talk, item.key) } }
+    val shape = corner(12.dp)
+    val card = Modifier.padding(6.dp).clip(shape).background(colors.page).border(1.dp, colors.line, shape)
+    val hold = { app.tick(); app.show { MessageSheet(app, talk, item.key) } }
     when (part.kind) {
-        "picture" -> Shot(app, chats, talk, item, part, hold)
+        "picture" -> Shot(app, chats, talk, item, part, Modifier.padding(6.dp).width(240.dp).aspectRatio(part.ratio.coerceIn(.6f, 2f)).clip(shape), hold)
         "post" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open post") { app.link(part.to) }.widthIn(min = 200.dp).padding(bottom = 10.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.6f))
             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(part.avatar, 20.dp)
-                Label(part.name, Modifier.padding(start = 6.dp), 14, colors.strong, FontWeight.Bold, 1)
+                Label(part.name, Modifier.padding(start = 7.dp), 13.5, colors.strong, FontWeight.Bold, 1)
             }
-            if (part.text.isNotEmpty()) Label(part.text, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), 15, colors.text, lines = 6)
+            if (part.text.isNotEmpty()) Label(part.text, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), 14, colors.text, lines = 6)
         }
         "link" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open link") { app.link(part.to) }.widthIn(min = 200.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.91f))
@@ -266,88 +318,95 @@ internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Atta
                 val site = address.substringBefore('/')
                 // Of a page without a title X tells only the site.
                 val title = part.name.takeUnless { it == site } ?: address.takeIf { it != site }.orEmpty()
-                Label(site, size = 13, color = colors.quiet, lines = 1)
-                if (title.isNotEmpty()) Label(title, size = 15, color = colors.text, lines = 2)
+                Label(site, size = 12.5, color = colors.quiet, lines = 1)
+                if (title.isNotEmpty()) Label(title, size = 14, color = colors.text, weight = FontWeight.Medium, lines = 2)
             }
         }
         // A voice note, a file or anything newer plays only on X.
-        else -> Row(card.combinedClickable(onLongClick = hold) { app.reveal(talk.place, talk.name) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Globe, colors.quiet, size = 18.dp)
-            Label(part.name.ifEmpty { "Attachment" } + " · Open on X", Modifier.padding(start = 8.dp), 15, colors.text, lines = 2)
+        else -> Row(card.combinedClickable(onLongClick = hold, onClickLabel = "Open on X") { app.reveal(talk.place, talk.name) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Icon(Icons.File, colors.quiet, size = 20.dp)
+            Label(part.name.ifEmpty { "Attachment" }, Modifier.weight(1f, false), 14, colors.text, FontWeight.Medium, 2)
+            Out()
         }
     }
 }
 
-/** A photo or GIF. X's page hands it over once it has decrypted it there. */
+/** A photo or GIF, which opens out of its own place. X's page hands it over once it has decrypted it there. */
 @Composable
-private fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, hold: () -> Unit) {
+internal fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, modifier: Modifier, hold: (() -> Unit)? = null) {
     var picture by remember(part.id) { mutableStateOf<ImageBitmap?>(null) }
+    val spot = remember { Spot() }
     LaunchedEffect(part.id, if (picture == null) chats.pictures else 0) { if (picture == null) picture = chats.picture(part.id) }
     LaunchedEffect(part.id) { delay(3_000); if (picture == null) chats.view(talk.place, "bring", item.key) }
-    val modifier = Modifier.padding(bottom = 3.dp).width(240.dp).aspectRatio(part.ratio.coerceIn(.6f, 2f)).clip(RoundedCornerShape(18.dp)).background(colors.field)
-        .combinedClickable(onLongClickLabel = "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
-            if (part.video) app.reveal(talk.place, talk.name) else picture?.let { app.open(ShotScreen(part.id, it, part.name)) }
-        }.semantics { contentDescription = part.name.ifEmpty { if (part.video) "Video" else "Photo" } }
-    Box(modifier, Alignment.Center) {
-        picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Ring()
-        if (part.video) Box(Modifier.size(48.dp).background(Color.Black.copy(.6f), CircleShape), Alignment.Center) { Icon(Icons.Play, Color.White) }
-    }
-}
-
-/** The photo alone. It is in memory only, so nothing here saves or shares it. */
-@Stable
-class ShotScreen(id: String, private val picture: ImageBitmap, private val label: String) : Screen {
-    override val key = "shot:$id"
-    override val bare get() = true
-    override val clear get() = true
-    override val tall get() = true
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize().background(Color.Black).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close") { app.back() }) {
-        Image(picture, label.ifEmpty { "Photo" }, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        Tap(Icons.Back, "Back", Modifier.statusBarsPadding().padding(4.dp), Color.White) { app.back() }
+    Box(modifier.spot(spot).background(colors.soft).combinedClickable(onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
+        if (part.video) app.reveal(talk.place, talk.name) else picture?.let { app.picture(part.id, it, part.name, spot.bounds) }
+    }.semantics { contentDescription = part.name.ifEmpty { if (part.video) "Video" else "Photo" } }, Alignment.Center) {
+        Crossfade(picture, Modifier.fillMaxSize(), Motion.quick(), "photo") { shown ->
+            if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(Icons.Photo, colors.quiet) }
+        }
+        if (part.video) PlayMark(size = 48.dp)
     }
 }
 
 @Composable
 private fun MessageSheet(app: App, talk: Talk, key: String) {
-    val item = currentMessage(app, talk, key) ?: return Label("Message unavailable", Modifier.padding(24.dp))
-    SheetRow("Select messages", Icons.Check) { app.open(MessageSelection(talk, key)) }
-    SheetRow("Message details", Icons.Info) { app.messageDetails(talk, key) }
-    val mine = talk.reactions(item).filter { it.mine }.map { it.emoji }
+    val item = currentMessage(app, talk, key) ?: return Label("This message is no longer here.", Modifier.padding(24.dp), 15, colors.quiet)
     val settled = item.state == "sent"
-    if (settled) for (row in emojis.chunked(6)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
-        for (emoji in row) Box(Modifier.size(48.dp).clip(CircleShape).background(colors.field).then(if (emoji in mine) Modifier.border(2.dp, colors.accent, CircleShape) else Modifier)
-            .clickable(role = Role.Button) { app.hide(); app.react(talk, item, emoji) }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
+    if (settled) {
+        val mine = talk.reactions(item).filter { it.mine }.map { it.emoji }
+        // One given already is always in sight, to take it back.
+        var all by remember { mutableStateOf(emojis.drop(5).any { it in mine }) }
+        Column(Modifier.animateContentSize(Motion.quick()).padding(horizontal = 10.dp).padding(bottom = 6.dp)) {
+            for (row in (if (all) emojis else emojis.take(5)).chunked(6)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                for (emoji in row) Box(Modifier.size(48.dp).clip(corner(24.dp)).background(if (emoji in mine) colors.unread else Color.Transparent).then(if (emoji in mine) Modifier.border(1.dp, colors.accent, corner(24.dp)) else Modifier)
+                    .clickable(role = Role.Button) { app.hide(); app.tick(); app.react(talk, item, emoji) }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
+                if (!all) Tap(Icons.Plus, "More reactions", Modifier.size(48.dp)) { all = true }
+            }
+        }
+        Divider()
     }
-    if (item.at.isNotEmpty()) Label(item.at, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), 13, colors.quiet)
-    if (settled && talk.open) SheetRow("Reply", Icons.Reply) { app.hide(); talk.endEdit(); talk.answers = item }
-    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit message", Icons.Edit) { app.hide(); talk.edit(item) }
-    val currentText = talk.edited[item.key] ?: item.words.text
-    if (settled && currentText.isNotBlank()) SheetRow("Forward text", Icons.Share) {
-        app.live?.let { app.passOn(it, null, currentText) }
+    val text = talk.edited[item.key] ?: item.words.text
+    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); talk.endEdit(); talk.answers = item }
+    if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, null, text) } }
+    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
+    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); talk.edit(item) }
+    if (text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(text) }
+    SheetRow("Details", Icons.Info) { app.messageDetails(talk, key) }
+    SheetRow("Select", Icons.Check) { app.hide(); app.open(MessageSelection(talk, key)) }
+    SheetRow("Delete", Icons.Trash, colors.danger) { app.show { DeleteSheet(app, talk, key) } }
+}
+
+@Composable
+private fun DeleteSheet(app: App, talk: Talk, key: String) {
+    val item = currentMessage(app, talk, key) ?: return Label("This message is no longer here.", Modifier.padding(24.dp), 15, colors.quiet)
+    SheetTitle("Delete message")
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        if (item.mine) {
+            Harm("Delete for everyone") { app.hide(); app.reveal(talk.place, talk.name) }
+            Label("X does this on its own page. Hold the message there.", Modifier.padding(bottom = 4.dp), 13, colors.quiet, align = TextAlign.Center)
+        }
+        Wide("Delete for me", quiet = true) { app.hide(); app.delete(talk, item) }
+        Say("Cancel") { app.hide() }
     }
-    if (currentText.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(currentText) }
-    SheetRow("Open on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
-    SheetRow("Delete for me", Icons.Trash, colors.danger) { app.delete(talk, item) }
 }
 
 @Composable
 private fun ParcelSheet(app: App, talk: Talk, parcel: Parcel) {
+    SheetTitle(if (parcel.state == Going.FAILED) "This message wasn’t sent" else "X hasn’t confirmed this message")
     if (parcel.state == Going.FAILED && parcel.shots.isNotEmpty()) SheetRow("Write again", Icons.Edit) {
         app.hide()
         app.tell(if (talk.rewrite(parcel)) "Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again" else "Finish the message you’re writing first")
-    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.ArrowUp) {
+    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.Reload) {
         app.hide()
         if (parcel.state == Going.FAILED && parcel in talk.parcels && app.live?.canRead(talk) == true) app.deliver(talk, parcel)
     }
     // It may have arrived, so it is not offered again.
-    else SheetRow("Check on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
+    else SheetRow("Check on X", Icons.Globe, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
     if (parcel.state == Going.FAILED && parcel.shots.isEmpty()) SheetRow("Write again", Icons.Edit) {
         app.hide()
         if (!talk.rewrite(parcel)) app.tell("Finish the message you’re writing first")
     }
-    if (parcel.text.isNotEmpty()) SheetRow("Copy", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }
+    if (parcel.text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }
     SheetRow("Remove", Icons.Trash, colors.danger) { app.hide(); talk.parcels -= parcel }
 }
 
@@ -358,60 +417,76 @@ private fun Held(shot: Upload, modifier: Modifier) = Box(modifier.background(col
         ?: if (shot.url.isNotEmpty()) Picture(shot.url, 500, Modifier.fillMaxSize()) else Icon(Icons.Play, colors.quiet)
 }
 
-/** What can go with a message. X keeps the rest, such as a voice note, on its own page. */
+/** What can go with a message. X keeps the rest on its own page. */
 @Composable
 private fun AddSheet(app: App, talk: Talk) {
+    SheetTitle("Add")
+    SheetRow("Photo or video", Icons.Photo) { app.hide(); app.attach(talk) }
+    SheetRow("GIF", Icons.Gif) { app.hide(); app.open(GifScreen(talk)) }
+    SheetRow("File", Icons.Attach, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
     SaveChatText(app, talk)
-    SheetRow("Photos and videos", Icons.Photo) { app.hide(); app.attach(talk) }
-    SheetRow("GIF", Icons.Gif) { app.open(GifScreen(talk)) }
-    SheetRow("Voice messages and more on X", Icons.Globe) { app.reveal(talk.place, talk.name) }
 }
 
-/** The field above the bottom bar, with what is being answered or edited above it. */
+/** The field at the foot of the page, with what is being answered or edited above it. */
 @Composable
-private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
     if (!talk.open && talk.known) {
-        Pill("You can’t write here. Open on X", Modifier.align(Alignment.CenterHorizontally), quiet = true) { app.reveal(talk.place, talk.name) }
+        Divider()
+        Line("You can’t write here", detail = "X’s own page says why", glyph = Icons.Lock, out = true) { app.reveal(talk.place, talk.name) }
         return@Column
     }
     val focus = remember { FocusRequester() }
     val (answers, edits) = talk.answers to talk.edits
     LaunchedEffect(answers, edits) { if (answers != null || edits != null) { delay(250); runCatching { focus.requestFocus() } } }
-    Row(verticalAlignment = Alignment.Bottom) {
-        if (edits == null) Tap(Icons.Plus, "Add a photo or GIF", tint = colors.strong) { app.show { AddSheet(app, talk) } }
-        val shape = RoundedCornerShape(24.dp)
-        // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
-        val proof by app.live!!.account.proof.collectAsState()
-        val hidden = proof == 0L && (answers != null || edits != null || talk.shots.isNotEmpty() || talk.field.text.isNotEmpty())
-        Column(Modifier.weight(1f).shadow(3.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.divider, shape).drawWithContent { if (!hidden) drawContent() }.unreachable(hidden)) {
-            if (answers != null || edits != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (edits != null) Icons.Edit else Icons.Reply, colors.quiet, size = 16.dp)
-                Column(Modifier.padding(start = 8.dp).weight(1f)) {
-                    Label(if (edits != null) "Edit message" else if (answers!!.mine) "Replying to yourself" else "Replying to ${answers.from}", size = 13, color = colors.strong, weight = FontWeight.Bold, lines = 1)
-                    if (answers != null) Label(answers.words.text.ifEmpty { "Attachment" }, size = 13, color = colors.quiet, lines = 1)
+    // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
+    val proof by app.live!!.account.proof.collectAsState()
+    val written = answers != null || edits != null || talk.shots.isNotEmpty() || talk.field.text.isNotEmpty()
+    val hidden = proof == 0L && written
+    Column(Modifier.drawWithContent { if (!hidden) drawContent() }.unreachable(hidden)) {
+        AnimatedVisibility(answers != null || edits != null, enter = Motion.unfold, exit = Motion.fold) {
+            val (editing, title, text) = kept(when {
+                edits != null -> Triple(true, "Editing", edits.words.text)
+                answers != null -> Triple(false, if (answers.mine) "You" else answers.from, answers.words.text.ifEmpty { "Attachment" })
+                else -> null
+            }) ?: return@AnimatedVisibility
+            Row(Modifier.fillMaxWidth().background(colors.soft).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Icon(if (editing) Icons.Edit else Icons.Respond, colors.accent, size = 18.dp)
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Label(title, size = 13, color = colors.strong, weight = FontWeight.Bold, lines = 1)
+                    Label(text, size = 13.5, color = colors.quiet, lines = 1)
                 }
-                Tap(Icons.Close, "Cancel", tint = colors.quiet, size = 16.dp) { if (edits != null) talk.endEdit() else talk.answers = null }
+                Tap(Icons.Close, if (editing) "Stop editing" else "Don’t reply", tint = colors.quiet, size = 18.dp) { if (talk.edits != null) talk.endEdit() else talk.answers = null }
             }
-            if (talk.shots.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
-                for (shot in talk.shots) Box {
-                    Held(shot, Modifier.height(88.dp).aspectRatio(shot.ratio.coerceIn(.6f, 1.8f)).clip(RoundedCornerShape(12.dp)))
-                    if (shot.state == "ready") Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(role = Role.Button) { if (!hidden) app.detach(talk, shot) }, Alignment.Center) {
-                        Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 16.dp, "Remove")
+        }
+        Divider()
+        AnimatedVisibility(talk.shots.isNotEmpty(), enter = Motion.unfold, exit = Motion.fold) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                for (shot in kept(talk.shots.toList().ifEmpty { null }).orEmpty()) Box {
+                    Held(shot, Modifier.height(88.dp).aspectRatio(shot.ratio.coerceIn(.6f, 1.8f)).clip(corner(12.dp)))
+                    if (shot.state == "ready") Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { if (!hidden) app.detach(talk, shot) }, Alignment.Center) {
+                        Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 14.dp, "Remove")
                     }
-                    else Box(Modifier.matchParentSize().background(Color.Black.copy(.3f), RoundedCornerShape(12.dp)), Alignment.Center) { Ring() }
+                    else Box(Modifier.matchParentSize().background(Color.Black.copy(.3f), corner(12.dp)), Alignment.Center) { Ring() }
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                BasicTextField(talk.field, { if (it.text.length <= TEXT_MAX) talk.field = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" }, textStyle = style(16, colors.text, height = 21f),
-                    maxLines = 6, cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
-                    Box(Modifier.heightIn(min = 46.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
-                        if (talk.field.text.isEmpty()) Label("Message", Modifier.clearAndSetSemantics { }, 16, colors.quiet, lines = 1)
-                        inner()
-                    }
+        }
+        Row(Modifier.padding(horizontal = 5.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+            if (edits == null) Tap(Icons.Plus, "Add a photo, GIF or file", tint = colors.accent) { app.show { AddSheet(app, talk) } } else Spacer(Modifier.width(11.dp))
+            val shape = corner(12.dp)
+            BasicTextField(talk.field, { if (it.text.length <= TEXT_MAX) talk.field = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" }, textStyle = style(15, colors.text, height = 21f),
+                maxLines = 6, cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
+                Box(Modifier.heightIn(min = 46.dp).background(colors.page, shape).border(1.dp, colors.line, shape).padding(horizontal = 13.dp, vertical = 12.dp), Alignment.CenterStart) {
+                    if (talk.field.text.isEmpty()) Label("Message", Modifier.clearAndSetSemantics { }, 15, colors.quiet, lines = 1)
+                    inner()
                 }
-                if ((talk.field.text.isNotBlank() || talk.shots.isNotEmpty()) && talk.shots.all { it.state == "ready" }) Box(Modifier.size(46.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { if (!hidden) app.send(talk) }, Alignment.Center) {
-                    Box(Modifier.size(34.dp).background(colors.action, CircleShape), Alignment.Center) { Icon(if (edits != null) Icons.Check else Icons.ArrowUp, colors.onAction, size = 20.dp, label = if (edits != null) "Save" else "Send") }
-                }
+            }
+            val full = talk.field.text.isNotBlank() || talk.shots.isNotEmpty()
+            val ready = full && talk.shots.all { it.state == "ready" }
+            AnimatedContent(if (edits != null) Icons.Check else if (full) Icons.Send else Icons.Mic, transitionSpec = {
+                (fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .6f)) togetherWith (fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f))
+            }, label = "send") { glyph ->
+                if (glyph === Icons.Mic) Tap(glyph, "Record a voice message on X", tint = colors.accent) { app.reveal(talk.place, talk.name) }
+                else Tap(glyph, if (glyph === Icons.Check) "Save" else "Send", tint = if (ready) colors.accent else colors.quiet, enabled = ready) { if (!hidden) app.send(talk) }
             }
         }
     }

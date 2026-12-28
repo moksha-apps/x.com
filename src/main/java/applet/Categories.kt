@@ -147,7 +147,6 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
                 }
                 Step.LIST -> {
                     SheetTitle(if (filed) "Categories" else "Save to categories")
-                    Divider()
                     when {
                         library.shelf == Shelf.FOREIGN -> Label(FOREIGN, Modifier.padding(20.dp), 15, colors.quiet)
                         failed -> {
@@ -277,7 +276,6 @@ private fun EditSheet(app: App, library: Library, folder: Folder) {
 fun CategoryMenu(app: App, live: Live, folder: Folder) {
     val library = live.library
     SheetTitle(folder.name)
-    Divider()
     SheetRow("Rename", Icons.Edit) { app.show { EditSheet(app, library, folder) } }
     SheetRow("Change colour", Icons.Colour) { app.show { EditSheet(app, library, folder) } }
     if (library.folders.size > 1) {
@@ -292,7 +290,6 @@ fun CategoryMenu(app: App, live: Live, folder: Folder) {
 private fun MoveSheet(app: App, library: Library, folder: Folder) {
     var target by remember { mutableStateOf<Folder?>(null) }
     SheetTitle("Move all to")
-    Divider()
     Column(Modifier.selectableGroup()) {
         for (each in library.folders) if (each.id != folder.id) CategoryRow(each, Modifier.selectable(target?.id == each.id, role = Role.RadioButton) { target = each }) { Dot(target?.id == each.id) }
     }
@@ -352,7 +349,6 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
                 return@Column
             }
             SheetTitle("Add ${ids.size} to")
-            Divider()
             Picker(remember(library.folders) { bookmarks.preferences.lately(library.folders).sortedBy { it.id !in made } }, { folder ->
                 val count = inside(folder.id)
                 when (wanted[folder.id] ?: (count == ids.size)) { true -> ToggleableState.On; else -> if (folder.id !in wanted && count > 0) ToggleableState.Indeterminate else ToggleableState.Off }

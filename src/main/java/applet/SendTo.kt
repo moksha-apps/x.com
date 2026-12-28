@@ -30,7 +30,7 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     val chosen = remember { mutableStateListOf<Contact>().apply { first?.let(::add) } }
     val asked = typed.trim()
     SheetTitle("Send to")
-    if (chats.lock.isNotEmpty()) return Locked(app, chats.lock)
+    if (chats.lock.isNotEmpty()) return Locked(app, chats.lock, sheet = true)
     DisposableEffect(chats) { onDispose { chats.people = null; chats.scope.launch { chats.view(Site.chat, "nobody") } } }
     LaunchedEffect(chats, again) {
         snapshotFlow { typed.trim() }.conflate().collect { now ->

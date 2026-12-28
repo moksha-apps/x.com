@@ -48,9 +48,7 @@ private fun ColumnScope.AccountsSheet(app: App, live: Live) {
     }
     Divider()
     SheetRow("Add another account", Icons.Plus) { app.reveal(switching, "Add an account") }
-    Divider()
     SheetRow("Manage accounts", Icons.Settings) { app.open(AccountsScreen()) }
-    Divider()
     Label("Each account keeps its own sign-in, drafts and settings inside the X applet.", Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), 13, colors.quiet)
 }
 
@@ -98,8 +96,8 @@ internal class AccountsScreen : Screen {
                     Divider()
                 }
             }
-            item("add") { SheetRow("Add another account", Icons.Plus) { app.reveal(place, "Add an account") }; Divider() }
-            if (order.preference.isNotEmpty()) item("reset") { SheetRow("Use X’s order", Icons.Sort) { order.change(app, emptyList()) }; Divider() }
+            item("add") { SheetRow("Add another account", Icons.Plus) { app.reveal(place, "Add an account") } }
+            if (order.preference.isNotEmpty()) item("reset") { SheetRow("Use X’s order", Icons.Sort) { order.change(app, emptyList()) } }
             item("about") {
                 Label("X keeps the accounts and their sign-ins on its own page. Choosing, adding or signing out happens there.", Modifier.padding(16.dp), 13, colors.quiet)
             }
@@ -111,9 +109,8 @@ internal class AccountsScreen : Screen {
         SheetTitle("@$handle")
         if (mine) SheetRow("Notifications", Icons.Bell) { app.reveal(Place("/settings/notifications"), "Notifications") }
         else SheetRow("Switch to this account", Icons.Switch) { app.reveal(place, "Choose @$handle") }
-        Divider()
         SheetRow("Sign in again", Icons.Reload) { app.reveal(place, "Accounts") }
-        if (mine) { Divider(); SheetRow("Sign out", Icons.SignOut, colors.danger) { app.signOut() } }
+        if (mine) { SheetRow("Sign out", Icons.SignOut, colors.danger) { app.signOut() } }
     }
 }
 

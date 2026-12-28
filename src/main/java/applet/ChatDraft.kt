@@ -4,11 +4,12 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.nio.ByteBuffer
@@ -162,15 +163,15 @@ internal fun ChatDraftBar(app: App, live: Live, talk: Talk) {
         delay((draft.saved + ChatDraft.DAY - System.currentTimeMillis()).coerceIn(0, ChatDraft.DAY))
         talk.draftChange++
     }
-    Pill("Saved text on this phone", Modifier.padding(horizontal = 16.dp), quiet = true) {
+    Banner("You saved text for this chat", Icons.Edit, action = "Open") {
         app.show {
             val currentProof by live.account.proof.collectAsState()
             fun current() = app.live === live && live.canRead(talk) && live.account.self?.id == owner &&
                 live.account.proof.value == proof && talk.holdsDraft(draft) && draft.current(System.currentTimeMillis())
             if (currentProof != proof || !current()) return@show Label("Draft unavailable", Modifier.padding(24.dp))
             SheetTitle("Saved text")
-            Label(draft.text, Modifier.padding(horizontal = 24.dp))
-            Label("Check this chat on X before restoring. A previous send may have arrived.", Modifier.padding(24.dp), 14, colors.quiet)
+            Label(draft.text, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
+            Label("Check this chat on X before restoring. A previous send may have arrived.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13.5, colors.quiet)
             SheetRow("Restore text", Icons.Edit) {
                 app.hide()
                 if (current() && !talk.restore(draft, System.currentTimeMillis())) app.tell("Finish or check your current message first")
