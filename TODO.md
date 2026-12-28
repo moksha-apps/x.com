@@ -68,12 +68,12 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ The [still editor](src/main/java/applet/PhotoEditor.kt) crops and adjusts position and exposure on a preview. Reset selects the original. [Host tests](src/test/java/applet/PhotoEditorTest.kt) cover bounds, reset and ordering around uploaded media.
 - [x] ✅ [Polls](src/main/java/applet/Draft.kt) start with two choices and allow four. Choices must be nonblank and at most 25 code points. Duration is five minutes to seven days. Custom times use quarter-hour confirmation. [Host](src/test/java/applet/SearchAndPollTest.kt) and [page](src/test/page/writing.test.mjs) fixtures cover boundaries, changed choices, expired confirmation and a replaced composer.
 - [x] ✅ [Sending](src/main/java/applet/Sending.kt) requires a local draft before submission and keeps uncertain or partly sent threads for review. [Drafts and scheduled posts](src/main/java/applet/UnsentScreen.kt) support reopening, changing and deleting. Complex website drafts open on X.
-- [x] ✅ Typing # suggests up to eight matching hashtags from the first 100 loaded For you rows. [Composer tests](src/test/java/applet/ComposerTest.kt) cover matching, cursor position, retained text and the 4,000-unit warning shared with quick replies.
-- [x] ✅ The composer and quick reply show the posting handle and Community for identified Community replies. Public and protected labels require X’s account privacy flag. Otherwise the profile label says account privacy applies. Start a Community post from its menu on X.
-- [x] ✅ [Page tests](src/test/page/writing.test.mjs) cover account changes, an unexpected Community, stale responses and conflicting errors. A matched refusal with only code 187 identifies a duplicate. Partial or uncertain sends still need review.
-- [ ] Check the destination, hashtag and mention choices on a phone. Verify Community replies and the duplicate message with controlled X responses. Check the warning and recovery after pasting a long edit in both fields.
+- [x] ✅ Typing `#` in the full composer offers up to eight matching hashtags from eligible public posts in the first 100 loaded For you rows. [Composer tests](src/test/java/applet/ComposerTest.kt) cover duplicate tags, cursor position and keeping the original text after an oversized paste or completion.
+- [x] ✅ The full composer and [expanded quick reply](src/main/java/applet/ReplyBox.kt) show the posting handle and warn when an edit exceeds 4,000 UTF-16 units. [Drafts](src/main/java/applet/Draft.kt) identify a Community reply by the source post's Community ID. Public and protected labels require the account's privacy flag. New Community posts still open on X.
+- [x] ✅ [Page fixtures](src/test/page/writing.test.mjs) verify that switching accounts clears the prior privacy flag and that an unexpected Community blocks submission. The [adapter](src/page/areas/writing.ts) reports a duplicate only for a matching refusal with no result, no confirmed posts and code 187 on every error. In the fixtures, the adapter ignored stale responses and treated mixed codes as a general refusal.
+- [ ] On a phone, check the handle and audience after switching accounts and when privacy is unknown. Check Community replies, hashtag and mention selection, and recovery after a long paste in both fields. Use controlled responses to compare duplicate, rejected, partial and uncertain sends.
 - [ ] Provide location, sensitive media and optional Grok assistance. See [author controls](#5-author-controls) for disclosures.
-- [ ] Verify posting identity after switching accounts, mention selection, lengths, quotes, thread order, scheduling changes, interrupted sends, draft recovery and deletion. Reconcile uncertain results before another send.
+- [ ] Verify weighted length warnings, quotes, thread order, scheduling changes, interrupted sends, draft recovery and deletion. Reconcile uncertain results before another send.
 - [ ] Verify crop and exposure on an uploaded still, preview limits, Reset, tags, video, GIFs, five-minute attachment expiry, dismissal and partial transfer. Check description reminders, Describe, dismissal and posting without a description across accounts and restarts.
 - [ ] Verify both poll duration boundaries against X, including the displayed end time and emoji lengths.
 
@@ -82,7 +82,7 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Explore](src/main/java/applet/Explore.kt) includes personalized stories, trends, News and Sports. Stories have Top and Latest results. Trend options and Explore settings open X.
 - [x] ✅ [Search](src/main/java/applet/Search.kt) combines recent and saved queries, clearing, suggestions, direct handles, profile search and sharing. Results include Top, Latest, People, Media and Lists.
 - [x] ✅ [Filters](src/main/java/applet/Filters.kt) build queries for relationships, place, media, words, phrases, exclusions, hashtags, authors, mentions, dates, language, replies and minimum engagement. Host fixtures cover query encoding and reopening searches with place and threshold fields.
-- [x] ✅ [Event cards](src/main/java/applet/Explore.kt) show the score or start time supplied on that event. [Page fixtures](src/test/page/discovery.test.mjs) cover a draw, start labels, millisecond times, promotions, missing fields and score replacement.
+- [x] ✅ For events without a promotion, the [event reader](src/page/areas/discover.ts) checks for a score, then a start label or timestamp on the same card. [Page fixtures](src/test/page/discovery.test.mjs) cover a draw, missing fields and a replacement that removes the old score without changing the next event.
 - [ ] Compare Sports cards with X on a phone before and during an event. Verify the field names, time zone and a score change after refresh. Confirm where X exposes topic, place, sports and summary preferences.
 - [ ] Verify stories, trend tuning, suggestions, finding people, all result types and active filter totals after edit and reset. Check saved searches across restart, sharing, clearing recents and account changes.
 
@@ -118,7 +118,7 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ [Edit profile](src/main/java/applet/EditProfile.kt) covers name, bio, location, website and photos. Birth date opens X. [Host fixtures](src/test/java/applet/ProfileCodeTest.kt) compare generated QR grids for three profile links.
 - [x] ✅ [Share QR image](src/main/java/applet/PhotoShare.kt) exports a temporary PNG through a read-only Android content URI. A host test compares the pixels and white border with the displayed grid.
 - [ ] Share a QR image into a test receiver, scan it, cancel sharing and check expiry and account changes on a phone.
-- [x] ✅ The [profile header](src/main/java/applet/Profile.kt) offers Highlights on X when a visible tab points to that profile’s collection. It checks the link again on tap. [Page fixtures](src/test/page/discovery.test.mjs) reject another account’s link, a hidden tab, a changed page and other origins.
+- [x] ✅ The [profile header](src/main/java/applet/Profile.kt) offers Highlights on X only for a visible tab on that profile. It rechecks the link on tap. [Page fixtures](src/test/page/discovery.test.mjs) reject another profile's link, a hidden tab, a changed page and other origins.
 - [ ] On a phone, open Highlights on an eligible profile and return to the same tab and scroll position. Check that the link disappears when X withdraws the tab or the account changes.
 - [ ] Verify protected and mutually restricted accounts, follow requests, unfollowing, alerts, disabling reposts, affiliate visibility, follower lists, account details and profile edits. Open My likes and return. Scan the QR code in each theme and check the exact profile link.
 
@@ -178,8 +178,9 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 - [x] ✅ Account information, password, security and access, archive download, deactivation and sign-out open X pages. Account information is the entry point for username, phone, email and country.
 - [x] ✅ On the emulator, Moksha Settings opened while signed out. It showed WebView selected and explained the missing GeckoView companion. The default appearance was Moksha theme with Classic Light and Classic Dark available.
 - [x] ✅ An earlier Samsung check showed Settings and sign-in on the welcome screen. The Dev update for X `10d2bf4` with the Moksha SDK at `b996e3f` matched the installed app's signature and opened Welcome while signed out.
-- [x] ✅ On that update, the Samsung phone saved each [appearance choice](src/main/java/applet/Appearance.kt) in turn. The stored value matched Classic Dark, then Classic Light, then Moksha theme.
-- [x] ✅ The Dev APK for `10d2bf4` contained the Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono, both font licenses and the shared license viewer.
+- [x] ✅ On `10d2bf4`, the Samsung phone saved each [appearance choice](src/main/java/applet/Appearance.kt) in turn. The stored value matched Classic Dark, then Classic Light, then Moksha theme.
+- [x] ✅ The Samsung phone accepted an in-place update to the signed Dev build of `fd12585`, version code 2. Welcome showed Sign in and Appearance while signed out. The check included no X account actions.
+- [x] ✅ The Dev APK for `10d2bf4` included the shared license viewer. The package check for `fd12585` matched the bundled Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses to their sources.
 - [x] ✅ The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
 - [x] ✅ The [welcome screen](src/main/java/applet/Shell.kt) clips the Waves artwork above the heading. Appearance scrolls with the introduction and sign-in stays at the bottom. The [type styles](src/main/java/applet/Kit.kt) use Zen Maru Gothic for reading and IBM Plex Mono for labels.
 - [ ] Open Licenses in Moksha Settings offline. Scroll to the end of each notice and compare it with the bundled text for [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
@@ -224,7 +225,10 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 
 ### Signed-out startup
 
-- [x] ✅ In one cold launch of the debuggable Dev update on the Samsung phone, Android reported first display at 2,082 ms. Android marked 31 of 35 frames as janky in a 10-second sample. Network conditions varied. This sample covers signed-out startup only.
+Each sample covers one cold launch of a debuggable Dev build on the Samsung phone. Network conditions varied. These samples cannot establish a performance trend or measure when Sign in responds or Home first shows live posts.
+
+- [x] ✅ In the earlier sample, Android reported first display at 2,082 ms and marked 31 of 35 frames as janky over 10 seconds.
+- [x] ✅ On `fd12585`, Android reported first display at 2,199 ms and marked 12 of 14 frames as janky in the first 10 seconds.
 - [ ] Repeat the same launch on the same phone under comparable network conditions. Separate the first launch after an update from later cold launches. Record the compilation and diagnostics settings, first display, time until sign-in responds and janky frames out of the total over 10 seconds. Measure first live Home content separately.
 
 ### Home timeline
@@ -238,9 +242,10 @@ Use controlled fixtures for changes to posts, accounts, messages and saved data.
 
 - [ ] When verifying Lite for distribution, repeat the menu and recording checks with the shared renderer.
 
-### Page adapter
+### Host checks
 
-- [x] ✅ Check the page adapter with strict TypeScript settings against the workspace SDK and ES2023 libraries.
+- [x] ✅ An earlier strict TypeScript check covered the page adapter against the workspace SDK and ES2023 libraries.
+- [x] ✅ At `fd12585`, the page adapter passed strict TypeScript checks against the workspace SDK. All 22 synthetic page tests and 48 JVM tests passed. The bookmark service passed 90 local checks.
 
 ### Interrupted actions
 
