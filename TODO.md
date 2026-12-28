@@ -15,10 +15,10 @@ Use the matching sections of the [product specification](SPEC.md) for scope. An 
 ## 2. Home
 
 - [ ] Read and move between timelines.
-- [ ] Change the order of Following.
+- [ ] ⚠️ Tap Following again. Check Latest and Trending over loaded groups, undo, paging, refresh, and the original X order.
 - [ ] Pin a topic or list to Home.
 - [ ] Reorder or unpin timelines.
-- [ ] Snooze topics.
+- [ ] ⚠️ Tap For you again. Check local word and hashtag snoozes, expiry after seven days, undo, autoplay and account isolation.
 - [ ] Vote in a poll.
 - [ ] Follow suggested people.
 - [ ] See a sensitive photo or the original language.

@@ -24,12 +24,15 @@ private const val AHEAD = 20
 
 /** A list of posts that asks the website for more as the reader nears the end. */
 @Composable
-fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier, newest: () -> Unit = {}, head: (@Composable () -> Unit)? = null) {
+fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier, rows: List<Entry> = listing.rows, newest: () -> Unit = {}, head: (@Composable () -> Unit)? = null) {
     Ahead(app, live, listing, place) { listing.rows.size - scroll.firstVisibleItemIndex < AHEAD }
-    AutoPlay(app, scroll) { key -> listing.rows.find { it.key == key }?.post }
+    val paused = if (place == Site.forYou) app.pins.paused else emptyMap()
+    AutoPlay(app, scroll) { key ->
+        rows.find { it.key == key }?.post?.takeUnless { post -> paused.keys.any { matchesTopic(post.text, it) } }
+    }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         if (head != null) item("head", "head") { head() }
-        posts(app, live, listing, listing.rows, place)
+        posts(app, live, listing, rows, place)
         foot(app, live, listing, place, newest)
     }
 }
@@ -53,7 +56,15 @@ fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry
 /** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
 @Composable
 private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place) = when (row.kind) {
-    "post", "gone" -> PostRow(app, live, row, place)
+    "post", "gone" -> {
+        val post = row.post
+        val paused = if (place == Site.forYou) app.pins.paused else emptyMap()
+        val hidden = post != null && paused.isNotEmpty() && remember(post, paused) { paused.keys.any { matchesTopic(post.text, it) } }
+        if (hidden) {
+            LaunchedEffect(post) { if (app.playback.current == post?.id) app.playback.stop() }
+            SheetRow("Topic snoozed · Manage", Icons.Clock) { app.show { SnoozeOptions(app) } }
+        } else PostRow(app, live, row, place)
+    }
     "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) }
     "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }

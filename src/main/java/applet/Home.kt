@@ -39,12 +39,14 @@ private class Before(val list: HomeList, val listing: Listing, val changed: Bool
     private val index = list.scroll.firstVisibleItemIndex.coerceAtMost(rows.lastIndex)
     private val offset = if (index == list.scroll.firstVisibleItemIndex) list.scroll.firstVisibleItemScrollOffset else 0
 
-    /** The first row from there on that is still in [now], or the nearest one. */
-    suspend fun go(now: List<Entry>) {
+    /** Restore the same key in the current display order, or the next surviving row. */
+    suspend fun go(current: List<Entry>, order: FollowingOrder) {
+        val now = followingRows(current, order)
+        val previous = followingRows(rows, order)
         val places = HashMap<String, Int>().apply { now.forEachIndexed { at, row -> put(row.key, at) } }
-        val at = places[rows[index].key]
+        val at = places[previous[index].key]
         if (at != null) return list.scroll.scrollToItem(at, offset)
-        list.scroll.scrollToItem(rows.drop(index).firstNotNullOfOrNull { places[it.key] } ?: now.lastIndex.coerceAtLeast(0))
+        list.scroll.scrollToItem(previous.drop(index).firstNotNullOfOrNull { places[it.key] } ?: now.lastIndex.coerceAtLeast(0))
     }
 }
 
@@ -56,15 +58,43 @@ class Pins(context: Context) {
     var tabs by mutableStateOf(emptyList<String>())
         private set
 
+    internal var order by mutableStateOf(FollowingOrder.SITE)
+        private set
+    internal var paused by mutableStateOf(emptyMap<String, Long>())
+        private set
+
+    internal fun orderBy(value: FollowingOrder) {
+        if (key.isEmpty()) return
+        order = value
+        store.edit().putString("$key.order", value.name).apply()
+    }
+
+    internal fun pause(until: Map<String, Long>) {
+        if (key.isEmpty()) return
+        val now = System.currentTimeMillis()
+        paused = until.filterValues { it > now }
+        store.edit().putStringSet("$key.paused", paused.map { "${it.value}:${it.key}" }.toSet()).apply()
+    }
+
     // They used to be kept without saying whose they are.
     init { if ("tabs" in store) store.edit().remove("tabs").apply() }
 
     fun open(owner: String) {
         key = ownerKey(owner)
+        val sort = store.getString("$key.order", null)
+        order = FollowingOrder.entries.find { it.name == sort } ?: FollowingOrder.SITE
+        val records = store.getStringSet("$key.paused", null).orEmpty()
+        paused = activeTopics(records, System.currentTimeMillis())
+        if (paused.size != records.size) pause(paused)
         tabs = store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
     }
 
-    fun forget() { key = ""; tabs = emptyList() }
+    fun forget() {
+        key = ""
+        tabs = emptyList()
+        order = FollowingOrder.SITE
+        paused = emptyMap()
+    }
 
     fun keep(next: List<String>) {
         if (next == tabs || key.isEmpty()) return
@@ -118,7 +148,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         undone++
         live.feeds.restore(was.listing)
         settle()
-        was.go(was.listing.rows)
+        was.go(was.listing.rows, if (was.list === own[1]) pins.order else FollowingOrder.SITE)
     }
 
     /** A long way up is jumped, so it always takes the same short time. New rows above would move the list, so its place is set again first. */
@@ -135,6 +165,11 @@ class HomeScreen(private val pins: Pins) : Screen {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
         val top = status + BarHeight + TabsHeight
         val swipe = remember(app) { DrawerSwipe(app) }
+        LaunchedEffect(pins.paused) {
+            val until = pins.paused.values.minOrNull() ?: return@LaunchedEffect
+            while (until > System.currentTimeMillis()) delay((until - System.currentTimeMillis()).coerceAtLeast(1L))
+            pins.pause(pins.paused)
+        }
         val tabs = live.feeds.info("tabs").value
         LaunchedEffect(tabs) {
             val next = tabs?.getJSONArray("pins")?.let { names -> List(names.length()) { names.getString(it) } } ?: return@LaunchedEffect
@@ -169,7 +204,19 @@ class HomeScreen(private val pins: Pins) : Screen {
         val edge = colors.divider
         Row(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
             Box(Modifier.weight(1f)) {
-                WordTabs(lists.map { it.label }, pager) { index -> scope.launch { if (index == pager.currentPage) top(app) else pager.turn(index) } }
+                WordTabs(lists.map { it.label }, pager) { index ->
+                    when {
+                        index != pager.currentPage -> scope.launch { pager.turn(index) }
+                        index == 0 -> app.show { SnoozeOptions(app) }
+                        index == 1 -> app.show {
+                            FollowingOptions(app) {
+                                settle()
+                                own[1].scroll.requestScrollToItem(0)
+                            }
+                        }
+                        else -> scope.launch { top(app) }
+                    }
+                }
             }
             Tap(Icons.Plus, "Manage timelines", tint = colors.quiet, size = 20.dp) { app.timelines() }
         }
@@ -204,7 +251,10 @@ class HomeScreen(private val pins: Pins) : Screen {
             Box(Modifier.fillMaxSize().graphicsLayer { translationY = pull.offset }) {
                 when {
                     listing.rows.isNotEmpty() -> {
-                        Timeline(app, live, listing, list.scroll, list.place, padding, newest = { scope.launch { newest(app, live, list) } })
+                        val order = if (list === own[1]) pins.order else FollowingOrder.SITE
+                        val rows = if (order == FollowingOrder.SITE) listing.rows else remember(listing.rows, order) { followingRows(listing.rows, order) }
+                        Timeline(app, live, listing, list.scroll, list.place, padding, rows = rows,
+                            newest = { scope.launch { newest(app, live, list) } })
                         // For you has no order, so it simply goes on where the older posts end.
                         val end by remember(list) { derivedStateOf { list.scroll.run { firstVisibleItemIndex > 0 && !canScrollForward } } }
                         if (list === own[0]) LaunchedEffect(end, listing.apart) { if (end && listing.apart) live.feeds.carry(listing) }
