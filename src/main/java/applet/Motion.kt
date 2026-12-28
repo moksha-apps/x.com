@@ -61,6 +61,10 @@ object Motion {
     val fold get() = shrinkVertically(quick()) + fadeOut(press())
     /** One thing takes another's place without either moving. */
     val swap get() = fadeIn(lasting(200)) togetherWith fadeOut(press())
+    /** A task opens over the page it belongs to and rises a little, or sinks back and shows that page again. */
+    fun over(opens: Boolean) =
+        if (opens) (fadeIn(lasting(200)) + slideInVertically(rise()) { it / 14 }) togetherWith fadeOut(press())
+        else fadeIn(lasting(200)) togetherWith (fadeOut(lasting(160)) + slideOutVertically(fall()) { it / 14 })
 }
 
 /** A soft tint on press and focus. Clip the target before making it clickable. */

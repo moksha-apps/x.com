@@ -320,7 +320,7 @@ class GifScreen(private val talk: Talk) : Screen {
     override val place = talk.place
     override val rises get() = true
     override val bare get() = true
-    private var typed by mutableStateOf(TextFieldValue())
+    private var typed by mutableStateOf("")
 
     private var chosen = false
 
@@ -332,26 +332,16 @@ class GifScreen(private val talk: Talk) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
-        val focus = remember { FocusRequester() }
         var failed by remember { mutableStateOf(false) }
         var again by remember { mutableIntStateOf(0) }
         LaunchedEffect(chats, again) {
             failed = false
-            snapshotFlow { typed.text.trim() }.conflate().collect { asked ->
+            snapshotFlow { typed.trim() }.conflate().collect { asked ->
                 if (asked.isNotEmpty()) delay(250)
-                if (asked == typed.text.trim()) failed = !chats.view(place, "gifs", text = asked) && asked == typed.text.trim()
+                if (asked == typed.trim()) failed = !chats.view(place, "gifs", text = asked) && asked == typed.trim()
             }
         }
-        SearchLine(typed, { typed = it }, "Search for GIFs", focus) { app.back() }
-        val gifs = chats.gifs?.all.orEmpty()
-        var late by remember { mutableStateOf(false) }
-        LaunchedEffect(gifs.isEmpty()) { late = false; if (gifs.isEmpty()) { delay(10_000); late = true } }
-        when {
-            failed -> Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again") { again++ }
-            gifs.isNotEmpty() -> GifGrid(gifs) { source, ratio -> chosen = true; app.attach(talk, source, ratio); app.back() }
-            late -> Blank("No GIFs", "X found none, or didn’t answer.")
-            else -> Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Ring() }
-        }
+        GifPage(typed, chats.gifs?.all.orEmpty(), { typed = it }, { app.back() }, if (failed) { { again++ } } else null) { source, ratio -> if (!chosen) { chosen = true; app.attach(talk, source, ratio); app.back() } }
     }
 }
 

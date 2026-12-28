@@ -62,7 +62,7 @@ class SpacesScreen : Screen {
         val host = data.optString("host") + if (others > 0) " and $others ${if (others == 1) "other" else "others"}" else ""
         val heard = data.optLong("listening")
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().clip(corner(14.dp)).background(colors.soft).border(1.dp, colors.line, corner(14.dp)).clickable(onClickLabel = "Listen on X", onClick = open).padding(16.dp)) {
-            Label("LIVE", size = 11, color = colors.warning, family = Mono, tracking = .08.em)
+            Label("LIVE", size = 11, color = colors.danger, family = Mono, tracking = .08.em)
             Label(data.optString("name"), Modifier.padding(vertical = 5.dp), 18, colors.strong, FontWeight.Bold, 3)
             Label(joined(host, if (heard > 0) "${short(heard)} listening" else ""), size = 14, color = colors.quiet, lines = 2)
         }

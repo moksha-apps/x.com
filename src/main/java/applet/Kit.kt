@@ -259,10 +259,10 @@ fun Blank(title: String, detail: String = "", modifier: Modifier = Modifier, act
 
 /** A line under the page's bar about something that is not right now, such as no connection. */
 @Composable
-fun Banner(text: String, glyph: Glyph = Icons.Info, modifier: Modifier = Modifier, action: String = "", run: () -> Unit = {}) =
+fun Banner(text: String, glyph: Glyph = Icons.Info, modifier: Modifier = Modifier, action: String = "", bold: Boolean = false, run: () -> Unit = {}) =
     Row(modifier.fillMaxWidth().background(colors.unread).padding(start = 16.dp, end = 8.dp).heightIn(min = 46.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Icon(glyph, colors.danger, size = 19.dp)
-        Label(text, Modifier.weight(1f).padding(vertical = 10.dp), 13.5, colors.calm)
+        Label(text, Modifier.weight(1f).padding(vertical = 10.dp), 13.5, if (bold) colors.strong else colors.calm, if (bold) FontWeight.Medium else FontWeight.Normal)
         if (action.isNotEmpty()) Say(action, action = run)
     }
 

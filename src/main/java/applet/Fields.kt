@@ -42,7 +42,7 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int =
         Column {
             if (name.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }, Arrangement.SpaceBetween) {
                 Label(name, size = 13, color = colors.strong, weight = FontWeight.Bold)
-                if (count > 0) Label("${value.codePointCount(0, value.length)} of $count", size = 13, color = colors.quiet)
+                if (count > 0) Label("${value.codePointCount(0, value.length)} of ${grouped(count)}", size = 13, color = colors.quiet)
             }
             Row(Modifier.outlined(source, wrong).heightIn(min = if (tall) 96.dp else 46.dp).padding(start = 13.dp, end = if (end == null) 13.dp else 2.dp), verticalAlignment = if (tall) Alignment.Top else Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).padding(vertical = 11.dp), Alignment.CenterStart) {

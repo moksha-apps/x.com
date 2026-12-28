@@ -1,23 +1,30 @@
 package applet
 
-import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 /** One draft or scheduled post that X keeps. Without [plain] it holds more than words. */
 @Immutable
@@ -36,16 +43,16 @@ private class Unsent(json: JSONObject) {
 @Stable
 class UnsentScreen(first: Int = 0) : Screen {
     override val key = "unsent"
-    private var tab by mutableIntStateOf(first)
-    override val place get() = if (tab == 0) Site.unsent else Site.scheduled
+    private val pager = PagerState(first) { 2 }
+    override val place get() = if (pager.settledPage == 0) Site.unsent else Site.scheduled
     override val bare = true
-    override val rises = true
 
     private var editing by mutableStateOf(false)
     private var ticked by mutableStateOf(emptySet<String>())
     /** The draft whose answered or quoted post is being read. */
     private var opening by mutableStateOf("")
-    private var deleting by mutableStateOf(false)
+    /** What X is deleting. It stays in sight until X no longer has it. */
+    private var deleting by mutableStateOf(emptySet<String>())
     private val scrolls = List(2) { LazyListState() }
 
     override fun back(): Boolean { val was = editing; stop(); return was }
@@ -53,78 +60,96 @@ class UnsentScreen(first: Int = 0) : Screen {
 
     override fun close(live: Live) { live.feeds.drop("unsent"); live.feeds.drop("scheduled") }
 
+    override suspend fun top(app: App) = scrolls[pager.currentPage].animateScrollToItem(0)
+
     @Composable
     override fun Draw(app: App, live: Live) {
-        val saved = remember(live) { live.feeds.info("unsent") }
-        val timed = remember(live) { live.feeds.info("scheduled") }
-        val info = if (tab == 0) saved else timed
-        val said = info.value
-        val posts = remember(said) { said?.optJSONArray("posts").items(::Unsent) }
-        val here = if (tab == 0) live.drafts.list.filter { it.stage != Stage.OPEN } else emptyList()
-        var late by remember(tab) { mutableStateOf(false) }
-        LaunchedEffect(tab, said == null, late) { if (said == null && !late) { delay(12_000); late = true } }
-        val all = here.filter { it.stage != Stage.SENDING }.map { it.token } + posts.map { it.id }
+        val scope = rememberCoroutineScope()
+        val lists = listOf("unsent", "scheduled").map { name ->
+            val info = remember(live) { live.feeds.info(name) }
+            val said = info.value
+            info to remember(said) { said?.optJSONArray("posts").items(::Unsent) }
+        }
+        val here = live.drafts.list.filter { it.stage != Stage.OPEN }
+        // One that is on its way can neither be opened nor deleted.
+        val all = (if (pager.currentPage == 0) here.filter { it.stage != Stage.SENDING }.map { it.token } else emptyList()) + lists[pager.currentPage].second.map { it.id } - deleting
+        LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.drop(1).collect { stop() } }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (editing) Word("Cancel") { stop() } else Tap(Icons.Back, "Back") { app.back() }
-                Label(if (editing) "" else "Drafts", Modifier.padding(start = 8.dp).weight(1f), 20, colors.strong, FontWeight.Bold, 1)
-                if (deleting) Ring(Modifier.padding(end = 14.dp), 22.dp)
-                else if (editing) Word(if (ticked.size == all.size) "Deselect all" else "Select all") { ticked = if (ticked.size == all.size) emptySet() else all.toSet() }
-                else if (all.isNotEmpty()) Word("Edit") { editing = true }
-            }
-            Row(Modifier.fillMaxWidth().height(TabsHeight)) {
-                listOf("Saved", "Scheduled").forEachIndexed { index, name ->
-                    Column(Modifier.weight(1f).fillMaxHeight().selectable(tab == index, role = Role.Tab) { stop(); tab = index }, Arrangement.Bottom, Alignment.CenterHorizontally) {
-                        Label(name, size = 15, color = if (tab == index) colors.strong else colors.quiet, weight = if (tab == index) FontWeight.Bold else FontWeight.Medium, lines = 1)
-                        Spacer(Modifier.padding(top = 10.dp).size(56.dp, 4.dp).background(if (tab == index) colors.accent else androidx.compose.ui.graphics.Color.Transparent, CircleShape))
-                    }
+            AnimatedContent(editing, transitionSpec = { Motion.swap }, label = "bar") { choosing ->
+                if (choosing) TopBar(app, if (ticked.isEmpty()) "Select drafts" else "${ticked.size} selected", edge = false, close = true, leave = ::stop) {
+                    if (all.size > 1) Say(if (ticked.size == all.size) "None" else "All") { ticked = if (ticked.size == all.size) emptySet() else all.toSet() }
+                    Tap(Icons.Trash, "Delete", tint = if (ticked.isEmpty()) colors.quiet else colors.danger, enabled = ticked.isNotEmpty()) { ask(app, live, ticked) }
+                } else TopBar(app, "Drafts", edge = false) {
+                    if (all.isNotEmpty()) Tap(Icons.Edit, "Select drafts") { editing = true }
                 }
             }
+            WordTabs(listOf("Drafts", "Scheduled"), pager, even = true) { index -> scope.launch { if (index == pager.currentPage) top(app) else pager.turn(index) } }
             Divider()
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), scrolls[tab]) {
-                items(here, { it.token }) { draft ->
-                    val note = when (draft.stage) {
-                        Stage.SENDING -> if (draft.attempt.startsWith("keep ")) "Saving" else "Sending"
-                        Stage.UNSURE -> "Not confirmed by X. Check your profile before you send it again."
-                        Stage.FAILED -> "Not sent. On this phone"
-                        else -> "On this phone"
-                    }
-                    Line(draft.token, draft.parts.joinToString("\n") { it.text }, note, draft.replyTo?.author?.handle.orEmpty(), draft.stage != Stage.SENDING) {
-                        app.back()
-                        app.open(ComposerScreen(draft))
-                    }
-                }
-                items(posts, { it.id }) { post ->
-                    val note = when {
-                        post.at > 0 && post.state != "Scheduled" && post.state.isNotEmpty() -> "X couldn’t send this"
-                        post.at > 0 -> "Will send on ${date("EEEdMMMyyyyjmm", post.at)}"
-                        post.quote.isNotEmpty() -> "Quote"
-                        else -> ""
-                    }
-                    Line(post.id, post.text, note, post.handle, true) { open(app, live, post) }
-                }
-                if (said == null) item("wait") {
-                    if (late || info.failed) Failed(app, place) { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
-                    else Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Ring() }
-                } else if (said.optBoolean("more")) item("more") {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { app.reveal(place, if (tab == 0) "Drafts" else "Scheduled posts") }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Label("See the rest on X", size = 16, color = colors.accent) }
-                } else if (all.isEmpty()) item("none") {
-                    if (tab == 0) Blank("No Drafts", "Your drafts will appear here") else Blank("No scheduled posts", "Posts you schedule will appear here")
-                }
-            }
-            if (editing) {
-                Divider()
-                Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.End) {
-                    Word("Delete", ticked.isNotEmpty() && !deleting, colors.danger) {
-                        app.ask("Discard unsent posts", "This can’t be undone and you’ll lose your unsent posts.", "Delete") { delete(app, live, posts.map { it.id }) }
-                    }
-                }
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !editing) { page ->
+                val (info, posts) = lists[page]
+                List(app, live, page, info, if (page == 0) here else emptyList(), posts)
             }
         }
     }
 
+    @Composable
+    private fun List(app: App, live: Live, page: Int, info: Info, here: List<Draft>, posts: List<Unsent>) {
+        val said = info.value
+        val place = if (page == 0) Site.unsent else Site.scheduled
+        var late by remember { mutableStateOf(false) }
+        LaunchedEffect(said == null, late, pager.settledPage) { if (said == null && !late && pager.settledPage == page) { delay(12_000); late = true } }
+        if (said != null && posts.isEmpty() && here.isEmpty() && !said.optBoolean("more")) return Message(
+            if (page == 0) "No drafts" else "Nothing scheduled",
+            if (page == 0) "Leave a post half-written and it waits here." else "A post you give a time waits here until it goes out.",
+            "Write a post", art = Art.STILL) { app.compose() }
+        LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
+            items(here, { it.token }) { draft ->
+                val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
+                val note = when (draft.stage) {
+                    Stage.SENDING -> if (draft.attempt.startsWith("keep ")) "Saving" else "Sending"
+                    Stage.UNSURE -> "Not confirmed by X. Check your profile before you send it again."
+                    Stage.FAILED -> "Not sent. ${on(draft.changed)}"
+                    else -> on(draft.changed)
+                }
+                Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), Modifier.animateItem(), draft.stage != Stage.SENDING) {
+                    draft.notice = false
+                    app.back()
+                    app.open(ComposerScreen(draft))
+                }
+            }
+            items(posts, { it.id }) { post ->
+                val failed = post.at > 0 && post.state != "Scheduled" && post.state.isNotEmpty()
+                val note = when {
+                    failed -> "X couldn’t send this"
+                    post.at > 0 -> date("EEEEdMMMMjmm", post.at)
+                    post.quote.isNotEmpty() -> "Quote · Kept by X"
+                    else -> "Kept by X"
+                }
+                Row(app, live, post.id, post.text, note, post.handle, Modifier.animateItem(), post.id !in deleting, if (post.at > 0) if (failed) Icons.Warning else Icons.Clock else null) {
+                    if (post.at > 0) app.show { Timed(app, live, post) } else open(app, live, post)
+                }
+            }
+            if (said == null) item("wait") {
+                if (late || info.failed) Failed(app, place) { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
+                else Column { repeat(5) { Shape() } }
+            } else if (said.optBoolean("more")) item("more") {
+                Line("See the rest on X", out = true) { app.reveal(place, if (page == 0) "Drafts" else "Scheduled posts") }
+            }
+        }
+    }
+
+    /** What can be done with a post that X will send by itself. */
+    @Composable
+    private fun Timed(app: App, live: Live, post: Unsent) {
+        SheetTitle(date("EEEEdMMMMjmm", post.at))
+        SheetRow("Post now", Icons.Send, detail = "Opens on x.com") { app.hide(); app.reveal(Site.compose("", "", "", post.id), "Scheduled post") }
+        SheetRow("Edit", Icons.Edit) { app.hide(); open(app, live, post) }
+        SheetRow("Change the time", Icons.Clock) { app.hide(); open(app, live, post, "time") }
+        SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); ask(app, live, setOf(post.id)) }
+    }
+
     /** Words, a reply or a quote come back here. X's own composer opens the ones with pictures or a poll. */
-    private fun open(app: App, live: Live, post: Unsent) {
+    private fun open(app: App, live: Live, post: Unsent, first: String = "") {
         if (opening.isNotEmpty()) return
         opening = post.id
         val words = { reply: Post?, quote: Post? -> Draft(reply, quote, if (post.at > 0) "" else post.id, if (post.at > 0) post.id else "").apply { parts[0] = Piece(post.text); at = post.at } }
@@ -136,45 +161,85 @@ class UnsentScreen(first: Int = 0) : Screen {
             val whole = post.plain && (post.reply.isEmpty() || reply != null) && (post.quote.isEmpty() || quote != null)
             if (!whole) return@launch app.reveal(words(null, null).place, if (post.at > 0) "Scheduled post" else "Draft")
             app.back()
-            app.open(ComposerScreen(words(reply, quote)))
+            app.open(ComposerScreen(words(reply, quote), first))
         }
     }
 
-    private fun delete(app: App, live: Live, theirs: List<String>) {
-        val asked = ticked.filter { it in theirs }
-        live.drafts.list.filter { it.token in ticked }.forEach(live::discard)
-        val scheduled = tab == 1
-        val from = place
-        stop()
-        if (asked.isEmpty()) return
-        deleting = true
+    private fun ask(app: App, live: Live, which: Set<String>) {
+        val page = pager.currentPage
+        val local = live.drafts.list.filter { it.token in which && it.stage != Stage.SENDING }
+        val theirs = which - live.drafts.list.map { it.token }.toSet()
+        val what = if (page == 0) "draft" else "scheduled post"
+        val text = when {
+            page == 1 -> "${if (which.size == 1) "It" else "They"} won’t go out, and this can’t be undone."
+            theirs.isEmpty() -> "${if (which.size == 1) "It’s" else "They’re"} only on this phone, so this can’t be undone."
+            else -> "This can’t be undone."
+        }
+        app.ask(if (which.size == 1) "Delete this $what?" else "Delete ${which.size} ${what}s?", text, "Delete") {
+            stop()
+            local.forEach(live::discard)
+            if (theirs.isNotEmpty()) delete(app, live, theirs, page == 1)
+        }
+    }
+
+    private fun delete(app: App, live: Live, theirs: Set<String>, scheduled: Boolean) {
+        val from = if (scheduled) Site.scheduled else Site.unsent
+        deleting += theirs
         app.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val args = JSONObject().put("ids", JSONArray(asked)).put("scheduled", scheduled)
+            val args = JSONObject().put("ids", JSONArray(theirs)).put("scheduled", scheduled)
             val outcome = live.actions.write("deleteUnsent", "discard ${UUID.randomUUID()}", args, from)
             // X says anew what is left.
             live.web.again(from)
-            deleting = false
-            if (outcome == Outcome.FAILED) app.tell("X didn’t delete these") else if (outcome == Outcome.UNSURE) app.tell("Not confirmed by X. This is what it has now.")
+            deleting -= theirs
+            if (outcome == Outcome.FAILED) app.tell("X didn’t delete ${if (theirs.size == 1) "this" else "these"}") else if (outcome == Outcome.UNSURE) app.tell("Not confirmed by X. This is what it has now.")
         }
     }
 
     @Composable
-    private fun Line(id: String, text: String, note: String, to: String, enabled: Boolean, open: () -> Unit) {
+    private fun Row(app: App, live: Live, id: String, text: String, note: String, to: String, modifier: Modifier, enabled: Boolean, glyph: Glyph? = null, open: () -> Unit) {
         val on = id in ticked
-        val tick = { ticked = if (on) ticked - id else ticked + id }
-        Row(Modifier.fillMaxWidth().then(if (editing) Modifier.toggleable(on, enabled, Role.Checkbox) { tick() } else Modifier.clickable(enabled, onClickLabel = "Open draft", onClick = open)).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (editing) Box(Modifier.padding(end = 14.dp).size(22.dp).then(if (on) Modifier.background(colors.accent, CircleShape) else Modifier.border(2.dp, colors.quiet, CircleShape)), Alignment.Center) { if (on) Icon(Icons.Check, colors.onAction, size = 14.dp) }
-            Column(Modifier.weight(1f)) {
-                if (note.isNotEmpty()) Label(note, size = 14, color = colors.quiet)
-                if (to.isNotEmpty()) Label("Replying to @$to", size = 14, color = colors.quiet, lines = 1)
-                Label(text.ifBlank { "No text" }, size = 16, color = if (text.isBlank()) colors.quiet else colors.text, lines = 4)
+        val fill by animateColorAsState(if (on) colors.unread else colors.page, Motion.quick(), label = "chosen")
+        val tick = { editing = true; ticked = if (on) ticked - id else ticked + id }
+        Column(modifier.drawBehind { drawRect(fill) }) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (editing) Modifier.toggleable(on, enabled = enabled, role = Role.Checkbox) { tick() }
+                else Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onLongClickLabel = "Select", onLongClick = { app.tick(); tick() }, onClick = open)).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (editing) Box(Modifier.padding(end = 12.dp)) { Tick(on) }
+                else if (glyph != null) Icon(glyph, colors.accent, Modifier.padding(end = 12.dp), 20.dp)
+                Column(Modifier.weight(1f).padding(vertical = 11.dp), Arrangement.spacedBy(2.dp)) {
+                    if (to.isNotEmpty()) Label("Replying to @$to", size = 13, color = colors.quiet, lines = 1)
+                    Label(text.ifBlank { "No text" }, size = 15, color = if (text.isBlank()) colors.quiet else colors.strong, weight = FontWeight.Medium, lines = 2)
+                    Label(note, size = 13.5, color = colors.quiet)
+                }
+                when {
+                    opening == id || id in deleting -> Box(Modifier.size(46.dp), Alignment.Center) { Ring(size = 20.dp) }
+                    editing || !enabled -> Spacer(Modifier.width(12.dp))
+                    else -> Tap(Icons.Trash, "Delete", tint = colors.quiet, size = 20.dp) { ask(app, live, setOf(id)) }
+                }
             }
-            if (opening == id) Ring(Modifier.padding(start = 12.dp), 20.dp)
+            Divider()
+        }
+    }
+
+    /** A row that has not come yet. */
+    @Composable
+    private fun Shape() {
+        Column(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+            Spacer(Modifier.fillMaxWidth(.75f).height(13.dp).background(colors.bones, corner(4.dp)))
+            Spacer(Modifier.fillMaxWidth(.3f).height(11.dp).background(colors.bones, corner(4.dp)))
         }
         Divider()
     }
+}
 
-    @Composable
-    private fun Word(text: String, enabled: Boolean = true, tint: androidx.compose.ui.graphics.Color = colors.strong, action: () -> Unit) =
-        Box(Modifier.heightIn(min = 48.dp).clickable(enabled, role = Role.Button, onClick = action).padding(horizontal = 14.dp), Alignment.Center) { Label(text, size = 16, color = if (enabled) tint else colors.quiet, weight = FontWeight.Bold, lines = 1) }
+/** When a draft was last changed. */
+private fun on(at: Long): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
+    return when (day) {
+        today -> "Today, ${date("jmm", at)}"
+        today.minusDays(1) -> "Yesterday"
+        else -> date(if (day.year == today.year) "dMMMM" else "dMMMyyyy", at)
+    }
 }

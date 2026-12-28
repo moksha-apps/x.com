@@ -195,3 +195,15 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
         Divider()
     }
 }
+
+/** A person as one choice in a list. */
+@Composable
+fun PersonLine(author: Author, note: String = "", end: (@Composable () -> Unit)? = null, choose: (() -> Unit)?) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).then(if (choose == null) Modifier else Modifier.clickable(role = Role.Button, onClick = choose)).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Avatar(author.avatar, 40.dp, square = author.square)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1); Seals(author) }
+            Label(joined("@${author.handle}", note.ifEmpty { if (author.following) "Following" else "" }), size = 13, color = colors.quiet, lines = 1)
+        }
+        end?.invoke()
+    }

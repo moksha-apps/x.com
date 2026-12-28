@@ -71,7 +71,7 @@ fun Modifier.lifted(moves: Reorder, key: String): Modifier {
 fun Handle(moves: Reorder, key: String, name: String) {
     val touch = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    Box(Modifier.size(44.dp).pointerInput(moves, key) {
+    Box(Modifier.size(48.dp).pointerInput(moves, key) {
         detectDragGestures({ touch.performHapticFeedback(HapticFeedbackType.LongPress); moves.lift(key) }, { moves.drop() }, { moves.drop() }) { change, by ->
             change.consume()
             val roll = moves.drag(by.y)

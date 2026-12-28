@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -17,9 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.time.format.TextStyle
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -124,7 +121,6 @@ private val LANGUAGES by lazy {
 
 private fun date(text: String) = runCatching { LocalDate.parse(text) }.getOrNull()
 
-private fun day(day: LocalDate, year: Boolean) = "${day.dayOfMonth} ${day.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}" + if (year && day.year != LocalDate.now().year) " ${day.year}" else ""
 
 /** As in "1 to 5 March". */
 private fun range(first: LocalDate, last: LocalDate) = when {
@@ -249,29 +245,17 @@ private fun Calendar(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDa
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Tap(Icons.Left, "Previous month", enabled = !years) { month = month.minusMonths(1) }
         Box(Modifier.heightIn(min = 44.dp).clip(corner(12.dp)).clickable(onClickLabel = "Choose a year", role = Role.Button) { years = !years }.padding(horizontal = 12.dp), Alignment.Center) {
-            Label("${month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${month.year}", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 16, colors.strong, FontWeight.Bold)
+            Label(month.words, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 16, colors.strong, FontWeight.Bold)
         }
         Tap(Icons.Right, "Next month", enabled = !years && month < YearMonth.from(today)) { month = month.plusMonths(1) }
     }
     if (years) FlowRow(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         for (year in today.year downTo 2006) Chip(year.toString(), year == month.year) { month = minOf(month.withYear(year), YearMonth.from(today)); years = false }
     } else {
-        // Weeks start on Monday. The empty places before the first day keep every day under its name.
-        val days = List(month.atDay(1).dayOfWeek.value - 1) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }
-        Row(Modifier.clearAndSetSemantics { }) { for (name in "MTWTFSS") Label(name.toString(), Modifier.weight(1f).padding(vertical = 8.dp), 12, colors.quiet, align = TextAlign.Center, family = Mono) }
-        for (week in days.chunked(7).let { weeks -> List(6) { weeks.getOrNull(it).orEmpty() } }) Row(Modifier.height(44.dp)) {
-            for (place in 0 until 7) {
-                val day = week.getOrNull(place)
-                val (start, end) = first to last
-                val chosen = day != null && start != null && end != null && day >= start && day <= end
-                if (day == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp).background(if (chosen) colors.action else Color.Transparent)
-                    .clickable(day <= today, role = Role.Button) {
-                        // The first tap starts over, and the second ends what it began.
-                        if (start == null || start != end || day == start) { first = day; last = day } else { first = minOf(start, day); last = maxOf(start, day) }
-                    }.semantics { selected = chosen; contentDescription = day(day, true) }, Alignment.Center) {
-                    Label(day.dayOfMonth.toString(), Modifier.clearAndSetSemantics { }, 14.5, if (chosen) colors.onAction else if (day > today) colors.divider else if (day == today) colors.accent else colors.text, if (chosen || day == today) FontWeight.Bold else FontWeight.Normal)
-                }
-            }
+        val (start, end) = first to last
+        MonthDays(month, { start != null && end != null && it >= start && it <= end }, { it <= today }) { day ->
+            // The first tap starts over, and the second ends what it began.
+            if (start == null || start != end || day == start) { first = day; last = day } else { first = minOf(start, day); last = maxOf(start, day) }
         }
     }
     val (start, end) = first to last

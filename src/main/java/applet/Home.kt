@@ -18,7 +18,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -172,7 +174,8 @@ class HomeScreen(private val pins: Pins) : Screen {
         val scope = rememberCoroutineScope()
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
-        val top = status + BarHeight + TabsHeight
+        var strip by remember { mutableIntStateOf(0) }
+        val top = status + BarHeight + TabsHeight + with(LocalDensity.current) { strip.toDp() }
         val swipe = remember(app) { DrawerSwipe(app) }
         LaunchedEffect(pins.paused) {
             val until = pins.paused.values.minOrNull() ?: return@LaunchedEffect
@@ -200,8 +203,9 @@ class HomeScreen(private val pins: Pins) : Screen {
                     Tap(Icons.Lists, "Timelines") { app.timelines() }
                 }
                 Tabs(app, scope)
+                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live, live.feeds.follow(current.place.list).read) }
             }
-            Waiting(app, live, status)
+            Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
             Undo(app, live, bottom)
         }
     }

@@ -118,6 +118,14 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var cut = false
     /** It could not be stored the last time, which is said once. */
     var failing = false
+    /** How much of the way to X is done, from 0 to 1. */
+    var step by mutableFloatStateOf(0f)
+    /** It did not go out, and the reader has not been told on Home that they know. */
+    var notice by mutableStateOf(false)
+    /** Why it did not go out. */
+    var why by mutableStateOf("")
+    /** Whom it was for when it was last sent. */
+    var aimed = ""
 
     internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
 
@@ -141,8 +149,21 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** X asks who can reply only for a new post that goes out now. */
     val open get() = replyTo == null && at == 0L
     val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)
-    val ready get() = parts.all { !it.tooLong && it.text.length <= FIELD_MAX && it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" || !shot.placed } && (!it.empty || quote != null && !thread) } &&
+    /** The words, choices and pictures can go. Pictures may still have to go to X first. */
+    val fits get() = parts.all { !it.tooLong && it.text.length <= FIELD_MAX && it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" } && (!it.empty || quote != null && !thread) } &&
         poll?.let { validPoll(it.choices, it.minutes) && parts[0].text.isNotBlank() } != false
+    val ready get() = fits && parts.all { part -> part.shots.all { it.placed } }
+
+    /** Too much for one post becomes a thread. Only plain words can be split. */
+    val splits get() = !thread && poll == null && quote == null && at == 0L && scheduled.isEmpty() && unsent.isEmpty() && parts[0].shots.isEmpty() && parts[0].text.weight() > POST_MAX && parts[0].text.pieces().size in 2..THREAD_MAX
+
+    fun split() {
+        if (!splits) return
+        val pieces = parts[0].text.pieces()
+        parts[0].edit(TextFieldValue(pieces[0], TextRange(pieces[0].length)))
+        pieces.drop(1).forEach { parts += Piece(it) }
+        active = parts.lastIndex
+    }
 
     /** X shows the answered or quoted post, which was only kept by its address. */
     fun fill(post: Post) { if (replyTo?.id == post.id) replyTo = post; if (quote?.id == post.id) quote = post }
@@ -321,6 +342,34 @@ class Drafts(private val session: Session, private val account: Account, private
             }
         }
     }
+}
+
+/** Cuts a long text at the end of a sentence, or else between two words, so that every part is short enough for one post. */
+internal fun String.pieces(): List<String> {
+    val pieces = mutableListOf<String>()
+    var rest = trim()
+    while (rest.weight() > POST_MAX) {
+        val most = rest.limit().coerceAtLeast(1)
+        val part = rest.take(most)
+        val sentence = maxOf(part.lastIndexOf('\n'), SENTENCE.findAll(part).lastOrNull()?.range?.last ?: -1)
+        val word = part.indexOfLast { it.isWhitespace() }
+        // A very short first part would read worse than a sentence that goes on.
+        val cut = if (sentence > most / 3) sentence + 1 else if (word > 0) word else if (part.last().isHighSurrogate() && most > 1) most - 1 else most
+        pieces += rest.take(cut).trim()
+        rest = rest.drop(cut).trim()
+    }
+    if (rest.isNotEmpty()) pieces += rest
+    return pieces.filter { it.isNotEmpty() }
+}
+
+private val SENTENCE = Regex("""[.!?…](?=\s)""")
+
+/** The first place where the text is too long. */
+internal fun String.limit(): Int {
+    var low = 0
+    var high = length
+    while (low < high) { val middle = (low + high + 1) / 2; if (take(middle).weight() <= POST_MAX) low = middle else high = middle - 1 }
+    return low
 }
 
 /** How much of X's 280 the text takes. A link always counts 23, an emoji 2, and so does a letter of most scripts beyond the alphabets. */

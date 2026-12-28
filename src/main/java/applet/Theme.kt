@@ -94,7 +94,7 @@ val MokshaLight = Palette(
     divider = Color(0x1f3c1828), line = Color(0x3d3c1828), edge = Color(0xffa47f70), accent = Color(0xff5e1a14), link = Color(0xff5e1a14),
     action = Color(0xff5e1a14), onAction = Color(0xfffbf7ef), follow = Color(0xff5e1a14), onFollow = Color(0xfffbf7ef),
     unread = Color(0xfff7f1e6), like = Color(0xffa0322f), repost = Color(0xff5e1a14),
-    danger = Color(0xffa0322f), warning = Color(0xffa0322f), toast = Color(0xff22100c), onToast = Color(0xfff7f1e6), toastAction = Color(0xffecc6a0),
+    danger = Color(0xffa0322f), warning = Color(0xff80540f), toast = Color(0xff22100c), onToast = Color(0xfff7f1e6), toastAction = Color(0xffecc6a0),
     chip = Color(0xffa0322f), onChip = Color.White,
     key = listOf(Color(0xfff7d98c), Color(0xffe8ba5c), Color(0xffd29a3c)), keyEdge = Color(0xffc99636), onKey = Color(0xff2a1406), scrim = Color(0x801e1419),
 )
