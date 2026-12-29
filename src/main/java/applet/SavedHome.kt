@@ -99,7 +99,7 @@ class SavedHome(private val context: Context, private val life: CoroutineScope) 
     fun check() {
         if (held?.let { Vault.recent(it.at) } != false) return
         close()
-        // Reading deletes what is too old. By now another window may have kept something newer.
+        // Reading removes what is too old. By now another window may have kept something newer.
         Vault.scope.launch { Vault.read(context) }
     }
 
@@ -130,7 +130,7 @@ private object Vault {
 
     private const val KEY = "saved-home"
     private const val STORE = "AndroidKeyStore"
-    /** Names the shape of what is inside. Another one is thrown away. */
+    /** Names the shape of what is inside. Another one is not shown. */
     private val FORMAT = "saved-home 1".toByteArray()
     private const val TAG = 128
     private const val SIZE = 512 * 1024
@@ -157,19 +157,19 @@ private object Vault {
             cipher.init(Cipher.DECRYPT_MODE, key() ?: error("The key is gone"), GCMParameterSpec(TAG, bytes, 1, size))
             cipher.updateAAD(FORMAT)
             saved(JSONObject(String(cipher.doFinal(bytes, 1 + size, bytes.size - 1 - size))), boot(context))
-        } catch (_: Exception) { null }
-        if (found == null) clear(context)
-        return found
+            // What can't be read may still be whole, and only its age is a reason to remove it. A newer list takes its place.
+        } catch (_: Exception) { return null }
+        if (left(found.at) <= 0) { clear(context); return null }
+        return found.takeIf { recent(it.at) && SystemClock.elapsedRealtime() >= it.at.up && it.list in LISTS && it.rows.isNotEmpty() && it.rows.distinctBy(Entry::key).size == it.rows.size }
     }
 
-    private fun saved(json: JSONObject, boot: Int): Lately? {
+    private fun saved(json: JSONObject, boot: Int): Lately {
         val wall = json.getLong("wall")
         // The time since the phone started says nothing once it has started again.
         val at = Moment(wall, if (json.getInt("boot") == boot) json.getLong("up") else SystemClock.elapsedRealtime())
         val list = json.getString("list")
         val rows = Read.rows(json.getJSONArray("rows").items { it.getString("key") to it }).filter(SavedHome::lasting)
-        return if (recent(at) && SystemClock.elapsedRealtime() >= at.up && list in LISTS && rows.isNotEmpty() && rows.distinctBy { it.key }.size == rows.size)
-            Lately(json.getString("owner"), list, at, rows) else null
+        return Lately(json.getString("owner"), list, at, rows)
     }
 
     fun write(context: Context, turn: Int, owner: String, front: Front) {
