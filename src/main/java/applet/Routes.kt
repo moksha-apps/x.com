@@ -11,14 +11,26 @@ import org.json.JSONObject
  */
 
 // People
-/** [face] is where on screen the picture of this person is now. */
+/**
+ * Opens this very person, under the handle they have now. Once somebody else has it, the page says so and shows nobody.
+ * [face] is where on screen their picture is now.
+ */
+fun App.person(author: Author, face: Rect? = null) {
+    val live = live ?: return
+    val handle = live.feeds.handle(author.id, author.handle)
+    if (site { Site.profile(handle) } == null) return
+    val page = ProfileScreen(handle, face, author.id)
+    // The page of whoever has the handle now is open already.
+    if (visits.top.key == page.key && live.feeds.clash(author.id, handle)) unsure { person(author, face) } else open(page)
+}
+/** Opens whoever has this handle now, which is all that a typed name or a link says. */
 fun App.person(handle: String, face: Rect? = null) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle, face)) } }
 fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site.talk(self.id, author.id) }?.let { talk(it.path, author.name, author.avatar) } } }
 /** [name] and [avatar] stand at the top until X shows its own. */
 fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path) }?.let { live?.chats?.talk(path)?.introduce(name, avatar); open(TalkScreen(it)) } }
 
-fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
+fun App.about(author: Author) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(AboutScreen(handle, isSelf(handle), author.id)) }
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
 fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
 /** A photo of a chat, which grows out of its bubble at [start]. */

@@ -237,7 +237,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     @Composable
     private fun opener(app: App, live: Live): (Author) -> Unit {
         val focus = LocalFocusManager.current
-        return { author -> focus.clearFocus(); live.recents.add(author); app.person(author.handle) }
+        return { author -> focus.clearFocus(); live.recents.add(author); app.person(author) }
     }
 
     /** A search to run. The arrow only puts it into the field. */

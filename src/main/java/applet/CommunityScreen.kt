@@ -154,7 +154,7 @@ class CommunityScreen(private val id: String) : Screen {
                 item("rules") { Eyebrow("Rules") }
                 itemsIndexed(about.rules, { index, _ -> "rule $index" }, { _, _ -> "rule" }) { index, (name, text) -> Rule(index + 1, name, text) }
             }
-            about.owner?.let { item("owner") { Eyebrow("Run by"); PersonLine(it) { app.person(it.handle) }; Divider() } }
+            about.owner?.let { item("owner") { Eyebrow("Run by"); PersonLine(it) { app.person(it) }; Divider() } }
         }
     }
 }

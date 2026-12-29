@@ -251,7 +251,7 @@ private fun Credits(app: App, live: Live, post: Post, from: Place, alt: String) 
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
         Row(Modifier.heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (alt.isNotEmpty()) AltButton(app, alt)
-            Row(Modifier.weight(1f).heightIn(min = 44.dp).clickable(onClickLabel = "Open profile") { app.person(post.author.handle) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 44.dp).clickable(onClickLabel = "Open profile") { app.person(post.author) }, verticalAlignment = Alignment.CenterVertically) {
                 Label(post.author.name, Modifier.weight(1f, false), 14, OnShade, lines = 1)
                 Seals(post.author)
             }

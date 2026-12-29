@@ -88,7 +88,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
         if (about.shareable) SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
         if (own) SheetRow("Delete list", Icons.Trash, colors.danger) { edit(app, about.name, "To delete “${about.name.points(40)}”, press Delete list at the bottom of this page.") }
         else if (about.owner != null) {
-            SheetRow("Open @${about.owner.handle}", Icons.Forward) { app.person(about.owner.handle) }
+            SheetRow("Open @${about.owner.handle}", Icons.Forward) { app.person(about.owner) }
             SheetRow("Report list", Icons.Flag, colors.danger) { app.reveal(place, "Report list") }
         }
     }

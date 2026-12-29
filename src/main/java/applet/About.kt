@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /** What X tells about where an account comes from. */
 @Stable
-class AboutScreen(private val handle: String, private val own: Boolean) : Screen {
+class AboutScreen(private val handle: String, private val own: Boolean, private val id: String) : Screen {
     private val name = handle.lowercase()
     override val key = "about:$name"
     override val place = Site.profile(handle, "/about")
@@ -29,6 +29,7 @@ class AboutScreen(private val handle: String, private val own: Boolean) : Screen
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NavHeight).navigationBarsPadding()) {
             val facts = info.value
             when {
+                live.feeds.clash(id, handle) -> Unsure(handle) { scope.launch { live.web.again(place) } }
                 facts != null -> {
                     fun month(key: String) = facts.optLong(key).let { if (it > 0) date("MMMMyyyy", it) else "" }
                     Told("Joined", month("joined"))

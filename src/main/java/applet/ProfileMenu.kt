@@ -45,7 +45,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     }
     if (bond != null) SheetRow("Add to or remove from lists", Icons.Lists) { app.enlist(author) }
     SheetRow("Their lists", Icons.Lists) { app.lists(author.handle) }
-    SheetRow("About this account", Icons.Info) { app.about(author.handle) }
+    SheetRow("About this account", Icons.Info) { app.about(author) }
     if (bond == null) return
     if (bond.follows == true) SheetRow("Turn off their reposts", Icons.Repost) { app.reposts(author) }
     // Each press does what its row said, also when X says otherwise in between.

@@ -115,6 +115,23 @@ class Feeds(private val session: Session, private val account: Account) {
         return bonds[claim(name).id]?.takeIf { it.handle == name }
     }
 
+    /**
+     * The person with this [id] is not the one with this [handle]: somebody else has it by the newest word of X, or this
+     * person has another one. What X has not spoken of is no contradiction.
+     */
+    fun clash(id: String, handle: String): Boolean {
+        if (id.isEmpty()) return false
+        val name = handle.lowercase()
+        val has = bonds.getOrPut(id) { Bond(id) }.handle
+        return claim(name).id.let { it.isNotEmpty() && it != id } || has.isNotEmpty() && has != name
+    }
+
+    /** The handle to look for this person under: the one they have now, or the one they came with if X has not said more. */
+    fun handle(id: String, came: String): String {
+        val now = bonds[id]?.handle.orEmpty()
+        return if (now.isEmpty() || came.equals(now, true)) came else bonds[id]?.author?.handle?.takeIf { it.equals(now, true) } ?: now
+    }
+
     private fun claim(name: String) = claims.getOrPut(name) { Claim() }
 
     /** Whether this is the handle of the reader, as far as X has proven who that is. */

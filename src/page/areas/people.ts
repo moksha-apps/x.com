@@ -52,6 +52,25 @@ function hold<T>(map: Map<string, T>, key: string, value: T) {
   if (map.size > HELD_MAX) map.delete(map.keys().next().value!);
 }
 
+/** Who X showed last on the page of each handle, and when it was asked. */
+const shown = new Map<string, { id: string; at: number }>();
+/** The handle whose pages X stands at, when it was last seen anywhere else, and when it was last looked at. */
+let visit = { handle: "", since: 0, looked: 0 };
+
+/** The first word of the address, if that is a handle. */
+const handleAt = (path: string) => { const word = /^\/(\w{1,15})(?:\/|$)/.exec(path)?.[1] ?? ""; return PAGES.test(word) ? "" : word.toLowerCase(); };
+
+function notice(path: string) {
+  const handle = handleAt(path);
+  visit = { handle, since: handle === visit.handle ? visit.since : visit.looked, looked: Date.now() };
+}
+
+/** X has answered who has [handle] since its page came to that profile. What was read before says nothing about this visit. */
+function answered(handle: string, id: string): boolean {
+  const last = shown.get(handle.toLowerCase());
+  return last?.id === id && visit.handle === handle.toLowerCase() && last.at >= visit.since;
+}
+
 /** Puts back what X left out of [now] and had sent [before]. Whatever is still missing after that stays named in `gaps`. */
 function fill(now: Json, before?: Json) {
   const known = (now.gaps ?? []).filter((name: string) => before && !before.gaps?.includes(name));
@@ -71,6 +90,7 @@ function profile(data: Json, response: NetResponse) {
   const by = author(result);
   if (!by) return;
   setSelf(result);
+  if (asked() >= (shown.get(by.handle.toLowerCase())?.at ?? 0)) hold(shown, by.handle.toLowerCase(), { id: by.id, at: asked() });
   const { relationship_counts: people, tweet_counts: posts } = result;
   // X can name somebody before it sends the rest. Even that says who may see them now, so no answer is passed over. A missing number is not zero.
   // Each detail is looked for where it is kept itself. That the part around it came says nothing about it.
@@ -154,11 +174,12 @@ function opened(doc: Document, address: string): number {
   if (writes) return composing(want) ? 2 : 1;
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
+  notice(now.pathname);
   const person = want.searchParams.get("person");
   const shows = holder(handle)?.id;
   if (person && shows && shows !== person) return 0;
   // X can answer a settings page with another one, and what the reader is told to press is not there.
-  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !shows) return 1;
+  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !(shows && answered(handle, person))) return 1;
   if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
   // Another post can link to this one or quote it, so only the page's own article for it counts.
   return focal(doc, id!) ? 2 : 1;
@@ -169,6 +190,7 @@ const whose = (handle: string) => { const now = holder(handle); return { owner: 
 
 function look(page: PageRuntime) {
   const doc = page.document;
+  notice(doc.location.pathname);
   info("profileHighlights", { handle: highlights(doc) });
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(doc.location.pathname) ?? [];
   if (!handle || PAGES.test(handle)) return;
@@ -214,5 +236,5 @@ export const people: Area = {
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
-  forget: () => held.clear(),
+  forget: () => { held.clear(); shown.clear(); },
 };

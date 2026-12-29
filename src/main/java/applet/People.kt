@@ -156,8 +156,21 @@ fun App.reposts(author: Author) = person(author, "Turn off reposts from @${autho
 fun App.alerts(author: Author) = person(author, "Alerts about @${author.handle}", "Press the bell on their page and choose what you want to hear about.")
 
 /** What to press shows only where X says that this very person has the page. The handle alone may be somebody else's by now. */
-private fun App.person(author: Author, title: String, todo: String) =
-    reveal(Site.profile(author.handle, list = "posts"), title, Handoff(todo, about = if (author.id.isEmpty()) "" else "?person=${author.id}") { })
+private fun App.person(author: Author, title: String, todo: String) {
+    val place = Site.profile(live?.feeds?.handle(author.id, author.handle) ?: return, list = "posts")
+    val about = if (author.id.isEmpty()) "" else "?person=${author.id}"
+    reveal(place, title, Handoff(todo, about = about, instead = {
+        reveal(place, title, Handoff(todo, about = about) { }.guide(place, title) { unsure { person(author, title, todo) } })
+    }) { })
+}
+
+/** X did not show the person who was meant, and nobody else is opened in their place. */
+internal fun App.unsure(again: () -> Unit) = tell("Couldn’t confirm this profile", "Try again", run = again)
+
+/** Stands where a profile would be when its handle is somebody else's by now. */
+@Composable
+internal fun Unsure(handle: String, again: () -> Unit) =
+    Blank("Couldn’t confirm this profile", "@$handle may belong to somebody else now.", action = "Try again", art = Art.STILL, run = again)
 
 /** Follow, or how the reader already stands to this person. The same everywhere. */
 @Composable
@@ -185,7 +198,7 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
     val author = person.author
     val bond = remember(author.id, live) { live.feeds.bond(author) }
     val face = remember { Spot() }
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author.handle, face.bounds) }) {
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author, face.bounds) }) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
             Avatar(author.avatar, 44.dp, Modifier.spot(face), author.square)
             Column(Modifier.weight(1f)) {

@@ -87,7 +87,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
         val self = app.live?.account?.self
         when {
             icon == "person_icon" && people.size > 1 && self != null -> app.open(NewFollowersScreen(self.handle))
-            icon == "person_icon" && people.size == 1 -> app.person(people[0].handle)
+            icon == "person_icon" && people.size == 1 -> app.person(people[0])
             to.isEmpty() -> app.reveal(place, "Notifications")
             else -> app.link(to)
         }
@@ -96,7 +96,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
             Icon(glyph, tint, Modifier.padding(top = 18.dp), 20.dp)
             Column(Modifier.padding(vertical = 13.dp).weight(1f)) {
                 if (people.isNotEmpty()) Row(Modifier.padding(bottom = 7.dp), Arrangement.spacedBy(5.dp)) {
-                    for (person in people.take(FACES)) Avatar(person.avatar, 30.dp, Modifier.clip(if (person.square) corner(4.dp) else CircleShape).clickable(onClickLabel = "Open profile") { app.person(person.handle) }.semantics { contentDescription = person.name }, person.square)
+                    for (person in people.take(FACES)) Avatar(person.avatar, 30.dp, Modifier.clip(if (person.square) corner(4.dp) else CircleShape).clickable(onClickLabel = "Open profile") { app.person(person) }.semantics { contentDescription = person.name }, person.square)
                 }
                 val text = remember(data, palette) {
                     buildAnnotatedString {

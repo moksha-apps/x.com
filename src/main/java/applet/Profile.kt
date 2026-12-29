@@ -77,9 +77,9 @@ class Profile(json: JSONObject) {
     }
 }
 
-/** Anyone's profile, the reader's own too. [start] is where on screen the face was that opened it. */
+/** Anyone's profile, the reader's own too. [start] is where on screen the face was that opened it. With an [id] it is that person's or nobody's. */
 @Stable
-class ProfileScreen(private val handle: String, private val start: Rect? = null) : Screen {
+class ProfileScreen(private val handle: String, private val start: Rect? = null, private val id: String = "") : Screen {
     private val name = handle.lowercase()
     override val key = "profile:$name"
     /** Only a page X shows to anybody stays in sight. Who was blocked or muted, and the reader's own page, are the account's. */
@@ -122,6 +122,13 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         }
     }
 
+    /** Asks X again who has the handle, or goes to the one this person is known to have by now. */
+    private fun retry(app: App, live: Live, scope: CoroutineScope) {
+        val now = live.feeds.handle(id, handle)
+        if (!now.equals(handle, true)) app.swap(this, ProfileScreen(now, id = id))
+        else if (!trying) { trying = true; scope.launch { try { live.reload(place) } finally { trying = false } } }
+    }
+
     /** X shows the tab only on some profiles, so it is looked for once more before it is opened. */
     private fun highlights(app: App, live: Live) {
         val owner = live.account.self?.id ?: return
@@ -140,7 +147,8 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val read = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
         val own = self?.handle.equals(handle, true)
-        val author = remember(live, live.account.self?.id) { live.feeds }.owner(name)?.author ?: self?.takeIf { own }
+        val other = live.feeds.clash(id, name)
+        val author = if (other) null else remember(live, live.account.self?.id) { live.feeds }.owner(name)?.author ?: self?.takeIf { own }
             ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
         // The handle can pass to somebody else, and what was read of the one before says nothing about them.
         val profile = read?.takeIf { it.person == null || it.person.author.id == author?.id }
@@ -149,8 +157,8 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         LaunchedEffect(author?.square, offered) {
             parts = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
         }
-        val gone = profile != null && profile.person == null
-        val waits = !gone && profile?.whole != true
+        val gone = !other && profile != null && profile.person == null
+        val waits = !gone && !other && profile?.whole != true
         LaunchedEffect(waits) { if (!waits) late = false }
         Overdue(app, waits && !late && !trying, 20_000, live) { late = true }
         val head = @Composable {
@@ -162,7 +170,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             }
         }
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
-            TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile == null || profile.posts < 0) "" else posts(profile.posts.toInt())) {
+            TopBar(app, if (gone || other) "@$handle" else author?.name ?: "@$handle", if (profile == null || profile.posts < 0) "" else posts(profile.posts.toInt())) {
                 if (author != null && profile?.person != null) {
                     Tap(Icons.Search, "Search their posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
                     Tap(Icons.More, "Profile options") { app.show { PersonSheet(app, author, bond, own) } }
@@ -173,6 +181,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             }
             val first = author?.name?.substringBefore(' ').orEmpty()
             val instead: (@Composable () -> Unit)? = when {
+                other -> {{ Unsure(handle) { retry(app, live, scope) } }}
                 gone && profile.state == "suspended" -> {{ Blank("X suspended this account", "Its posts can’t be opened.", art = Art.STILL) }}
                 gone -> {{ Blank("No account called @$handle", "It may have been renamed, or never existed.", action = "Search instead", art = Art.STILL) { app.search(handle) } }}
                 bond?.blocked == true && bond.blocking != true -> {{ Blank("This account blocked you", "You can see their public posts, but can’t reply or follow.", art = null) }}
@@ -187,9 +196,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 val pull = remember(live) { Pull(app, scope) { live.reload(place) } }
                 Pulling(pull, Modifier.nestedScroll(pull).background(colors.page)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight)) {
-                        if (!gone) Column { head() }
+                        if (!gone && !other) Column { head() }
                         // All but an account that is gone is between the two of them, so each of these hides by itself too.
-                        if (gone) instead() else Column(Modifier.mine()) { instead() }
+                        if (gone || other) instead() else Column(Modifier.mine()) { instead() }
                     }
                 }
             } else {
@@ -270,7 +279,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             if (profile.place.isNotEmpty()) Fact(Icons.Location, profile.place)
             profile.site?.let { site -> Fact(Icons.Link, profile.siteName, colors.link) { app.link(site) } }
             if (profile.born.isNotEmpty()) Fact(Icons.Balloon, "Born ${profile.born}")
-            if (profile.joined > 0) Fact(Icons.Calendar, "Joined ${date("yyyy", profile.joined)}") { app.about(handle) }
+            if (profile.joined > 0) Fact(Icons.Calendar, "Joined ${date("yyyy", profile.joined)}") { app.about(person.author) }
         }
         // X counts the reader in only when it is asked again, so a follow made here is added until then.
         val extra = if (own || bond == null || person.author.word.follows == null || bond.follows == null) 0 else (if (bond.follows == true) 1 else 0) - (if (person.author.word.follows) 1 else 0)

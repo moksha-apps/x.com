@@ -300,7 +300,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
         val start = word.drop(1)
         val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && live.feeds.public(it) && !it.ad }.map { it.author }
-        (near + live.feeds.known().asSequence()).filter { Named.matches(it.handle) }.distinctBy { it.handle.lowercase() }
+        (near + live.feeds.known().asSequence()).filter { Named.matches(it.handle) && !live.feeds.clash(it.id, it.handle) }.distinctBy { it.handle.lowercase() }
             .filter { author -> author.handle.startsWith(start, true) || author.name.split(' ').any { it.startsWith(start, true) } }
             .sortedByDescending { it.handle.startsWith(start, true) }.take(6).toList()
     }
@@ -321,7 +321,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     }
     val answer = if (asked == word) info?.value else null
     val others = if (!word.startsWith("@")) emptyList() else remember(answer, people) {
-        answer?.optJSONArray("people").items(Read::author).filter { found -> Named.matches(found.handle) && people.none { it.handle.equals(found.handle, true) } }.take(8)
+        answer?.optJSONArray("people").items(Read::author).filter { found -> Named.matches(found.handle) && !live.feeds.clash(found.id, found.handle) && people.none { it.handle.equals(found.handle, true) } }.take(8)
     }
     val more = if (!word.startsWith("#")) emptyList() else remember(answer, topics) {
         answer?.optJSONArray("words")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
@@ -330,7 +330,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     fun select(value: String) { if (live.account.open && current === screen.draft.part && current.field == field) current.complete(word, value) }
     return {
         if (word.length > 1 || people.isNotEmpty() || topics.isNotEmpty()) Divider()
-        for (author in people + others) key(author.handle) { PersonLine(author, live.feeds.bond(author).words()) { select("@${author.handle}") }; Divider() }
+        for (author in people + others) key(author.handle) { PersonLine(author, live.feeds.bond(author).words()) { if (!live.feeds.clash(author.id, author.handle)) select("@${author.handle}") }; Divider() }
         for (topic in topics + more) key(topic) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { select(topic) }.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.Topic, colors.quiet, size = 20.dp)

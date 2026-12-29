@@ -30,7 +30,7 @@ fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.
  */
 class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val after: () -> Unit) {
     /** The same visit for a page that is not proven to be the right one: it says what to check and not what to press. */
-    fun guide(place: Place, title: String) = Handoff(
+    fun guide(place: Place, title: String, instead: (() -> Unit)? = null) = Handoff(
         if (place.list.startsWith("post:")) "X may not show the right post here. Check it before you press anything." else "X may have opened another page. Look for “$title” here yourself.",
-        about = about, loose = true, missed = missed, shown = shown, after = after)
+        instead, about, loose = true, missed = missed, shown = shown, after = after)
 }

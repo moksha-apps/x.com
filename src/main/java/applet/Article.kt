@@ -93,7 +93,7 @@ class ArticleScreen(private val post: Post) : Screen {
                 author.id.matches(Regex("[1-9][0-9]{0,19}")) && author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) FollowButton(app, live, author, place, modifier)
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Open profile") { app.person(author.handle) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Open profile") { app.person(author) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Avatar(author.avatar, 34.dp, square = author.square)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

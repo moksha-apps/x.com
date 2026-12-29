@@ -106,7 +106,7 @@ fun Byline(app: App?, post: Post, modifier: Modifier = Modifier, end: (@Composab
     Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         val author = post.author
         val face = remember { Spot() }
-        val open = if (app == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open profile") { app.person(author.handle, face.bounds) }
+        val open = if (app == null) Modifier else Modifier.clickable(null, null, onClickLabel = "Open profile") { app.person(author, face.bounds) }
         Avatar(author.avatar, Face, Modifier.spot(face).then(open), author.square)
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Row(open, verticalAlignment = Alignment.CenterVertically) {
