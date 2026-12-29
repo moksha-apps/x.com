@@ -132,9 +132,8 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** A post for a community is written on that community's page, because only that says for certain where it goes. */
     internal fun into(app: App, id: String, name: String) {
         if (app.stopped(draft) { over(app) }) return
-        val bare = draft.parts.all { it.text.isBlank() }
-        app.lend(draft, { over(app) }) { missed, shown, after ->
-            app.onSite(Site.community(id), name, if (bare) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, shown, after)
+        app.lend(draft, { over(app) }) { given, missed, shown, after ->
+            app.onSite(Site.community(id), name, if (given.isBlank()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, shown, after)
         }
     }
 

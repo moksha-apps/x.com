@@ -47,26 +47,26 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val owner = live.account.self?.id ?: return
     if (!live.account.here || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
     suspend fun mine() = this.live === live && live.account.still(owner)
-    val extras = draft.extras()
-    val words = draft.parts.joinToString("\n\n") { it.text }.trim()
     val title = if (draft.replyTo != null) "Reply on X" else "Post on X"
     show {
+        val extras = draft.extras()
+        val bare = draft.content().words.isBlank()
         SheetTitle(title)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
-            Label(if (words.isEmpty()) "X opens next." else "Copy and open X will copy your text. Your draft stays here.", size = 15, color = colors.text)
+            Label(if (bare) "X opens next." else "Copy and open X will copy your text. Your draft stays here.", size = 15, color = colors.text)
             for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
-            if (words.isEmpty()) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
+            if (bare) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
-        Wide(if (words.isEmpty()) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
-            sure { hide(); if (draft.free) { val turn = draft.take(OPENING); scope.launch {
+        Wide(if (bare) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
+            sure { hide(); if (draft.free) { val turn = draft.take(OPENING); val given = draft.content(); val words = given.words; scope.launch {
                 // Stored first, so nothing that happens on X can lose it.
-                if (!lent(live, draft, turn, ::mine)) return@launch
-                if (words.isNotEmpty()) copyWords(words)
+                if (!lent(live, draft, given, turn, ::mine)) return@launch
+                if (words.isNotBlank()) copyWords(words)
                 fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
                 fun after() { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
                 fun missed() = missed(draft, turn)
                 fun shown() { draft.release(turn) }
-                val copied = if (words.isEmpty()) "" else "Your words are copied."
+                val copied = if (words.isBlank()) "" else "Your words are copied."
                 // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
                 val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
                 if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::missed, ::shown, ::after)
@@ -81,7 +81,7 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                     else -> "$UNSURE Start a new post yourself."
                 }
                 val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
-                reveal(draft.place, title, Handoff(told(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
+                reveal(draft.place, title, Handoff(told(if (words.isBlank()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
                     { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::shown, ::after) },
                     listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, shown = ::shown, after = ::after))
             } } }
@@ -109,7 +109,8 @@ private fun App.settle(draft: Draft, turn: Any, mine: suspend () -> Boolean, pos
 private suspend fun App.over(draft: Draft): Boolean {
     val live = live ?: return false
     if (!draft.newer) return live.discard(draft).await()
-    if (free(live, draft) { draft.base = null }) tell("What you changed since then is still here as a draft.")
+    val unknown = draft.unknown
+    if (free(live, draft) { draft.base = null }) tell(if (unknown) "Your words may be newer than what was posted, so they stay here as a draft." else "What you changed since then is still here as a draft.")
     return false
 }
 
@@ -121,7 +122,7 @@ private suspend fun free(live: Live, draft: Draft, more: () -> Unit = {}): Boole
     val base = draft.base
     draft.own()
     draft.doubt = false
-    draft.lent = 0
+    draft.lent = null
     more()
     val stored = live.drafts.keep(draft, if (draft.empty) Stage.KEPT else Stage.OPEN).await()
     if (!stored) { draft.doubt = true; draft.lent = lent; draft.base = base }
@@ -144,7 +145,7 @@ internal fun App.stopped(draft: Draft, posted: () -> Unit = {}): Boolean {
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
             Wide("Check your profile") { hide(); checkSent() }
             Wide("It isn’t there, I can post it again", quiet = true) { hide(); unsent(draft) }
-            Harm(if (draft.newer) "It’s posted, keep only what I wrote since" else "It’s posted, delete this draft") {
+            Harm(if (draft.unknown) "It’s posted, keep these words as a draft" else if (draft.newer) "It’s posted, keep only what I wrote since" else "It’s posted, delete this draft") {
                 hide()
                 scope.launch { if (over(draft)) posted() }
             }
@@ -153,34 +154,35 @@ internal fun App.stopped(draft: Draft, posted: () -> Unit = {}): Boolean {
     return true
 }
 
-/** Stores [draft] as one that X may have, before its words leave the applet. False when that can't be stored, and then nothing leaves. */
-private suspend fun lend(live: Live, draft: Draft): Boolean {
+/** Stores [draft] as one that X may have, before [given] leaves the applet. False when that can't be stored or it says something else by now, and then nothing leaves. */
+private suspend fun lend(live: Live, draft: Draft, given: Content): Boolean {
+    if (draft.content() != given) return false
     if (draft.empty) return true
-    draft.lend()
-    return live.drafts.keep(draft, Stage.OPEN).await().also { if (!it) { draft.doubt = false; draft.lent = 0 } }
+    draft.lend(given)
+    return live.drafts.keep(draft, Stage.OPEN).await().also { if (!it) { draft.doubt = false; draft.lent = null } }
 }
 
 /** [lend] for one [turn], with the account proven before and after. Where that fails the draft is the person's again. */
-private suspend fun App.lent(live: Live, draft: Draft, turn: Any, mine: suspend () -> Boolean): Boolean {
+private suspend fun App.lent(live: Live, draft: Draft, given: Content, turn: Any, mine: suspend () -> Boolean): Boolean {
     // What could not be stored is said where it is stored.
-    if (mine()) if (!lend(live, draft)) { draft.release(turn); return false } else if (mine()) return true
+    if (mine()) if (!lend(live, draft, given)) { draft.release(turn); return false } else if (mine()) return true
     missed(draft, turn)
     tell("X couldn’t confirm your account. Your draft is still here.")
     return false
 }
 
 /** The same for a page of X that is not its composer. Words are copied and [open] runs once that is stored. */
-internal fun App.lend(draft: Draft, posted: () -> Unit, open: (missed: () -> Unit, shown: () -> Unit, after: () -> Unit) -> Unit) {
+internal fun App.lend(draft: Draft, posted: () -> Unit, open: (given: String, missed: () -> Unit, shown: () -> Unit, after: () -> Unit) -> Unit) {
     val live = live ?: return
     val owner = live.account.self?.id ?: return
-    val words = draft.parts.joinToString("\n\n") { it.text }.trim()
     suspend fun mine() = this.live === live && live.account.still(owner)
     if (!draft.free) return
     val turn = draft.take(OPENING)
+    val given = draft.content()
     scope.launch {
-        if (!lent(live, draft, turn, ::mine)) return@launch
-        if (words.isNotEmpty()) copyWords(words)
-        open({ missed(draft, turn) }, { draft.release(turn) }) { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
+        if (!lent(live, draft, given, turn, ::mine)) return@launch
+        if (given.words.isNotBlank()) copyWords(given.words)
+        open(given.words, { missed(draft, turn) }, { draft.release(turn) }) { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
     }
 }
 
@@ -199,20 +201,20 @@ fun Live.discard(draft: Draft) = drafts.remove(draft)
 /** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
 fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
     if (stopped(draft, posted)) return
-    val words = draft.parts.joinToString("\n\n") { it.text }.trim()
     show {
+        val bare = draft.content().words.isBlank()
         SheetTitle("Add photos or videos")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
-            if (words.isNotEmpty()) Label("Copy and open outside will copy your text. Check what X shows before you use it.", size = 14, color = colors.quiet)
+            if (!bare) Label("Copy and open outside will copy your text. Check what X shows before you use it.", size = 14, color = colors.quiet)
             if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
             Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
             Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
-        Wide(if (words.isEmpty()) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
+        Wide(if (bare) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
             hide()
             // The question waits here for when the person comes back.
-            lend(draft, posted) { missed, _, after -> if (external(Site.address(draft.place))) after() else missed() }
+            lend(draft, posted) { _, missed, _, after -> if (external(Site.address(draft.place))) after() else missed() }
         }
         Spacer(Modifier.height(12.dp))
     }

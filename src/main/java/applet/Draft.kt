@@ -140,17 +140,18 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** The last time that it was given to X. An answer that belongs to an earlier time says nothing about it. */
     internal var turn: Any? = null
         private set
-    /** Which words X was given, or 0. The person may have changed them since. */
-    internal var lent = 0
-    private val words get() = listOf(parts.map { it.text.trim() }, poll?.choices?.toList()).hashCode().let { if (it == 0) 1 else it }
-    /** What it says now is not what X was given. */
-    val newer get() = doubt && lent != 0 && lent != words
+    /** Exactly what X was given, while that may be there. Null when nobody wrote down what it was. */
+    internal var lent: Content? = null
+    /** What it says now may not be what X was given. That also counts when it isn't known what X was given. */
+    val newer get() = doubt && lent != content().settled()
+    /** It may be on X, and nothing here tells which words went there. */
+    val unknown get() = doubt && lent == null
     /** Starts something that has to end with [release], and gives back the name of this time. */
     internal fun take(doing: String): Any = Any().also { hold = doing; turn = it }
     /** False when something else has begun since. */
     internal fun release(mine: Any): Boolean = (turn === mine && hold.isNotEmpty()).also { if (it) hold = "" }
-    /** These very words are on their way to X. */
-    internal fun lend() { own(); doubt = true; lent = words }
+    /** [given] is on its way to X, and it is all that this says at this moment. */
+    internal fun lend(given: Content) { own(); doubt = true; lent = given.settled() }
     /** Nothing here leads to sending it while X may have it already, or has it. */
     val free get() = hold.isEmpty() && !doubt && !sent && !going && !fixed && stage != Stage.SENDING && stage != Stage.UNSURE
     /** The last change to it could not be stored, which is said once. */
@@ -274,7 +275,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             attempt = json.optString("attempt")
             doubt = json.optBoolean("doubt")
             sent = json.optBoolean("sent")
-            lent = json.optInt("lent")
+            lent = json.optJSONObject("given")?.let(Content::read)
             lost = json.optInt("shots").coerceAtLeast(0)
             stage = Stage.valueOf(json.getString("stage"))
             poll = json.optJSONObject("poll")?.let { poll -> Poll(poll.getJSONArray("choices").let { list -> List(list.length()) { list.getString(it) } }, poll.getInt("minutes")) }
@@ -306,7 +307,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled") && json.numbers("changed", "active", "at", "shots", "lent") &&
                 json.have<Boolean>("doubt", "sent") && texts.every { it is String } &&
                 listOf("replyTo", "quote").all { name -> json.opt(name).there().let { it == null || it is JSONObject && Read.sound(it) } } &&
-                (poll == null || poll is JSONObject && poll.opt("minutes") is Int && (poll.opt("choices") as? JSONArray)?.every { it is String } == true)
+                json.opt("given").there().let { it == null || it is JSONObject && runCatching { Content.read(it) }.isSuccess } && (poll == null || poll is JSONObject && poll.opt("minutes") is Int && (poll.opt("choices") as? JSONArray)?.every { it is String } == true)
         }
 
         private fun Any?.there() = takeIf { it != JSONObject.NULL }
@@ -318,19 +319,35 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
 
 /** What a person can change in a draft. Two of these are compared part by part. */
 @Immutable
-internal data class Content(val texts: List<String>, val at: Long, val audience: String, val choices: List<String>?, val minutes: Int, val lost: Int, val shots: Int, val replyTo: String?, val quote: String?)
+internal data class Content(val texts: List<String>, val at: Long, val audience: String, val choices: List<String>?, val minutes: Int, val lost: Int, val shots: Int, val replyTo: String?, val quote: String?) {
+    /** All of it as one text, letter for letter. */
+    val words get() = texts.joinToString("\n\n")
+    /** The same after a restart, when the pictures it had are only a number. */
+    fun settled() = copy(lost = lost + shots, shots = 0)
+
+    fun json(): JSONObject = JSONObject().put("texts", JSONArray(texts)).put("at", at).put("audience", audience).put("choices", choices?.let(::JSONArray)).put("minutes", minutes)
+        .put("shots", lost + shots).put("replyTo", replyTo).put("quote", quote)
+
+    companion object {
+        private fun JSONArray.words() = List(length()) { get(it) as String }
+
+        /** Fails when a part of it is missing or has another type. */
+        fun read(json: JSONObject) = Content(json.getJSONArray("texts").words(), json.getLong("at"), json.get("audience") as String, if (json.has("choices")) json.getJSONArray("choices").words() else null,
+            json.getInt("minutes"), json.getInt("shots"), 0, if (json.has("replyTo")) json.get("replyTo") as String else null, if (json.has("quote")) json.get("quote") as String else null)
+    }
+}
 
 /** A draft as it was at one moment. Nothing in it changes any more. */
 @Immutable
 internal class Snapshot(val token: String, val content: Content, val stage: Stage, val attempt: String, val doubt: Boolean, val sent: Boolean, private val unsent: String,
-                        private val scheduled: String, private val changed: Long, private val active: Int, private val replyTo: Post?, private val quote: Post?, private val source: String?, private val lent: Int) {
+                        private val scheduled: String, private val changed: Long, private val active: Int, private val replyTo: Post?, private val quote: Post?, private val source: String?, private val lent: Content?) {
     /**
      * What is stored. Something in [source] that this version doesn't know stays in it. Pictures are left out. They were
      * only lent, and X forgets them when the applet closes. How many there were stays. [base] is the version that the
      * person kept before this one, where this one only follows what they type.
      */
     fun json(base: String? = null): JSONObject = (source?.let(::JSONObject) ?: JSONObject()).put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", content.at)
-        .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("lent", lent.takeIf { it != 0 }).put("unsent", unsent).put("scheduled", scheduled)
+        .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("lent", null).put("given", lent?.takeIf { doubt }?.json()).put("unsent", unsent).put("scheduled", scheduled)
         .put("texts", JSONArray(content.texts)).put("shots", content.lost + content.shots).put("replyTo", replyTo?.let(Draft::record)).put("quote", quote?.let(Draft::record))
         .put("poll", content.choices?.let { JSONObject().put("choices", JSONArray(it)).put("minutes", content.minutes) })
         .put("base", base?.let(::JSONObject))
@@ -718,7 +735,7 @@ class Drafts(private val session: Session, private val account: Account, private
         if (stage == Stage.OPEN && draft.empty && before == null) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
         draft.stage = stage
-        val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent)
+        val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent, draft.lent)
         val last = draft.answer
         // Nothing is new since it was last given to be stored, and that has not failed.
         if (last != null && draft.asked == now && !(last.isCompleted && !draft.kept)) return last
@@ -770,8 +787,8 @@ class Drafts(private val session: Session, private val account: Account, private
         // The person went on with it, so it is theirs.
         if (draft.loose != attempt) return true
         if (!draft.touched && draft.stage != Stage.OPEN) {
-            if (outcome == Outcome.DONE) { draft.stage = Stage.KEPT; draft.doubt = false; draft.sent = attempt.startsWith("send ") }
-            else if (outcome == Outcome.FAILED && draft.stage == Stage.UNSURE && !draft.thread) { draft.stage = Stage.FAILED; draft.doubt = false }
+            if (outcome == Outcome.DONE) { draft.stage = Stage.KEPT; draft.doubt = false; draft.lent = null; draft.sent = attempt.startsWith("send ") }
+            else if (outcome == Outcome.FAILED && draft.stage == Stage.UNSURE && !draft.thread) { draft.stage = Stage.FAILED; draft.doubt = false; draft.lent = null }
         }
         return false
     }
