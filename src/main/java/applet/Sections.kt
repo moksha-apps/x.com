@@ -204,14 +204,26 @@ fun online(context: Context): Boolean {
     return service.getNetworkCapabilities(service.activeNetwork ?: return false)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 }
 
-/** Loads the website's page again, until its list has started over. False when it did not. */
+/** How long X gets to answer once its page stands where the list is, and how long all of it may take. */
+private const val ANSWERS = 8_000L
+private const val WHOLE = 20_000L
+
+/**
+ * Loads the website's page again, until its list has started over. False when X would not have it, or gave no answer in
+ * time. While the page is on its way or the reader is being proven X can't be heard, so that is not a part of its time.
+ */
 suspend fun Live.reload(place: Place): Boolean {
     val listing = feeds.follow(place.list)
     val before = listing.run
     listing.asked = true
-    if (!web.again(place) && web.cut) { listing.asked = false; return false }
-    withTimeoutOrNull(8_000) { while (listing.asked) delay(50) }
-    listing.asked = false
+    try {
+        withTimeoutOrNull(WHOLE) {
+            // A proof that came too late leaves the page halfway, on an address without this list.
+            if (!web.again(place) && (web.cut || web.at(place) { true } != true)) return@withTimeoutOrNull
+            var left = ANSWERS
+            while (listing.asked && left > 0) { delay(50); if (account.open && !account.moving) left -= 50 }
+        }
+    } finally { listing.asked = false }
     return listing.run != before
 }
 
