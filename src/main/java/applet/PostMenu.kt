@@ -99,7 +99,7 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
     if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) row("Save the whole thread", Icons.Bookmark) { app.reviewThread(live, from, post) }
-    row(if (mark.saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark) { live.bookmarks.website(post, !mark.saved, from) }
+    row(if (mark.saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark) { live.bookmarks.website(post, !mark.saved) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }

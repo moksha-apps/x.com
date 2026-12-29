@@ -1,15 +1,18 @@
 package applet
 
 /**
- * What this applet may change on X by itself.
- *
- * An effect belongs in [ENABLED] only after its exact control was seen on the live website, with the number of its post
- * and its action on the control or on the element that owns it. `src/page/effects.ts` keeps the same list. Every other
- * change is made by the person on X: its button opens X at that very thing with [onSite].
+ * What this applet may change on X by itself. Every other change is made by the person on X: its button opens X at that
+ * very thing with [onSite].
  */
 object Effects {
-    private val ENABLED = emptySet<String>()
-    fun on(command: String) = command in ENABLED
+    /**
+     * Whether a new bookmark on X can be made from here. It stays off until X's own button was seen on the live website,
+     * with the number of its post, its action and its state on it or on the element right around it, as
+     * `src/page/bookmark.ts` asks for. This is the only switch, and it is about nothing else.
+     */
+    private const val NEW_BOOKMARK = false
+
+    fun on(command: String) = NEW_BOOKMARK && command == "setSaved"
 }
 
 /**

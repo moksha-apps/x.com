@@ -117,15 +117,38 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     fun file(choice: Choice, from: Place, label: String = "", stored: () -> Unit = {}) = run(choice) { settle(choice, from, label, stored) }
 
     /** Explicitly changing a website bookmark leaves every local copy and note alone. */
-    fun website(post: Post, on: Boolean, from: Place) {
+    fun website(post: Post, on: Boolean) = if (on && Effects.on("setSaved")) add(post) else visit(post, on)
+
+    /** The person presses X's own button. */
+    private fun visit(post: Post, on: Boolean) {
         if (busy(post.id) || unfinished.containsKey(post.id)) {
             app.tell("Finish the pending save first", "Saved") { app.open(SavedScreen()) }
             return
         }
-        if (!Effects.on("setSaved")) return app.onSite(post, "Bookmarks on X", if (on) "To bookmark it on X too, press the bookmark under this post." else "To take it out of your bookmarks on X, press the bookmark under this post. Your copy here stays.")
-        actions.save(post, on, from) {
-            if (it == Outcome.DONE) app.tell(if (on) "Bookmarked on X" else "Removed from X bookmarks", "Undo") {
-                website(post, !on, from)
+        app.onSite(post, "Bookmarks on X", if (on) "To bookmark it on X too, press the bookmark under this post." else "To take it out of your bookmarks on X, press the bookmark under this post. Your copy here stays.")
+    }
+
+    /** One new bookmark on X and nothing else: nothing is filed or copied here, and it is neither tried again nor taken back. */
+    private fun add(post: Post) {
+        val live = app.live ?: return
+        val mark = live.feeds.mark(post)
+        if ("setSaved" in mark.busy) return
+        if (live.transfer.running) return app.tell("X’s bookmarks are being copied. Try again when that’s done.")
+        mark.busy("setSaved", true)
+        scope.launch {
+            var outcome = Outcome.UNSURE
+            try {
+                outcome = actions.bookmark(post)
+                if (outcome == Outcome.DONE) {
+                    if (!mark.saved) mark.saves++
+                    mark.said(true)
+                    live.feeds.changed += Site.bookmarks.list
+                }
+            } finally { mark.busy("setSaved", false, outcome != Outcome.FAILED) }
+            when (outcome) {
+                Outcome.DONE -> app.tell("Bookmarked on X")
+                Outcome.FAILED -> app.tell("This wasn’t bookmarked on X", "Do it on X") { visit(post, true) }
+                else -> app.tell("Not confirmed by X", "Check on X") { app.reveal(Site.post(post.author.handle, post.id), "Post") }
             }
         }
     }
@@ -155,7 +178,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             // Someone who wants both presses X's own bookmark for X's half.
             val both = fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved
             if (fresh && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
-            else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { website(post!!, true, from) }
+            else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { visit(post!!, true) }
             else if (said.isNotEmpty() || choice.at != null) app.tell(label, null, Icons.BookmarkFill)
             else app.tell(label, if (names.isEmpty()) "Add to category" else "Change", Icons.BookmarkFill) { choose(choice.post, from) }
         } catch (error: LibraryError) {
