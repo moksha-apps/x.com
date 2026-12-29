@@ -30,7 +30,7 @@ fun App.send(talk: Talk) {
     val owner = live?.account?.self?.id ?: return
     show {
         SheetTitle("Send this on X")
-        Label("Your message is copied, and this chat opens on X. Paste it there and send it. It also stays here until you clear it.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
+        Label("Copy and open X will copy your message and open this chat on X. Paste it there and send it. It also stays here until you clear it.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
         Wide("Copy and open X", Modifier.padding(horizontal = 16.dp)) {
             hide()
             if (live?.account?.self?.id != owner || live?.canRead(talk) != true) return@Wide tell("Unlock this chat first")

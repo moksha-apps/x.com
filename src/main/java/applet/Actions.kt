@@ -397,7 +397,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
      */
     suspend fun recover(ended: (String, Outcome) -> Boolean): Set<String>? {
         val owner = account.self?.id ?: return null
-        var unknown = false
+        val fresh = mutableListOf<Submission>()
         val recorded = recalled?.await() ?: return null
         for (left in recorded.left) {
             val identity = left.identity
@@ -412,13 +412,16 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) else answered[identity.target] = identity }
             else {
                 if (unsure.none { it.identity.submissionId == identity.submissionId }) unsure.add(left)
-                // The record is not changed by a start, so this is said again until the reader has checked it.
-                if (!left.told) unknown = true
+                if (!left.told) fresh += identity
             }
         }
         if (account.self?.id != owner) return null
         recovered = true
-        if (unknown) tell("Something you did wasn’t confirmed by X", "Look") { look() }
+        if (fresh.isNotEmpty()) {
+            tell("Something you did wasn’t confirmed by X", "Look") { look() }
+            // Said once. It stays unconfirmed, and Settings goes on counting it until the reader has checked it.
+            scope.launch { fresh.forEach { journal.told(owner, it) } }
+        }
         if (null in recorded.damaged) return null
         return recorded.left.mapTo(HashSet()) { it.identity.target }.apply { addAll(reserved) }
     }

@@ -54,10 +54,13 @@ object Site {
     /** Where X lets a person choose, add or leave an account. */
     val accounts = Place("/account/switch")
 
+    /** X may end the sign-in as soon as this page opens, so it is said before that as well. */
+    const val LEAVES = "Continue to X to sign out. Opening this page may sign you out immediately."
+
     /** What the reader should know about a page of X before using it. */
     fun note(place: Place): String = when {
         place.path == accounts.path -> "X keeps each account’s sign-in on its own page. Your other accounts stay signed in."
-        place.path == "/logout" -> "X asks once more before it signs this account out."
+        place.path == "/logout" -> LEAVES
         place.path == chat.path || place.path.startsWith("/i/chat/pin") -> "If X asks for your passcode, type it on this page. The applet never sees it."
         place.path.startsWith("/i/jf/creators") -> "Numbers, earnings and uploads stay on X’s own page."
         place.path.startsWith("/i/premium_sign_up") -> "Plans and payment are only on X’s own page. The applet never handles cards."

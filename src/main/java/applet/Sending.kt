@@ -21,12 +21,14 @@ internal fun pollEnd(now: Long, minutes: Int): Long {
 
 internal fun validEnd(now: Long, end: Long) = end % 900_000L == 0L && end - now in 300_000L..604_800_000L
 
+private const val UNSURE = "We couldn’t verify the composer."
+
 private val Draft.verb get() = if (replyTo != null) "Reply" else "Post"
 
 /** What X's composer has to be told by hand besides the words. */
 private fun Draft.extras(): List<String> = buildList {
     if (lost > 0) add("${lostWords()} Add them again before you post.")
-    if (thread) add("Your ${parts.size} posts are copied together, with an empty line between them.")
+    if (thread) add("Your ${parts.size} posts go into one copy, with an empty line between them.")
     poll?.let { add("Add the poll again: ${it.choices.filter(String::isNotBlank).joinToString(" · ")}. It runs ${span(it.minutes)}.") }
     if (at > 0) add("Set the time again: ${date("EEEEdMMMMjmm", at)}.")
     if (open && audience != Draft.EVERYONE) add("Choose who can reply again: ${audience.replace("&", "and")}.")
@@ -49,9 +51,9 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     show {
         SheetTitle(title)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
-            Label(if (words.isEmpty()) "X opens next." else "Your words are copied. X opens next.", size = 15, color = colors.text)
+            Label(if (words.isEmpty()) "X opens next." else "Copy and open X will copy your text. Your draft stays here.", size = 15, color = colors.text)
             for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
-            Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
+            if (words.isEmpty()) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
         Wide(if (words.isEmpty()) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
             hide()
@@ -72,12 +74,12 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                 val quote = draft.quote
                 val about = reply ?: quote
                 val way = when {
-                    reply != null && quote != null -> "Press the reply button below this post, and add the quoted post yourself."
-                    reply != null -> "Press the reply button below this post."
-                    quote != null -> "Press the repost button below this post and choose “Quote”."
-                    else -> "Start a new post here."
+                    reply != null && quote != null -> "$UNSURE Check the post, then open Reply yourself and add the quoted post."
+                    reply != null -> "$UNSURE Check the post, then open Reply yourself."
+                    quote != null -> "$UNSURE Check the post, then open Repost yourself and choose “Quote”."
+                    else -> "$UNSURE Start a new post yourself."
                 }
-                val check = if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
+                val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
                 reveal(draft.place, title, Handoff(told(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
                     { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::after) },
                     listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, after = ::after))
@@ -112,7 +114,7 @@ fun App.addFiles(draft: Draft) {
         SheetTitle("Add photos or videos")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
-            if (words.isNotEmpty()) Label("Your words are copied. Check what X shows before you use them.", size = 14, color = colors.quiet)
+            if (words.isNotEmpty()) Label("Copy and open outside will copy your text. Check what X shows before you use it.", size = 14, color = colors.quiet)
             if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
             Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
             Label("The draft stays here until you delete it.", size = 14, color = colors.quiet)

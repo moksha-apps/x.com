@@ -161,7 +161,7 @@ private fun App.removeAccount() {
             many(held.folders, "category", "categories").takeIf { held.folders > 0 }, many(searches.recent, "recent search", "recent searches"), many(searches.saved, "saved search", "saved searches"))
         val stays = if (chat.unnamed == 0) "" else if (chat.unnamed == 1) " 1 old chat text doesn’t say whose it is, so it stays." else " ${chat.unnamed} old chat texts don’t say whose they are, so they stay."
         val missed = if (held.drafts.sure) "" else " $MISSED Those stay."
-        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$missed$stays If any of this changes before you press Remove, nothing is deleted. Then X asks you to confirm signing out, here only.", "Remove") {
+        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$missed$stays If any of this changes before you press Remove, nothing is deleted. After that X’s sign-out page opens. ${Site.LEAVES}", "Remove") {
             if (mine()) scope.launch {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
                 if (counted() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
@@ -191,12 +191,12 @@ private fun App.removeAccount() {
 /** This account was removed here before, and X has it signed in. Only the reader says what happens now. */
 fun App.askAgain(self: Self) {
     val account = live?.account ?: return
-    decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. You can sign out on X’s own page.", "Sign out on X", "Keep using it",
+    decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. ${Site.LEAVES}", "Sign out on X", "Keep using it",
         refuse = { account.stay(self.id) }, stays = true) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 
 /** Leaves the account on X's own page. What was kept here waits for the next sign-in. */
 fun App.signOut() {
     val handle = live?.account?.self?.handle ?: return
-    ask("Sign out @$handle?", "Drafts and saved posts stay on this phone, ready for next time.", "Sign out") { reveal(Place("/logout"), "Sign out") }
+    ask("Sign out @$handle?", "${Site.LEAVES} Drafts and saved posts stay on this phone, ready for next time.", "Sign out") { reveal(Place("/logout"), "Sign out") }
 }
