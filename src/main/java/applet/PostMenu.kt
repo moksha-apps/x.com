@@ -79,7 +79,7 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
         // Someone blocked can only be unblocked, which has a row of its own.
-        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; Stand.UNKNOWN -> "Follow $name on X"; else -> "Follow $name" },
+        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; Stand.UNKNOWN -> "See $name on X"; else -> "Follow $name" },
             if (stood == Stand.FOLLOWS) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }

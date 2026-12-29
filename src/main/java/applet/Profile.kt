@@ -281,12 +281,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
             if (profile.born.isNotEmpty()) Fact(Icons.Balloon, "Born ${profile.born}")
             if (profile.joined > 0) Fact(Icons.Calendar, "Joined ${date("yyyy", profile.joined)}") { app.about(person.author) }
         }
-        // X counts the reader in only when it is asked again, so a follow made here is added until then.
-        val extra = if (own || bond == null || person.author.word.follows == null || bond.follows == null) 0 else (if (bond.follows == true) 1 else 0) - (if (person.author.word.follows) 1 else 0)
         FlowRow(Modifier, Arrangement.spacedBy(16.dp)) {
             Tally(profile.following, "following") { app.relations(person.author, "following") }
-            val followers = if (profile.followers < 0) -1 else (profile.followers + extra).coerceAtLeast(0)
-            Tally(followers, if (followers == 1L) "follower" else "followers") { app.relations(person.author, "followers") }
+            Tally(profile.followers, if (profile.followers == 1L) "follower" else "followers") { app.relations(person.author, "followers") }
         }
         if (!own) Known(app, person.author)
     }

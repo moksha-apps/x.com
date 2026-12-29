@@ -108,10 +108,8 @@ class CommunityScreen(private val id: String) : Screen {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Label(about.name, Modifier.semantics { heading() }, 22, colors.strong, FontWeight.Bold, 3, height = 30f)
-                // X counts the reader in only when it is asked again.
-                val count = about.members + (if (roll.follows) 1 else 0) - (if (about.member) 1 else 0)
                 Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = "Show its people") { app.open(CommunityPeople(about)) }, Alignment.CenterStart) {
-                    Label(joined(members(count), if (about.open) "Anyone can join" else "People ask to join"), size = 14, color = colors.quiet)
+                    Label(joined(members(about.members), if (about.open) "Anyone can join" else "People ask to join"), size = 14, color = colors.quiet)
                 }
             }
             if (!roll.follows) {

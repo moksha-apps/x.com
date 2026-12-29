@@ -129,8 +129,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place, order: Order, whole: Boolean, choose: (Order) -> Unit) {
     val line = colors.line
     val mark = remember(post.id, live) { live.feeds.mark(post) }
-    // Someone who was followed already gets no button, and one that was just pressed stays.
-    val offered = remember(post.author.id, live) { post.author.id != live.account.self?.id && live.feeds.bond(post.author).follows != true }
+    val offered = post.author.id != live.account.self?.id && live.feeds.bond(post.author).follows != true
     Column(Modifier.fillMaxWidth().drawBehind {
         if (joined) drawRect(line, Offset((Edge + Face / 2 - 1.dp).toPx(), 0f), Size(2.dp.toPx(), 8.dp.toPx()))
     }.padding(top = 10.dp)) {

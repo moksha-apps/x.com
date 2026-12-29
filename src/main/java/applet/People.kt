@@ -68,13 +68,14 @@ class Bond(val id: String) {
         private set
     private var named = -1L
     private var bound = -1L
-    // A no can go out of date without a word, and a yes holds until X takes it back.
+    // A no can go out of date without a word. That something keeps the two apart holds until X takes it back.
     private val shutting = Fact(false)
     private val mutes = Fact(false)
     private val blocks = Fact(false)
     private val bars = Fact(false)
-    private val following = Fact()
-    private val asking = Fact()
+    // Which way a follow would go is known only while the newest full answer says so.
+    private val following = Fact(true, false)
+    private val asking = Fact(true, false)
     private val returns = Fact(true, false)
 
     /** Only the people they approve can read them. */
@@ -98,7 +99,7 @@ class Bond(val id: String) {
     fun words() = when { back == true && follows == true -> "You follow each other"; back == true -> "Follows you"; follows == true -> "Following"; else -> "" }
 
     /** How the reader stands to them, which is also what a press on the follow button is about. */
-    fun stand() = when { blocking == true -> Stand.BLOCKED; requested == true -> Stand.REQUESTED; follows == true -> Stand.FOLLOWS; follows == false -> Stand.NONE; else -> Stand.UNKNOWN }
+    fun stand() = when { blocking == true -> Stand.BLOCKED; requested == true -> Stand.REQUESTED; follows == true -> Stand.FOLLOWS; follows == false && (requested != null || shut == false) -> Stand.NONE; else -> Stand.UNKNOWN }
 
     internal fun bind(handle: String, at: Long) { if (at >= bound) { this.handle = handle.lowercase(); bound = at } }
 
@@ -113,8 +114,8 @@ class Bond(val id: String) {
     internal fun take(word: Word, at: Long) {
         // Every answer that names somebody says who may read them, unless X left that out. Only some say how the reader stands to them.
         shutting.take(word.shut, at, true)
-        following.take(word.follows, at, false)
-        asking.take(word.requested, at, false)
+        following.take(word.follows, at, word.full)
+        asking.take(word.requested, at, word.full)
         returns.take(word.back, at, word.full)
         mutes.take(word.muting, at, word.full)
         blocks.take(word.blocking, at, word.full)
@@ -125,7 +126,7 @@ class Bond(val id: String) {
     internal fun draw(author: Author) { if (this.author == null) { this.author = author; if (handle.isEmpty()) handle = author.handle.lowercase() } }
 }
 
-enum class Stand { /** X has not said whether the reader follows them. */ UNKNOWN, NONE, REQUESTED, FOLLOWS, BLOCKED }
+enum class Stand { /** X has not said whether the reader follows them, or has asked to. */ UNKNOWN, NONE, REQUESTED, FOLLOWS, BLOCKED }
 
 /** What a tap on the follow button does, which showed how the reader [stood]. X's own page of the person has the button that does it. */
 fun App.follow(author: Author, stood: Stand) {
@@ -136,7 +137,7 @@ fun App.follow(author: Author, stood: Stand) {
         stood == Stand.BLOCKED -> block(author, false)
         stood == Stand.REQUESTED -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
         stood == Stand.FOLLOWS -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
-        stood == Stand.UNKNOWN -> person(author, "Follow $name", "The button on their page shows whether you follow $name.")
+        stood == Stand.UNKNOWN -> person(author, "$name on X", "The button on their page shows whether you follow $name.")
         live.feeds.bond(author).shut == true -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
         else -> person(author, "Follow $name", "Press Follow on their page.")
     }
