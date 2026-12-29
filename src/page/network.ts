@@ -6,7 +6,7 @@ import { accept, reject } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { clearNotifications, setBadges, setSelf } from "./self.ts";
 import { settle } from "./evidence.ts";
-import { outdated } from "./owner.ts";
+import { bind } from "./owner.ts";
 
 const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
 
@@ -63,14 +63,13 @@ export function startNetwork(page: PageRuntime) {
   if (!page.net.supported) return;
   const take = (response: NetResponse) => {
     const name = /^(?:\/i\/api)?\/graphql\/[\w-]+\/(\w+)\/?$/.exec(apiPath(response.url))?.[1];
-    if (!name || outdated(response)) return;
-    try { read(response, name); } catch { unread(name); }
+    if (name) bind(response, () => { try { read(response, name); } catch { unread(name); } });
   };
   page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
   page.net.tap([POSTED], take, { requestBody: true });
   for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
-    if (response.status !== 200 || outdated(response) || !apiPath(response.url).endsWith(part)) return;
-    try { use(JSON.parse(response.body)); } catch { unread(part); }
+    if (response.status !== 200 || !apiPath(response.url).endsWith(part)) return;
+    bind(response, () => { try { use(JSON.parse(response.body)); } catch { unread(part); } });
   });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",

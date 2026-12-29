@@ -220,6 +220,7 @@ function here(): boolean {
   if (path !== now) {
     path = now;
     since = Date.now();
+    bare = 0;
     setTimeout(() => batch.schedule(), 5_050);
     load(false);
     items = [];
@@ -228,6 +229,8 @@ function here(): boolean {
   return true;
 }
 let since = 0;
+/** Since when X shows this conversation without a single row, though it is done loading. */
+let bare = 0;
 
 function readTalk() {
   if (!here()) return;
@@ -236,6 +239,11 @@ function readTalk() {
   const rows = drawn(ITEM);
   const alone = rows.length === 1 && navigator.onLine && Date.now() - since > 5_000;
   const now = rows.filter(element => element.dataset.dmItemKey !== "ConversationHeader" || alone || !one(id("dm-message-list-loading-indicator")));
+  // X empties its list for a moment while it moves. Only a list that stays empty says that nothing is there.
+  if (rows.length || !one(id("dm-message-scroller")) || one(id("dm-message-list-loading-indicator")) || !navigator.onLine) bare = 0;
+  else if (!bare) { bare = Date.now(); setTimeout(() => batch.schedule(), 5_050); }
+  const empty = bare > 0 && Date.now() - bare > 5_000;
+  if (empty) items = [];
   const run = now.map(item);
   const bottom = ends(one(id("dm-message-scroller")));
   items = join(items, run, run[0]?.t === "head", bottom);
@@ -251,8 +259,7 @@ function readTalk() {
     first: shows[0]?.t === "head", last: bottom && shows.at(-1) === items.at(-1),
     // X takes its field away while there is no connection.
     writes: !!one(FIELD) || !navigator.onLine,
-    // X drew its list, loads nothing more and has nothing to show. Before that an empty list only means a slow one.
-    empty: !rows.length && !!one(id("dm-message-scroller")) && !one(id("dm-message-list-loading-indicator")) && navigator.onLine && Date.now() - since > 5_000,
+    empty,
   });
   send();
 }
@@ -355,7 +362,7 @@ const batch = readBatch(read, 60, 200);
 const observer = new MutationObserver(() => batch.schedule());
 
 let again: ReturnType<typeof setTimeout> | undefined;
-/** How often Chat was looked for at one address. After that only a change of the page is a reason to look again. */
+/** How often Chat was looked for at one address. After that it is looked for only now and then. */
 let tries = 0;
 let sought = "";
 const TRIES = 40;
@@ -373,7 +380,7 @@ function look(from: PageRuntime) {
   // X adds it without a change that this page is told about.
   if (!root) {
     clearTimeout(again);
-    if (++tries <= TRIES) again = setTimeout(() => look(from), 100 + tries * 25);
+    again = setTimeout(() => look(from), ++tries <= TRIES ? 100 + tries * 25 : 4_000);
     return;
   }
   tries = 0;

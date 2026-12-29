@@ -1,5 +1,6 @@
 package applet
 
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -232,13 +233,16 @@ class Feeds(private val session: Session, private val account: Account) {
         if (proof == 0L) return@collectLatest
         var tries = 0
         while (true) {
+            val began = SystemClock.elapsedRealtime()
             try {
                 session.observeObjects(query(feed, key), Bounds(0, ROWS)).use { watch ->
                     watch.states.takeWhile { it !is FeedState.Failed && it !is FeedState.Closed }.collectLatest { state ->
-                        if (state is FeedState.Rows) { take(state); tries = 0 }
+                        if (state is FeedState.Rows) take(state)
                     }
                 }
             } catch (_: ClientFailure) { }
+            // Rows alone do not make it sound, since one that breaks after each of them would be opened forever.
+            if (SystemClock.elapsedRealtime() - began > LASTED) tries = 0
             if (++tries == 2) fail()
             // From here on only a new proof opens it again, and trying again by hand brings one.
             if (tries == TRIES) return@collectLatest
@@ -379,6 +383,8 @@ class Feeds(private val session: Session, private val account: Account) {
         /** The most rows a feed holds. */
         const val ROWS = 150
         const val TRIES = 6
+        /** How long a watch must have run to count as a sound one, in milliseconds. */
+        const val LASTED = 10_000L
         val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted")
     }
 

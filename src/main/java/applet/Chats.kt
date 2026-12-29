@@ -199,7 +199,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         val items = withContext(Dispatchers.Default) {
             val old = held.associateBy { it.key }
             val run = value.optJSONArray("items").items { json -> val raw = json.toString(); old[json.optString("k")]?.takeIf { it.raw == raw } ?: item(json, raw) }
-            join(held, run, value.optBoolean("first"), value.optBoolean("last"))
+            // X says that nothing is there, which is more than a list that has not come yet.
+            if (run.isEmpty() && value.optBoolean("empty")) emptyList() else join(held, run, value.optBoolean("first"), value.optBoolean("last"))
         }
         // It was forgotten meanwhile.
         if (talk.items !== held || account.covered) return

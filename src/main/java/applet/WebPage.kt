@@ -46,7 +46,9 @@ class WebPage(private val session: Session, private val account: Account, privat
     fun want(place: Place) { wanted.value = place }
 
     /** Somebody else is signed in, so nothing that the last person opened is gone to any more. */
-    fun forget() { wanted.value = Site.forYou; handed = null }
+    fun forget() { wanted.value = Site.forYou; handed = null; afresh = true }
+    /** The document was read for the last person, so it is loaded again before anything is read for this one. */
+    private var afresh = false
 
     /** The website was not where it should be, so its tab is asked for again. */
     fun doubt() { tab = "" }
@@ -55,11 +57,13 @@ class WebPage(private val session: Session, private val account: Account, privat
      * Reads [place] again from the start, after a failure or a change. X writes a page that is loaded directly into its
      * document, where no reply can be read. So a light page is loaded, which clears what X kept, and X moves on from there.
      */
-    suspend fun again(place: Place) = alone {
+    suspend fun again(place: Place) = alone { renew() && go(place) }
+
+    private suspend fun renew(): Boolean {
         account.moving = true
-        try { recover(LIGHT) } finally { account.moving = false }
+        afresh = try { !recover(LIGHT) } finally { account.moving = false }
         // X hears of a move only once it has drawn itself, as the account proof shows.
-        account.prove() && go(place)
+        return !afresh && account.prove()
     }
 
     /** Loads X from the start, for a page that never arrived. The account is proven once it does. */
@@ -87,6 +91,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
+        if (afresh && !renew()) return@withContext false
         val moved = trail.last() == place.path || move(place.path)
         if (!moved || !account.prove()) return@withContext false
         // Home's lists share one address, so the website's own tab chooses between them.

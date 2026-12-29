@@ -5,7 +5,7 @@ import { locked, viewer } from "./identity.ts";
 import { areas } from "./areas/index.ts";
 import { images, release, startNetwork, still } from "./network.ts";
 import { forgetSelf, publishSelf } from "./self.ts";
-import { replaces } from "./owner.ts";
+import { release as deliver, replaces } from "./owner.ts";
 import { forgetArticles } from "./article.ts";
 import { connect, forgetLists } from "./store.ts";
 
@@ -42,6 +42,7 @@ export function start(page: PageRuntime) {
       batch.schedule();
       return;
     }
+    if (current) deliver();
     const next = locked(page.document) ? "locked" : current ? "ready" : current === false ? "signin" : "pending";
     if (next !== phase) page.feed("session").set({ phase: phase = next });
     publishChoices(page.document, current);
