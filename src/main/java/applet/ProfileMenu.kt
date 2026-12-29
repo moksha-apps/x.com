@@ -83,11 +83,6 @@ class CodeScreen(private val handle: String) : Screen {
             Label("Point a camera at this to open the profile.", size = 14.5, color = colors.quiet, align = TextAlign.Center)
             FlowRow(Modifier, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
                 Pill("Share", quiet = true, height = 46.dp, glyph = Icons.Share) { app.shareCode(rows) }
-                // The phone's own camera knows these codes, and the applet needs no camera of its own.
-                Pill("Scan one", height = 46.dp, glyph = Icons.Camera) {
-                    try { app.context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
-                    catch (_: ActivityNotFoundException) { app.tell("This phone has no camera app") }
-                }
             }
         }
     }

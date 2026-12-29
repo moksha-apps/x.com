@@ -161,7 +161,13 @@ class StorageScreen : Screen {
             Say("Clear", enabled = kept != null && kept.pictures > 0) { app.scope.launch { app.images.clear(); cleared++; app.tell("Pictures cleared") } }
         }
         Part("Saved posts and notes", size(kept?.saved))
-        Part("Drafts", size(kept?.drafts))
+        val chat = produceState<Int?>(null, live) { value = live.account.self?.let { runCatching { live.chatDrafts.count(it.id) }.getOrNull() } }.value
+        val posts = if (live.drafts.unread) null else live.drafts.list.count { !it.empty }
+        Part("Drafts on this phone", listOf(if (posts == null) "Posts couldn’t be counted" else if (posts == 1) "1 post" else "$posts posts",
+            if (chat == null) "chat texts couldn’t be counted" else if (chat == 1) "1 chat text" else "$chat chat texts",
+            if (live.drafts.broken > 0) "${live.drafts.broken} can’t be read" else "").filter { it.isNotEmpty() }.joinToString(" · "))
+        Label("Counted for the account in use. Drafts of other accounts, and the records around them, take ${size(kept?.drafts)} together with these.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet)
+        Divider()
         Part("X’s own page data", size(kept?.website))
         Label("Clearing pictures never touches drafts or saved posts.", Modifier.padding(16.dp), 13, colors.quiet)
     }
@@ -237,7 +243,9 @@ class ProblemScreen(private val seen: String) : Screen {
         Box(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Wide("Send", enabled = words.isNotBlank()) {
                 val text = listOfNotNull(words.trim(), "X for Moksha ${app.version()} · Android ${android.os.Build.VERSION.RELEASE}", if (screen && seen.isNotEmpty()) "Screen: $seen" else null).joinToString("\n\n")
-                app.context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send the report with"))
+                // The words go with it, so the form is done once the choice of apps is open.
+                val sent = runCatching { app.context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Send the report with")) }.isSuccess
+                if (sent) app.back() else app.tell("No app here can take the report")
             }
         }
     }

@@ -137,6 +137,12 @@ internal class ChatDrafts(private val context: Context) {
         old.none { it.exists() } && (!own.exists() || own.listFiles()?.isEmpty() == true)
     }
 
+    /** How many texts this account has here. */
+    suspend fun count(owner: String): Int? = withContext(lane) {
+        val own = folder(owner)
+        if (!own.exists()) 0 else own.listFiles()?.count { it.isFile && !it.name.endsWith(".bak") && !it.name.endsWith(".new") }
+    }
+
     /** How many old texts lie here that do not say whose they are. Null when the folder cannot be read. */
     suspend fun unnamed(): Int? = withContext(lane) {
         if (!directory.exists()) 0 else directory.listFiles()?.count { it.isFile }

@@ -98,6 +98,11 @@ internal class AccountsScreen : Screen {
             }
             item("add") { SheetRow("Add another account", Icons.Plus) { app.reveal(place, "Add an account") } }
             if (order.preference.isNotEmpty()) item("reset") { SheetRow("Use X’s order", Icons.Sort) { order.change(app, emptyList()) } }
+            item("rules") {
+                // Neither is a switch, because the applet takes no links from other apps and sends no notifications of its own.
+                Eyebrow("When you switch")
+                Label("Links here open with the account that’s in use. The Alerts tab shows only that account. Drafts and saved posts wait for the account they belong to.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 14.5, colors.calm)
+            }
             item("about") {
                 Label("X keeps the accounts and their sign-ins on its own page. Choosing, adding or signing out happens there.", Modifier.padding(16.dp), 13, colors.quiet)
             }
