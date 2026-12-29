@@ -94,6 +94,9 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
     fun person(handle: String): Author? = people[handle.lowercase()]
 
+    /** People seen since the applet started whose posts X shows to anybody. */
+    fun known(): List<Author> = people.values.filter { it.open && !it.locked }
+
     private fun meet(author: Author) {
         people[author.handle.lowercase()] = author
         bonds[author.id]?.guess(author)

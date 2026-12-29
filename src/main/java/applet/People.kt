@@ -40,6 +40,9 @@ class Bond {
         private set
     private var said = 0L
 
+    /** Who follows whom, as far as X has said. Empty when it has not. */
+    fun words() = when { back && follows -> "You follow each other"; back -> "Follows you"; follows -> "Following"; else -> "" }
+
     /** A post says a little about its author, which counts only until X says more. */
     fun guess(author: Author) { if (said == 0L) follows = author.following }
 

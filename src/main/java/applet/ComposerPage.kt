@@ -260,10 +260,13 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     val field = current.field
     val word = if (live.account.open && !current.tooLong) current.word() else ""
     val rows = live.feeds.follow(Site.forYou.list).rows
-    // Only people whose public posts are already on this phone. X's own search for names stays on X.
+    // Only people with public posts whom this phone has already seen. The words of a draft are never sent to X to look for more.
     val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
-        rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && it.author.open && !it.ad }.map { it.author }
-            .filter { it.handle.startsWith(word.drop(1), true) && Named.matches(it.handle) }.distinctBy { it.handle.lowercase() }.take(6).toList()
+        val start = word.drop(1)
+        val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && it.author.open && !it.ad }.map { it.author }
+        (near + live.feeds.known().asSequence()).filter { Named.matches(it.handle) }.distinctBy { it.handle.lowercase() }
+            .filter { author -> author.handle.startsWith(start, true) || author.name.split(' ').any { it.startsWith(start, true) } }
+            .sortedByDescending { it.handle.startsWith(start, true) }.take(6).toList()
     }
     val topics = if (!word.startsWith("#")) emptyList() else remember(rows, word) {
         topicSuggestions(word, rows.asSequence().take(100).mapNotNull { it.post }
@@ -273,7 +276,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     fun select(value: String) { if (live.account.open && current === screen.draft.part && current.field == field) current.complete(word, value) }
     return {
         if (people.isNotEmpty() || topics.isNotEmpty()) Divider()
-        for (author in people) key(author.handle) { PersonLine(author) { select("@${author.handle}") }; Divider() }
+        for (author in people) key(author.handle) { PersonLine(author, live.feeds.bond(author).words()) { select("@${author.handle}") }; Divider() }
         for (topic in topics) key(topic) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { select(topic) }.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.Topic, colors.quiet, size = 20.dp)
