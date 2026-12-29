@@ -150,7 +150,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                     Tap(Icons.More, "Profile options") { app.show { PersonSheet(app, author, bond, own) } }
                 }
             }
-            AnimatedVisibility(!own && author != null && bond?.muting == true, enter = Motion.unfold, exit = Motion.fold) {
+            Coming(!own && author != null && bond?.muting == true) {
                 Banner("You muted this account.", Icons.SoundOff, action = "Unmute") { author?.let { app.mute(it, false) } }
             }
             val first = author?.name?.substringBefore(' ').orEmpty()

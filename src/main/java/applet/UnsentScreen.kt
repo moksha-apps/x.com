@@ -1,7 +1,6 @@
 package applet
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -74,7 +73,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         val all = if (pager.currentPage == 0) here.map { it.token } else emptyList()
         LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.drop(1).collect { stop() } }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            AnimatedContent(editing, transitionSpec = { Motion.swap }, label = "bar") { choosing ->
+            Swap(editing) { choosing ->
                 if (choosing) TopBar(app, if (ticked.isEmpty()) "Select drafts" else "${ticked.size} selected", edge = false, close = true, leave = ::stop) {
                     if (all.size > 1) Say(if (ticked.size == all.size) "None" else "All") { ticked = if (ticked.size == all.size) emptySet() else all.toSet() }
                     Tap(Icons.Trash, "Delete", tint = if (ticked.isEmpty()) colors.quiet else colors.danger, enabled = ticked.isNotEmpty()) { ask(app, live, ticked) }

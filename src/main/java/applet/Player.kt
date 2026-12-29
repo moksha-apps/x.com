@@ -179,7 +179,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                 }
                 active && playback.waiting && playback.going -> Ring(Modifier.align(Alignment.Center), 40.dp)
                 // On its side the button is in the row at the foot.
-                !flat -> if (!faded) AnimatedVisibility(controls || !running, Modifier.align(Alignment.Center), enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
+                !flat -> if (!faded) Coming(controls || !running, Modifier.align(Alignment.Center), enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                     val shape = corner(32.dp)
                     Box(faint.size(64.dp).clip(shape).background(Shade.copy(.6f)).border(1.dp, OnShade.copy(.5f), shape).clickable(role = Role.Button) { turn() }, Alignment.Center) {
                         Icon(if (running) Icons.Pause else Icons.Play, OnShade, size = 30.dp, label = if (running) "Pause" else "Play")
@@ -188,7 +188,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             }
             if (playback.captions && active && words.isNotEmpty())
                 Spoken(playback, words, Modifier.align(Alignment.BottomCenter).then(faint).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (!controls) 24.dp else if (flat) 64.dp else 150.dp))
-            if (!faded) AnimatedVisibility(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
+            if (!faded) Coming(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                 Box(Modifier.fillMaxSize().then(faint)) {
                     if (flat) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Tap(if (running) Icons.Pause else Icons.Play, if (running) "Pause" else "Play", tint = OnShade) { turn() }
@@ -228,7 +228,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         var part by remember { mutableStateOf("") }
         fun enter(name: String) { part = name; app.inner = { part = "" } }
         fun leave() { part = ""; app.inner = null }
-        AnimatedContent(part, transitionSpec = { Motion.swap }, label = "part") { shown ->
+        Swap(part) { shown ->
             Column {
                 when (shown) {
                     "speed" -> {

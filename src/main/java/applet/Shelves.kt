@@ -1,7 +1,6 @@
 package applet
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -120,7 +119,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, folder: Folder? = null, top: 
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 20.dp
     val stage = if (library.shelf == Shelf.FOREIGN) 4 else if (list.items.isNotEmpty()) 0 else if (list.failed || library.shelf == Shelf.FAILED) 1 else if (list.loading) 2 else 3
-    AnimatedContent(stage, Modifier.fillMaxSize(), { Motion.swap }, label = "shelf") { shown ->
+    Swap(stage, Modifier.fillMaxSize()) { shown ->
         when (shown) {
             0 -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(top = top, bottom = bottom)) {
                 if (head != null) item("head") { head() }
@@ -149,7 +148,7 @@ private fun SavedRow(app: App, live: Live, item: Saved, list: Shelved, folder: F
     fun pick() { list.toggle(item.post.id) }
     val back by androidx.compose.animation.animateColorAsState(if (chosen) colors.soft else colors.page, Motion.quick(), label = "chosen")
     Column(modifier.fillMaxWidth().background(back)) {
-        AnimatedContent(list.selecting, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "row") { selecting ->
+        Swap(list.selecting, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { selecting ->
             if (selecting) Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { list.toggle(item.post.id) }.semantics { selected = chosen }.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp)) {
                 Tick(chosen)
                 Column(Modifier.weight(1f)) {

@@ -165,7 +165,7 @@ fun Gallery(app: App, post: Post, modifier: Modifier, open: (() -> Unit)? = null
     var veiled by remember(post.id) { mutableStateOf(post.sensitive) }
     val count = post.media.size
     // The pictures are not drawn at all until the reader asks for them.
-    AnimatedContent(veiled, modifier, transitionSpec = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "sensitive") { hidden ->
+    Swap(veiled, modifier, how = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { hidden ->
         if (hidden) Veil(if (post.media[0].type == "photo") if (count == 1) "photo" else "photos" else "video") { veiled = false }
         else if (count == 1) {
             val only = post.media[0]

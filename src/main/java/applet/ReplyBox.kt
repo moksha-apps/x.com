@@ -2,7 +2,6 @@ package applet
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -64,7 +63,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             Icon(Icons.Reply, colors.quiet, size = 20.dp)
             Label("Only people @${post.author.handle} chose can reply.", size = 14, color = colors.calm)
         } else {
-            AnimatedVisibility(wide, enter = Motion.unfold, exit = Motion.fold) {
+            Coming(wide) {
                 FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
                     Row { Label("Replying to ", size = 13.5, color = colors.quiet); Label("@${post.author.handle}", size = 13.5, color = colors.link, weight = FontWeight.Medium, lines = 1) }
                     Label(draft.destination(live.account.self), size = 13.5, color = colors.quiet)
@@ -84,11 +83,11 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
                     }
                 }
             }
-            AnimatedVisibility(wide, enter = Motion.unfold, exit = Motion.fold) {
+            Coming(wide) {
                 Column {
                     FieldLimit(part)
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tap(Icons.Photo, "Add a photo or video", tint = colors.accent) { focus.clearFocus(); app.addFiles(draft) }
+                        Tap(Icons.Photo, "Add a photo or video", tint = colors.accent) { focus.clearFocus(); app.addFiles(draft) { answer.take() } }
                         Tap(Icons.Gif, "Add a GIF, on X", tint = colors.accent) { focus.clearFocus(); app.postOnX(draft, "Pick your GIF there.") { answer.take() } }
                         Tap(Icons.Expand, "Open the full composer", tint = colors.accent, action = full)
                         Spacer(Modifier.weight(1f))

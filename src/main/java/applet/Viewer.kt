@@ -108,7 +108,7 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                     app.back()
                 }
             }
-            AnimatedVisibility(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
+            Coming(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                 fun shown(height: Float) = if (page.level == 1f) (1f - abs(page.shift.y) / height * 6f).coerceIn(0f, 1f) else 1f
                 // Too faint to see, they aren't there at all. A second finger or a key could still press them otherwise.
                 val faded by remember(area) { derivedStateOf { shown(area.height) < .1f } }

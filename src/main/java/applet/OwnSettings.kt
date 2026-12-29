@@ -2,8 +2,6 @@ package applet
 
 import android.content.Intent
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
@@ -33,7 +31,7 @@ class ReadingScreen : Screen {
         val prefs = app.reading
         Eyebrow("Open links")
         Column(Modifier.selectableGroup()) { for (where in Destination.entries) { Option(where.label, prefs.destination == where) { prefs.set(links = where) } } }
-        AnimatedVisibility(prefs.destination != Destination.BROWSER, enter = Motion.unfold, exit = Motion.fold) {
+        Coming(prefs.destination != Destination.BROWSER) {
             Column { Switched("Keep the post beside the link", "Shows who posted it and how it starts above the page you opened", prefs.attached) { prefs.set(source = it) } }
         }
         Eyebrow("Home opens on")
@@ -154,7 +152,7 @@ class StorageScreen : Screen {
     override fun Draw(app: App, live: Live) = SettingsBody(app, "Storage on this phone", scroll) {
         val kept = kept(app, cleared).value
         fun size(bytes: Long?) = bytes?.let { Formatter.formatShortFileSize(app.context, it) } ?: "…"
-        AnimatedContent(size(kept?.all), Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), { Motion.swap }, label = "size") { Label(it, size = 28, color = colors.strong, weight = FontWeight.Bold) }
+        Swap(size(kept?.all), Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) { Label(it, size = 28, color = colors.strong, weight = FontWeight.Bold) }
         Label("Used by the applet on this phone", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), 13.5, colors.quiet)
         Divider()
         Part("Pictures and video", size(kept?.pictures)) {

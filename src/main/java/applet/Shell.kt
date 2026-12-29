@@ -117,8 +117,8 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }
                 }.drawWithContent { if (!deep && (!covered || above.clear)) drawContent() }
-                    // A page that is covered or on its way out answers nothing, so nothing on it can be pressed twice.
-                    .sealed(false) { covered || page === visits.leaving || page === visits.fading }
+                    // Only the page in front answers, from the moment it is in front. Nothing on another can be pressed, however much of it still shows.
+                    .sealed(false) { page !== visits.top }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
                     Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                     if (page === visits.top && page.personal && !guard.open) Hold()
@@ -135,12 +135,18 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                 BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.sealed(false) { app.bars.gone })
             }
         }
-        Drawer(app, live.account.self)
+        // The menu, a sheet and a question stand over the small video.
         SmallHost(app, live)
+        Making(visits)
+        Drawer(app, live.account.self)
         SheetHost(app)
         AskHost(app)
     }
 }
+
+/** Takes the touches of the two frames in which a page is made. It is there only for those. */
+@Composable
+private fun Making(visits: Visits) { if (visits.coming != null) Box(Modifier.fillMaxSize().stops { true }) }
 
 /** How far a tab's page moves while it takes the place of another. */
 private val Aside = 18.dp

@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -227,7 +226,7 @@ private fun Message(app: App, chats: Chats, talk: Talk, item: Item, last: Boolea
                 if (words.text.isNotEmpty()) Said(words, item.mine, app::link)
             }
             // It overlaps the lower edge of the bubble.
-            AnimatedVisibility(reactions.isNotEmpty(), Modifier.layout { it, limits -> val drawn = it.measure(limits); val up = 9.dp.roundToPx(); layout(drawn.width, (drawn.height - up).coerceAtLeast(0)) { drawn.place(0, -up) } },
+            Coming(reactions.isNotEmpty(), Modifier.layout { it, limits -> val drawn = it.measure(limits); val up = 9.dp.roundToPx(); layout(drawn.width, (drawn.height - up).coerceAtLeast(0)) { drawn.place(0, -up) } },
                 enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .4f), exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f)) {
                 val shown = kept(reactions.ifEmpty { null }).orEmpty()
                 Row(Modifier.background(colors.page, corner(12.dp)).border(1.dp, colors.line, corner(12.dp)).clip(corner(12.dp))

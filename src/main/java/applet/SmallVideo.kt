@@ -34,7 +34,7 @@ fun SmallHost(app: App, live: Live) {
     var last by remember { mutableStateOf(app.small) }
     app.small?.let { last = it }
     Box(Modifier.fillMaxSize().unreachable(app.sheet != null || app.question != null || app.drawer.targetValue > 0f).imePadding().navigationBarsPadding().padding(end = 12.dp, bottom = NavHeight + 12.dp), Alignment.BottomEnd) {
-        AnimatedVisibility(app.small != null && !app.visits.top.alone,
+        Coming(app.small != null && !app.visits.top.alone,
             enter = scaleIn(Motion.rise(), .6f, TransformOrigin(1f, 1f)) + fadeIn(Motion.quick()),
             exit = scaleOut(Motion.fall(), .8f, TransformOrigin(1f, 1f)) + fadeOut(Motion.fall())) {
             last?.let { SmallWindow(app, live, it) }

@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -129,7 +128,7 @@ class SettingsScreen : Screen {
     override suspend fun top(app: App) = scroll.glide()
 
     @Composable
-    override fun Draw(app: App, live: Live) = AnimatedContent(searching, transitionSpec = { Motion.swap }, label = "settings search") { search ->
+    override fun Draw(app: App, live: Live) = Swap(searching) { search ->
         if (search) Search(app) else SettingsBody(app, "Settings", scroll) {
             SearchBox(true, "Search settings", Modifier.padding(16.dp).clip(corner(22.dp)).clickable(role = Role.Button) { words = ""; searching = true }.semantics { contentDescription = "Search settings" }) {}
             val self = live.account.self

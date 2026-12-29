@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +42,7 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     var more by remember(post.id) { mutableStateOf(false) }
     Rows(rows)
     if (!more) SheetRow("More", Icons.Down) { more = true }
-    AnimatedVisibility(more, enter = Motion.unfold, exit = Motion.fold) { Column { Rows(others(app, live, post, from, mine)) } }
+    Coming(more) { Column { Rows(others(app, live, post, from, mine)) } }
 }
 
 @Composable

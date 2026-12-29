@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -109,7 +108,7 @@ class SitePage(private val title: String, private vararg val parts: String, priv
         SettingsBody(app, title, scroll) {
             if (note.isNotEmpty()) Label(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), 14, colors.quiet, height = 21f)
             before?.invoke(this, app, live)
-            AnimatedContent(when { nothing && waiting -> 0; nothing -> 1; else -> 2 }, transitionSpec = { Motion.swap }, label = "settings") { stage ->
+            Swap(when { nothing && waiting -> 0; nothing -> 1; else -> 2 }) { stage ->
                 Column {
                     when (stage) {
                         0 -> Waiting()

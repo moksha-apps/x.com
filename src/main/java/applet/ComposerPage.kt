@@ -1,7 +1,6 @@
 package applet
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -56,7 +55,7 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
 private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
     val draft = screen.draft
     val focus = LocalFocusManager.current
-    AnimatedVisibility(draft.at > 0, enter = Motion.unfold, exit = Motion.fold) {
+    Coming(draft.at > 0) {
         // The time stays readable while the row folds away.
         var at by remember { mutableLongStateOf(draft.at) }
         if (draft.at > 0) SideEffect { at = draft.at }
@@ -254,7 +253,7 @@ private fun SeenLine(who: String, open: () -> Unit) = Row(Modifier.heightIn(min 
 @Composable
 private fun TooLong(draft: Draft, part: Piece) {
     val over = remember(part.text) { part.text.weight() - POST_MAX }
-    AnimatedVisibility(over > 0, enter = Motion.unfold, exit = Motion.fold) {
+    Coming(over > 0) {
         // The last number stays while the message folds away.
         var many by remember { mutableIntStateOf(over) }
         if (over > 0) SideEffect { many = over }
@@ -339,7 +338,7 @@ private fun Foot(app: App, screen: ComposerScreen) {
     val keys = LocalSoftwareKeyboardController.current
     val draft = screen.draft
     val part = draft.part
-    AnimatedVisibility(draft.at == 0L && draft.free, enter = Motion.unfold, exit = Motion.fold) {
+    Coming(draft.at == 0L && draft.free) {
         Column {
             Divider()
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = "Choose who can reply") { keys?.hide(); screen.send(app, if (draft.open) "Choose who can reply below the words." else "Choose who can reply there, if X offers it for a reply.") }.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

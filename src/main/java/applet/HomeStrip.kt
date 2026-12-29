@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -26,7 +25,7 @@ import kotlinx.coroutines.flow.callbackFlow
 @Composable
 fun HomeStrip(app: App, read: Moment?) {
     val online by connected(app.context)
-    AnimatedVisibility(!online, enter = expandVertically(Motion.quick(), Alignment.Top) + fadeIn(Motion.quick()), exit = shrinkVertically(Motion.quick(), Alignment.Top) + fadeOut(Motion.quick())) {
+    Coming(!online, enter = expandVertically(Motion.quick(), Alignment.Top) + fadeIn(Motion.quick()), exit = shrinkVertically(Motion.quick(), Alignment.Top) + fadeOut(Motion.quick())) {
         Column { Banner(if (marked()) offline(read) else "You’re offline", Icons.Offline); Divider() }
     }
 }

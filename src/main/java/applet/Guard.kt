@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -8,13 +9,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.delay
 
@@ -69,7 +73,10 @@ fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier =
  * Keeps touches, keys, the keyboard and TalkBack away from what is inside while [shut] says so. A field that was being
  * written in lets go of the keyboard. With [again] it takes it back once this opens.
  */
-fun Modifier.sealed(again: Boolean = true, shut: () -> Boolean): Modifier = composed {
+fun Modifier.sealed(again: Boolean = true, shut: () -> Boolean): Modifier = stops(shut).silent(again, shut)
+
+/** The part of [sealed] that is not about touches. */
+private fun Modifier.silent(again: Boolean, shut: () -> Boolean): Modifier = composed {
     val now by rememberUpdatedState(shut)
     val inside = remember { FocusRequester() }
     val focus = LocalFocusManager.current
@@ -79,9 +86,30 @@ fun Modifier.sealed(again: Boolean = true, shut: () -> Boolean): Modifier = comp
         if (closed) { if (held[0]) { held[1] = again && inside.saveFocusedChild(); focus.clearFocus(true) } }
         else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
     }
-    stops { now() }.onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }
+    onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }
         .onFocusChanged { held[0] = it.hasFocus }.focusRequester(inside).unreachable(closed).focusGroup()
 }
+
+/** How far to the side something stands that is drawn here but cannot be touched here. */
+private const val FAR = 1 shl 16
+
+/**
+ * For what is fading away. It is still drawn where it was, but it stands out of reach, so a touch, a key and TalkBack go to
+ * what is behind it. While it stays it has nothing here that could take a touch from its neighbours.
+ */
+fun Modifier.passing(gone: () -> Boolean) = drawWithContent { if (gone()) translate(-FAR.toFloat()) { this@drawWithContent.drawContent() } else drawContent() }
+    .layout { inner, limits -> val made = inner.measure(limits); layout(made.width, made.height) { made.place(if (gone()) FAR else 0, 0) } }
+    .silent(false, gone)
+
+/** Something that comes and goes. On its way out it no longer answers. */
+@Composable
+fun Coming(visible: Boolean, modifier: Modifier = Modifier, enter: EnterTransition = Motion.unfold, exit: ExitTransition = Motion.fold, content: @Composable () -> Unit) =
+    AnimatedVisibility(visible, modifier, enter, exit) { Box(Modifier.passing { transition.targetState != EnterExitState.Visible }, propagateMinConstraints = true) { content() } }
+
+/** One thing in the place of another. The old one no longer answers. */
+@Composable
+fun <T> Swap(state: T, modifier: Modifier = Modifier, how: AnimatedContentTransitionScope<T>.() -> ContentTransform = { Motion.swap }, content: @Composable (T) -> Unit) =
+    AnimatedContent(state, modifier, how, label = "swap") { shown -> Box(Modifier.passing { transition.targetState != EnterExitState.Visible }, propagateMinConstraints = true) { content(shown) } }
 
 /** Takes every touch away from what is inside while [shut] says so. */
 fun Modifier.stops(shut: () -> Boolean): Modifier = composed {

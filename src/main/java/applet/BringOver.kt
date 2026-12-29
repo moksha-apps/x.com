@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -173,7 +172,7 @@ class BringScreen : Screen {
         TopBar(app, "Bring over X bookmarks", close = true)
         if (library.shelf != Shelf.READY) return@Column if (library.shelf == Shelf.LOADING) Bones(count = 2, pictures = false)
             else Message("Your saved posts couldn’t be opened", if (library.shelf == Shelf.FOREIGN) FOREIGN else "They are still on this phone. Try once more.", if (library.shelf == Shelf.FOREIGN) "" else "Try again", art = Art.HILLS) { app.scope.launch { library.open() } }
-        AnimatedContent(if (transfer.running) 1 else if (transfer.stopped.isNotEmpty()) 2 else 0, Modifier.weight(1f), { Motion.swap }, label = "bring") { stage ->
+        Swap(if (transfer.running) 1 else if (transfer.stopped.isNotEmpty()) 2 else 0, Modifier.weight(1f)) { stage ->
             when (stage) {
                 0 -> Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -198,7 +197,7 @@ class BringScreen : Screen {
                 }
                 1 -> Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 30.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                        AnimatedContent(transfer.seen, transitionSpec = { Motion.swap }, label = "count") { Label("${grouped(it)} so far", size = 28, color = colors.strong, weight = FontWeight.Bold) }
+                        Swap(transfer.seen) { Label("${grouped(it)} so far", size = 28, color = colors.strong, weight = FontWeight.Bold) }
                         Working(Modifier.padding(top = 18.dp, bottom = 16.dp), !transfer.waiting)
                         Label(if (transfer.waiting) "Waiting for X’s page. It carries on by itself." else "You can leave this screen. It carries on while X isn’t needed for another page, and picks up where it stopped.", size = 15, color = colors.quiet, height = 22.5f)
                     }

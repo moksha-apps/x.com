@@ -174,7 +174,7 @@ fun ToastHost(app: App) {
     val bare = app.visits.top.bare
     Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = if (bare) app.visits.top.foot else NavHeight + 12.dp), Alignment.BottomCenter) {
         val shape = corner(14.dp)
-        Row((if (toast.plain) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
+        Row(Modifier.passing { app.toast !== toast }.then(if (toast.plain) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
             .shadow(8.dp, shape).clip(shape).background(colors.toast).pointerInput(toast) { detectVerticalDragGestures { _, by -> if (by > 6f) app.quiet(toast) } }
             .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toast.glyph?.let { Icon(it, colors.onToast, size = 19.dp) }

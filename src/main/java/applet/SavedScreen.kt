@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -45,7 +44,7 @@ class SavedScreen : Screen {
             Tap(Icons.Settings, "Saved settings") { app.open(SavedSettingsScreen()) }
         }
         val stage = when { library.shelf == Shelf.LOADING -> 0; library.shelf == Shelf.READY -> if (empty) 2 else 1; else -> 3 }
-        AnimatedContent(stage, Modifier.weight(1f), { Motion.swap }, label = "saved") { shown ->
+        Swap(stage, Modifier.weight(1f)) { shown ->
             when (shown) {
                 0 -> Bones(pictures = false, people = 44.dp, square = true)
                 1 -> Shelves(app, live)
@@ -174,7 +173,7 @@ class ShelfScreen(private val shelf: String) : Screen {
         LaunchedEffect(list, picking) { if (picking) { picking = false; list.select() } }
         val title = when (shelf) { "" -> "All saved"; UNFILED -> "No category"; else -> folder?.name.orEmpty() }
         val count = when (shelf) { "" -> library.count; UNFILED -> library.unfiled; else -> folder?.count ?: 0 }
-        AnimatedContent(list.selecting, transitionSpec = { Motion.swap }, label = "bar") { selecting ->
+        Swap(list.selecting) { selecting ->
             if (selecting) SelectionBar(app, live, list) else TopBar(app, title, posts(count)) {
                 if (count > 0) Tap(Icons.Search, "Search $title") { app.open(SavedSearchScreen(shelf)) }
                 if (count > 0 || folder != null) Tap(Icons.More, "Options") { app.show { if (count == 0) CategoryMenu(app, live, folder!!) else Options(app, live, title, folder, list) } }

@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -132,7 +131,7 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
         val folders = library.folders.map { it.id }.filter { it in chosen }
         bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision, local = true), from, stored = close)
     }
-    AnimatedContent(step, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "step") { shown ->
+    Swap(step, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { shown ->
         Column(Modifier.fillMaxWidth()) {
             when (shown) {
                 Step.NOTE -> {
@@ -355,7 +354,7 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
     val revision = remember { library.revision }
     var made by remember { mutableStateOf(emptySet<String>()) }
     fun inside(folder: String) = memberships.values.count { folder in it }
-    AnimatedContent(making, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "step") { name ->
+    Swap(making, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { name ->
         Column(Modifier.fillMaxWidth()) {
             if (name != null) {
                 SheetTitle("New category")

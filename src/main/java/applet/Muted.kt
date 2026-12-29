@@ -1,7 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -81,7 +79,7 @@ class MutedWordsScreen : Screen {
         val words = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "Muted words")
-            AnimatedContent(when { info.value == null -> if (late) 0 else 1; words.isEmpty() -> 2; else -> 3 }, transitionSpec = { Motion.swap }, label = "words") { stage ->
+            Swap(when { info.value == null -> if (late) 0 else 1; words.isEmpty() -> 2; else -> 3 }) { stage ->
                 when (stage) {
                     0 -> Failed(app, place) { late = false; scope.launch { live.web.again(place) } }
                     1 -> Waiting(false)

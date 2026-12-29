@@ -225,6 +225,8 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     private fun close(): Boolean = when {
         held -> true
         apart -> false
+        // Back was pressed a moment ago, and what it closes is still on its way out.
+        question == null && sheet == null && drawer.targetValue == 0f && (visits.leaving != null || visits.fading != null) -> true
         // One that needs an answer stays. Back then leaves the applet, and it is still here afterwards.
         question != null -> if (question?.stays == true) false else { answered(); true }
         sheet != null -> { inner?.let { inner = null; it() } ?: run { sheet = null }; true }
@@ -403,6 +405,11 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         private set
     /** How far the new tab has come in. */
     val turn = Animatable(1f)
+    /** The page that is being made and hardly shows yet. Until it moves, no touch counts, neither for it nor for the one before it. */
+    var coming by mutableStateOf<Screen?>(null)
+        private set
+    /** Where the top page stood when a Back swipe took hold of it. */
+    private var held = -1f
     /** No page is on its way in or out. */
     val still get() = leaving == null && turn.value == 1f && (stack.size < 2 || cover.value == 1f)
     /** The new tab stands to the right of the old one when this is 1, and to its left when it is -1. */
@@ -419,11 +426,13 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
     fun push(screen: Screen) {
         motion?.cancel()
         leaving = null
+        held = -1f
+        coming = screen.takeIf { !Motion.calm }
         motion = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Making a page takes longer than a frame. It is made first, as good as invisible, so the movement itself is whole.
             cover.snapTo(if (Motion.calm) 0f else .01f)
             stack.add(screen)
-            if (!Motion.calm) repeat(2) { withFrameNanos { } }
+            try { if (!Motion.calm) repeat(2) { withFrameNanos { } } } finally { if (coming === screen) coming = null }
             cover.animateTo(1f, Motion.page())
         }
     }
@@ -436,6 +445,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         motion?.cancel()
         val left = stack.removeAt(stack.lastIndex)
         leaving = left
+        held = -1f
+        coming = null
         motion = scope.launch {
             // What returns with the page below gets a frame of its own.
             if (!Motion.calm) withFrameNanos { }
@@ -448,9 +459,13 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
 
     /** The top page gives way a little under a Back swipe, and returns when the swipe is called off. */
     fun pull(progress: Float) {
+        if (progress == 0f && cover.value == 1f) held = -1f
         if (stack.size < 2 || leaving != null || progress == 0f && cover.value == 1f) return
         motion?.cancel()
-        motion = scope.launch { if (progress > 0f) cover.snapTo(1f - .3f * progress) else cover.animateTo(1f, Motion.settle()) }
+        coming = null
+        if (progress > 0f && held < 0f) held = cover.value
+        val from = held
+        motion = scope.launch { if (progress > 0f) cover.snapTo(from * (1f - .3f * progress)) else { held = -1f; cover.animateTo(1f, Motion.settle()) } }
     }
 
     /** Every page that is open, whatever tab it stands in. */
@@ -470,6 +485,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         motion?.cancel()
         turning?.cancel()
         leaving = null
+        coming = null
+        held = -1f
         side = if (next > tab) 1 else -1
         val old = top
         turning = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -487,6 +504,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         turning?.cancel()
         leaving = null
         fading = null
+        coming = null
+        held = -1f
         scope.launch { cover.snapTo(1f); turn.snapTo(1f) }
         tab = Tab.HOME
         for ((tab, stack) in stacks) { stack.clear(); stack.add(tab.make(app)) }

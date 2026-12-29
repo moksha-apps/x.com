@@ -1,6 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -119,7 +118,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         filters = { app.open(FiltersScreen(asked) { search(live, it) }) }
         narrow = { rest -> if (rest.text.isEmpty()) edit() else search(live, rest.text) }
         LaunchedEffect(live.account.self?.id) { live.recents.open() }
-        AnimatedContent(typing, Modifier.fillMaxSize(), { Motion.swap }, label = "search") { now ->
+        Swap(typing, Modifier.fillMaxSize()) { now ->
             if (now) Typing(app, live) else FoldingSections(app, live, pager, sections) {
                 Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (saved) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap(Icons.Back, "Back") { app.back() }

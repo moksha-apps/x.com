@@ -1,7 +1,5 @@
 package applet
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -171,7 +169,7 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
             Typed("Exact phrase", now.exact) { wanted = wanted.copy(exact = it.replace("\"", "")) }
             Typed("None of these words", now.none) { wanted = wanted.copy(none = it) }
             Typed("From these accounts", now.from, "@name") { wanted = wanted.copy(from = it) }
-            AnimatedVisibility(wide, enter = Motion.unfold, exit = Motion.fold) {
+            Coming(wide) {
                 Column {
                     Typed("Any of these words", now.any) { wanted = wanted.copy(any = it) }
                     Typed("Any of these hashtags", now.tags, "#topic") { wanted = wanted.copy(tags = it) }
@@ -222,7 +220,7 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
     @Composable
     private fun Posted(app: App) {
         var days by remember { mutableStateOf(wanted.since.isNotEmpty() || wanted.until.isNotEmpty()) }
-        AnimatedContent(days, transitionSpec = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "posted") { exact ->
+        Swap(days, how = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { exact ->
             Column {
                 if (exact) {
                     SheetTitle("Posted between")
