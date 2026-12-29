@@ -31,10 +31,10 @@ class ReadingPreferences(context: Context) {
 
     fun open(owner: String) {
         key = ownerKey(owner)
-        start = StartFeed.entries.find { it.name == store.getString("$key.start", null) } ?: StartFeed.LAST
-        destination = Destination.entries.find { it.name == store.getString("$key.links", null) } ?: Destination.APP
-        attached = store.getBoolean("$key.source", true)
-        quiet = store.getStringSet("$key.alerts", null).orEmpty().toSet()
+        start = StartFeed.entries.find { it.name == store.read<String>("$key.start") } ?: StartFeed.LAST
+        destination = Destination.entries.find { it.name == store.read<String>("$key.links") } ?: Destination.APP
+        attached = store.read<Boolean>("$key.source") ?: true
+        quiet = store.words("$key.alerts")
     }
 
     fun forget() {
@@ -47,12 +47,17 @@ class ReadingPreferences(context: Context) {
 
     fun set(feed: StartFeed = start, links: Destination = destination, source: Boolean = attached, reduced: Set<String> = quiet) {
         if (key.isEmpty()) return
+        // Only what the reader changed is stored, so a value beside it that can't be read stays as it is.
+        store.edit().apply {
+            if (feed != start) putString("$key.start", feed.name)
+            if (links != destination) putString("$key.links", links.name)
+            if (source != attached) putBoolean("$key.source", source)
+            if (reduced != quiet) putStringSet("$key.alerts", reduced)
+        }.apply()
         start = feed
         destination = links
         attached = source
         quiet = reduced
-        store.edit().putString("$key.start", feed.name).putString("$key.links", links.name)
-            .putBoolean("$key.source", source).putStringSet("$key.alerts", reduced).apply()
     }
 }
 

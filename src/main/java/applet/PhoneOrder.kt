@@ -26,7 +26,7 @@ internal class PhoneOrder(context: Context, private val name: String) {
 
     fun open(owner: String) {
         key = if (owner.isEmpty()) "" else "$owner.$name"
-        preference = if (key.isEmpty()) emptyList() else store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
+        preference = if (key.isEmpty()) emptyList() else store.read<String>(key).orEmpty().lines().filter { it.isNotEmpty() }
     }
 
     fun change(app: App, next: List<String>) {

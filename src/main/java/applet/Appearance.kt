@@ -32,20 +32,20 @@ val TEXT_NAMES = listOf("Smallest", "Small", "Standard", "Large", "Largest")
 
 /** How the applet looks and moves. It belongs to this phone, not to an account, so it is known before anyone signs in. */
 class Appearance(private val store: SharedPreferences, night: Boolean) {
-    var look by mutableStateOf(initialLook(store.getString("look", null), night))
+    var look by mutableStateOf(initialLook(store.read<String>("look"), night))
         private set
     /** Which of [TEXT]. */
-    var text by mutableIntStateOf(store.getInt("text", 2).coerceIn(TEXT.indices))
+    var text by mutableIntStateOf((store.read<Int>("text") ?: 2).coerceIn(TEXT.indices))
         private set
-    var autoplay by mutableStateOf(Autoplay.entries.find { it.name == store.getString("autoplay", null) } ?: Autoplay.ALWAYS)
+    var autoplay by mutableStateOf(Autoplay.entries.find { it.name == store.read<String>("autoplay") } ?: Autoplay.ALWAYS)
         private set
     /** The player goes on to the next video of the list. */
-    var follows by mutableStateOf(store.getBoolean("follows", true))
+    var follows by mutableStateOf(store.read<Boolean>("follows") ?: true)
         private set
 
     init {
-        Motion.reduced = store.getBoolean("calm", false)
-        if (store.getString("look", null) in setOf("SYSTEM", "DIM")) choose(look)
+        Motion.reduced = store.read<Boolean>("calm") ?: false
+        if (store.read<String>("look") in setOf("SYSTEM", "DIM")) choose(look)
     }
 
     fun choose(next: Look) {
@@ -74,10 +74,10 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
     }
 
     /** Small text and lines stand out more, in whichever look is chosen. */
-    var clear by mutableStateOf(store.getBoolean("clear", false))
+    var clear by mutableStateOf(store.read<Boolean>("clear") ?: false)
         private set
     /** Says to describe a picture before one is added. */
-    var describes by mutableStateOf(store.getBoolean("describes", true))
+    var describes by mutableStateOf(store.read<Boolean>("describes") ?: true)
         private set
 
     fun clear(next: Boolean) {

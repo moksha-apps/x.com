@@ -20,11 +20,11 @@ class SavePreferences(app: App) {
 
     fun open(owner: String) {
         key = ownerKey(owner)
-        folder = store.getString("$key.folder", "").orEmpty()
-        recent = store.getString("$key.recent", "").orEmpty().split(',').filter(String::isNotEmpty)
-        ask = store.getBoolean("$key.ask", false)
-        check = store.getBoolean("$key.check", false)
-        both = store.getBoolean("$key.both", false)
+        folder = store.read<String>("$key.folder").orEmpty()
+        recent = store.read<String>("$key.recent").orEmpty().split(',').filter(String::isNotEmpty)
+        ask = store.read<Boolean>("$key.ask") ?: false
+        check = store.read<Boolean>("$key.check") ?: false
+        both = store.read<Boolean>("$key.both") ?: false
     }
 
     fun close() {
@@ -49,11 +49,16 @@ class SavePreferences(app: App) {
 
     fun update(id: String = folder, prompt: Boolean = ask, website: Boolean = both, launchCheck: Boolean = check) {
         if (key.isEmpty()) return
+        // Only what the reader changed is stored, so a value beside it that can't be read stays as it is.
+        store.edit().apply {
+            if (id != folder) putString("$key.folder", id)
+            if (prompt != ask) putBoolean("$key.ask", prompt)
+            if (website != both) putBoolean("$key.both", website)
+            if (launchCheck != check) putBoolean("$key.check", launchCheck)
+        }.apply()
         folder = id
         ask = prompt
         check = launchCheck
         both = website
-        store.edit().putString("$key.folder", id).putBoolean("$key.ask", prompt)
-            .putBoolean("$key.both", website).putBoolean("$key.check", launchCheck).apply()
     }
 }

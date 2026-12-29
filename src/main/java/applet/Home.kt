@@ -87,14 +87,14 @@ class Pins(context: Context) {
 
     fun open(owner: String) {
         key = ownerKey(owner)
-        val sort = store.getString("$key.order", null)
+        val sort = store.read<String>("$key.order")
         order = FollowingOrder.entries.find { it.name == sort } ?: FollowingOrder.SITE
-        val records = store.getStringSet("$key.paused", null).orEmpty()
+        val records = store.words("$key.paused")
         paused = activeTopics(records, System.currentTimeMillis())
         if (paused.size != records.size) pause(paused)
         tabOrder.open(key)
         accountOrder.open(key)
-        siteTabs = store.getString(key, "").orEmpty().lines().filter { it.isNotEmpty() }
+        siteTabs = store.read<String>(key).orEmpty().lines().filter { it.isNotEmpty() }
     }
 
     fun forget() {
@@ -109,7 +109,7 @@ class Pins(context: Context) {
     fun keep(next: List<String>) {
         if (next == siteTabs || key.isEmpty()) return
         siteTabs = next
-        store.edit().putString(key, next.joinToString("\n")).apply()
+        if (!store.odd<String>(key)) store.edit().putString(key, next.joinToString("\n")).apply()
     }
 }
 
