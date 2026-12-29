@@ -47,7 +47,7 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("Their lists", Icons.Lists) { app.lists(author.handle) }
     SheetRow("About this account", Icons.Info) { app.about(author.handle) }
     if (bond == null) return
-    if (bond.follows == true) SheetRow("Turn off their reposts", Icons.Repost) { app.reveal(place, "Turn off reposts from $name") }
+    if (bond.follows == true) SheetRow("Turn off their reposts", Icons.Repost) { app.reposts(author) }
     // Each press does what its row said, also when X says otherwise in between.
     val muting = bond.muting == true
     val blocking = bond.blocking == true

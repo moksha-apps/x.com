@@ -150,6 +150,8 @@ fun App.block(author: Author, on: Boolean) = person(author, "${if (on) "Block" e
 
 fun App.report(author: Author) = person(author, "Report @${author.handle}", "Open the menu on their page, the three dots, and choose Report.")
 
+fun App.reposts(author: Author) = person(author, "Turn off reposts from @${author.handle}", "Open the menu on their page, the three dots, and choose Turn off reposts.")
+
 /** Which alerts someone gets is kept by X and can only be chosen there. */
 fun App.alerts(author: Author) = person(author, "Alerts about @${author.handle}", "Press the bell on their page and choose what you want to hear about.")
 

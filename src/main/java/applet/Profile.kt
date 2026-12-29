@@ -91,8 +91,8 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
     /** Where the face belongs in this page, which fills the screen once it has come in. */
     private var home: Rect? = null
     private var page: LayoutCoordinates? = null
-    /** The reader chose to see the posts of someone they blocked. */
-    private var unveiled by mutableStateOf(false)
+    /** The ID of somebody they blocked whose posts the reader chose to see. Whoever has the handle next is asked about anew. */
+    private var unveiled by mutableStateOf("")
     /** The rest of the header has been waited for long enough. */
     private var late by mutableStateOf(false)
     private var trying by mutableStateOf(false)
@@ -176,7 +176,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 gone && profile.state == "suspended" -> {{ Blank("X suspended this account", "Its posts can’t be opened.", art = Art.STILL) }}
                 gone -> {{ Blank("No account called @$handle", "It may have been renamed, or never existed.", action = "Search instead", art = Art.STILL) { app.search(handle) } }}
                 bond?.blocked == true && bond.blocking != true -> {{ Blank("This account blocked you", "You can see their public posts, but can’t reply or follow.", art = null) }}
-                bond?.blocking == true && !unveiled -> {{ Blank("You blocked @$handle", "Tap Blocked to undo it. You can look at their posts without unblocking.", art = null, more = { Pill("Show posts", quiet = true, height = 46.dp) { unveiled = true } }) }}
+                bond?.blocking == true && unveiled != bond.id -> {{ Blank("You blocked @$handle", "Tap Blocked to undo it. You can look at their posts without unblocking.", art = null, more = { Pill("Show posts", quiet = true, height = 46.dp) { unveiled = bond.id } }) }}
                 bond?.shut == true && !own && bond.follows == false ->
                     if (bond.requested == true) {{ Blank("Waiting for $first", "You’ll get a notification if they say yes.", art = null) }}
                     else {{ Blank("Their posts are protected", "Only people they approve can see them.", art = null) }}

@@ -381,12 +381,21 @@ class Feeds(private val session: Session, private val account: Account) {
         }
     }
 
+    /**
+     * X can answer for somebody's lists without a word of whose they are. They are the lists of whoever has the handle, if X
+     * was asked after it last said who that is. Later word of somebody else takes them away again.
+     */
+    private fun heir(listing: Listing, handle: String, meta: JSONObject): String {
+        val id = owner(handle)?.id.orEmpty()
+        return id.takeIf { listing.key.startsWith("lists:") && (meta.optLong("asked") >= claim(handle).at || listing.owner == id && listing.run == meta.optString("run")) }.orEmpty()
+    }
+
     private suspend fun update(listing: Listing, meta: JSONObject) {
         val handle = named(listing.key, OWNED)
         if (handle != null) {
             listing.meta = meta
-            val id = meta.optString("owner")
-            if (id.isNotEmpty()) bind(handle, id, meta.optLong("ownerAt"))
+            val id = meta.optString("owner").ifEmpty { heir(listing, handle, meta) }
+            if (meta.optString("owner").isNotEmpty()) bind(handle, id, meta.optLong("ownerAt"))
             // A list that nobody vouches for is taken only while X has said nothing at all of who has the handle.
             if (if (id.isEmpty()) claim(handle).at >= 0 else owner(handle)?.id != id) return
             if (listing.owner != id && listing.known) vacate(listing)

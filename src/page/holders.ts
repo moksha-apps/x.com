@@ -47,6 +47,19 @@ export function holder(handle: string): Holder | undefined {
   return claim?.id && names.get(claim.id)?.handle === name ? claim : undefined;
 }
 
+/** How long before X named the holder a list can have been asked for and still be theirs. A page asks for both at once. */
+const TOGETHER = 60_000;
+
+/** A list by this handle that was asked for before this time may be somebody else's. */
+export function since(handle: string): number {
+  const name = handle.toLowerCase();
+  const claim = claims.get(name);
+  if (!claim) return 0;
+  const last = names.get(claim.id);
+  if (claim.id && last && last.handle !== name) return last.at;
+  return claim.passed ? claim.from : claim.from - TOGETHER;
+}
+
 /** The person with this [id] had the [handle] when X was asked, or with no ID nobody had it. */
 export function learn(id: string, handle: string, at = moment) {
   if (!at || !handle) return;
@@ -56,7 +69,10 @@ export function learn(id: string, handle: string, at = moment) {
   if (id && at >= (names.get(id)?.at ?? 0)) keep(names, id, { handle: name, at });
   const last = claims.get(name);
   if (at >= (last?.at ?? 0)) keep(claims, name, last?.id === id ? { ...last, at } : { id, at, from: at, passed: !!last });
-  for (const [each, was] of before) if (holder(each)?.id !== was) moved(each, holder(each));
+  // An answer that comes late can still say that somebody else had it in between.
+  const late = !!last && at < last.at && last.id !== id && (!last.passed || at >= last.from);
+  if (late) keep(claims, name, { ...last, passed: true, from: at >= last.from ? last.at : last.from });
+  for (const [each, was] of before) if (late && each === name || holder(each)?.id !== was) moved(each, holder(each));
 }
 
 export function forgetHolders() {

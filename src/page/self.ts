@@ -1,5 +1,5 @@
 import type { PageRuntime } from "@moksha/page";
-import { asked } from "./holders.ts";
+import { asked, learn } from "./holders.ts";
 import { viewer } from "./identity.ts";
 
 /** The signed-in person's own profile line and unread counts, for the drawer and the bars. */
@@ -8,6 +8,8 @@ const profile = { name: "", avatar: "", following: -1, followers: -1 };
 const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
 let last = "";
+/** The ID and handle that were noted last. */
+let noted = "";
 /** Who may read them, as the answer to the latest question said. Undefined when that answer left it out. */
 let privacy: { owner: string; protectedPosts?: boolean; asked: number } | undefined;
 
@@ -15,6 +17,7 @@ export function forgetSelf() {
   Object.assign(profile, { name: "", avatar: "", following: -1, followers: -1 });
   Object.assign(badges, { notifications: 0, messages: 0 });
   last = "";
+  noted = "";
   privacy = undefined;
 }
 
@@ -25,6 +28,11 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   if (!page) return;
   const current = viewer(page.document);
   if (!current) return;
+  // The page says itself which handle is the reader's, and X may not say it again for their own lists.
+  if (noted !== `${current.id} ${current.handle}`) {
+    noted = `${current.id} ${current.handle}`;
+    learn(current.id, current.handle, Date.now());
+  }
   const image = page.document.querySelector<HTMLImageElement>('[aria-label="Account menu"] img[alt^="@"]')?.getAttribute("src") ?? "";
   // A post's page has no account menu, so the picture seen last stays.
   if (!profile.avatar && image.startsWith("https://pbs.twimg.com/")) profile.avatar = image;

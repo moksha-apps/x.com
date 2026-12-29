@@ -1,5 +1,5 @@
 import type { PageRuntime } from "@moksha/page";
-import { asked, holder, onMove } from "./holders.ts";
+import { asked, holder, onMove, since } from "./holders.ts";
 import type { Batch, Row } from "./timeline.ts";
 
 /**
@@ -85,22 +85,22 @@ function open(key: string, person = ""): List {
 }
 
 function announce(key: string, current: List) {
-  const { run, batches, newer, more, ended, problem, replies, disputed, person, owner, ownerAt } = current;
-  page?.feed("timeline", key).set({ run, batches, newer, more, ended, problem, replies, disputed, ...(person ? { owner, ownerAt } : {}) });
+  const { run, batches, newer, more, ended, problem, replies, disputed, person, owner, ownerAt, asked } = current;
+  page?.feed("timeline", key).set({ run, batches, newer, more, ended, problem, replies, disputed, ...(person ? { owner, ownerAt, asked } : {}) });
 }
-
-/** How long before X named the owner a list can have been asked for and still be theirs. A page asks for both at once. */
-const TOGETHER = 60_000;
 
 // A list that belonged to whoever had the handle before says nothing of its owner now. One that came before the first word
 // of who that is belongs to them.
 onMove((handle, now) => {
-  for (const [key, current] of lists) {
-    if (current.person !== handle || current.owner && current.owner === now?.id) continue;
-    if (!current.owner && now && !now.passed && now.from - current.asked < TOGETHER) {
+  for (const [key, current] of [...lists]) {
+    if (current.person !== handle) continue;
+    const theirs = !!now && current.asked >= since(handle);
+    if (theirs && current.owner === now.id) continue;
+    if (theirs && !current.owner) {
       Object.assign(current, { owner: now.id, ownerAt: now.from });
       announce(key, current);
-    } else lists.delete(key);
+    } else if (now && current.owner === now.id) withdraw(key);
+    else lists.delete(key);
   }
 });
 
@@ -115,7 +115,7 @@ const POLLED = /^(home|notifications|search:latest):/;
 export function accept(key: string, batch: Batch, restart?: boolean, person = "") {
   const now = person ? holder(person) : undefined;
   // What X was asked for before the handle passed on is about the one who had it then.
-  if (now?.passed && asked() && asked() < now.from) return;
+  if (person && asked() && asked() < since(person)) return;
   // Neither can the rest of a list follow one that is gone.
   if (now?.passed && batch.append && !lists.get(key)?.batches) return reject(key, "changed", person);
   let current = restart ? undefined : lists.get(key);
