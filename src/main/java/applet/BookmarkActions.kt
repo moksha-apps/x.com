@@ -74,6 +74,12 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         }
     }
 
+    /** The revisions of what lies here, for telling whether anything changed. Null when that can't be read. */
+    suspend fun stamp(): List<String?>? {
+        val owner = account.self?.id ?: return null
+        return try { listOf(ownerKey(owner), ownerKey("thread:$owner")).map { session.get(COLLECTION, it, Raw)?.revision } } catch (_: ClientFailure) { null }
+    }
+
     /** The person removes everything of theirs, also what can't be read. True once none of it is left. */
     suspend fun erase(): Boolean {
         val owner = account.self?.id ?: return false

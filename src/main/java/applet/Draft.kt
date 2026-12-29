@@ -430,6 +430,9 @@ class Drafts(private val session: Session, private val account: Account, private
     fun remove(draft: Draft): Deferred<Boolean> = store(draft, null)
 
     /** The person removes everything they were writing here. True once it is gone. */
+    /** What each stored draft says, by its name, for telling whether anything changed. Null when that can't be read. */
+    suspend fun stored(): Map<String, String>? = try { records[owner]?.all()?.associate { it.optString("token") to it.toString() } } catch (_: ClientFailure) { null }
+
     suspend fun erase(): Boolean = (records[owner]?.erase() == true).also { if (it) { list.clear(); broken = 0 } }
 
     /** How a write of an earlier run ended. True once that is stored. A draft the reader went on with is theirs. */

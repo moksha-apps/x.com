@@ -139,16 +139,17 @@ internal class ChatDrafts(private val context: Context) {
 
     /**
      * How many texts lie here. [ours] are this account's, the old ones of the chats in [paths] among them. [unnamed] ones do
-     * not say whose they are. Null when that cannot be read.
+     * not say whose they are. [files] changes with any of them. Null when that cannot be read.
      */
-    data class Tally(val ours: Int, val unnamed: Int)
+    data class Tally(val ours: Int, val unnamed: Int, val files: Set<String>)
 
     suspend fun count(owner: String, paths: Collection<String>): Tally? = withContext(lane) {
         fun texts(of: File) = if (!of.exists()) emptySet() else of.listFiles()?.filter { it.isFile }?.mapTo(HashSet()) { it.name.removeSuffix(".bak").removeSuffix(".new") }
         val own = texts(folder(owner)) ?: return@withContext null
         val old = texts(directory) ?: return@withContext null
         val known = paths.mapNotNullTo(HashSet()) { path -> runCatching { chatAddress(owner, path) }.getOrNull() }
-        Tally((own + old.filter { it in known }).size, old.count { it !in known })
+        val files = listOf(folder(owner), directory).flatMapTo(HashSet()) { of -> of.listFiles().orEmpty().filter { it.isFile }.map { "${it.path} ${it.length()} ${it.lastModified()}" } }
+        Tally((own + old.filter { it in known }).size, old.count { it !in known }, files)
     }
 
     private companion object {

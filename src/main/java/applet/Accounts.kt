@@ -122,6 +122,10 @@ internal class AccountsScreen : Screen {
     }
 }
 
+/** Everything the question before a removal names, as it was at one moment. */
+private data class Belongings(val tokens: Set<String>, val drafts: Map<String, String>, val broken: Int, val chat: ChatDrafts.Tally, val searches: Recents.Tally,
+    val saves: List<String?>, val lost: Int, val posts: Int, val folders: Int, val revision: Long)
+
 /**
  * Deletes what the applet keeps for the account and then opens X's own page to sign out. The question comes once it is
  * known what there is to lose, and the deletion runs only from that answer, never from anything stored.
@@ -138,25 +142,34 @@ private fun App.removeAccount() {
         if (live.library.shelf != Shelf.READY) return@launch tell("Your saved posts couldn’t be opened, so nothing was removed")
         if (live.drafts.unread) return@launch tell("Your drafts couldn’t be opened, so nothing was removed")
         if (busy()) return@launch tell("Finish what is being sent or saved first")
-        val version = live.library.revision
         val paths = live.chats.paths
-        suspend fun held() = Triple(live.drafts.list.map { it.token }.toSet() to live.drafts.broken, live.chatDrafts.count(self.id, paths), live.bookmarks.unread)
-        val held = held()
-        val (drafts, chat, saves) = held
-        if (chat == null) return@launch tell("Your saved chat text couldn’t be counted, so nothing was removed")
+        /** Every store that the question names, read in one go. Null as soon as one of them can't be read. */
+        suspend fun counted(): Belongings? {
+            live.library.open()
+            if (!live.library.recount() || live.drafts.unread) return null
+            return Belongings(live.drafts.list.map { it.token }.toSet(), live.drafts.stored() ?: return null, live.drafts.broken, live.chatDrafts.count(self.id, paths) ?: return null,
+                live.recents.count() ?: return null, live.bookmarks.stamp() ?: return null, live.bookmarks.unread, live.library.count, live.library.folders.size, live.library.revision)
+        }
+        val held = counted() ?: return@launch tell("What is kept here couldn’t be counted, so nothing was removed")
+        if (!mine()) return@launch
+        val (chat, searches) = held.chat to held.searches
         fun many(count: Int, one: String, more: String) = if (count == 1) "1 $one" else "$count $more"
-        val going = listOfNotNull(many(drafts.first.size, "draft", "drafts"),
-            many(drafts.second, "draft that can’t be read", "drafts that can’t be read").takeIf { drafts.second > 0 },
-            "${posts(live.library.count).lowercase()} saved with this account", many(chat.ours, "saved chat text", "saved chat texts"),
-            many(saves, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { saves > 0 }, "its searches")
+        val going = listOfNotNull(many(held.tokens.size, "draft", "drafts"),
+            many(held.broken, "draft that can’t be read", "drafts that can’t be read").takeIf { held.broken > 0 },
+            "${posts(held.posts).lowercase()} saved with this account", many(chat.ours, "saved chat text", "saved chat texts"),
+            many(held.lost, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { held.lost > 0 },
+            many(held.folders, "category", "categories").takeIf { held.folders > 0 }, many(searches.recent, "recent search", "recent searches"), many(searches.saved, "saved search", "saved searches"))
         val stays = if (chat.unnamed == 0) "" else if (chat.unnamed == 1) " 1 old chat text doesn’t say whose it is, so it stays." else " ${chat.unnamed} old chat texts don’t say whose they are, so they stay."
-        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$stays Then X asks you to confirm signing out, here only.", "Remove") {
+        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$stays If any of this changes before you press Remove, nothing is deleted. Then X asks you to confirm signing out, here only.", "Remove") {
             if (mine()) scope.launch {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
-                if (held() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
+                if (counted() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
                 // Every store is tried and then looked at, so what is said afterwards is what is really still here.
-                val error = said { live.library.erase(version); live.library.open() }
+                val error = said { live.library.erase(held.revision); live.library.open() }
+                // The posts go first, because their store itself refuses once anything in it has changed.
+                if (error.isNotEmpty() && live.library.recount() && live.library.count > 0 && live.library.revision != held.revision)
+                    return@launch tell("Your saved posts changed in the meantime, so nothing was removed")
                 suspend fun cleared(run: suspend () -> Boolean) = try { run() } catch (stop: kotlinx.coroutines.CancellationException) { throw stop } catch (_: Exception) { false }
                 val left = buildList {
                     if (error.isNotEmpty() || live.library.shelf != Shelf.READY || live.library.count > 0) add("saved posts")

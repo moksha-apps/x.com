@@ -256,6 +256,11 @@ class Library(private val session: Session, private val account: Account) {
         count
     }
 
+    /** Reads the counts and the revision again, as they stand now. False when that fails. */
+    suspend fun recount(): Boolean = gate.withLock {
+        try { if (shelf == Shelf.READY) show(request("GET", "")!!); shelf == Shelf.READY } catch (_: LibraryError) { false } catch (_: ClientFailure) { false }
+    }
+
     suspend fun erase(expected: Long): Unit = gate.withLock {
         if (restoring || expected != revision) throw LibraryError("REVISION_CONFLICT")
         request("DELETE", "?revision=$expected")
