@@ -84,6 +84,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val chats = Chats(account, web, feeds, actions)
     init {
         web.actions = actions
+        drafts.resolved = actions::settled
     }
 }
 

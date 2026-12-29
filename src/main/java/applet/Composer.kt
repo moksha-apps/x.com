@@ -35,10 +35,10 @@ class ComposerScreen(val draft: Draft) : Screen {
         return true
     }
 
-    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts as it was. */
+    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts, and nothing is stored if it waited there before. */
     override fun close(live: Live) {
         if (done) return
-        if (!draft.touched) live.drafts.keep(draft, Stage.KEPT) else if (draft.empty) live.discard(draft)
+        if (!draft.touched) { if (draft.stage == Stage.OPEN && draft.loose == null) live.drafts.keep(draft, Stage.KEPT) } else if (draft.empty) live.discard(draft)
     }
 
     @Composable

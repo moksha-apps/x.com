@@ -398,12 +398,12 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     /**
-     * Looks up how each of those ended. [ended] applies that for a write, and one that is answered and applied is
-     * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them,
+     * Looks up how each of those ended. [ended] is told that for a write, and one that is answered and that nothing
+     * here needs any more is cleared. The others stay on record, see [settled]. Gives back the targets of all of them,
      * those that can't be read included. Null when nobody can say what all of them are, so that nothing is taken for
      * never sent only because it is not among them.
      */
-    suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String>? {
+    suspend fun recover(ended: (String, Outcome) -> Boolean): Set<String>? {
         val owner = account.self?.id ?: return null
         var unknown = false
         val recorded = recalled?.await() ?: return null
@@ -415,10 +415,11 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             // What cannot be looked up is no more known than what X never answered.
             val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { Outcome.UNSURE }
             val applied = ended(identity.target, outcome)
-            if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) }
+            if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) else answered[identity.target] = identity }
             else {
                 if (unsure.none { it.identity.submissionId == identity.submissionId }) unsure.add(left)
-                if (!left.told) { unknown = true; journal.told(owner, identity) }
+                // The record is not changed by a start, so this is said again until the reader has checked it.
+                if (!left.told) unknown = true
             }
         }
         if (account.self?.id != owner) return null
@@ -428,7 +429,18 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return recorded.left.mapTo(HashSet()) { it.identity.target }.apply { addAll(reserved) }
     }
 
+    /** Writes of earlier runs whose end is known, while a draft here still shows it. */
+    private val answered = HashMap<String, Submission>()
+
+    /** The reader has changed or removed what the write to [target] was for, and that is stored. */
+    fun settled(target: String) {
+        val owner = account.self?.id ?: return
+        val identity = answered.remove(target) ?: return
+        scope.launch { clear(owner, identity) }
+    }
+
     fun stop() {
+        answered.clear()
         wishes.values.forEach { it.job?.cancel() }
         wishes.clear()
         recalled = null

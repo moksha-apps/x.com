@@ -120,6 +120,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     private var first = ""
     /** The applet ended while this was on its way. */
     var cut = false
+    /** The write of an earlier run that this was stored with before its end was clear. What is found out about it since is only shown, until the person changes or removes the draft. */
+    var loose: String? = null
     /** It was sent once without a clear answer. That stays true until the reader removes it, whatever is changed in it. */
     var doubt by mutableStateOf(false)
     /** X itself confirmed that it went out. */
@@ -402,6 +404,7 @@ class Drafts(private val session: Session, private val account: Account, private
         val found = stored.mapNotNull { runCatching { Draft.read(it) }.getOrNull() }.filter { one -> list.none { it.token == one.token } }.sortedByDescending { it.changed }
         found.forEach {
             it.owner = id
+            if (it.stage == Stage.SENDING || it.stage == Stage.FAILED || it.stage == Stage.UNSURE) it.loose = it.attempt
             // The applet ended while X was answering, so nobody knows whether it went out.
             // One that was only on its way to X's drafts can be saved twice without harm.
             if (it.stage == Stage.SENDING) { if (it.attempt.startsWith("keep ")) it.stage = Stage.KEPT else { it.cut = true; it.stage = Stage.UNSURE } }
@@ -435,18 +438,28 @@ class Drafts(private val session: Session, private val account: Account, private
 
     suspend fun erase(): Boolean = (records[owner]?.erase() == true).also { if (it) { list.clear(); broken = 0 } }
 
-    /** How a write of an earlier run ended. True once that is stored. A draft the reader went on with is theirs. */
-    suspend fun ended(attempt: String, outcome: Outcome): Boolean {
+    /**
+     * How a write of an earlier run ended. The draft only shows it, and what is stored stays as it is. True when no
+     * draft needs the record of that write any more. While one does, [resolved] tells when the person has dealt with it.
+     */
+    fun ended(attempt: String, outcome: Outcome): Boolean {
         if (records[owner]?.loaded != true) return false
-        val draft = list.firstOrNull { it.attempt == attempt && it.stage != Stage.OPEN } ?: return true
-        // Nothing is removed while the applet starts. The reader sees how it ended and removes it.
-        if (outcome == Outcome.DONE) { draft.stage = Stage.KEPT; draft.doubt = false; draft.sent = attempt.startsWith("send ") }
-        else if (outcome == Outcome.FAILED && draft.stage == Stage.UNSURE && !draft.thread) { draft.stage = Stage.FAILED; draft.doubt = false }
-        return store(draft, draft.kept()).await()
+        // One that can't be read may be the one that is meant.
+        val draft = list.firstOrNull { it.attempt == attempt } ?: return broken == 0 || !attempt.startsWith("send ") && !attempt.startsWith("keep ")
+        // The person went on with it, so it is theirs.
+        if (draft.loose != attempt) return true
+        if (!draft.touched && draft.stage != Stage.OPEN) {
+            if (outcome == Outcome.DONE) { draft.stage = Stage.KEPT; draft.doubt = false; draft.sent = attempt.startsWith("send ") }
+            else if (outcome == Outcome.FAILED && draft.stage == Stage.UNSURE && !draft.thread) { draft.stage = Stage.FAILED; draft.doubt = false }
+        }
+        return false
     }
 
     /** A write goes on record before it starts. So a draft that was cut off without one in [recorded] never went out. */
-    suspend fun settle(recorded: Set<String>) = list.filter { it.cut && it.attempt.isNotEmpty() && it.attempt !in recorded }.forEach { ended(it.attempt, Outcome.FAILED) }
+    fun settle(recorded: Set<String>) = list.filter { it.cut && it.attempt.isNotEmpty() && it.attempt !in recorded }.forEach { ended(it.attempt, Outcome.FAILED) }
+
+    /** Told once the person's own change to a draft is stored, or the draft is gone, with the write that it was last tried with. */
+    var resolved: (String) -> Unit = {}
 
     /** Another account is signed in. */
     fun forget() { owner = ""; unread = false; broken = 0; list.clear() }
@@ -456,6 +469,7 @@ class Drafts(private val session: Session, private val account: Account, private
         val mine = records[draft.owner]?.takeIf { draft.owner == owner } ?: return CompletableDeferred(false)
         return life.async {
             mine.put(draft.token, text).also { stored ->
+                if (stored) draft.loose?.let { draft.loose = null; resolved(it) }
                 if (text == null) { if (stored) list.removeAll { it.token == draft.token } else tell("The draft couldn’t be deleted. It’s still on this phone.") }
                 else {
                     if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
