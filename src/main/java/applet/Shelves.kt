@@ -127,7 +127,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, folder: Folder? = null, top: 
                 if (list.failed) item("failed") { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.Center) { Pill("Try again", quiet = true) { scope.launch { list.load() } } } }
             }
             1 -> Message("Your saved posts couldn’t be opened", "They are still on this phone. Try once more.", "Try again", PaddingValues(top = top), art = Art.HILLS, glyph = Icons.Reload) { scope.launch { library.open(); if (library.shelf == Shelf.READY) list.load() } }
-            2 -> Bones(Modifier.padding(top = top))
+            2 -> Bones(Modifier.padding(top = top), 8, pictures = false)
             3 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) { head?.invoke(); blank() }
             else -> Message("This library belongs to someone else", FOREIGN, padding = PaddingValues(top = top), art = Art.SHUT)
         }

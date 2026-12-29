@@ -197,7 +197,7 @@ class BringScreen : Screen {
                     }
                 }
                 1 -> Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 30.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 30.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
                         Swap(transfer.seen) { Label("${grouped(it)} so far", size = 28, color = colors.strong, weight = FontWeight.Bold) }
                         Working(Modifier.padding(top = 18.dp, bottom = 16.dp), !transfer.waiting)
                         Label(if (transfer.waiting) "Waiting for X’s page. It carries on by itself." else "You can leave this screen. It carries on while X isn’t needed for another page, and picks up where it stopped.", size = 15, color = colors.quiet, height = 22.5f)

@@ -173,7 +173,7 @@ class ShelfScreen(private val shelf: String) : Screen {
         val title = when (shelf) { "" -> "All saved"; UNFILED -> "No category"; else -> folder?.name.orEmpty() }
         val count = when (shelf) { "" -> library.count; UNFILED -> library.unfiled; else -> folder?.count ?: 0 }
         Swap(list.selecting) { selecting ->
-            if (selecting) SelectionBar(app, live, list) else TopBar(app, title, posts(count)) {
+            if (selecting) SelectionBar(app, live, list) else TopBar(app, title, if (library.shelf == Shelf.LOADING) "" else posts(count)) {
                 if (count > 0) Tap(Icons.Search, "Search $title") { app.open(SavedSearchScreen(shelf)) }
                 if (count > 0 || folder != null) Tap(Icons.More, "Options") { app.show { if (count == 0) CategoryMenu(app, live, folder!!) else Options(app, live, title, folder, list) } }
             }
