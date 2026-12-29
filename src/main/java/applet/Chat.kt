@@ -31,6 +31,7 @@ internal fun several(path: String) = path.isNotEmpty() && !pair.containsMatchIn(
 @Stable
 class ChatScreen : Screen {
     override val key = "chat"
+    override val personal get() = true
     override val place = Site.chat
     override suspend fun top(app: App) { app.live?.chats?.inbox?.scroll?.animateScrollToItem(0) }
 

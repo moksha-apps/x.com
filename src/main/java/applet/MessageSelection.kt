@@ -63,6 +63,7 @@ internal fun Talk.selectedText(keys: Set<String>): String? {
 /** A separate list keeps links and attachment actions out of the way while selecting text. */
 internal class MessageSelection(private val talk: Talk, private val start: String) : Screen {
     override val key = "select:${talk.path}"
+    override val personal get() = true
     override val place = talk.place
 
     @Composable

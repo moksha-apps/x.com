@@ -37,6 +37,8 @@ interface Screen {
     val rises: Boolean get() = false
     /** The page lets the one below show through, as a photo does while it is dragged away. It fades in and out. */
     val clear: Boolean get() = false
+    /** All of it belongs to the account, so it is out of sight from the moment the proof ends, also while the applet moves X's page. */
+    val personal: Boolean get() = false
     /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
     val tall: Boolean get() = false
     /** The bottom bar stays while the list moves. */

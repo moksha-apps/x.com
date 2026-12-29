@@ -65,6 +65,7 @@ internal fun Talk.rowIndex(key: String): Int? {
 @Stable
 class TalkScreen(override val place: Place, private val initialKey: String? = null) : Screen {
     override val key = place.path
+    override val personal get() = true
     override val steady get() = true
     override val bare get() = true
     private val scroll = LazyListState()

@@ -60,14 +60,15 @@ fun Shell(app: App, reconnect: () -> Unit) {
 @Composable
 private fun Proven(account: Account, content: @Composable () -> Unit) {
     val shown = account.shown
-    Box(Modifier.fillMaxSize().drawWithContent { if (!account.covered) drawContent() }.unreachable(!shown).focusGroup()) { content() }
-    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { if (account.covered) Ring() }
+    Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.unreachable(!shown).focusGroup()) { content() }
+    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
 }
 
 @Composable
 private fun Signed(app: App, live: Live) {
     key(live.account.self?.id) {
         val visits = app.visits
+        val unproven = live.account.proof.collectAsState().value == 0L
         val leaving = visits.leaving
         // The page below stays composed, so Back shows it at once.
         val pages = listOfNotNull(visits.fading) + visits.stack.takeLast(if (leaving == null) 2 else 1) + listOfNotNull(leaving)
@@ -102,7 +103,7 @@ private fun Signed(app: App, live: Live) {
                         else if (under && !above.rises && !above.clear) translationX = -visits.cover.value * size.width * .05f
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }
-                }.drawWithContent { if (!covered || above.clear) drawContent() }.then(if (covered || old) Modifier.unreachable(true).focusGroup() else Modifier)
+                }.drawWithContent { if (!(page.personal && unproven) && (!covered || above.clear)) drawContent() }.then(if (covered || old || page.personal && unproven) Modifier.unreachable(true).focusGroup() else Modifier)
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
             }
         }

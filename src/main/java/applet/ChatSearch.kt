@@ -84,6 +84,7 @@ internal fun Older(live: Live, talk: Talk, past: Past, front: Boolean) {
 /** Search only this conversation's in-memory rows. Never add chat queries to X search history. */
 internal class ChatSearch(private val talk: Talk) : Screen {
     override val key = "chat-search:${talk.path}"
+    override val personal get() = true
     override val place = talk.place
     override val bare get() = true
     private val scroll = LazyListState()
@@ -131,6 +132,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
 /** The photos, links and files of one chat, newest first. */
 internal class SharedScreen(private val talk: Talk) : Screen {
     override val key = "chat-shared:${talk.path}"
+    override val personal get() = true
     override val place = talk.place
     private val kinds = listOf(ChatFilter.MEDIA, ChatFilter.LINKS, ChatFilter.OTHER)
     private val pager = PagerState { kinds.size }
