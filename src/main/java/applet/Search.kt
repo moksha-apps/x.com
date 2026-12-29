@@ -211,11 +211,11 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
             if (recents.words.isNotEmpty() || recents.people.isNotEmpty()) item("title") {
                 Row(settling().fillMaxWidth().padding(end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("Recent", Modifier.weight(1f))
-                    Say("Clear all") { focus.clearFocus(); app.ask("Clear recent searches?", "Saved searches stay.", "Clear") { recents.clear() } }
+                    Say("Clear all") { focus.clearFocus(); app.ask("Clear recent searches?", "Saved searches stay.", "Clear") { recents.clear { app.tell(it) } } }
                 }
             }
-            items(recents.people, { "person ${it.id}" }) { author -> Someone(live, author, settling(), 36, { recents.remove(author) }) { open(author) } }
-            items(recents.words, { "words $it" }) { words -> Gone(words, Icons.Clock, "Remove “$words”", settling(), { recents.remove(words) }) { search(live, words) } }
+            items(recents.people, { "person ${it.id}" }) { author -> Someone(live, author, settling(), 36, { recents.remove(author) { app.tell(it) } }) { open(author) } }
+            items(recents.words, { "words $it" }) { words -> Gone(words, Icons.Clock, "Remove “$words”", settling(), { recents.remove(words) { app.tell(it) } }) { search(live, words) } }
             if (recents.saved.isNotEmpty()) {
                 item("saved") { Eyebrow("Saved searches", settling().padding(top = 6.dp)) }
                 items(recents.saved, { "saved $it" }) { query -> Gone(query, Icons.Search, "Remove saved search “$query”", settling(), { recents.pin(query, false) { app.tell(it) } }) { search(live, query) } }

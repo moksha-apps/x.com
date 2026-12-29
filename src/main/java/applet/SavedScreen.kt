@@ -260,7 +260,7 @@ class SavedSearchScreen(within: String = "") : Screen {
                 SearchBox(words.isEmpty(), "Search text, people and notes", source = source, clear = { words = "" }, inner = inner)
             }
         }
-        if (found == null) return@Column Start(live)
+        if (found == null) return@Column Start(app, live)
         Chips(Modifier.padding(vertical = 6.dp)) {
             Chip("Everywhere", shelf.isEmpty()) { shelf = "" }
             for (each in library.folders) Chip(each.name, shelf == each.id) { shelf = each.id }
@@ -275,12 +275,12 @@ class SavedSearchScreen(within: String = "") : Screen {
     }
 
     @Composable
-    private fun Start(live: Live) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    private fun Start(app: App, live: Live) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val recent = live.recents.shelf
         if (recent.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Eyebrow("Recent", Modifier.weight(1f))
-                Say("Clear", Modifier.padding(top = 9.dp)) { live.recents.clearShelf() }
+                Say("Clear", Modifier.padding(top = 9.dp)) { live.recents.clearShelf { app.tell(it) } }
             }
             for (each in recent.take(8)) { Line(each, glyph = Icons.Clock, leads = false) { words = each; live.recents.shelve(each) }; Divider() }
         }
