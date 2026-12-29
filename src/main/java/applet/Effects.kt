@@ -6,9 +6,8 @@ package applet
  */
 object Effects {
     /**
-     * Whether a new bookmark on X can be made from here. It stays off until X's own button was seen on the live website,
-     * with the number of its post, its action and its state on it or on the element right around it, as
-     * `src/page/bookmark.ts` asks for. This is the only switch, and it is about nothing else.
+     * Whether a new bookmark on X can be made from here. X puts no post number on its button or on anything around it, so
+     * nothing proves which post a press would change. It stays off, and `src/page/effects.ts` refuses it as well.
      */
     private const val NEW_BOOKMARK = false
 

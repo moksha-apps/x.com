@@ -3,7 +3,6 @@ import { clearing, control, currentList, homeTabs, live, locate, pressed, reacha
 import { begin, settled, type Attempt } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
-import { addBookmark } from "./bookmark.ts";
 import { list } from "./store.ts";
 
 interface Toggle extends Call {
@@ -58,7 +57,6 @@ export const commands: Record<string, Command> = {
     on: { by: "/FavoriteTweet", proof: data => data?.favorite_tweet === "Done" },
     off: { by: ["/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet"], proof: data => data?.unfavorite_tweet === "Done" },
   }),
-  setSaved: addBookmark,
 
   /** Brings a post back that the website has removed from the page, or that lies under one of its bars. */
   position: ({ document }, { id }: { id: string }) => {

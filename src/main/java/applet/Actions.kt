@@ -76,21 +76,6 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return null
     }
 
-    /**
-     * Adds one bookmark on X, on the post's own page. X's button is pressed once at most. A lost answer leaves it
-     * unconfirmed, a refusal ends it, and nothing here asks again or takes it back. One that X has already is done.
-     */
-    suspend fun bookmark(post: Post): Outcome {
-        if (!Effects.on("setSaved")) return Outcome.FAILED
-        return web.at(Site.post(post.author.handle, post.id)) {
-            when (find("bookmark", post.id, last = true)) {
-                1 -> submit("setSaved", "bookmark ${post.id}", JSONObject().put("id", post.id))
-                2 -> Outcome.DONE
-                else -> null
-            }
-        } ?: Outcome.FAILED
-    }
-
     private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, retry: (() -> Unit)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         // What X's own button said just before it was pressed last, and whether X may have changed anything since the tap.

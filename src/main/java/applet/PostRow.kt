@@ -294,7 +294,7 @@ fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Mo
         onLongClick = { app.file(post, from) }) { app.save(post, from) }
         .semantics(mergeDescendants = true) { contentDescription = if (saved) "Saved" else "Save" }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp, if (shown) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(held), size)
-        if (shown) Count(mark.saves, colors.quiet, "setSaved" in mark.busy)
+        if (shown) Count(mark.saves, colors.quiet, false)
     }
 }
 
