@@ -3,6 +3,7 @@ package applet
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
+import android.util.SparseArray
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -45,12 +46,8 @@ class Touches(private val app: App) : NestedScrollConnection {
     private var scrolls = false
     /** Counts the gestures, so that an end which comes late reaches only the one it was meant for. */
     private var turn = 0
-    /** The finger that is followed, where it went down and where it was last heard of. */
-    private var finger = 0
-    private var startX = 0f
-    private var startY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
+    /** Where each finger went down and where it was last heard of, by its ID: two numbers each. */
+    private val fingers = SparseArray<FloatArray>()
     /** Something took a move of this gesture for itself, such as a list that scrolls. */
     private var claimed = false
     /** The touch on the screen was ended before the finger left it. */
@@ -107,14 +104,7 @@ class Touches(private val app: App) : NestedScrollConnection {
     /** Compose says so of every move that something of it takes. */
     fun claim() { claimed = true }
 
-    /** Follows one finger. Once that is lifted, another that stays down is followed from where it is. */
-    private fun follow(event: MotionEvent, at: Int) {
-        finger = event.getPointerId(at)
-        startX = event.getX(at)
-        startY = event.getY(at)
-        lastX = startX
-        lastY = startY
-    }
+    private fun follow(event: MotionEvent, at: Int) = fingers.put(event.getPointerId(at), floatArrayOf(event.getX(at), event.getY(at), event.getX(at), event.getY(at)))
 
     fun touch(on: View, event: MotionEvent, send: (MotionEvent) -> Boolean): Boolean {
         val last = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
@@ -123,6 +113,7 @@ class Touches(private val app: App) : NestedScrollConnection {
             if (began != null) cancel()
             turn++
             claimed = false
+            fingers.clear()
             follow(event, 0)
             view = on
             this.send = send
@@ -138,27 +129,31 @@ class Touches(private val app: App) : NestedScrollConnection {
         }
         // On its way up a finger can be far from where it was last heard of, with no word of the way there. That is a drag and
         // no press, so the way is told first. When nothing takes it, not even a list, the touch ends without pressing anything.
-        // The same goes for a finger that wandered off with nothing to drag, by more than an unsteady press does.
-        val at = event.findPointerIndex(finger)
+        // The same goes for a finger that wandered off with nothing to drag, by more than an unsteady press does. Each finger is
+        // looked at as it leaves, also while others stay, since two of them can be on two different things.
+        val at = event.actionIndex
         var far = false
         var astray = false
-        if (at >= 0) {
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) follow(event, at)
+        else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_POINTER_UP) fingers[event.getPointerId(at)]?.let { way ->
             val slop = ViewConfiguration.get(on.context).scaledTouchSlop
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                far = hypot(event.getX(at) - lastX, event.getY(at) - lastY) > slop
-                astray = far || hypot(event.getX(at) - startX, event.getY(at) - startY) > slop * ASTRAY
-            }
-            lastX = event.getX(at)
-            lastY = event.getY(at)
-            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex == at) follow(event, if (at == 0) 1 else 0)
+            far = hypot(event.getX(at) - way[2], event.getY(at) - way[3]) > slop
+            astray = far || hypot(event.getX(at) - way[0], event.getY(at) - way[1]) > slop * ASTRAY
+            fingers.remove(event.getPointerId(at))
         }
+        for (each in 0 until event.pointerCount) fingers[event.getPointerId(each)]?.let { way -> way[2] = event.getX(each); way[3] = event.getY(each) }
         sending = true
         val taken = try {
             if (far) MotionEvent.obtain(event).run { action = MotionEvent.ACTION_MOVE; try { send(this) } finally { recycle() } }
-            if (astray && !claimed) MotionEvent.obtain(event).run { action = MotionEvent.ACTION_CANCEL; try { send(this) } finally { recycle() } }
+            if (astray && !claimed) {
+                // With another finger still down, the rest of it is dropped as well.
+                cut = !last
+                began = null
+                MotionEvent.obtain(event).run { action = MotionEvent.ACTION_CANCEL; try { send(this) } finally { recycle() } }
+            }
             else send(event)
         } finally { sending = false }
-        if (last) began = null else if (!stands()) { cut = true; cancel() }
+        if (last || cut) began = null else if (!stands()) { cut = true; cancel() }
         return taken
     }
 
