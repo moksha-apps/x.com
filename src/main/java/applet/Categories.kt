@@ -126,11 +126,11 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
         }.isNotEmpty()
         ready = !failed
     }
+    val close = closer(app)
     val done = {
         // Categories that are gone by now are left out.
         val folders = library.folders.map { it.id }.filter { it in chosen }
-        app.hide()
-        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision, local = true), from)
+        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision, local = true), from, stored = close)
     }
     AnimatedContent(step, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "step") { shown ->
         Column(Modifier.fillMaxWidth()) {
@@ -187,11 +187,20 @@ private fun NoteField(text: String, change: (String) -> Unit) {
     Field(text, "Note", Modifier.padding(horizontal = 20.dp).focusRequester(focus), Library.NOTE_MAX, lines = 8, shown = "Why you kept it, or what to do with it", tall = true, change = change)
 }
 
+/** Closes this sheet, unless it is gone by then and another one stands there. */
+@Composable
+private fun closer(app: App): () -> Unit {
+    val here = remember { booleanArrayOf(true) }
+    DisposableEffect(Unit) { onDispose { here[0] = false } }
+    return { if (here[0]) app.hide() }
+}
+
 /** Changes the note of a post that is saved already. */
 @Composable
 fun NoteSheet(app: App, bookmarks: Bookmarks, item: Saved) {
     var text by remember { mutableStateOf(item.note) }
-    fun keep(note: String, label: String) { app.hide(); if (note != item.note) bookmarks.file(Choice(item.snapshot, item.folders, note, item.revision, local = true), Site.bookmarks, label) }
+    val close = closer(app)
+    fun keep(note: String, label: String) { if (note == item.note) app.hide() else bookmarks.file(Choice(item.snapshot, item.folders, note, item.revision, local = true), Site.bookmarks, label, close) }
     SheetTitle("Note")
     NoteField(text) { text = it }
     if (item.note.isEmpty()) Wide("Save note", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }

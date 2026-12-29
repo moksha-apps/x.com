@@ -52,7 +52,9 @@ class Transfer(private val app: App, private val live: Live) {
     var added by mutableIntStateOf(0)
         private set
     private var known by mutableIntStateOf(0)
-    val seen get() = added + known
+    /** Posts with an earlier save that is not finished yet. */
+    private var skipped by mutableIntStateOf(0)
+    val seen get() = added + known + skipped
     private var folder = ""
     private val done = mutableSetOf<String>()
 
@@ -61,6 +63,7 @@ class Transfer(private val app: App, private val live: Live) {
         if (running) return
         added = 0
         known = 0
+        skipped = 0
         done.clear()
         folder = into
         resume()
@@ -74,9 +77,9 @@ class Transfer(private val app: App, private val live: Live) {
     fun leave() { stopped = "" }
 
     /** Someone else is signed in, or nobody. */
-    fun forget() { task?.cancel(); running = false; waiting = false; stopped = ""; added = 0; known = 0; done.clear() }
+    fun forget() { task?.cancel(); running = false; waiting = false; stopped = ""; added = 0; known = 0; skipped = 0; done.clear() }
 
-    private fun free() = live.account.shown && !app.away && app.visits.top.place.let { it == null || it == Site.bookmarks }
+    private fun free() = live.account.open && !app.away && app.visits.top.place.let { it == null || it == Site.bookmarks }
 
     private suspend fun ready() {
         if (free()) return
@@ -98,8 +101,9 @@ class Transfer(private val app: App, private val live: Live) {
                 val category = folder
                 if (open) app.back()
                 val rest = if (known == 0) "" else if (known == 1) " 1 was already here." else " ${grouped(known)} were already here."
-                if (added == 0) app.tell(if (known == 0) "X has no bookmarks for this account" else "Nothing new. Everything was already here.")
-                else app.tell("Added ${grouped(added)}.$rest", "See them") { app.open(ShelfScreen(category.takeIf { live.library.name(it) != null }.orEmpty())) }
+                val left = if (skipped == 0) "" else " ${if (skipped == 1) "1 was" else "${grouped(skipped)} were"} left out, because an earlier save isn’t finished."
+                if (added == 0) app.tell(if (seen == 0) "X has no bookmarks for this account" else if (left.isEmpty()) "Nothing new. Everything was already here." else "Nothing new.$rest$left")
+                else app.tell("Added ${grouped(added)}.$rest$left", "See them") { app.open(ShelfScreen(category.takeIf { live.library.name(it) != null }.orEmpty())) }
             } else if (!open) app.tell(problem, "Look") { app.open(BringScreen()) }
         }
     }
@@ -109,7 +113,7 @@ class Transfer(private val app: App, private val live: Live) {
         val list = live.feeds.follow(Site.bookmarks.list)
         var offset = 0
         var tries = 0
-        while (true) {
+        pages@ while (true) {
             ready()
             live.web.want(Site.bookmarks)
             if (!list.known) {
@@ -124,7 +128,9 @@ class Transfer(private val app: App, private val live: Live) {
                 val post = row.post ?: continue
                 if (post.ad || post.id in done) continue
                 currentCoroutineContext().ensureActive()
-                if (post.id in live.bookmarks.unfinished) { done += post.id; continue }
+                // The reader or X can have moved on between two rows. What was done already is passed quickly afterwards.
+                if (!free()) continue@pages
+                if (post.id in live.bookmarks.unfinished) { done += post.id; skipped++; continue }
                 val problem = said {
                     if (live.library.item(post.id) != null) known++
                     else { live.library.keep(Library.snapshot(post), listOf(folder).filter { live.library.name(it) != null }, "", null); added++ }

@@ -87,7 +87,8 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     fun choose(post: Post, from: Place, filed: Boolean = false) = app.show { CategorySheet(app, library, this@Bookmarks, post, from, filed) }
 
     /** [label] is what the reader hears once it is done, when that is something more exact than that it was saved. */
-    fun file(choice: Choice, from: Place, label: String = "") = run(choice) { settle(choice, from, label) }
+    /** [stored] runs once the choice is on this phone, so an editor can wait for that before it closes. */
+    fun file(choice: Choice, from: Place, label: String = "", stored: () -> Unit = {}) = run(choice) { settle(choice, from, label, stored) }
 
     /** Explicitly changing a website bookmark leaves every local copy and note alone. */
     fun website(post: Post, on: Boolean, from: Place) {
@@ -113,8 +114,9 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         }
     }
 
-    private suspend fun settle(choice: Choice, from: Place, said: String = "") {
+    private suspend fun settle(choice: Choice, from: Place, said: String = "", stored: () -> Unit = {}) {
         store(choice)
+        stored()
         try {
             library.keep(choice.snapshot, choice.folders, choice.note, choice.seen, choice.at)
             store(choice, gone = true)
