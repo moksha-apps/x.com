@@ -207,7 +207,7 @@ internal fun Removed(app: App, account: Account) = Column(Modifier.fillMaxSize()
                 if (!busy) {
                     busy = true
                     app.scope.launch {
-                        try { if (!account.keep(person)) app.tell("X couldn’t confirm your account. Try again.") } finally { busy = false }
+                        try { if (!account.keep(person)) app.say("X couldn’t confirm your account. Try again.") } finally { busy = false }
                     }
                 }
             }

@@ -65,7 +65,7 @@ class Account(private val app: App, private val session: Session, private val li
      * Everything done for the person who is signed in runs here. It ends with them, so what they tapped can neither be
      * sent nor stored, nor told to the next person, who starts with a new one.
      */
-    var scope = fresh()
+    var scope by mutableStateOf(fresh())
         private set
     private fun fresh() = CoroutineScope(life.coroutineContext + SupervisorJob(life.coroutineContext[Job]))
     private val current = MutableStateFlow(0L)

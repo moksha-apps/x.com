@@ -86,8 +86,11 @@ class Question(val title: String, val text: String, val yes: String, val no: Str
     val harm = !even && yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
 }
 
-/** [plain] is one that was told while no account was open, so it does not wait for one. */
-class Toast(val text: String, val action: String?, val glyph: Glyph?, val plain: Boolean, val run: () -> Unit)
+/**
+ * What was done, and at most one way on, which may be to undo it. It belongs to whoever [owner] stands for, and only they
+ * ever see or use it. Without an [owner] it says something about X or the connection that would be the same for anybody.
+ */
+class Toast(val text: String, val action: String?, val glyph: Glyph?, val owner: Any?, val run: () -> Unit)
 
 /** What the applet holds while one session is open. */
 @Stable
@@ -302,7 +305,13 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     fun answered() { question = null }
     private fun put(next: Question) { hide(); question = next; touches.check() }
 
-    fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
+    fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.scope ?: return, run) }
+    /** For the few things that may stand on a page that knows nobody. The words must fit anybody who holds the phone. */
+    fun say(text: String) { toast = Toast(text, null, null, null) {} }
+    /** Whether [toast] is still for whoever is here. It may have to wait for a proof all the same. */
+    fun meant(toast: Toast) = toast.owner == null || live?.account?.let { it.phase == Phase.READY && it.scope === toast.owner } == true
+    /** Whether [toast] may be read and used at this moment. */
+    fun may(toast: Toast) = toast.owner == null || meant(toast) && live?.account?.open == true
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
     /** Opens X itself for what the applet does not draw, and only for whoever is signed in at the press. */
@@ -322,7 +331,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         scope.launch {
             when (live.web.reveal(owner, place, title, palette, handoff)) {
                 Shown.YES -> handoff?.shown?.invoke()
-                Shown.NO -> { handoff?.missed?.invoke(); tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X") }
+                Shown.NO -> { handoff?.missed?.invoke(); say(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X") }
                 Shown.GONE -> when {
                     handoff == null || handoff.loose -> { handoff?.missed?.invoke(); tell("X didn’t show this. It may be gone, or X is slow right now.") }
                     handoff.instead != null -> handoff.instead.invoke()
@@ -352,7 +361,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         val session = live?.session ?: return
         life.launch {
             val shown = runCatching { if (path != null) session.loadPath(PRIMARY, path); session.showWebsite(PRIMARY, WebsiteSheet(title, note, palette.page.argb(), palette.accent.argb())) }
-            if (shown.getOrDefault(false) != true) tell("Couldn’t open X")
+            if (shown.getOrDefault(false) != true) say("Couldn’t open X")
         }
     }
 

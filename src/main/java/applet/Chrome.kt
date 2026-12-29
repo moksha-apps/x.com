@@ -159,35 +159,34 @@ fun Avatar(url: String, size: Dp, modifier: Modifier = Modifier, square: Boolean
 fun ToastHost(app: App) {
     var last by remember { mutableStateOf<Toast?>(null) }
     val shown = remember { Animatable(0f) }
-    val guard = LocalGuard.current
     val patience = LocalAccessibilityManager.current
     val current = app.toast
     LaunchedEffect(current) {
         if (current != null) {
             last = current
-            if (!current.plain && guard != null) snapshotFlow { guard.open }.first { it }
+            snapshotFlow { app.may(current) }.first { it }
             shown.animateTo(1f, Motion.rise())
             // The time runs only while there is something to read, and is longer for whoever asked Android for more of it.
             val plain = if (current.action == null) 3_000L else 6_000L
             val long = patience?.calculateRecommendedTimeoutMillis(plain, containsIcons = current.glyph != null, containsText = true, containsControls = current.action != null) ?: plain
-            snapshotFlow { current.plain || guard == null || guard.open }.collectLatest { seen -> if (seen) { delay(long); app.quiet(current) } }
+            snapshotFlow { app.may(current) }.collectLatest { seen -> if (seen) { delay(long); app.quiet(current) } }
         } else {
             shown.animateTo(0f, Motion.fall())
             last = null
         }
     }
-    val toast = last ?: return
+    val toast = last?.takeIf(app::meant) ?: return
     val bare = app.visits.top.bare
     Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = if (bare) app.visits.top.foot else NavHeight + 12.dp), Alignment.BottomCenter) {
         val shape = corner(14.dp)
-        Row(Modifier.passing { app.toast !== toast }.then(if (toast.plain) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
+        Row(Modifier.passing { app.toast !== toast }.then(if (toast.owner == null) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
             .shadow(8.dp, shape).clip(shape).background(colors.toast).pointerInput(toast) { detectVerticalDragGestures { _, by -> if (by > 6f) app.quiet(toast) } }
             .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toast.glyph?.let { Icon(it, colors.onToast, size = 19.dp) }
             Label(toast.text, Modifier.weight(1f).padding(vertical = 11.dp), 14.5, colors.onToast, lines = 3)
             toast.action?.let { action -> Say(action, color = colors.toastAction) {
                 // One that is on its way out no longer answers.
-                if (app.toast === toast && (toast.plain || guard?.open != false)) { app.quiet(toast); toast.run() }
+                if (app.toast === toast && app.may(toast)) { app.quiet(toast); toast.run() }
             } }
         }
     }
