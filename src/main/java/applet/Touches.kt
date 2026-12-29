@@ -6,12 +6,14 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.AbstractComposeView
+import kotlin.math.hypot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -34,6 +36,8 @@ class Touches(private val app: App) : NestedScrollConnection {
     private var down = 0L
     private var sending = false
     private var scrolls = false
+    private var lastX = 0f
+    private var lastY = 0f
     /** The touch on the screen was ended before the finger left it. */
     var cut = false
         private set
@@ -93,8 +97,17 @@ class Touches(private val app: App) : NestedScrollConnection {
             if (!cut && !stands()) { cut = true; cancel() }
             if (cut) return true
         }
+        // On its way up a finger can be far from where it was last heard of, with no word of the way there. That is a drag and
+        // no press, so the way is told first.
+        val far = event.actionMasked == MotionEvent.ACTION_UP && event.pointerCount == 1 &&
+            hypot(event.x - lastX, event.y - lastY) > ViewConfiguration.get(on.context).scaledTouchSlop
+        lastX = event.x
+        lastY = event.y
         sending = true
-        val taken = try { send(event) } finally { sending = false }
+        val taken = try {
+            if (far) MotionEvent.obtain(event).run { action = MotionEvent.ACTION_MOVE; try { send(this) } finally { recycle() } }
+            send(event)
+        } finally { sending = false }
         if (last) began = null else if (!stands()) { cut = true; cancel() }
         return taken
     }
