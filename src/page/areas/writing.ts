@@ -6,6 +6,8 @@ import { https, number, post, string } from "../post.ts";
 import { source } from "../source.ts";
 import { bytes, info, RECORD_MAX } from "../store.ts";
 
+/** Several posts of a thread go out one after the other. */
+const LASTS = 25_000;
 const DIALOG = '[role="dialog"]';
 /** One for each post of a thread. */
 const FIELD = `${DIALOG} textarea:not([aria-label="Description"])`;
@@ -94,7 +96,7 @@ const sendPost: Command<Send> = (_, args) => {
       if (!element || !fits()) return false;
       sent = { token, ids: [], posts: [], whole: false, refusal: 0 };
       begin({
-        ...pick(args),
+        ...pick(args), lasts: LASTS,
         by: at === 0 ? "/CreateTweet" : args.scheduled ? "/scheduleTweetUpdateMutation" : "/scheduleTweetCreateMutation",
         names: asked => at > 0
           ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
@@ -119,7 +121,7 @@ const sendPost: Command<Send> = (_, args) => {
       return true;
     },
     until: () => settled(args.submissionId),
-    deadlineMs: 25_000,
+    deadlineMs: LASTS,
   };
 };
 

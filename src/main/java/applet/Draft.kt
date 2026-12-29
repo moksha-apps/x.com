@@ -510,8 +510,8 @@ class Drafts(private val session: Session, private val account: Account, private
      */
     fun ended(attempt: String, outcome: Outcome): Boolean {
         if (records[owner]?.loaded != true) return false
-        // One that can't be read may be the one that is meant.
-        val draft = list.firstOrNull { it.attempt == attempt } ?: return broken == 0 || !attempt.startsWith("send ") && !attempt.startsWith("keep ")
+        // One that can't be read, or that was not found, may be the one that is meant.
+        val draft = list.firstOrNull { it.attempt == attempt } ?: return broken == 0 && sure || !attempt.startsWith("send ") && !attempt.startsWith("keep ")
         // The person went on with it, so it is theirs.
         if (draft.loose != attempt) return true
         if (!draft.touched && draft.stage != Stage.OPEN) {

@@ -2,6 +2,7 @@ import type { NetResponse } from "@moksha/page";
 import { aim } from "./area.ts";
 import { all } from "./areas/index.ts";
 import { absent, control, currentList, hasSize, pressed, reachable } from "./dom.ts";
+import { account } from "./identity.ts";
 import { list } from "./store.ts";
 
 /** One write the person asked for, from just before the click until the website answers. */
@@ -15,9 +16,13 @@ export interface Attempt {
   names: string | ((variables: Record<string, any>, address: string) => boolean);
   /** The reply field that proves it, and the value the field must have. */
   proof: (data: any, id: string, reply: any) => boolean;
-  /** A matched refusal with no result. Keep only the reason needed by this attempt. */
+  /** An answer to this very request that holds errors and no result. It gives a likely reason and never settles the attempt. */
   refused?: (errors: unknown[]) => void;
+  /** How long an answer is waited for, in milliseconds. A request sent later than that is somebody else's. */
+  lasts?: number;
   startedAt: number;
+  /** Who the page was signed in as at the click. */
+  owner: ReturnType<typeof account>;
 }
 
 interface Entry {
@@ -25,7 +30,6 @@ interface Entry {
   submissionId: string;
   attemptId: string;
   revision: string;
-  accepted: boolean;
 }
 
 const ENTRIES_MAX = 60;
@@ -33,8 +37,11 @@ const entries = new Map<string, Entry>();
 let active: Attempt | null = null;
 let floor = 0;
 
-export function begin(attempt: Omit<Attempt, "startedAt">) {
-  active = { ...attempt, startedAt: Date.now() };
+/** The longest wait of a command that names no other. */
+const LASTS = 14_000;
+
+export function begin(attempt: Omit<Attempt, "startedAt" | "owner">) {
+  active = { ...attempt, startedAt: Date.now(), owner: account(document) };
 }
 
 export const settled = (submissionId: string) => [...entries.values()].some(entry => entry.submissionId === submissionId);
@@ -62,24 +69,29 @@ function asked(attempt: Attempt, address: string): boolean {
 /** X did nothing: its answer holds no result at all. */
 const nothing = (data: unknown): boolean => !data || (typeof data === "object" && Object.values(data).every(nothing));
 
-/** Records an answer only when it is to the same request, names the same thing and was sent after the click. */
+/**
+ * Records an answer only when it is to the same request, names the same thing, was sent right after the click and
+ * proves the change. Every other answer leaves the attempt open: X may have done it all the same, so nobody is told
+ * that it was not done.
+ */
 export function settle(response: NetResponse) {
   const attempt = active;
   if (!attempt || response.method !== "POST" || !asked(attempt, response.url) || !named(attempt, response)) return;
   if (response.sentAt === undefined || response.sentAt < attempt.startedAt) return;
+  if (response.sentAt > attempt.startedAt + (attempt.lasts ?? LASTS) || account(document) !== attempt.owner) { active = null; return; }
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
   // An error about another field can come with a result, which then has to prove itself.
   const refused = Array.isArray(reply?.errors) && reply.errors.length > 0 && nothing(reply.data);
-  const accepted = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
-  if (!accepted && !refused && response.status !== 403) return;
   if (refused) attempt.refused?.(reply.errors);
+  const proven = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
+  if (!proven) return;
   active = null;
   floor = Math.max(Date.now(), floor + 1);
   entries.delete(attempt.target);
   entries.set(attempt.target, {
     target: attempt.target, submissionId: attempt.submissionId, attemptId: attempt.attemptId,
-    revision: String(floor), accepted,
+    revision: String(floor),
   });
   if (entries.size > ENTRIES_MAX) entries.delete(entries.keys().next().value!);
 }
@@ -89,7 +101,7 @@ export function writeEvidence(_: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
   const entry = entries.get(target);
-  if (entry && entry.submissionId === submissionId && entry.attemptId === attemptId) return { ...entry };
+  if (entry && entry.submissionId === submissionId && entry.attemptId === attemptId) return { ...entry, accepted: true };
   return { target, revision: entry?.revision ?? "0" };
 }
 
@@ -98,9 +110,8 @@ export function viewEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
   const { kind, name } = aim(target);
-  // How one write ended, for when the website moved its page before the host could read that: 1 when X took it, 2 when X refused it.
-  const ended = kind === "ended" && [...entries.values()].find(entry => entry.submissionId === name);
-  const revision = kind === "ended" ? (ended ? (ended.accepted ? 1 : 2) : 0)
+  // Whether X took one write, for when the website moved its page before the host could read that.
+  const revision = kind === "ended" ? Number(settled(name))
     : kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0
     : kind === "tab" ? Number(currentList(doc) === name) : all("views")[kind]?.(doc, name) ?? 0;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };

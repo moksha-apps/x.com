@@ -215,16 +215,19 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** X can move its page before its answer is read, which leaves the write uncertain. The page still knows how it ended. */
     private suspend fun ended(identity: Submission): Outcome {
         repeat(30) {
-            when (revision("position", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE; "2" -> return Outcome.FAILED }
+            when (revision("position", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE }
             delay(100)
         }
         return Outcome.UNSURE
     }
 
-    /** One that Moksha does not know was cut off before it began. */
+    /**
+     * Only one that was called off before anything was pressed is known not to have happened. An earlier version took any
+     * refusal it could read for that. One that Moksha does not know may have been pressed too, since its record can be lost.
+     */
     private fun outcome(status: String?) = when (status) {
         "confirmed" -> Outcome.DONE
-        "cancelled", "rejected", null -> Outcome.FAILED
+        "cancelled" -> Outcome.FAILED
         else -> Outcome.UNSURE
     }
 
@@ -232,7 +235,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     private suspend fun reviewed(identity: Submission): Boolean {
         repeat(10) {
             if (runCatching { session.markReviewed(identity) }.isSuccess) return true
-            // Moksha does not know one that was cut off before it began, so there is nothing to clear.
+            // Moksha holds nothing for one that it does not know.
             if (runCatching { session.lookup(identity) }.let { it.isSuccess && it.getOrNull() == null }) return true
             delay(100)
         }
@@ -382,7 +385,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             damaged = record?.damaged?.size ?: 0
             record?.damaged?.mapNotNullTo(reserved) { it }
             record?.left?.filter { !it.identity.target.endsWith(run) }?.onEach { if (it.away) unsure.add(it) else if (!it.view) held[it.identity.target] = it.identity }
-                ?.filter { !it.away }?.let { Record(it, record.damaged) }
+                ?.let { Record(it, record.damaged) }
         }
     }
 
@@ -399,6 +402,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         for (left in recorded.left) {
             val identity = left.identity
             if (left.view) { clear(owner, identity); continue }
+            // The person has looked at it, which does not say how it ended. So it still counts as sent.
+            if (left.away) continue
             // It was dealt with in the meantime.
             if (held[identity.target] !== identity) continue
             // What cannot be looked up is no more known than what X never answered.
