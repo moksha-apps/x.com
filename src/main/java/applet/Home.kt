@@ -146,16 +146,29 @@ class HomeScreen(private val pins: Pins) : Screen {
     override suspend fun top(app: App) {
         val live = app.live ?: return
         val list = current
-        if (live.feeds.follow(list.place.list).withdrawn) afresh(live, list) else newest(app, live, list)
+        if (live.feeds.follow(list.place.list).withdrawn) afresh(app, live, list) else newest(app, live, list)
     }
 
     /**
      * The website took back what a pinned list held, since it may have been another's. It stands at that tab already and has
-     * no more to say of it, so coming to the list or pressing its tab once more loads the page again.
+     * no more to say of it, so coming to the list or pressing its tab once more loads the page again. The website can be busy
+     * first. By the time it is free the reader can be elsewhere, or the list can have come, and then nothing is loaded.
      */
-    private suspend fun afresh(live: Live, list: HomeList) {
-        live.feeds.follow(list.place.list).run { problem = ""; known = false }
-        live.reload(list.place)
+    private suspend fun afresh(app: App, live: Live, list: HomeList) {
+        val listing = live.feeds.follow(list.place.list)
+        val problem = listing.problem
+        var begun = false
+        listing.problem = ""
+        listing.known = false
+        try {
+            live.reload(list.place) {
+                begun = app.visits.top === this && !app.away && lists.getOrNull(pager.settledPage) === list && !listing.known && listing.rows.isEmpty()
+                begun
+            }
+        } finally {
+            // Nothing was loaded, so the list says again what was wrong with it, and is tried once more on the next visit.
+            if (!begun && !listing.known && listing.rows.isEmpty() && listing.problem.isEmpty()) listing.problem = problem
+        }
     }
 
     /** Goes to the top of a list, with what the website has there by now if posts wait or the reader [asked] for it. */
@@ -206,9 +219,11 @@ class HomeScreen(private val pins: Pins) : Screen {
             pins.keep(next)
             for (gone in pinned.keys - next.toSet()) pinned.remove(gone)?.let { live.feeds.forget(it.place.list) }
         }
-        LaunchedEffect(live, pager.settledPage) {
-            own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list }
-            lists.getOrNull(pager.settledPage)?.takeIf { live.feeds.follow(it.place.list).withdrawn }?.let { scope.launch { afresh(live, it) } }
+        LaunchedEffect(live, pager.settledPage) { own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list } }
+        val settled = LocalSettled.current
+        val facing by remember(settled) { derivedStateOf { settled() } }
+        LaunchedEffect(live, pager.settledPage, facing) {
+            if (facing) lists.getOrNull(pager.settledPage)?.takeIf { live.feeds.follow(it.place.list).withdrawn }?.let { afresh(app, live, it) }
         }
         LaunchedEffect(pager.targetPage) { lists.getOrNull(pager.targetPage)?.let { app.bars.over(it.scroll) } }
         Box(Modifier.fillMaxSize().nestedScroll(swipe)) {

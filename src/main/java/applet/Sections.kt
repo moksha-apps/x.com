@@ -213,15 +213,17 @@ private const val WHOLE = 20_000L
 /**
  * Loads the website's page again, until its list has started over. False when X would not have it, or gave no answer in
  * time. While the page is on its way or the reader is being proven X can't be heard, so that is not a part of its time.
+ * [still] is asked once the website is free, right before anything is loaded. When it says no, nothing is.
  */
-suspend fun Live.reload(place: Place): Boolean {
+suspend fun Live.reload(place: Place, still: () -> Boolean = { true }): Boolean {
     val listing = feeds.follow(place.list)
     val before = listing.run
     listing.asked = true
     try {
         withTimeoutOrNull(WHOLE) {
             // A proof that came too late leaves the page halfway, on an address without this list.
-            if (!web.again(place) && (web.cut || web.at(place) { true } != true)) return@withTimeoutOrNull
+            var begun = false
+            if (!web.again(place) { still().also { begun = it } } && (!begun || web.cut || web.at(place) { true } != true)) return@withTimeoutOrNull
             var left = ANSWERS
             while (listing.asked && left > 0) { delay(50); if (account.open && !account.moving) left -= 50 }
         }

@@ -88,8 +88,9 @@ class WebPage(private val session: Session, private val account: Account, privat
     /**
      * Reads [place] again from the start, after a failure or a change. X writes a page that is loaded directly into its
      * document, where no reply can be read. So a light page is loaded, which clears what X kept, and X moves on from there.
+     * [still] is asked when the website is free. Once begun it is brought to its end, so X is never left halfway.
      */
-    suspend fun again(place: Place) = alone { renew() && go(place) }
+    suspend fun again(place: Place, still: () -> Boolean = { true }) = alone { still() && withContext(NonCancellable) { renew() && go(place) } }
 
     private suspend fun renew(): Boolean {
         if (cut) return false
