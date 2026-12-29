@@ -81,11 +81,15 @@ internal fun Threads(app: App, live: Live, box: Inbox, foot: LazyListScope.() ->
     val chats = live.chats
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     var late by remember(box) { mutableStateOf(false) }
-    LaunchedEffect(box, box.known) { if (!box.known) { delay(20_000); late = true } else late = false }
+    LaunchedEffect(box, box.known) { if (box.known) late = false }
+    Overdue(app, !box.known && !late, 20_000, box) { late = true }
+    val front = facing(app)
     // X's list is empty at first, until it has decrypted the names.
     var empty by remember(box) { mutableStateOf(false) }
-    LaunchedEffect(box, box.known, box.rows.isEmpty()) { empty = false; if (box.known && box.rows.isEmpty()) { delay(4_000); empty = true } }
-    LaunchedEffect(box) {
+    LaunchedEffect(box, box.known, box.rows.isEmpty()) { empty = false }
+    Overdue(app, box.known && box.rows.isEmpty() && !empty, 4_000, box) { empty = true }
+    LaunchedEffect(box, front) {
+        if (!front) return@LaunchedEffect
         snapshotFlow { box.scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= box.rows.size - 5 } to box.rows.size }.collectLatest { (near, size) ->
             // X lists more only once its own list is scrolled, and says nothing when there are no more.
             if (near && size >= 15) chats.view(box.place, "more")

@@ -166,6 +166,7 @@ private const val LOOKS = 4
 @Composable
 private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scroll: LazyListState, front: Boolean) {
     val scope = rememberCoroutineScope()
+    val page = LocalPage.current
     val listing = live.feeds.follow(Site.notifications.list)
     val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
     // While the end is in sight it goes on by itself. Each one found starts the count again.
@@ -174,7 +175,7 @@ private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scrol
         posts(app, live, listing, rows, Site.notifications)
         item("more-verified") {
             val goes = front && listing.known && listing.more && !listing.loading && listing.problem.isEmpty() && left > 0
-            LaunchedEffect(goes) { if (goes) { left--; live.actions.more(listing, Site.notifications) } }
+            LaunchedEffect(goes) { if (goes) { left--; live.actions.more(listing, Site.notifications) { app.faces(page) } } }
             when {
                 listing.problem.isNotEmpty() -> Failed(app, Site.notifications, listing.problem) { scope.launch { live.reload(Site.notifications) } }
                 listing.loading || !listing.known || goes -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)

@@ -95,7 +95,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         val said = info.value
         val place = if (page == 0) Site.unsent else Site.scheduled
         var late by remember { mutableStateOf(false) }
-        LaunchedEffect(said == null, late, pager.settledPage) { if (said == null && !late && pager.settledPage == page) { delay(12_000); late = true } }
+        Overdue(app, said == null && !late && pager.settledPage == page, 12_000) { late = true }
         val unread = page == 0 && live.drafts.unread
         if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || !live.drafts.marred) && !said.optBoolean("more")) return Message(
             if (page == 1) "Nothing scheduled" else if (live.drafts.sure) "No drafts" else "No drafts found",

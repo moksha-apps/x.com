@@ -146,21 +146,22 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
                 if (key != null) anchor = if (low) null else key to offset
             }
         }
-        LaunchedEffect(near, talk.known, talk.whole, talk.items.size, talk.older) {
-            if (!near || !talk.known || talk.whole || talk.older == "failed" || live.account.covered) return@LaunchedEffect
+        val front = facing(app)
+        LaunchedEffect(front, near, talk.known, talk.whole, talk.items.size, talk.older) {
+            if (!front || !near || !talk.known || talk.whole || talk.older == "failed" || live.account.covered) return@LaunchedEffect
             // Rows that came start this again.
             while (chats.view(place, "older")) delay(600)
             talk.older = "failed"
         }
         // X's page tells of a new message only while it shows the last ones itself.
-        LaunchedEffect(low, talk.known) { if (low && talk.known) { delay(300); if (!talk.low) chats.view(place, "latest") } }
+        LaunchedEffect(front, low, talk.known) { if (front && low && talk.known) { delay(300); if (!talk.low) chats.view(place, "latest") } }
     }
 }
 
 @Composable
 private fun BoxScope.Waiting(app: App, live: Live, talk: Talk) {
     var late by remember { mutableStateOf(false) }
-    LaunchedEffect(late) { if (!late) { delay(20_000); late = true } }
+    Overdue(app, !late, 20_000) { late = true }
     if (late) Blank("This chat didn’t load", "Check the connection, then try again.", Modifier.align(Alignment.CenterStart), action = "Try again", art = Art.HILLS) { late = false; app.scope.launch { live.web.again(talk.place) } }
     else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clearAndSetSemantics { }) {
         // Shaped like the messages that are about to come.
@@ -320,7 +321,7 @@ internal fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachme
     val spot = remember { Spot() }
     var room by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(part.id, room == IntSize.Zero, if (picture == null) chats.pictures else 0) { if (picture == null && room != IntSize.Zero) picture = chats.picture(part.id, room.width, room.height) }
-    LaunchedEffect(part.id) { delay(3_000); if (picture == null) chats.view(talk.place, "bring", item.key) }
+    Overdue(app, picture == null, 3_000, part.id) { chats.view(talk.place, "bring", item.key) }
     Box(modifier.spot(spot).onSizeChanged { room = it }.background(colors.soft).combinedClickable(onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
         if (part.video) app.reveal(talk.place, talk.name) else picture?.let { small ->
             // The viewer enlarges it, so it gets all of it.

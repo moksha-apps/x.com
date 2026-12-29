@@ -49,11 +49,11 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         // What X answers while the page is on its way in waits until it stands, so neither takes frames from the other.
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { snapshotFlow { app.visits.still }.first { it }; ready = true }
-        val early = remember(listing) { listing.rows to listing.known }
+        val early = remember(listing) { Triple(listing.rows, listing.known, first.rows) }
         val given = if (ready) listing.rows else early.first
         val known = if (ready) listing.known else early.second
         // The post itself stays while its replies are read in another order.
-        val rows = given.ifEmpty { first.rows.take(first.rows.indexOfFirst(::reads) + 1) }
+        val rows = given.ifEmpty { val other = if (ready) first.rows else early.third; other.take(other.indexOfFirst(::reads) + 1) }
         val middle = remember(rows) { rows.indexOfFirst(::reads) }
         // Once X has answered, its word counts and not the row this was opened from.
         val main = if (middle >= 0) rows[middle].post else seed
@@ -77,11 +77,12 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         LaunchedEffect(Unit) { withFrameNanos { }; settled = true }
         Box(Modifier.fillMaxSize()) {
             val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
-            LaunchedEffect(listing, near, listing.rows.size, listing.loading, listing.problem) {
-                if (near && listing.rows.isNotEmpty() && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+            val front = facing(app) && live.account.open
+            LaunchedEffect(listing, front, near, listing.rows.size, listing.loading, listing.problem) {
+                if (front && near && listing.rows.isNotEmpty() && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place) { app.faces(this@PostScreen) }
             }
             // Without a connection the website never answers at all.
-            LaunchedEffect(listing, listing.known) { if (!listing.known) { delay(20_000); if (listing.problem.isEmpty()) listing.problem = "failed" } }
+            Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }
             AutoPlay(app, scroll) { key -> if (key == "main") main else listing.rows.find { it.key == key }?.post }
             LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top, bottom = bottom + 76.dp)) {
                 posts(app, live, listing, above, place)

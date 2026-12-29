@@ -75,7 +75,7 @@ class MutedWordsScreen : Screen {
         val info = remember(live, live.account.self?.id) { live.feeds.info("words") }
         val scope = rememberCoroutineScope()
         var late by remember { mutableStateOf(false) }
-        LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
+        Overdue(app, info.value == null && !late, 15_000) { late = true }
         val words = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "Muted words")

@@ -184,6 +184,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     @Composable
     private fun Offers(app: App, live: Live, words: String) {
         val open = opener(app, live)
+        val page = LocalPage.current
         val offer = remember(words) { live.feeds.info("suggest:$words") }
         var shown by remember { mutableStateOf(offer.value) }
         DisposableEffect(words) { onDispose { live.feeds.drop("suggest:$words") } }
@@ -192,7 +193,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
             // One question at a time, always about the newest words.
             snapshotFlow { typed.text.trim() }.conflate().collect { now ->
                 delay(150)
-                if (now.isNotEmpty() && now == typed.text.trim()) live.web.at(place) { live.actions.view("suggest", "suggest $now", JSONObject().put("words", now)) }
+                if (now.isNotEmpty() && now == typed.text.trim()) live.web.at(place, { app.faces(page) }) { live.actions.view("suggest", "suggest $now", JSONObject().put("words", now)) }
             }
         }
         val searches = remember(shown) { shown?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }

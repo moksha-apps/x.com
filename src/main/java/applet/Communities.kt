@@ -197,7 +197,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
         val info = remember(live, words) { live.feeds.info("communities:$words") }
         val found = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         var late by remember(words) { mutableStateOf(false) }
-        LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
+        Overdue(app, info.value == null && !late, 15_000) { late = true }
         when {
             found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }, { "community" }) { CommunityRow(app, it, joining = true) } }
             info.value != null -> Message("Nothing for “$words”", "Try another name.", padding = padding)

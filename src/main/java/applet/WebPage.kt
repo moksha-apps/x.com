@@ -98,10 +98,11 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** Loads X from the start, for a page that never arrived. The account is proven once it does. */
     fun reload() { life.launch { alone { if (!cut) recover(Site.forYou.path) } } }
 
-    /** Runs [work] with the website at [place]. Null when it could not be brought there. */
-    suspend fun <T> at(place: Place, work: suspend () -> T): T? {
+    /** Runs [work] with the website at [place]. Null when it could not be brought there, or [still] says nobody waits for it any more. */
+    suspend fun <T> at(place: Place, still: () -> Boolean = { true }, work: suspend () -> T): T? {
         val owner = account.self?.id
-        return alone { if (owner != null && owner != account.self?.id) null else visit(place, work) }
+        // Others had their turn first, so this asks again before it moves anything, and once more on arrival.
+        return alone { if (owner != null && owner != account.self?.id || !still()) null else visit(place) { if (still()) work() else null } }
     }
 
     /** Runs [work] only if the website stands at [place] already. For tidying up, which is never worth a move. */

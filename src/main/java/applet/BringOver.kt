@@ -141,7 +141,7 @@ class Transfer(private val app: App, private val live: Live) {
             if (list.rows !== rows) { offset = if (list.rows.getOrNull(rows.size - 1)?.key == last) rows.size else 0; continue }
             if (!list.more) return ""
             offset = rows.size
-            live.actions.more(list, Site.bookmarks)
+            live.actions.more(list, Site.bookmarks, ::free)
             val ended = withTimeoutOrNull(20_000) { snapshotFlow { !list.loading }.first { it } }
             if (!free()) continue
             if (list.problem == "limit") return LIMIT

@@ -59,6 +59,25 @@ interface Screen {
 /** The page that is being drawn, which is not always the one on top. */
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
+/** Whether [page] is the one the reader looks at. A page below stays drawn, but it neither counts time nor moves X's page. */
+fun App.faces(page: Screen?) = page != null && visits.top === page && !away && live?.account?.shown == true
+
+/** [faces] for the page that is being drawn. */
+@Composable
+fun facing(app: App): Boolean {
+    val page = LocalPage.current
+    val front by remember(app, page) { derivedStateOf { app.faces(page) } }
+    return front
+}
+
+/** Calls [then] once the page in front has been [waiting] for [long] milliseconds. Under another page the wait ends, and starts over on the way back. */
+@Composable
+fun Overdue(app: App, waiting: Boolean, long: Long, vararg about: Any?, then: suspend () -> Unit) {
+    val front = facing(app)
+    val now by rememberUpdatedState(then)
+    LaunchedEffect(front, waiting, *about) { if (front && waiting) { delay(long); now() } }
+}
+
 /** Something to be sure about before it happens. */
 class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val stays: Boolean = false, val run: () -> Unit) {
     /** Saying yes takes something away. */

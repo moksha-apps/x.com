@@ -49,7 +49,7 @@ class ArticleScreen(private val post: Post) : Screen {
             value = withContext(Dispatchers.Default) { found.items(Read::post).associateBy { it.id } }
         }
         // Without a connection the website never answers at all.
-        LaunchedEffect(listing, listing.known, listing.problem) { if (!listing.known && listing.problem.isEmpty()) { delay(20_000); listing.problem = "failed" } }
+        Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }
         val mark = remember(post.id, live) { live.feeds.mark(post) }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "Article") {

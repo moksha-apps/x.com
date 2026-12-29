@@ -202,7 +202,7 @@ class EnlistScreen(private val person: Author) : Screen {
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val info = remember(live) { live.feeds.info("member:${person.id}") }
         var late by remember { mutableStateOf(false) }
-        LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
+        Overdue(app, info.value == null && !late, 15_000) { late = true }
         val changes = live.rolls.changes
         val top = app.visits.top === this@EnlistScreen
         LaunchedEffect(changes, top) {

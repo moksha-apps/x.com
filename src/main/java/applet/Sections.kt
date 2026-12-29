@@ -116,7 +116,8 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     val pull = remember(live, section) { Pull(scope, app::tick) { live.reload(place) }.also { section.pull = it } }
     var late by remember(section) { mutableStateOf(false) }
     var trying by remember(section) { mutableStateOf(false) }
-    LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) { delay(20_000); late = true } }
+    LaunchedEffect(listing.known) { if (listing.known) late = false }
+    Overdue(app, !listing.known && !late, 20_000, section) { late = true }
     Pulling(pull, Modifier.nestedScroll(pull).then(section.link?.let { Modifier.nestedScroll(it) } ?: Modifier), padding.calculateTopPadding()) {
         when {
             listing.rows.isNotEmpty() && section.grid -> Grid(app, live, listing, section.scroll, place, padding)

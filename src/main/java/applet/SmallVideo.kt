@@ -51,7 +51,7 @@ private fun SmallWindow(app: App, live: Live, held: Small) {
     val running = active && playback.going && !playback.failed
     val view = LocalView.current
     DisposableEffect(running) { view.keepScreenOn = running; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(playback.ended) {
+    LaunchedEffect(playback.ended, live.account.open) {
         if (!playback.ended || !active || !app.appearance.follows || !live.account.open) return@LaunchedEffect
         val next = held.clip.next(live, held.from) ?: return@LaunchedEffect
         app.small = Small(next, held.from, next.media.video)

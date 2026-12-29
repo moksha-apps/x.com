@@ -293,16 +293,18 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return false
     }
 
-    fun more(listing: Listing, place: Place) {
+    /** Asks for the next rows. Once [still] says that nobody looks at the list any more, it stops and nothing is reported. */
+    fun more(listing: Listing, place: Place, still: () -> Boolean = { true }) {
         if (listing.loading || !listing.more) return
         listing.loading = true
         listing.problem = ""
         scope.launch {
             val held = listing.held
             try {
-                val moved = web.at(place) { view("loadMore", "more ${listing.key}", JSONObject().put("list", listing.key)) } == true
+                val moved = web.at(place, still) { view("loadMore", "more ${listing.key}", JSONObject().put("list", listing.key)) } == true
                 // The rows follow their count by a moment.
-                withTimeoutOrNull(1_500) { while (listing.held == held && listing.more && listing.problem.isEmpty()) delay(30) }
+                withTimeoutOrNull(1_500) { while (still() && listing.held == held && listing.more && listing.problem.isEmpty()) delay(30) }
+                if (!still()) return@launch
                 if (!moved) web.doubt()
                 if (listing.held == held && listing.more && listing.problem.isEmpty()) listing.problem = if (moved) "stopped" else "failed"
             } finally { listing.loading = false }
@@ -310,7 +312,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     /** Presses X's button for more replies, which [row] stands for. */
-    fun replies(listing: Listing, row: Entry, place: Place, elsewhere: () -> Unit) {
+    fun replies(listing: Listing, row: Entry, place: Place, still: () -> Boolean, elsewhere: () -> Unit) {
         if (listing.opening.isNotEmpty() || listing.loading) return
         // The button stands below the last post of its conversation. Without one, nothing says which button is meant.
         val last = listing.rows.lastOrNull { it.group == row.group && it.post != null }?.post ?: return elsewhere()
@@ -319,19 +321,19 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             val held = listing.held
             val args = JSONObject().put("list", listing.key).put("id", last.id).put("text", row.data?.optString("text"))
             try {
-                val pressed = web.at(place) {
+                val pressed = web.at(place, still) {
                     // X draws the end of a long page in parts, so its button can take another look to find. Nothing is changed by that.
                     val until = System.currentTimeMillis() + 10_000
                     var found: Boolean
                     do {
                         found = bring(last.id) && view("showReplies", "more ${listing.key}", args)
                         if (!found) delay(250)
-                    } while (!found && listing.held == held && listing.problem.isEmpty() && System.currentTimeMillis() < until)
+                    } while (!found && still() && listing.held == held && listing.problem.isEmpty() && System.currentTimeMillis() < until)
                     found
                 } == true
                 if (pressed) withTimeoutOrNull(2_000) { while (listing.held == held && listing.problem.isEmpty()) delay(30) }
                 if (listing.held > held) listing.rows = listing.rows.filter { it.key != row.key }
-                else { listing.problem = ""; tell("Couldn’t load these replies here", "Open on X", elsewhere) }
+                else if (still()) { listing.problem = ""; tell("Couldn’t load these replies here", "Open on X", elsewhere) }
             } finally { listing.opening = "" }
         }
     }

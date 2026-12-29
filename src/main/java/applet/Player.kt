@@ -105,12 +105,17 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         val top = app.visits.top === this || leaving
         val view = LocalView.current
         LaunchedEffect(leaving) { if (!leaving) grown.animateTo(1f, Motion.page()) else if (start != null) grown.animateTo(0f, Motion.back()) }
-        LaunchedEffect(clip) {
+        // Under another page nothing starts by itself. Each video starts once, so what was stopped there stays so on the way back.
+        val front = facing(app)
+        var begun by remember { mutableStateOf<Clip?>(null) }
+        LaunchedEffect(clip, front) {
+            if (!front || begun === clip) return@LaunchedEffect
+            begun = clip
             if (playback.current == clip.id) playback.repeat(loops(app, live))
             else { if (!gif) playback.sound(true); playback.want(clip.id, loops(app, live)) }
         }
-        LaunchedEffect(playback.ended) {
-            if (!playback.ended || playback.current != clip.id || !app.appearance.follows || !live.account.open) return@LaunchedEffect
+        LaunchedEffect(playback.ended, front) {
+            if (!front || !playback.ended || playback.current != clip.id || !app.appearance.follows || !live.account.open) return@LaunchedEffect
             // It has no place on the page below to go back to.
             clip.next(live, from)?.let { start = null; size = 0; clip = it }
         }

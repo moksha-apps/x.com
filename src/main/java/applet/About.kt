@@ -25,7 +25,7 @@ class AboutScreen(private val handle: String, private val own: Boolean) : Screen
         val author = remember(info.value) { info.value?.let { Read.author(it.getJSONObject("author")) } } ?: remember(live) { live.feeds.person(handle) }
         val scope = rememberCoroutineScope()
         var late by remember { mutableStateOf(false) }
-        LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
+        Overdue(app, info.value == null && !late, 15_000) { late = true }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NavHeight).navigationBarsPadding()) {
             val facts = info.value
             when {

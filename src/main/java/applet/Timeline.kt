@@ -43,9 +43,9 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
 fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Boolean) {
     val page = LocalPage.current
     // The page below stays drawn, but the website belongs to the one on top.
-    val close by remember(listing, page) { derivedStateOf { app.visits.top === page && near() } }
-    LaunchedEffect(listing, close, listing.known, listing.rows.size, listing.loading, listing.problem, live.account.covered) {
-        if (close && listing.known && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place)
+    val close by remember(listing, page) { derivedStateOf { app.faces(page) && live.account.open && near() } }
+    LaunchedEffect(listing, close, listing.known, listing.rows.size, listing.loading, listing.problem) {
+        if (close && listing.known && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place) { app.faces(page) }
     }
 }
 
@@ -59,7 +59,7 @@ fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry
 
 /** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
 @Composable
-private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place) = when (row.kind) {
+private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place, page: Screen? = LocalPage.current) = when (row.kind) {
     "post", "gone" -> {
         val post = row.post
         val paused = if (place == Site.forYou) app.pins.paused else emptyMap()
@@ -69,7 +69,7 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
             SheetRow("Topic snoozed · Manage", Icons.Clock) { app.show { SnoozeOptions(app) } }
         } else PostRow(app, live, row, place)
     }
-    "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) {
+    "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place, { app.faces(page) }) {
         app.onSite(place, "Replies", "Scroll down to “${row.data?.optString("text")?.points(60).orEmpty().ifEmpty { "Show more replies" }}” and press it.")
     } }
     "title" -> Titled(row.data?.optString("text").orEmpty(), row.data?.optString("to").orEmpty()) { app.more(it) }
@@ -115,6 +115,7 @@ private fun ShowReplies(row: Entry, busy: Boolean, open: () -> Unit) {
 
 /** The end of a list: more is coming, it stopped, or there is nothing left. */
 fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, newest: () -> Unit = {}) = item("foot", "foot") {
+    val page = LocalPage.current
     Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), Alignment.Center) {
         when {
             listing.problem.isNotEmpty() -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -123,7 +124,7 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, new
                     "changed" -> "X changed this page, so the rest can’t be read yet."
                     else -> "X didn’t answer."
                 }, size = 15, color = colors.quiet)
-                Pill("Try again", quiet = true) { live.retry(listing, place) }
+                Pill("Try again", quiet = true) { live.retry(listing, place) { app.faces(page) } }
             }
             listing.apart -> Pill("Show newest posts", fill = colors.action, ink = colors.onAction, action = newest)
             listing.more -> Ring()
@@ -134,10 +135,10 @@ fun LazyListScope.foot(app: App, live: Live, listing: Listing, place: Place, new
 }
 
 /** Asks for the next rows, or for the whole list when it has not even begun. */
-private fun Live.retry(listing: Listing, place: Place) {
-    if (listing.known && listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place)
+private fun Live.retry(listing: Listing, place: Place, still: () -> Boolean) {
+    if (listing.known && listing.rows.isNotEmpty() && listing.more) return actions.more(listing, place, still)
     listing.problem = ""
-    account.scope.launch { reload(place); if ((listing.rows.isEmpty() || !listing.known) && listing.problem.isEmpty()) listing.problem = "failed" }
+    account.scope.launch { reload(place); if (still() && (listing.rows.isEmpty() || !listing.known) && listing.problem.isEmpty()) listing.problem = "failed" }
 }
 
 /** Plays the video nearest the middle of the screen once the list is at rest. */

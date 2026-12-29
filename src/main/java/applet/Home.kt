@@ -274,12 +274,12 @@ class HomeScreen(private val pins: Pins) : Screen {
             }
         }
         var late by remember(listing) { mutableStateOf(false) }
-        LaunchedEffect(listing.known, late) { if (listing.known) late = false else if (!late) {
-            delay(20_000)
+        LaunchedEffect(listing.known) { if (listing.known) late = false }
+        Overdue(app, !listing.known && !late, 20_000, listing) {
             late = true
             // Posts from an earlier run stay, and their end offers another try.
             if (listing.rows.isNotEmpty()) listing.problem = "failed"
-        } }
+        }
         val pulled by remember(pull) { derivedStateOf { pull.offset > 1f } }
         val ringTop = padding.calculateTopPadding()
         Box(Modifier.fillMaxSize().nestedScroll(pull)) {
