@@ -23,7 +23,7 @@ enum class Shown { YES, NO, GONE }
  * A screen says where it wants the page with [want] and does not wait. An action borrows the page with [at],
  * and the page then returns to where the screen wants it. One lock keeps moves and actions from crossing.
  */
-class WebPage(private val session: Session, private val account: Account, private val life: CoroutineScope) {
+class WebPage(private val session: Session, private val account: Account, private val life: CoroutineScope, private val links: Flow<Boolean>) {
     lateinit var actions: Actions
     private val lane = Mutex()
 
@@ -38,9 +38,17 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The website's own back entries, oldest first. */
     private val trail = ArrayDeque(listOf(Site.forYou.path))
 
+    private val linked = MutableStateFlow(true)
+    /**
+     * Without a connection X's page can't be loaded again. The one that stands there still proves who is signed in, and
+     * with it what was read stays readable. So it is left alone until the phone is connected.
+     */
+    val cut get() = !linked.value && (account.shown || account.resting)
+
     fun start() {
+        life.launch { links.collect { linked.value = it } }
         life.launch {
-            combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged()) { place, proven -> place to proven }.collect { (place, proven) ->
+            combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged(), linked) { place, proven, _ -> place to proven }.collect { (place, proven) ->
                 if (proven) alone { if (wanted.value == place && !account.visiting) go(place) }
             }
         }
@@ -66,6 +74,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     suspend fun again(place: Place) = alone { renew() && go(place) }
 
     private suspend fun renew(): Boolean {
+        if (cut) return false
         account.moving = true
         afresh = try { !recover(LIGHT) } finally { account.moving = false }
         // X hears of a move only once it has drawn itself, as the account proof shows.
@@ -73,7 +82,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** Loads X from the start, for a page that never arrived. The account is proven once it does. */
-    fun reload() { life.launch { alone { recover(Site.forYou.path) } } }
+    fun reload() { life.launch { alone { if (!cut) recover(Site.forYou.path) } } }
 
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
     suspend fun <T> at(place: Place, work: suspend () -> T): T? {
@@ -97,13 +106,14 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
-        if (afresh && !renew()) return@withContext false
+        if (cut && trail.last() != place.path || afresh && !renew()) return@withContext false
         val moved = trail.last() == place.path || move(place.path)
         if (!moved || !account.prove()) return@withContext false
         if (young) {
             young = false
             // What came too early was thrown away, and X does not send it twice. One more load reads it for whoever is proven now.
             if (actions.revision("selectTab", "missed page") == "1") {
+                if (cut) young = true
                 if (!renew()) return@withContext false
                 young = false
                 if (trail.last() != place.path && !move(place.path) || !account.prove()) return@withContext false
@@ -167,6 +177,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Shown {
+        if (cut) return Shown.NO
         // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
         if (account.phase == Phase.READY && account.proof.value == 0L) lost()
         if (place.path != trail.last() && !move(place.path)) return Shown.NO

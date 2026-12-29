@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
 /** What Home says between its tabs and the posts while the connection is lost. */
 @Composable
@@ -41,12 +44,16 @@ internal fun offline(read: Moment?): String {
 
 /** Whether the phone has a connection, for as long as this is on screen. */
 @Composable
-fun connected(context: Context): State<Boolean> = produceState(online(context)) {
-    val service = context.getSystemService(ConnectivityManager::class.java) ?: return@produceState
+fun connected(context: Context): State<Boolean> = produceState(online(context)) { links(context).collect { value = it } }
+
+/** Whether the phone has a connection, now and on every change. */
+fun links(context: Context): Flow<Boolean> = callbackFlow {
+    trySend(online(context))
+    val service = context.getSystemService(ConnectivityManager::class.java)
     val watch = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { value = true }
-        override fun onLost(network: Network) { value = online(context) }
+        override fun onAvailable(network: Network) { trySend(true) }
+        override fun onLost(network: Network) { trySend(online(context)) }
     }
-    try { service.registerDefaultNetworkCallback(watch) } catch (_: RuntimeException) { return@produceState }
-    awaitDispose { service.unregisterNetworkCallback(watch) }
+    val watched = try { service?.registerDefaultNetworkCallback(watch); service != null } catch (_: RuntimeException) { false }
+    awaitClose { if (watched) service.unregisterNetworkCallback(watch) }
 }

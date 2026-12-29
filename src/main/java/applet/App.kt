@@ -70,7 +70,7 @@ class Toast(val text: String, val action: String?, val glyph: Glyph?, val plain:
 @Stable
 class Live(app: App, val session: Session, life: CoroutineScope) {
     val account = Account(app, session, life)
-    val web = WebPage(session, account, life)
+    val web = WebPage(session, account, life, links(app.context.applicationContext))
     val feeds = Feeds(session, account)
     val journal = Journal(session)
     val recents = Recents(session, account)
@@ -257,7 +257,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         scope.launch {
             when (live.web.reveal(owner, place, title, palette, handoff)) {
                 Shown.YES -> { }
-                Shown.NO -> tell("Couldn’t open X")
+                Shown.NO -> tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X")
                 Shown.GONE -> handoff?.instead?.invoke() ?: tell("X didn’t show this. It may be gone, or X is slow right now.")
             }
         }

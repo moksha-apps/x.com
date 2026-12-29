@@ -185,7 +185,7 @@ suspend fun Live.reload(place: Place): Boolean {
     val listing = feeds.follow(place.list)
     val before = listing.run
     listing.asked = true
-    web.again(place)
+    if (!web.again(place) && web.cut) { listing.asked = false; return false }
     withTimeoutOrNull(8_000) { while (listing.asked) delay(50) }
     listing.asked = false
     return listing.run != before
