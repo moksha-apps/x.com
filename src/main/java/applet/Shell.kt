@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -142,6 +143,12 @@ private val Aside = 18.dp
 
 /** Lets a list move without the bars. */
 private object Still : NestedScrollConnection
+
+/** Measures what is inside at all times, and gives it a place only while [here]. Without one it is neither drawn nor touched. */
+fun Modifier.placed(here: () -> Boolean) = layout { inner, limits ->
+    val made = inner.measure(limits)
+    layout(made.width, made.height) { if (here()) made.place(0, 0) }
+}
 
 /** Keeps the keyboard's focus and TalkBack out while [shut]. It goes before a focusGroup. */
 fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }

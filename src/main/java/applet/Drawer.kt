@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -54,10 +53,8 @@ fun Drawer(app: App, self: Self?) {
     LaunchedEffect(self != null) { if (self != null) { delay(1_500); made = true } }
     if (away && !made) return
     // Closing, it no longer answers.
-    Box(Modifier.fillMaxSize().sealed(false) { open.targetValue == 0f }.mine().layout { inner, limits ->
-        val placed = inner.measure(limits)
-        layout(placed.width, placed.height) { if (!away) placed.place(0, 0) }
-    }) {
+    // Hidden, it has no place at all, and neither have its guards, so no touch meant for the page can end there.
+    Box(Modifier.placed { !away }.fillMaxSize().sealed(false) { open.targetValue == 0f }.mine()) {
         val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
         val scrim = colors.scrim
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = open.value) }
