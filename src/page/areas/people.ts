@@ -71,12 +71,25 @@ function answered(handle: string, id: string): boolean {
   return last?.id === id && visit.handle === handle.toLowerCase() && last.at >= visit.since;
 }
 
-/** Puts back what X left out of [now] and had sent [before]. Whatever is still missing after that stays named in `gaps`. */
-function fill(now: Json, before?: Json) {
-  const known = (now.gaps ?? []).filter((name: string) => before && !before.gaps?.includes(name));
-  for (const name of known) now[name] = before![name];
-  now.gaps = (now.gaps ?? []).filter((name: string) => !known.includes(name));
+/**
+ * Each of [parts] is what the latest question that brought a word of it got, also when that word was empty. `stated` keeps
+ * when that was asked, and what X has never sent stays named in `gaps`.
+ */
+function fill(now: Json, at: number, parts: string[], before?: Json) {
+  const left = new Set<string>(now.gaps ?? []);
+  now.stated = {};
+  for (const part of parts) {
+    const mine = left.has(part) ? -1 : at;
+    const old = before?.stated[part] ?? -1;
+    if (old > mine) now[part] = before![part];
+    if (Math.max(old, mine) >= 0) now.stated[part] = Math.max(old, mine);
+  }
+  now.gaps = parts.filter(part => !(part in now.stated));
 }
+
+/** What is kept of a person, and of their profile. */
+const FACE = ["name", "avatar", "verified", "square", "badge"];
+const FACTS = ["banner", "bio", "site", "place", "work", "born", "joined", "followers", "following", "posts", "media"];
 
 function profile(data: Json, response: NetResponse) {
   const result = data.user_result_by_screen_name?.result;
@@ -117,8 +130,8 @@ function profile(data: Json, response: NetResponse) {
     posts: posts?.tweets == null ? null : number(posts.tweets), media: number(posts?.media_tweets),
   };
   const before = held.get(by.id);
-  fill(record.author, before?.author);
-  fill(record, before);
+  fill(by, record.at, FACE, before?.author);
+  fill(record, record.at, FACTS, before);
   hold(held, by.id, record);
   info(`profile:${by.handle.toLowerCase()}`, record);
 }

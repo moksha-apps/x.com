@@ -66,7 +66,7 @@ class Bond(val id: String) {
     /** Their handle now, in small letters. */
     var handle by mutableStateOf("")
         private set
-    private var named = -1L
+    private var named = 0L
     private var bound = -1L
     // A no can go out of date without a word. That something keeps the two apart holds until X takes it back.
     private val shutting = Fact(false)
@@ -107,7 +107,8 @@ class Bond(val id: String) {
     internal fun take(author: Author, at: Long) {
         bind(author.handle, at)
         val held = this.author
-        if (held == null || at >= named) { this.author = author.over(held); named = at } else this.author = held.over(author)
+        this.author = if (held == null) author else author.with(held, at, named)
+        named = maxOf(named, at)
         take(author.word, at)
     }
 

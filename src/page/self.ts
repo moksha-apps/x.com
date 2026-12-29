@@ -8,6 +8,8 @@ import { within } from "./post.ts";
 // undefined, which is something else than an empty picture or a zero.
 const profile: { name?: string; avatar?: string; following?: number; followers?: number } = {};
 const badges: { notifications?: number; messages?: number } = {};
+/** When X was asked for the answer that last gave each of these, also one that gave it as empty or zero. */
+const stated = new Map<string, number>();
 let page: PageRuntime | null = null;
 let last = "";
 /** The ID and handle that were noted last. */
@@ -18,12 +20,23 @@ let privacy: { owner: string; protectedPosts?: boolean; asked: number } | undefi
 export function forgetSelf() {
   Object.assign(profile, { name: undefined, avatar: undefined, following: undefined, followers: undefined });
   Object.assign(badges, { notifications: undefined, messages: undefined });
+  stated.clear();
   last = "";
   noted = "";
   privacy = undefined;
 }
 
-const count = (value: unknown, held?: number) => (typeof value === "number" && value >= 0 ? value : held);
+const count = (value: unknown) => (typeof value === "number" && value >= 0 ? value : undefined);
+
+/** Takes each part of [said] that has a word, unless one that was asked for later has come before it. */
+function keep<T extends object>(held: T, said: T) {
+  const at = asked() || Date.now();
+  for (const part of Object.keys(said) as (keyof T & string)[]) {
+    if (said[part] === undefined || at < (stated.get(part) ?? 0)) continue;
+    held[part] = said[part];
+    stated.set(part, at);
+  }
+}
 
 export function publishSelf(runtime: PageRuntime | null = page) {
   page = runtime;
@@ -60,30 +73,29 @@ export function setSelf(result: any) {
   // An answer can leave the name or the picture out, which takes neither of them away.
   const name = result.core?.name;
   const avatar = within(result, "avatar", "image_url");
-  if (name !== undefined) profile.name = String(name ?? "").slice(0, 80);
-  if (avatar !== undefined) profile.avatar = String(avatar ?? "");
-  profile.following = count(result.relationship_counts?.following, profile.following);
-  profile.followers = count(result.relationship_counts?.followers, profile.followers);
+  keep(profile, {
+    name: name === undefined ? undefined : String(name ?? "").slice(0, 80), avatar: avatar === undefined ? undefined : String(avatar ?? ""),
+    following: count(result.relationship_counts?.following), followers: count(result.relationship_counts?.followers),
+  });
   publishSelf();
 }
 
 export function setBadges(data: any) {
   const counts = data.viewer_v2?.user_results?.result?.badge_counts;
   if (!counts) return;
-  badges.notifications = count(counts.ntab_unread_count, badges.notifications);
-  badges.messages = count(counts.xchat_unread_count, badges.messages);
+  keep(badges, { notifications: count(counts.ntab_unread_count), messages: count(counts.xchat_unread_count) });
   publishSelf();
 }
 
 /** The inbox itself knows this sooner than X counts it again. */
 export function setMessages(unread: number) {
-  badges.messages = unread;
+  keep(badges, { messages: unread });
   publishSelf();
 }
 
 /** X took note that the reader looked at the notifications. It counts them again only much later. */
 export function clearNotifications(data: any) {
   if (!data.user_set_notification_last_seen_cursor) return;
-  badges.notifications = 0;
+  keep(badges, { notifications: 0 });
   publishSelf();
 }

@@ -28,18 +28,26 @@ class Author(val id: String, val name: String, val handle: String, val avatar: S
              val square: Boolean, val badge: String, locked: Boolean, following: Boolean?, open: Boolean = false,
              /** What X left out of the name, picture and seals. One that it sent as empty is not in here. */
              val gaps: Set<String> = emptySet(),
+             /** When X was asked for the answer that gave each part, if they did not all come with one. */
+             val stated: Map<String, Long>? = null,
              /** What this one answer says of their privacy and of the reader. Whether that still holds, only their [Bond] knows. */
              val word: Word = Word(shut = if (locked) true else if (open) false else null, follows = following)) {
+    /** When X was asked for the answer that gave this [part], if the whole was asked for at [at]. An empty one was given too. */
+    fun stated(part: String, at: Long) = if (part in gaps) -1L else stated?.get(part) ?: at
+
     /**
-     * X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] shows of them
-     * holds until it comes, each part by itself. The [word] is only what this answer says.
+     * X sometimes names someone before it sends the rest, and then even their picture is missing. So each part is what the
+     * latest question that brought a word of it got. This was asked for at [at], and [old] at [then].
      */
-    fun over(old: Author?): Author {
-        if (old == null || old.id != id || gaps.isEmpty()) return this
-        fun <T> kept(part: String, from: Author.() -> T) = if (part in gaps && part !in old.gaps) old.from() else from()
-        return Author(id, kept("name") { name }, handle, kept("avatar") { avatar }, kept("verified") { verified }, kept("square") { square }, kept("badge") { badge },
-            false, null, gaps = gaps intersect old.gaps, word = word)
+    fun with(old: Author, at: Long, then: Long): Author {
+        val times = PARTS.associateWith { maxOf(stated(it, at), old.stated(it, then)) }
+        fun <T> last(part: String, from: Author.() -> T) = if (old.stated(part, then) > stated(part, at)) old.from() else from()
+        val new = if (at >= then) this else old
+        return Author(id, last("name") { name }, new.handle, last("avatar") { avatar }, last("verified") { verified }, last("square") { square }, last("badge") { badge },
+            false, null, gaps = times.filterValues { it < 0 }.keys, stated = times.filterValues { it >= 0 }, word = new.word)
     }
+
+    companion object { val PARTS = listOf("name", "avatar", "verified", "square", "badge") }
 }
 
 /** Text with links in it. */
@@ -271,18 +279,30 @@ object Read {
 
     private fun author(json: JSONObject, word: Word) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
         json.optString("verified"), json.optBoolean("square"), json.optString("badge"), false, null,
-        gaps = json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty(), word = word)
+        gaps = json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty(),
+        stated = json.optJSONObject("stated")?.let { times -> times.keys().asSequence().associateWith { times.optLong(it) } }, word = word)
 
-    /** Puts back what X left out of the profile [now] and had sent [before], if both are about the same person. A new page of X's knows nothing of the last one. */
+    private val FACTS = listOf("banner", "bio", "site", "place", "work", "born", "joined", "followers", "following", "posts", "media")
+
+    /**
+     * Makes each part of the profile [now] what the latest question that brought a word of it got, if [before] is about the
+     * same person. A new page of X's knows nothing of the last one.
+     */
     fun fill(now: JSONObject, before: JSONObject?) {
         val author = now.getJSONObject("author")
         val old = before?.optJSONObject("author") ?: return
         if (old.optString("id") != author.optString("id")) return
-        for ((to, from) in listOf(author to old, now to before)) {
-            fun missing(json: JSONObject) = json.optJSONArray("gaps")?.let { names -> List(names.length()) { names.optString(it) } }.orEmpty()
-            val (known, left) = missing(to).partition { it !in missing(from) }
-            for (name in known) to.put(name, from.opt(name))
-            to.put("gaps", JSONArray(left))
+        for ((to, from, parts) in listOf(Triple(author, old, Author.PARTS), Triple(now, before, FACTS))) {
+            fun times(json: JSONObject, at: Long): (String) -> Long {
+                val gaps = json.optJSONArray("gaps")?.let { names -> List(names.length()) { names.optString(it) } }.orEmpty()
+                val stated = json.optJSONObject("stated")
+                return { if (it in gaps) -1L else stated?.optLong(it, at) ?: at }
+            }
+            val mine = times(to, now.optLong("at"))
+            val theirs = times(from, before.optLong("at"))
+            for (part in parts) if (theirs(part) > mine(part)) to.put(part, from.opt(part))
+            val last = parts.associateWith { maxOf(mine(it), theirs(it)) }
+            to.put("gaps", JSONArray(parts.filter { last.getValue(it) < 0 })).put("stated", JSONObject(last.filterValues { it >= 0 }))
         }
     }
 
