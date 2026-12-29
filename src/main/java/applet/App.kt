@@ -253,7 +253,13 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         val owner = live.account.self?.id
         sheet = null
         playback.stop()
-        scope.launch { if (!live.web.reveal(owner, place, title, palette, handoff)) tell("Couldn’t open X") }
+        scope.launch {
+            when (live.web.reveal(owner, place, title, palette, handoff)) {
+                Shown.YES -> { }
+                Shown.NO -> tell("Couldn’t open X")
+                Shown.GONE -> tell("X didn’t show this. It may be gone, or X is slow right now.")
+            }
+         }
     }
 
     /** Signing in happens on X, in the page that already asks for it. */

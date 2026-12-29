@@ -14,6 +14,9 @@ private const val LIGHT = "/settings"
 /** How long X gets to answer for a page it was brought back to. */
 private const val ANSWER = 1_500L
 
+/** What came of opening the real website. GONE means X showed something else, or not the post that was asked for. */
+enum class Shown { YES, NO, GONE }
+
 /**
  * The hidden website, which can be in one place at a time.
  *
@@ -146,22 +149,34 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** Shows the real website at [place] to [owner] until they close it. With a [handoff] they change something there. */
-    suspend fun reveal(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean {
-        return alone { owner == account.self?.id && show(owner, place, title, palette, handoff) }
+    suspend fun reveal(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff? = null): Shown {
+        return alone { if (owner == account.self?.id) show(owner, place, title, palette, handoff) else Shown.NO }
     }
 
-    private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Boolean {
+    private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Shown {
         // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
         if (account.phase == Phase.READY && account.proof.value == 0L) lost()
-        if (place.path != trail.last() && !move(place.path)) return false
+        if (place.path != trail.last() && !move(place.path)) return Shown.NO
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
             account.moving = true
             val clean = try { recover(place.path) } finally { account.moving = false }
-            if (!clean) return false
+            if (!clean) return Shown.NO
         }
         // The move ended the proof. What opens next is the account's own page, so it has to be theirs still.
-        if (owner != null && !account.still(owner)) return false
+        if (owner != null) {
+            if (!account.still(owner)) return Shown.NO
+            var found = opened(place, handoff)
+            if (found == 0) {
+                // The website left this address by itself, or never went there. It is loaded once more before anybody is told.
+                account.moving = true
+                try { recover(place.path) } finally { account.moving = false }
+                if (!account.still(owner)) return Shown.NO
+                found = opened(place, handoff)
+            }
+            // Whoever is told to press something needs the very post in front of them.
+            if (found < if (handoff == null) 1 else 2) { lost(); return Shown.GONE }
+        }
         visits++
         handed = Handed(visits, owner, place, handoff)
         account.visiting = true
@@ -169,7 +184,19 @@ class WebPage(private val session: Session, private val account: Account, privat
             catch (_: ClientFailure) { false }
         account.visiting = shown
         if (!shown) handed = null
-        return shown
+        return if (shown) Shown.YES else Shown.NO
+    }
+
+    /** How the page answers for [place] after X's redirects: 0 elsewhere, 1 there without its post, 2 as asked. */
+    private suspend fun opened(place: Place, handoff: Handoff?): Int {
+        var found = 0
+        for (turn in 0 until 32) {
+            found = actions.revision("selectTab", "opened ${place.path}").toIntOrNull() ?: 0
+            // X may still be on its way for a while, and draws a post some time after its address.
+            if (found == 2 || found == 1 && handoff == null || found == 0 && turn >= 12) break
+            delay(250)
+        }
+        return found
     }
 
     /** X went somewhere by itself, as it does once a post is sent. Call this inside [at]. */

@@ -90,6 +90,25 @@ function highlights(doc: Document): string {
 }
 
 /** The tabs X offers for this person, and whom the reader knows among their followers. Only the page itself says both. */
+const NAMED = /\/(status|lists|communities|spaces|trending|muted_keywords|chat)\/(?=[\w:-]*\d)([\w:-]+)/;
+
+/**
+ * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 1 for a post it
+ * has not drawn, and 2 for the right one. X may change the name in a post's address, but never its number.
+ */
+function opened(doc: Document, address: string): number {
+  const want = new URL(address, "https://x.com");
+  const now = doc.location;
+  const [, kind, id] = NAMED.exec(want.pathname) ?? [];
+  if (kind && !`${now.pathname}/`.includes(`/${kind}/${id}/`)) return 0;
+  const asked = new URLSearchParams(now.search);
+  for (const [key, value] of want.searchParams) if (key.endsWith("_id") && asked.get(key) !== value) return 0;
+  const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
+  if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
+  if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
+  return doc.querySelector(`article a[href$="/status/${id}"], article a[href*="/status/${id}/"]`) ? 2 : 1;
+}
+
 function look(page: PageRuntime) {
   const doc = page.document;
   info("profileHighlights", { handle: highlights(doc) });
@@ -132,6 +151,7 @@ export const people: Area = {
   views: {
     highlights: (doc, handle) => Number(!!handle && highlights(doc) === handle),
     /** What X's server wrote still covers the page, because X was moved on before it had taken that over. */
+    opened,
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
