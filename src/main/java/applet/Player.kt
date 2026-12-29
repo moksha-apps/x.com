@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * One video over the whole screen, with sound. When it ends the next one of its list follows, if the reader wants that.
+ * One video over the whole screen, muted until the reader turns its sound on. When it ends the next one of its list follows, if the reader wants that.
  * It grows out of [start], its place on the page below.
  */
 @Stable
@@ -112,7 +112,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             if (!front || begun === clip) return@LaunchedEffect
             begun = clip
             if (playback.current == clip.id) playback.repeat(loops(app, live))
-            else { if (!gif) playback.sound(true); playback.want(clip.id, loops(app, live)) }
+            else playback.want(clip.id, loops(app, live))
         }
         LaunchedEffect(playback.ended, front) {
             if (!front || !playback.ended || playback.current != clip.id || !app.appearance.follows || !live.account.open) return@LaunchedEffect

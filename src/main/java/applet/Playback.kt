@@ -23,7 +23,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Plays one video at a time while that is [allowed], muted in a list until the reader turns the sound on. Leaving a video keeps its position. */
+/** Plays one video at a time while that is [allowed], each one muted until the reader turns its sound on. Leaving a video keeps its position. */
 @Stable
 class Playback(private val context: Context, private val allowed: () -> Boolean) {
     /** What has the screen: the post of a video in a list, or the post and the number of the one in the player. */
@@ -78,6 +78,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     fun want(id: String, loop: Boolean = true, seat: Seat? = null) {
         if (id == current && seat == this.seat && !failed || !allowed()) return
         stop()
+        muted = true
         loops = loop
         going = true
         turn++

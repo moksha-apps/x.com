@@ -80,7 +80,7 @@ private fun SmallWindow(app: App, live: Live, held: Small) {
             Tap(if (running) Icons.Pause else Icons.Play, if (running) "Pause" else "Play", tint = OnShade) {
                 if (running) playback.pause()
                 else if (active && !playback.failed) playback.play()
-                else app.sure { if (app.small === held) { if (!held.clip.gif) playback.sound(true); playback.want(held.id, held.clip.short) } }
+                else app.sure { if (app.small === held) playback.want(held.id, held.clip.short) }
             }
             Tap(Icons.Full, "Open video", tint = OnShade) { full() }
             Tap(Icons.Close, "Close video", tint = OnShade) { app.closeSmall() }
