@@ -53,6 +53,7 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
         Banner(date("EEEEdMMMMjmm", at), Icons.Clock, Modifier.clickable(role = Role.Button, onClickLabel = "Remove the time") { draft.at = 0L }, bold = true)
     }
     if (draft.doubt) Banner("X never confirmed an earlier try to send this. Check your profile before you post it.", Icons.Warning, action = "Check") { app.checkSent() }
+    if (draft.lost > 0) Lost(app, draft)
     val offers = suggestions(live, screen)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {
         draft.replyTo?.let { Parent(app, draft, it) }
@@ -75,6 +76,20 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
         Spacer(Modifier.height(32.dp))
     }
     Foot(app, screen)
+}
+
+/** Says that pictures are missing, and stays until they are added again or given up. */
+@Composable
+private fun Lost(app: App, draft: Draft) = Column(Modifier.fillMaxWidth().background(colors.unread).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
+    val focus = LocalFocusManager.current
+    Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(11.dp)) {
+        Icon(Icons.Photo, colors.danger, size = 19.dp)
+        Label(draft.lostWords(), Modifier.weight(1f), 14, colors.strong)
+    }
+    FlowRow(Modifier.padding(start = 24.dp), Arrangement.spacedBy(4.dp)) {
+        Say("Add again") { focus.clearFocus(); app.addFiles(draft) }
+        Say("Carry on without") { draft.lost = 0 }
+    }
 }
 
 private val ComposerScreen.grows get() = draft.quote == null && draft.scheduled.isEmpty() && !draft.parts.last().empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
@@ -290,7 +305,7 @@ private fun Foot(app: App, screen: ComposerScreen) {
         Divider()
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             fun on(adding: String) { focus.clearFocus(); screen.send(app, adding) }
-            Tool(Icons.Photo, "Photos and videos, on X") { on("Add your photos or videos there.") }
+            Tool(Icons.Photo, "Photos and videos") { focus.clearFocus(); app.addFiles(draft) }
             Tool(Icons.Gif, "GIF, on X") { on("Pick your GIF there.") }
             if (draft.replyTo == null && draft.quote == null) {
                 Tool(Icons.Poll, "Poll, on X") { on("Add your poll there.") }

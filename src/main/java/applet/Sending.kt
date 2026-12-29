@@ -25,11 +25,14 @@ private val Draft.verb get() = if (replyTo != null) "Reply" else "Post"
 
 /** What X's composer has to be told by hand besides the words. */
 private fun Draft.extras(): List<String> = buildList {
+    if (lost > 0) add("${lostWords()} Add them again before you post.")
     if (thread) add("Your ${parts.size} posts are copied together, with an empty line between them.")
     poll?.let { add("Add the poll again: ${it.choices.filter(String::isNotBlank).joinToString(" · ")}. It runs ${span(it.minutes)}.") }
     if (at > 0) add("Set the time again: ${date("EEEEdMMMMjmm", at)}.")
     if (open && audience != Draft.EVERYONE) add("Choose who can reply again: ${audience.replace("&", "and")}.")
 }
+
+internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video that isn’t on this phone any more." else "This draft had $lost photos or videos that aren’t on this phone any more."
 
 /**
  * Opens X's composer for [draft] with its words copied. [adding] is what the reader wants to add there. [posted] runs
@@ -68,14 +71,15 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
 /** Only the reader knows what happened on X's page. */
 private fun App.settle(draft: Draft, mine: () -> Boolean, posted: () -> Unit) =
     decide("Did you post it on X?", "The applet can’t see what you did there. If it’s posted, this draft can go.", "Yes, remove the draft", "Not yet, keep it", {}) {
-        if (mine()) { live?.discard(draft); posted() }
+        val live = live
+        if (mine() && live != null) scope.launch { if (live.discard(draft).await() && mine()) posted() }
     }
 
 /** X may have it although it never said so. The reader's own profile shows which it is. */
 fun App.checkSent() { live?.account?.self?.let { reveal(Site.profile(it.handle), "@${it.handle}") } }
 
 /** The reader no longer wants [draft]. */
-fun Live.discard(draft: Draft) { drafts.remove(draft) }
+fun Live.discard(draft: Draft) = drafts.remove(draft)
 
 /** Puts [draft] away for later, on this phone. */
 fun App.shelve(draft: Draft) {
@@ -84,5 +88,31 @@ fun App.shelve(draft: Draft) {
     scope.launch {
         if (kept.await()) tell("Draft saved", "Open drafts") { unsent() }
         else tell("Your draft couldn’t be saved on this phone", "Edit") { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
+    }
+}
+
+/** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
+fun App.addFiles(draft: Draft) {
+    val live = live ?: return
+    val owner = live.account.self?.id ?: return
+    val words = draft.parts.joinToString("\n\n") { it.text }.trim()
+    show {
+        SheetTitle("Add photos or videos")
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
+            Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
+            if (words.isNotEmpty()) Label("Your words are copied, so you can paste them there.", size = 14, color = colors.quiet)
+            Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
+            Label("The draft stays here until you delete it.", size = 14, color = colors.quiet)
+        }
+        Wide(if (words.isEmpty()) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
+            hide()
+            scope.launch {
+                fun mine() = this@addFiles.live === live && live.account.shown && live.account.self?.id == owner
+                if (!mine() || !draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !mine()) return@launch
+                if (words.isNotEmpty()) copyWords(words)
+                external(Site.address(draft.place))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }

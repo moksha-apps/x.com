@@ -95,17 +95,20 @@ class UnsentScreen(first: Int = 0) : Screen {
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(said == null, late, pager.settledPage) { if (said == null && !late && pager.settledPage == page) { delay(12_000); late = true } }
         val unread = page == 0 && live.drafts.unread
-        if (!unread && said != null && posts.isEmpty() && here.isEmpty() && !said.optBoolean("more")) return Message(
+        if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || live.drafts.broken == 0) && !said.optBoolean("more")) return Message(
             if (page == 0) "No drafts" else "Nothing scheduled",
             if (page == 0) "Leave a post half-written and it waits here." else "A post you give a time waits here until it goes out.",
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
+            val broken = if (page == 0) live.drafts.broken else 0
+            if (broken > 0) item("broken") { Banner(if (broken == 1) "One more draft on this phone can’t be read. It’s kept as it is." else "$broken more drafts on this phone can’t be read. They’re kept as they are.", Icons.Warning) }
             items(here, { it.token }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {
                     Stage.FAILED -> "Not sent. ${on(draft.changed)}"
-                    else -> if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "Not confirmed by X. Check your profile before you post it again." else on(draft.changed)
+                    else -> if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "Not confirmed by X. Check your profile before you post it again."
+                        else on(draft.changed) + if (draft.lost == 0) "" else if (draft.lost == 1) " · A photo or video is missing" else " · ${draft.lost} photos or videos are missing"
                 }
                 Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), Modifier.animateItem()) {
                     app.back()

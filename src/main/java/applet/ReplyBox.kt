@@ -87,7 +87,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
                 Column {
                     FieldLimit(part)
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tap(Icons.Photo, "Add a photo, on X", tint = colors.accent) { focus.clearFocus(); app.postOnX(draft, "Add your photos or videos there.") { answer.take() } }
+                        Tap(Icons.Photo, "Add a photo or video", tint = colors.accent) { focus.clearFocus(); app.addFiles(draft) }
                         Tap(Icons.Gif, "Add a GIF, on X", tint = colors.accent) { focus.clearFocus(); app.postOnX(draft, "Pick your GIF there.") { answer.take() } }
                         Tap(Icons.Expand, "Open the full composer", tint = colors.accent, action = full)
                         Spacer(Modifier.weight(1f))

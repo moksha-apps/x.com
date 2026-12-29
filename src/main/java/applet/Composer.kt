@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * Writing a post, a reply, a quote or a thread. The words are kept on this phone while they are typed. X's own composer
@@ -29,22 +30,25 @@ class ComposerScreen(val draft: Draft) : Screen {
     internal var typing = true
 
     override fun back(): Boolean {
-        if (done || draft.empty) return false
+        if (done || draft.empty || !draft.touched) return false
         asking = true
         return true
     }
 
-    /** An empty one leaves nothing behind. */
-    override fun close(live: Live) { if (!done && draft.empty) live.discard(draft) }
+    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts as it was. */
+    override fun close(live: Live) {
+        if (done) return
+        if (!draft.touched) live.drafts.keep(draft, Stage.KEPT) else if (draft.empty) live.discard(draft)
+    }
 
     @Composable
     override fun Draw(app: App, live: Live) {
         val focus = LocalFocusManager.current
         LaunchedEffect(live) {
-            if (draft.bereft) { draft.bereft = false; app.tell("The pictures of this draft weren’t kept. Add them again on X.") }
             (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.feeds.post(it.id) }?.let(draft::fill)
         }
-        LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done) live.drafts.keep(draft, Stage.OPEN) } }
+        // A draft that was only opened again is stored already, so nothing is written before the first change.
+        LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done && draft.touched) live.drafts.keep(draft, Stage.OPEN) } }
         // Closed right after a start, the page is gone before the keyboard it asked for comes up.
         val keys = LocalSoftwareKeyboardController.current
         DisposableEffect(keys) { onDispose { keys?.hide() } }
@@ -55,7 +59,7 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** Opens the drafts once it is settled what becomes of this one. */
     internal fun queue(app: App, live: Live) {
         val go = { app.open(UnsentScreen()) }
-        if (draft.empty) { app.back(); go() } else leaving(app, live, go)
+        if (draft.empty || !draft.touched) { app.back(); go() } else leaving(app, live, go)
     }
 
     private fun leaving(app: App, live: Live, then: () -> Unit = {}) = app.show {
@@ -63,11 +67,17 @@ class ComposerScreen(val draft: Draft) : Screen {
         Label("Drafts stay on this phone, separate for each account.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
             Wide("Save draft") { app.hide(); done = true; app.back(); app.shelve(draft); then() }
-            Harm("Throw away") { app.hide(); drop(app, live); then() }
+            Harm("Throw away") { app.hide(); app.scope.launch { if (drop(app, live)) then() } }
         }
     }
 
-    private fun drop(app: App, live: Live) { done = true; live.discard(draft); app.back() }
+    /** The page stays until the draft is really gone. */
+    private suspend fun drop(app: App, live: Live): Boolean {
+        done = true
+        val gone = live.discard(draft).await()
+        if (!gone) done = false else if (app.visits.top === this) app.back()
+        return gone
+    }
 
     /** X's composer, with the words copied. [adding] is what the reader wants to add there. */
     internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { done = true; if (app.visits.top === this) app.back() }
@@ -75,7 +85,14 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** A post for a community is written on that community's page, because only that says for certain where it goes. */
     internal fun into(app: App, id: String, name: String) {
         val words = draft.parts.joinToString("\n\n") { it.text }.trim()
-        if (words.isNotEmpty()) app.copyWords(words)
-        app.onSite(Site.community(id), name, if (words.isEmpty()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.")
+        val live = app.live ?: return
+        val owner = live.account.self?.id
+        app.scope.launch {
+            // Stored first, so nothing that happens on X can lose it.
+            if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
+            if (!live.account.shown || live.account.self?.id != owner) return@launch
+            if (words.isNotEmpty()) app.copyWords(words)
+            app.onSite(Site.community(id), name, if (words.isEmpty()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.")
+        }
     }
 }
