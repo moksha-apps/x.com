@@ -167,10 +167,16 @@ private fun App.removeAccount() {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
                 if (counted() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
+                // The phone may stop at any moment from here on, so what begins now is on its disk first.
+                if (!live.account.removing(self.id)) { live.account.spare(self.id); return@launch tell("This phone couldn’t write down the removal, so nothing was removed") }
+                if (!mine()) { live.account.spare(self.id); return@launch tell("Check your account first. Nothing was removed.") }
                 // One store after the other, each only if it is still what the question named. The first that isn't stops the rest.
-                val error = said { live.library.erase(held.revision); live.library.open() }
-                if (error.isNotEmpty() && live.library.recount() && live.library.count > 0 && live.library.revision != held.revision)
-                    return@launch tell("Your saved posts changed in the meantime, so nothing was removed")
+                var refused = false
+                val error = said {
+                    try { live.library.erase(held.revision) } catch (e: LibraryError) { refused = e.code == "REVISION_CONFLICT"; throw e }
+                    live.library.open()
+                }
+                if (refused) { live.account.spare(self.id); return@launch tell("Your saved posts changed in the meantime, so nothing was removed") }
                 suspend fun cleared(run: suspend () -> Boolean) = try { run() } catch (stop: kotlinx.coroutines.CancellationException) { throw stop } catch (_: Exception) { false }
                 val steps = listOf<Pair<String, suspend () -> Boolean>>(
                     "saved posts" to { error.isEmpty() && live.library.shelf == Shelf.READY && live.library.count == 0 },
@@ -179,9 +185,10 @@ private fun App.removeAccount() {
                     "searches" to { live.recents.erase(searches.revisions) },
                     "unfinished saves" to { live.bookmarks.erase(held.saves) })
                 val left = steps.dropWhile { cleared(it.second) }.map { it.first }
+                if (left.isNotEmpty()) live.account.unsettle()
                 if (left.isNotEmpty()) return@launch notice(if (left.size == steps.size) "Not removed" else "Only partly removed",
                     "The removal stopped because something changed or couldn’t be deleted. Still on this phone, at least in part: ${left.joinToString(", ")}." +
-                        (if (left.size == steps.size) "" else " The rest is deleted.") + " You’re still signed in, so you can try again.")
+                        (if (left.size == steps.size) "" else " The rest is deleted.") + " X still has you signed in. To try again, choose to keep using the account first.")
                 live.account.remove(self.id)
                 leaveX()
             }
@@ -201,7 +208,8 @@ internal fun Removed(app: App, account: Account) = Column(Modifier.fillMaxSize()
     // It names somebody, so it waits for the proof like everything else.
     if (person == null) Message("Checking your account", if (account.late) "X is slow to answer. This goes on by itself." else "", art = Art.SHUT)
     else Message(if (unsure) "Keep using @${person.handle}?" else "You removed @${person.handle}",
-        (if (unsure) "The list of accounts you removed here can’t be read, so this may be one of them." else "What the applet kept for it was deleted then.") + " X has it signed in here now. ${Site.LEAVES}",
+        (if (person != null && account.unfinished(person.id)) "Its removal from this phone began but may not have finished, so some of it may still be here."
+        else if (unsure) "The list of accounts you removed here can’t be read, so this may be one of them." else "What the applet kept for it was deleted then.") + " X has it signed in here now. ${Site.LEAVES}",
         "Sign out on X", art = Art.SHUT, more = {
             Pill("Keep using it", quiet = true, height = 46.dp) {
                 if (!busy) {

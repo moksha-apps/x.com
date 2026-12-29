@@ -3,6 +3,8 @@ package applet
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Xml
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
@@ -36,6 +38,11 @@ class Stored(private val file: SharedPreferences) {
         file.edit().apply(change).apply()
         values = file.all
     }
+
+    /** The same, but it comes back only once the change has reached the disk. False when it did not. */
+    suspend fun keep(change: SharedPreferences.Editor.() -> Unit): Boolean = withContext(Dispatchers.IO) {
+        file.edit().apply(change).commit().also { values = file.all }
+    }
 }
 
 /** Every file of settings. Make it away from the screen, before anything is drawn from it. */
@@ -46,20 +53,24 @@ class Choices(context: Context) {
     /**
      * Android gives back nothing at all for a damaged file, just as for one that was never written, and the next change
      * then takes its place. The file itself tells the two apart: one with anything in it was written, and could not be
-     * understood. What it says stays unread otherwise.
+     * understood. Words between the values are passed over without a sign, though a value may have stood there, so they
+     * count as damage as well.
      */
     private fun damaged(name: String, read: Stored): Boolean {
-        if (read.values.isNotEmpty()) return false
+        val empty = read.values.isEmpty()
         val file = File(app.dataDir, "shared_prefs/$name.xml")
         return try {
             file.exists() && file.inputStream().use { input ->
                 val parser = Xml.newPullParser().apply { setInput(input, null) }
                 parser.nextTag()
                 var other = parser.name != "map"
-                while (parser.next() != XmlPullParser.END_DOCUMENT) if (parser.eventType == XmlPullParser.START_TAG) other = true
+                while (parser.next() != XmlPullParser.END_DOCUMENT) when (parser.eventType) {
+                    XmlPullParser.START_TAG -> if (empty) other = true
+                    XmlPullParser.TEXT -> if (parser.depth == 1 && parser.text.isNotBlank()) other = true
+                }
                 other
             }
-        } catch (_: Exception) { true }
+        } catch (_: Exception) { empty }
     }
 
     val appearance = open("appearance")
@@ -77,6 +88,9 @@ class Choices(context: Context) {
  *
  * It is written in two files, so that one of them still answers when the other can't be read. A damaged one is never
  * written over. When neither tells everything, no account counts as one that was not removed until the reader says so.
+ *
+ * A removal takes several steps and can end between any two of them. So it is written down as [BEGUN] before the first,
+ * and as done after the last. In between nobody can tell what is left of the account, and the applet asks.
  */
 class Removals(private val first: Stored, private val broken: Boolean, private val second: Stored, private val torn: Boolean) {
     /** Said in this run, for when neither file can be written. */
@@ -86,9 +100,24 @@ class Removals(private val first: Stored, private val broken: Boolean, private v
 
     /** Whether the account under [key] was removed here. Null when nobody can tell. */
     fun of(key: String): Boolean? = said[key] ?: when {
+        begun(key) -> null
         listOf(first, second).any { key in it && it.read<Boolean>(key) != false } -> true
         lost && second.read<Boolean>(key) != false -> null
         else -> false
+    }
+
+    /** A removal of the account under [key] began, and nothing says that it was finished. */
+    fun begun(key: String) = said[key] == null && listOf(first, second).any { it.read<String>(key) == BEGUN }
+
+    /** To be called before anything of the account is deleted, and nothing may be when this is false. */
+    suspend fun begin(key: String): Boolean {
+        val whole = !lost
+        // With neither file to write in, everybody is asked about already.
+        var kept = broken && torn
+        if (!torn && second.keep { if (whole) copy(this); putString(key, BEGUN) }) kept = true
+        if (!broken && first.keep { putString(key, BEGUN) }) kept = true
+        if (kept) said.remove(key)
+        return kept
     }
 
     fun add(key: String) { said[key] = true; change { putLong(key, System.currentTimeMillis()) } }
@@ -99,11 +128,18 @@ class Removals(private val first: Stored, private val broken: Boolean, private v
     private fun change(write: SharedPreferences.Editor.() -> Unit) {
         val whole = !lost
         if (!torn) second.edit {
-            if (whole && !broken && second.read<Boolean>(ALL) != true) { first.values.keys.forEach { putLong(it, first.read<Long>(it) ?: 0) }; putBoolean(ALL, true) }
+            if (whole) copy(this)
             write()
         }
         if (!broken) first.edit(write)
     }
 
-    private companion object { const val ALL = "all" }
+    /** Gives the second file all that the first one says, once. */
+    private fun copy(into: SharedPreferences.Editor) {
+        if (broken || second.read<Boolean>(ALL) == true) return
+        for (key in first.values.keys) if (first.read<String>(key) == BEGUN) into.putString(key, BEGUN) else into.putLong(key, first.read<Long>(key) ?: 0)
+        into.putBoolean(ALL, true)
+    }
+
+    private companion object { const val ALL = "all"; const val BEGUN = "begun" }
 }

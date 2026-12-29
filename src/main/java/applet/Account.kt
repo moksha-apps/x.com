@@ -90,6 +90,14 @@ class Account(private val app: App, private val session: Session, private val li
 
     /** Whether the reader removed it here before. Null when what was written about that can't be read. */
     fun removed(id: String) = gone.of(ownerKey(id))
+    /** A removal began and may not have been finished. */
+    fun unfinished(id: String) = gone.begun(ownerKey(id))
+    /** Writes down that a removal begins. Nothing may be deleted when this is false. */
+    suspend fun removing(id: String) = gone.begin(ownerKey(id))
+    /** Nothing was deleted after all. */
+    fun spare(id: String) = gone.drop(ownerKey(id))
+    /** Part of it may be left, so the reader is asked what happens with the account. */
+    fun unsettle() { undecided = true; if (phase == Phase.READY) phase = Phase.ASKED }
     fun remove(id: String) {
         unnamed = ownerKey(id)
         gone.add(unnamed)
