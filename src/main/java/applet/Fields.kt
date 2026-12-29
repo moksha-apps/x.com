@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -83,7 +85,15 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, max: Int =
           shown: String = hint, keys: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (lines == 1) action else ImeAction.Default),
           name: String = "", count: Int = 0, wrong: Boolean = false, enabled: Boolean = true, tall: Boolean = false, end: (@Composable () -> Unit)? = null, done: () -> Unit = {}, change: (String) -> Unit) {
     val source = remember { MutableInteractionSource() }
-    BasicTextField(value, { change(it.points(max)) }, modifier.fillMaxWidth().semantics { contentDescription = name.ifEmpty { hint } }, enabled, textStyle = style(15.5, if (enabled) colors.text else colors.quiet, height = 22f),
+    // Words that are there already are gone on with, so the cursor starts after them.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // Two letters can come before this is drawn again, so what was passed on last is kept apart.
+    var passed by remember(value) { mutableStateOf(value) }
+    BasicTextField(typed.copy(text = value), {
+        val words = it.text.points(max)
+        typed = it.copy(text = words)
+        if (words != passed) { passed = words; change(words) }
+    }, modifier.fillMaxWidth().semantics { contentDescription = name.ifEmpty { hint } }, enabled, textStyle = style(15.5, if (enabled) colors.text else colors.quiet, height = 22f),
         singleLine = lines == 1, maxLines = lines, cursorBrush = SolidColor(colors.accent), interactionSource = source,
         keyboardOptions = keys, keyboardActions = if (keys.imeAction == ImeAction.Next) KeyboardActions.Default else KeyboardActions { done() }) { inner ->
         Column {
