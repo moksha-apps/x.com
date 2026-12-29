@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -84,7 +85,7 @@ fun Cover(url: String, size: Dp, modifier: Modifier = Modifier) = with(LocalDens
 
 /** The shapes of a few Lists. */
 @Composable
-fun CoverBones(modifier: Modifier = Modifier) = Bones(modifier, 8, false, 48.dp, square = true, gap = 11.dp)
+fun CoverBones(modifier: Modifier = Modifier, stood: Boolean = false) = Bones(modifier, 8, false, 48.dp, square = true, gap = 11.dp, stood = stood)
 
 /** One List, with what the reader can do about it at once: follow it, or pin one they already have. */
 @Composable
@@ -150,7 +151,15 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
             Tap(Icons.Search, "Search lists") { app.open(SearchScreen(opened = 4)) }
             Tap(Icons.Plus, "New list") { app.newList() }
         }
-        Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } }
+        // The bar answers the tap, over the shapes of the rows. Lists that were read before are made in the next frame, which is
+        // the last one before the page moves. Others wait until it stands, so neither takes frames from the other.
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (live.feeds.follow(place.list).rows.isEmpty()) { snapshotFlow { app.visits.still }.first { it }; section(app, live).stood = true }
+            withFrameNanos { settled = true }
+        }
+        if (settled) Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } }
+        else CoverBones(Modifier.weight(1f))
     }
 
     private companion object {

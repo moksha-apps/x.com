@@ -55,6 +55,9 @@ class Section(val label: String, val place: Place, val empty: String, val detail
     /** Set while the list is on screen. */
     internal var pull by mutableStateOf<Pull?>(null)
 
+    /** The shapes of the rows were there before the list was. */
+    internal var stood = false
+
     /** What tapping the open tab does: up to the first row, and from there a new look at X. */
     suspend fun top(app: App, live: Live) {
         app.bars.show()
@@ -130,7 +133,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
                 trying = true
                 scope.launch { try { live.reload(place) } finally { trying = false } }
             }
-            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); if (section.covers) CoverBones() else Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
+            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); if (section.covers) CoverBones(stood = section.stood) else Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
             else -> {
                 val instead = section.instead?.invoke(live).orEmpty()
                 if (instead.isEmpty()) Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)

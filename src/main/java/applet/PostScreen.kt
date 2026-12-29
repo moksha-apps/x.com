@@ -83,8 +83,9 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         }
         val growing = below.isNotEmpty() && made < SCREENFUL
         // The words of the post answer the tap. What stands below them is made in the next frame, which is the last one before the page moves.
+        // An effect alone may still run within the first one, and what follows the wait only counts from the frame after.
         var settled by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { settled = true }
+        LaunchedEffect(Unit) { withFrameNanos { settled = true } }
         Box(Modifier.fillMaxSize()) {
             // Reading on follows the rows that stand here. Live ones that came during the move count from the moment they show.
             val onward = ready && middle >= 0 && listing.more

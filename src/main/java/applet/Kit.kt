@@ -297,8 +297,9 @@ fun Working(modifier: Modifier = Modifier, on: Boolean = true) {
 
 /** The shapes of a few posts, or of [people] with a picture that wide, or a [square] one, and [gap] above and below it. They appear after a moment, so a fast answer never flashes them. */
 @Composable
-fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true, people: Dp = 0.dp, square: Boolean = false, gap: Dp = 14.dp) {
-    val shown = remember { Animatable(0f) }
+fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true, people: Dp = 0.dp, square: Boolean = false, gap: Dp = 14.dp, stood: Boolean = false) {
+    // Those that take the place of others that [stood] there do not fade in again.
+    val shown = remember { Animatable(if (stood) 1f else 0f) }
     LaunchedEffect(Unit) { delay(120); shown.animateTo(1f, Motion.quick()) }
     val fill = colors.bones
     val round = corner(4.dp)
