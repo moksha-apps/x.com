@@ -2,7 +2,6 @@ import type { Command, NetResponse } from "@moksha/page";
 import { first, variable, type Area, type Call, type Json, type Target } from "../area.ts";
 import { author, https, number, post, string } from "../post.ts";
 import { info } from "../store.ts";
-import { named } from "./feed.ts";
 
 const PRODUCTS: Record<string, string> = { "": "top", live: "latest", user: "people", media: "media", list: "lists" };
 
@@ -40,7 +39,6 @@ function list(content: Json) {
   const about = content.list;
   const id = string(about?.rest_id ?? about?.id_str, 20);
   if (!id) return null;
-  named(id, string(about.name, 80));
   const cover = about.custom_banner_media_results?.result?.media_info ?? about.default_banner_media?.media_info;
   return { kind: "list", data: {
     id, name: string(about.name, 80), members: string(about.members_context, 60), followers: string(about.followers_context, 120),

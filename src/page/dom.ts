@@ -149,13 +149,6 @@ export function homeTabs(doc: Document): Map<string, Element> {
   return found;
 }
 
-/** The one tab of Home with exactly the name [name]. Two of a name can't be told apart, so they are none. */
-export function namedTab(doc: Document, name: string): string {
-  const row = [...homeTabs(doc).values()][0]?.closest('[role="tablist"]');
-  const found = [...row?.querySelectorAll('[role="tab"]:not([data-pinned-timeline])') ?? []].filter(tab => words(tab) === name);
-  return name && found.length === 1 ? `home:pin:${name}` : "";
-}
-
 /** The list the hidden page shows now. */
 export function currentList(doc: Document): string {
   const path = doc.location.pathname;
