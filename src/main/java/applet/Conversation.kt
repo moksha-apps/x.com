@@ -384,7 +384,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
     // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
     val proof by app.live!!.account.proof.collectAsState()
     val hidden = proof == 0L && talk.field.text.isNotEmpty()
-    Column(Modifier.drawWithContent { if (!hidden) drawContent() }.unreachable(hidden)) {
+    Column(Modifier.drawWithContent { if (!hidden) drawContent() }.unreachable { hidden }) {
         Divider()
         Row(Modifier.padding(horizontal = 5.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Tap(Icons.Plus, "Add a photo, GIF or file", tint = colors.accent) { app.show { AddSheet(app, talk) } }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.translate
@@ -19,9 +20,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The one place that says whether what belongs to the account may be seen and used. It is shut from the moment the proof
@@ -57,7 +65,7 @@ fun Modifier.mine(): Modifier = LocalGuard.current?.let { behind(it, true) } ?: 
  * it took would be lost to the button.
  */
 @Composable
-fun Modifier.veiled(): Modifier = LocalGuard.current?.let { guard -> graphicsLayer { alpha = guard.seen }.then(if (guard.open) Modifier else Modifier.clearAndSetSemantics { }) } ?: this
+fun Modifier.veiled(): Modifier = LocalGuard.current?.let { guard -> graphicsLayer { alpha = guard.seen }.hushed { !guard.open } } ?: this
 
 /**
  * For a list X picked for the reader. Which posts are in it, and in what order, tells about them even where everybody may
@@ -89,14 +97,45 @@ private fun Modifier.silent(again: Boolean, shut: () -> Boolean): Modifier = com
     val inside = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val held = remember { booleanArrayOf(false, false) }
-    val closed by remember { derivedStateOf { now() } }
+    val closed = remember { derivedStateOf { now() } }
     val writing = writing()
-    LaunchedEffect(closed) {
-        if (closed) { if (held[0]) { held[1] = again && writing() && inside.saveFocusedChild(); focus.clearFocus(true) } }
-        else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
-    }
     onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }
-        .onFocusChanged { held[0] = it.hasFocus }.focusRequester(inside).unreachable(closed).focusGroup()
+        .onFocusChanged { held[0] = it.hasFocus }.focusRequester(inside).unreachable({ shuts ->
+            if (shuts) { if (held[0]) { held[1] = again && writing() && inside.saveFocusedChild(); focus.clearFocus(true) } }
+            else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
+        }) { closed.value }.focusGroup()
+}
+
+/** Keeps the keyboard's focus and TalkBack out while [shut], and tells [turned] when that changes. It goes before a focusGroup. */
+fun Modifier.unreachable(turned: ((Boolean) -> Unit)? = null, shut: () -> Boolean) = hushed(turned, shut).focusProperties { onEnter = { if (shut()) cancelFocusChange() } }
+
+/**
+ * Leaves what is inside out of what is read aloud while [shut] says so. It watches that by itself, so a page is not
+ * composed again each time a proof, a sheet or the menu comes or goes. That would fall into the frames of a movement.
+ */
+fun Modifier.hushed(turned: ((Boolean) -> Unit)? = null, shut: () -> Boolean): Modifier = this then Hush(shut, turned)
+
+private data class Hush(val shut: () -> Boolean, val turned: ((Boolean) -> Unit)?) : ModifierNodeElement<HushNode>() {
+    override fun create() = HushNode(shut, turned)
+    override fun update(node: HushNode) { node.shut = shut; node.turned = turned; node.look() }
+    override fun InspectorInfo.inspectableProperties() { name = "hushed" }
+}
+
+private class HushNode(var shut: () -> Boolean, var turned: ((Boolean) -> Unit)?) : Modifier.Node(), SemanticsModifierNode, ObserverModifierNode {
+    private var closed = false
+    override val shouldClearDescendantSemantics get() = closed
+    override fun SemanticsPropertyReceiver.applySemantics() { }
+    override fun onAttach() = look()
+    override fun onObservedReadsChanged() = look()
+
+    fun look() {
+        var now = false
+        observeReads { now = shut() }
+        if (now == closed) return
+        closed = now
+        invalidateSemantics()
+        turned?.let { coroutineScope.launch { it(now) } }
+    }
 }
 
 /** How far to the side something stands that is drawn here but cannot be touched here. */
@@ -142,7 +181,8 @@ fun Modifier.keys(guard: Guard) = onPreviewKeyEvent { !guard.open && !it.nativeK
 
 /** Stands in for a private page that waits for its proof. A short wait shows nothing at all. */
 @Composable
-fun Hold() {
+fun Hold(guard: Guard) {
+    if (guard.open) return
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(600); late = true }
     if (late) Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }

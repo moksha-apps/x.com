@@ -11,10 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -96,11 +96,14 @@ private fun Signed(app: App, live: Live, guard: Guard) {
         val focus = LocalFocusManager.current
         var left by remember { mutableStateOf<Screen?>(null) }
         val writing = writing()
-        LaunchedEffect(shut) {
-            if (shut) { left = visits.top.takeIf { writing() && behind.saveFocusedChild() }; focus.clearFocus() }
+        // What moves, or lies behind the menu, is drawn once as a picture. Drawn anew in each frame it would take most of that frame.
+        val moves by remember { derivedStateOf { !visits.still } }
+        val dims by remember { derivedStateOf { app.drawer.value > 0f } }
+        val turned = { shuts: Boolean ->
+            if (shuts) { left = visits.top.takeIf { writing() && behind.saveFocusedChild() }; focus.clearFocus() }
             else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
         }
-        Box(Modifier.fillMaxSize().keys(guard).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (dims) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.keys(guard).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(turned) { shut }.focusGroup()) {
             for (page in pages) key(page) {
                 val old = page === visits.fading
                 val upper = !old && page === pages.last() && (leaving != null || visits.stack.size > 1)
@@ -113,6 +116,7 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                 // Covered, it cannot be reached. It is still drawn when the page above lets it through.
                 val covered by remember(under, deep) { derivedStateOf { deep || under && visits.leaving == null && visits.cover.value == 1f } }
                 Box(Modifier.fillMaxSize().graphicsLayer {
+                    if (moves && !deep) compositingStrategy = CompositingStrategy.Offscreen
                     if (old) { alpha = 1f - (visits.turn.value * 2.5f).coerceAtMost(1f); translationX = -visits.side * visits.turn.value * Aside.toPx() }
                     else {
                         val away = 1f - visits.cover.value
@@ -128,15 +132,14 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                     .sealed(false) { page !== visits.top }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
                     Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
-                    if (page === visits.top && page.personal && !guard.open) Hold()
+                    if (page === visits.top && page.personal) Hold(guard)
                 }
             }
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         if (!visits.top.bare && !visits.top.tall) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
         // Kept on a page without them, so Back need not make them anew. There they have no place, and so take no touch.
-        val bare = visits.top.bare
-        Box(Modifier.fillMaxSize().unreachable(shut || bare).focusGroup().placed { !visits.top.bare }) {
+        Box(Modifier.fillMaxSize().unreachable { shut || visits.top.bare }.focusGroup().placed { !visits.top.bare }) {
             Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                 Compose(app)
                 BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.sealed(false) { app.bars.gone })
@@ -166,9 +169,6 @@ fun Modifier.placed(here: () -> Boolean) = layout { inner, limits ->
     val made = inner.measure(limits)
     layout(made.width, made.height) { if (here()) made.place(0, 0) }
 }
-
-/** Keeps the keyboard's focus and TalkBack out while [shut]. It goes before a focusGroup. */
-fun Modifier.unreachable(shut: Boolean) = then(if (shut) Modifier.clearAndSetSemantics { } else Modifier).focusProperties { onEnter = { if (shut) cancelFocusChange() } }
 
 /** The button for a new post, or in Chat for a new message. It shows on a tab's first page and drops with the bottom bar. */
 @Composable
@@ -220,7 +220,7 @@ private fun Opening(app: App) = Box(Modifier.fillMaxSize()) {
         Divider()
         Bones()
     }
-    BottomBar(app, null, Modifier.align(Alignment.BottomCenter).stops { true }.unreachable(true).focusGroup())
+    BottomBar(app, null, Modifier.align(Alignment.BottomCenter).stops { true }.unreachable { true }.focusGroup())
 }
 
 /** Who this is and the one way in. The way in stays in reach at the foot. */

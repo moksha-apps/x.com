@@ -91,10 +91,11 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
         val size = 11.5f * minOf(1f, 1.25f / scale)
         for (tab in Tab.entries) {
             val chosen = app.visits.tab == tab
-            val count = if (!marked()) 0 else when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
+            val guard = LocalGuard.current
+            val count = when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
             Column(Modifier.weight(1f).fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, Press, role = Role.Tab, onLongClickLabel = if (tab == Tab.EXPLORE) "Search X" else null,
                 onLongClick = if (tab == Tab.EXPLORE) ({ app.find() }) else null) { app.choose(tab) }
-                .semantics(mergeDescendants = true) { selected = chosen; contentDescription = if (count > 0) "${tab.label}, $count new" else tab.label }.padding(top = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                .semantics(mergeDescendants = true) { selected = chosen; contentDescription = if (count > 0 && guard?.open != false) "${tab.label}, $count new" else tab.label }.padding(top = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 val ink by animateColorAsState(if (chosen) colors.accent else colors.quiet, Motion.quick(), label = "tab")
                 // A count grown by large text spills over the icon and never moves the word below it.
                 Box(Modifier.size(23.dp), Alignment.Center) {

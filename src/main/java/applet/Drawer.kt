@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -42,26 +43,33 @@ private fun App.relations(self: Self, kind: String) {
     relations(Author(self.id, self.name, self.handle, self.avatar, "", false, "", false, false), kind)
 }
 
-/** The menu. Until [self] is proven it shows its rows without anybody's name, and none of them leads anywhere yet. */
+/**
+ * The menu. Until [self] is proven it shows its rows without anybody's name, and none of them leads anywhere yet. A move of
+ * X's page alone takes nothing from it. The rows that send X somewhere ask for the proof themselves.
+ */
 @Composable
 fun Drawer(app: App, self: Self?) {
     val open = app.drawer
-    val known = self != null && LocalGuard.current?.open != false
+    val known = self != null && app.live?.account?.shown != false
     val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * .81f, 360.dp)
     app.menuWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
     val away by remember { derivedStateOf { open.value == 0f && !open.isRunning } }
     // Building the menu takes longer than a swipe, so it is made ahead, once the first posts are in, and then only hidden.
     var made by remember { mutableStateOf(false) }
     LaunchedEffect(self != null) { if (self != null) { delay(1_500); made = true } }
-    if (away && !made) return
+    if (!made && away) return
     // Closing, it no longer answers.
-    // Hidden, it has no place at all, and neither have its guards, so no touch meant for the page can end there.
-    Box(Modifier.placed { !away }.fillMaxSize().sealed(false) { open.targetValue == 0f }) {
+    val shut = { open.targetValue == 0f }
+    Box(Modifier.fillMaxSize()) {
         val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
-        val scrim = colors.scrim
-        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = open.value) }
+        // This covers the whole page, so it has a place only while the menu is out. Hidden, no touch meant for the page can end there.
+        Spacer(Modifier.placed { !away }.fillMaxSize().sealed(false, shut).graphicsLayer { alpha = open.value }.background(colors.scrim)
             .pointerInput(Unit) { detectTapGestures { app.closeMenu() } }.then(drag))
-        Row(Modifier.width(width).fillMaxHeight().graphicsLayer { translationX = (open.value - 1f) * size.width }.background(colors.field).then(drag)
+        // The panel is drawn once, as one picture, and that picture moves. Hidden, it stands so far out that no touch at the edge reaches it.
+        Row(Modifier.width(width).fillMaxHeight().graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+            translationX = if (away) -2f * size.width else (open.value - 1f) * size.width
+        }.sealed(false, shut).background(colors.field).then(drag)
             .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "Menu" }) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).systemBarsPadding().padding(bottom = 12.dp)) {
                 if (!known) Nobody() else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
