@@ -15,7 +15,6 @@ const all = <T extends Element>(css: string, root: ParentNode = document) => [..
 const fields = () => all<HTMLTextAreaElement>(FIELD);
 const inside = (css: string) => `${DIALOG} ${css}`;
 const words = (element: Element) => (element.getAttribute("aria-label") || element.textContent || "").trim();
-const labelled = (name: string) => all(`${DIALOG} button`).some(button => words(button) === name);
 
 /** Everything X draws for one post of the thread: the largest block that holds only its field. */
 function slot(index: number): Element | null {
@@ -65,6 +64,9 @@ let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: fals
 const forget = () => { sent = { token: "", ids: [], posts: [], whole: false, refusal: 0 }; };
 const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
+/** The exact control that sends, once one is recorded. A button is never found by its words, so without this nothing is sent. */
+const SEND: string = "";
+
 const sendPost: Command<Send> = (_, args) => {
   const { texts, media, reply, quote, at } = args;
   const token = aim(args.target).name;
@@ -84,11 +86,9 @@ const sendPost: Command<Send> = (_, args) => {
       && (!args.audience || document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${args.audience}`);
   };
   if (!fits()) throw new Error("X's composer holds something else");
-  // The button is known only by its word so far. `effects.ts` keeps this command off until an exact control is recorded.
-  const send = ["Post", "Post all", "Reply", "Schedule"].find(labelled);
-  if (!send) throw new Error("X does not offer to send this");
+  if (!SEND) throw new Error("The control that sends a post is not known");
   return {
-    steps: [{ op: "click", target: { css: inside("button"), text: send, exact: true }, timeoutMs: 6_000 }],
+    steps: [{ op: "click", target: { css: inside(SEND) }, timeoutMs: 6_000 }],
     guard: (element: Element | null) => {
       if (!element || !fits()) return false;
       sent = { token, ids: [], posts: [], whole: false, refusal: 0 };
