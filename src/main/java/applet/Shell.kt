@@ -110,7 +110,7 @@ private fun Hold(app: App, page: Screen, guard: Guard) {
     Box(Modifier.fillMaxSize()) {
         if (!page.tall) Box(Modifier.statusBarsPadding()) {
             val root = app.visits.stack.size == 1
-            if (root) MainBar(app.visits.tab.label.takeIf { it != Tab.NOTIFICATIONS.label } ?: "Notifications", start = { Spacer(Modifier.size(48.dp)) })
+            if (root) MainBar(app.visits.tab.label, start = { Spacer(Modifier.size(48.dp)) })
             else TopBar(app, page.heading, edge = false, close = page.rises, leave = { app.sure { app.back() } })
         }
         if (late) Ring(Modifier.align(Alignment.Center))

@@ -86,7 +86,11 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = T
 fun Tabbed(pager: PagerState, page: Int, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalSettled provides remember(pager, page) { { pager.settledPage == page } }, content = content)
 
-/** The same under a [bar] that folds away as the reader moves down, while the tabs stay. With [picked] X chose the rows for the reader, on a page that is otherwise anybody's. */
+/**
+ * The same under a [bar] that folds away as the reader moves down, while the tabs stay. With [picked] the rows are the
+ * reader's, on a page whose frame is the same for everybody. Without a proof the shapes that the open tab loads with stand
+ * in their place, so a page that is still waiting for its rows looks the same all the way.
+ */
 @Composable
 fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, picked: Boolean = false, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
@@ -94,16 +98,19 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
     val veiled = @Composable { modifier: Modifier, stand: @Composable () -> Unit, content: @Composable () -> Unit -> if (picked) Veil(modifier, stand, content) else Box(modifier) { content() } }
-    veiled(Modifier.fillMaxSize(), { Bones(Modifier.padding(top = top), pictures = false) }) {
+    veiled(Modifier.fillMaxSize(), { sections[pager.currentPage].Shapes(Modifier.padding(top = top), stood = true) }) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> Tabbed(pager, page) { sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) } }
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }.sealed(false) { app.bars.gone }) { bar() }
-        veiled(Modifier.fillMaxWidth(), { TabBones() }) {
-            WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
-        }
+        WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
     }
 }
+
+/** What stands where the rows will be. */
+@Composable
+private fun Section.Shapes(modifier: Modifier = Modifier, stood: Boolean = this.stood) =
+    if (covers) CoverBones(modifier, stood = stood) else Bones(modifier, count = 8, pictures = pictures, people = if (people) 44.dp else 0.dp, stood = stood)
 
 @Composable
 internal fun Section.Draw(app: App, live: Live, padding: PaddingValues) =
@@ -138,7 +145,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
                 trying = true
                 scope.launch { try { live.reload(place) } finally { trying = false } }
             }
-            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); if (section.covers) CoverBones(stood = section.stood) else Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
+            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); section.Shapes() }
             else -> {
                 val instead = section.instead?.invoke(live).orEmpty()
                 if (instead.isEmpty()) Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)

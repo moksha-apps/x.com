@@ -33,6 +33,8 @@ class NotificationsScreen : Screen {
     private val pager: PagerState = PagerState { sections.size }
     private fun front(): Boolean = pager.settledPage == sections.lastIndex
     override val place get() = sections[pager.settledPage].place
+    /** Its frame may stay. The rows are the reader's, so they wait for the proof. */
+    override val personal get() = false
 
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
 
@@ -40,7 +42,7 @@ class NotificationsScreen : Screen {
     override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize().nestedScroll(remember(app) { DrawerSwipe(app) })) {
         write = { app.compose() }
         for (section in sections) Stay(live, section)
-        FoldingSections(app, live, pager, sections) {
+        FoldingSections(app, live, pager, sections, picked = true) {
             MainBar("Notifications", start = { MenuButton(app, live) }) { Tap(Icons.Settings, "Notification settings") { app.open(alertSettings()) } }
         }
     }
