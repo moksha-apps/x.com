@@ -27,7 +27,6 @@ private enum class Among(val label: String) { ALL("All"), PEOPLE("People"), GROU
 @Stable
 class FindChatScreen : Screen {
     override val key = "chat:find"
-    override val personal get() = true
     override val place = Site.chat
     override val bare get() = true
     private var typed by mutableStateOf("")
@@ -82,7 +81,6 @@ private fun Note(text: String) = Label(text, Modifier.padding(horizontal = 16.dp
 @Stable
 class RequestsScreen : Screen {
     override val key = "chat:requests"
-    override val personal get() = true
     override val place = Site.requests
     override suspend fun top(app: App) { app.live?.chats?.requests?.scroll?.animateScrollToItem(0) }
 
@@ -105,7 +103,6 @@ class RequestsScreen : Screen {
 @Stable
 class NewMessageScreen : Screen {
     override val key = "chat:new"
-    override val personal get() = true
     override val place = Site.chat
     override val rises get() = true
     override val bare get() = true

@@ -24,7 +24,6 @@ import org.json.JSONObject
 @Stable
 class NotificationsScreen : Screen {
     override val key = "notifications"
-    override val personal get() = true
     private val verifiedScroll = LazyListState()
     private var write: () -> Unit = {}
     private val sections = listOf(

@@ -20,6 +20,9 @@ import kotlinx.coroutines.delay
 @Stable
 class PostScreen(private val id: String, handle: String, private val seed: Post?) : Screen {
     override val key = "post:$id"
+    /** The post as X last gave it. Only one that anybody can read keeps its page in sight. */
+    private var shown by mutableStateOf(seed)
+    override val personal get() = shown?.open != true
     private val places = Order.entries.associateWith { Site.post(handle, id, it) }
     private var order by mutableStateOf(Order.RELEVANT)
     override val place get() = places.getValue(order)
@@ -46,6 +49,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val middle = remember(rows) { rows.indexOfFirst(::reads) }
         // Once X has answered, its word counts and not the row this was opened from.
         val main = if (middle >= 0) rows[middle].post else seed
+        SideEffect { shown = main }
         val above = if (middle > 0) rows.subList(0, middle) else emptyList()
         val below = if (middle >= 0) rows.subList(middle + 1, rows.size) else emptyList()
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight

@@ -53,7 +53,8 @@ fun PollBox(app: App, live: Live, post: Post, poll: Ballot, from: Place, modifie
     // The bars grow for a vote made here, and simply stand there otherwise.
     val growth = remember(post.id) { Animatable(if (open) 0f else 1f) }
     LaunchedEffect(open) { if (open) growth.snapTo(0f) else growth.animateTo(1f, Motion.page()) }
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    // Whether the reader voted shows in how it is drawn.
+    Column((if (open || over && mark.vote == 0) modifier else modifier.mine()).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         poll.choices.forEachIndexed { index, choice ->
             if (open) Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(corner(24.dp)).background(colors.field).border(1.dp, colors.accent, corner(24.dp))
                 .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {

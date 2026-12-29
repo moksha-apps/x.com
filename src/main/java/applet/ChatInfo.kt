@@ -16,7 +16,6 @@ fun App.info(talk: Talk) = open(TalkInfoScreen(talk))
 @Stable
 class TalkInfoScreen(private val talk: Talk) : Screen {
     override val key = "${talk.path}/info"
-    override val personal get() = true
     override val place = Place("${talk.path}/info")
 
     @Composable

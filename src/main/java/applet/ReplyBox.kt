@@ -58,7 +58,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
     val full = { focus.clearFocus(); val words = answer.take(); app.open(ComposerScreen(words)) }
     val edge = colors.divider
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.field).drawBehind { drawRect(edge, size = size.copy(height = 1.dp.toPx())) }
-        .pointerInput(Unit) { detectTapGestures { } }.padding(bottom = maxOf(bottom, keys))) {
+        .pointerInput(Unit) { detectTapGestures { } }.mine().padding(bottom = maxOf(bottom, keys))) {
         if (post.noReplies) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reply(post) }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
             Icon(Icons.Reply, colors.quiet, size = 20.dp)
             Label("Only people @${post.author.handle} chose can reply.", size = 14, color = colors.calm)

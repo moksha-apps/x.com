@@ -103,8 +103,11 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long,
            val edited: Boolean = false, val editableUntil: Long = 0L,
            val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false,
-           val ai: Boolean = false) {
+           val ai: Boolean = false,
+           /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone) {
     val text get() = words.text
+    /** Anybody can read all of it, also what it quotes. Whatever X did not say counts as no. */
+    val open: Boolean get() = free && author.open && !author.locked && (quote == null || quote.bare || quote.open)
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
 }
@@ -231,7 +234,7 @@ object Read {
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
-            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"),
+            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), free = json.optBoolean("free", json.optBoolean("anyone")), asked = json.optLong("asked"),
             ai = json.opt("ai") == true, edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
             parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"))
     }

@@ -37,8 +37,11 @@ interface Screen {
     val rises: Boolean get() = false
     /** The page lets the one below show through, as a photo does while it is dragged away. It fades in and out. */
     val clear: Boolean get() = false
-    /** All of it belongs to the account, so it is out of sight from the moment the proof ends, also while the applet moves X's page. */
-    val personal: Boolean get() = false
+    /**
+     * It belongs to the account, so it is out of sight from the moment the proof ends, also while the applet moves X's page.
+     * A page has to say so if it shows only what anybody can read. Its marks of the reader then stand behind [mine].
+     */
+    val personal: Boolean get() = true
     /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
     val tall: Boolean get() = false
     /** The bottom bar stays while the list moves. */
@@ -60,7 +63,8 @@ class Question(val title: String, val text: String, val yes: String, val no: Str
     val harm = !even && yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
 }
 
-class Toast(val text: String, val action: String?, val glyph: Glyph?, val run: () -> Unit)
+/** [plain] is one that was told while no account was open, so it does not wait for one. */
+class Toast(val text: String, val action: String?, val glyph: Glyph?, val plain: Boolean, val run: () -> Unit)
 
 /** What the applet holds while one session is open. */
 @Stable
@@ -182,7 +186,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 
     /** Follows a Back swipe that may still be called off. What it would close moves a little with the finger. */
     fun pull(progress: Float) {
-        if (Motion.calm) return
+        if (Motion.calm || progress > 0f && (held || apart)) return
         pulled = progress
         if (question == null && sheet == null && drawer.targetValue == 0f) visits.pull(progress)
     }
@@ -190,7 +194,17 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** Back closes the nearest layer first. False when nothing is left to close. */
     fun back(): Boolean { pulled = 0f; return close().also { if (visits.leaving == null) visits.pull(0f) } }
 
+    /** Something private is open that waits for a proof, or all of it does. Nothing below it may answer for it. */
+    private val held: Boolean get() {
+        val account = live?.account ?: return false
+        return account.phase == Phase.READY && (!account.shown || !account.open && (question != null || sheet != null || drawer.targetValue > 0f || visits.top.personal))
+    }
+    /** Another screen stands over the pages, because X did not answer, locked the account or signed it out. */
+    val apart get() = live?.account?.phase.let { it != null && it != Phase.READY }
+
     private fun close(): Boolean = when {
+        held -> true
+        apart -> false
         question != null -> { question = null; true }
         sheet != null -> { inner?.let { inner = null; it() } ?: run { sheet = null }; true }
         drawer.targetValue > 0f -> { closeMenu(); true }
@@ -222,7 +236,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, true, run) }
     fun answered() { question = null }
 
-    fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, run) }
+    fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
     /** Opens X itself for what the applet does not draw. */

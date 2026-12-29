@@ -60,6 +60,8 @@ fun Post.frames() = media.mapIndexed { index, it ->
 @Stable
 class ViewerScreen(private val frames: List<Frame>, private val index: Int, private val post: Post?, private val from: Place?, private var start: Rect?) : Screen {
     override val key = "view:${post?.id ?: frames[0].url}"
+    /** A picture from a chat has no post, and one of a protected post is not for everybody. */
+    override val personal get() = post?.open != true
     override val bare = true
     override val tall = true
     override val clear = true
@@ -233,6 +235,7 @@ fun Modifier.shade(up: Boolean = false) = drawBehind { drawRect(Brush.verticalGr
 /** Who posted a picture and the post's buttons, under it. */
 @Composable
 private fun Credits(app: App, live: Live, post: Post, from: Place, alt: String) {
+    val marked = marked()
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
         Row(Modifier.heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -244,7 +247,7 @@ private fun Credits(app: App, live: Live, post: Post, from: Place, alt: String) 
         }
         Buttons(Modifier.padding(start = 2.dp)) {
             Act(Icons.Reply, "Reply", mark.replies, OnShade, size = 20.dp) { app.reply(post) }
-            Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else OnShade, size = 20.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
+            Act(Icons.Repost, if (mark.reposted && marked) "Reposted" else "Repost", mark.reposts, if (mark.reposted && marked) colors.repost else OnShade, size = 20.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
             Heart(mark, size = 20.dp, rest = OnShade) { app.like(post, from) }
             Save(app, live, post, mark, from, size = 20.dp, rest = OnShade)
             Act(Icons.Share, "Share", 0, OnShade, size = 20.dp) { app.sharing(post, from) }

@@ -40,6 +40,9 @@ class Account(private val app: App, private val session: Session, private val li
         private set
     /** The person is known and their rows may be seen and used. */
     val shown get() = phase == Phase.READY && !covered && !resting
+    /** The person is proven at this very moment. During a move of X's page they are not, though public rows stay. See [Guard]. */
+    val open get() = shown && proven
+    private var proven by mutableStateOf(false)
 
     /** X's page was loaded again, or moved by itself as an action was expected to make it do. The rows stay to look at, but nobody can use them before the next proof. */
     var resting by mutableStateOf(false)
@@ -55,6 +58,7 @@ class Account(private val app: App, private val session: Session, private val li
     private val current = MutableStateFlow(0L)
     val proof: StateFlow<Long> = current.asStateFlow()
     private var count = 0L
+    private fun note(proof: Long) { proven = proof != 0L; current.value = proof }
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
@@ -125,21 +129,21 @@ class Account(private val app: App, private val session: Session, private val li
     fun cover() {
         covered = true
         resting = false
-        current.value = 0
+        note(0)
         app.playback.stop()
     }
 
     /** The applet is about to load X's page from the start, which ends the proof for longer than a move does. */
     fun loading() {
         if (phase == Phase.READY && !covered && !visiting) { resting = true; app.playback.stop() }
-        current.value = 0
+        note(0)
     }
 
     fun lost() {
         if (!moving && !visiting && phase == Phase.READY && !covered) {
             if (SystemClock.elapsedRealtime() > expected) cover() else { resting = true; app.playback.stop() }
         }
-        current.value = 0
+        note(0)
         if (visiting || phase != Phase.READY) return
         if (!moving) life.launch { prove() }
     }
@@ -167,7 +171,7 @@ class Account(private val app: App, private val session: Session, private val li
         phase = Phase.READY
         covered = false
         resting = false
-        current.value = ++count
+        note(++count)
         if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
         before == null || before == found.id
     }
@@ -215,7 +219,7 @@ class Account(private val app: App, private val session: Session, private val li
 
     /** Someone else is signed in, or nobody. Nothing of the last person may stay. */
     private fun forget() {
-        current.value = 0
+        note(0)
         scope.cancel()
         scope = fresh()
         // The lists were followed in the scope that just ended, also before anybody was known.

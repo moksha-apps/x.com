@@ -1,0 +1,79 @@
+package applet
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.delay
+
+/**
+ * The one place that says whether what belongs to the account may be seen and used. It is shut from the moment the proof
+ * ends, also while the applet only moves X's page, and opens softly with the next proof.
+ *
+ * A page is private unless it says otherwise, see [Screen.personal]. On a public page the parts that tell something about
+ * the reader, and the buttons that act for them, stand behind [mine] or [stops]. Moving on from there still works.
+ */
+@Stable
+class Guard(private val account: Account) {
+    private val level = Animatable(1f)
+    val open get() = account.open
+    /** How much of it shows, from 0 to 1. Without a proof that is nothing, whatever is still moving. */
+    val seen get() = if (open) level.value else 0f
+
+    @Composable
+    fun Follow() = LaunchedEffect(open) { if (open) level.animateTo(1f, Motion.quick()) else level.snapTo(0f) }
+}
+
+/** Missing only where nobody is known yet, and then nothing of theirs is drawn either. */
+val LocalGuard = staticCompositionLocalOf<Guard?> { null }
+
+/** Whether the reader's own marks may show here. */
+@Composable
+fun marked(): Boolean = LocalGuard.current?.open != false
+
+/** For something that belongs to the account. Without a proof it is neither drawn, touched nor read out. What was typed in it stays. */
+@Composable
+fun Modifier.mine(): Modifier = LocalGuard.current?.let { behind(it, true) } ?: this
+
+/** The same for something that is only [sometimes] the account's. */
+fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier {
+    val shut = sometimes && !guard.open
+    return graphicsLayer { alpha = if (sometimes) guard.seen else 1f }.stops { sometimes && !guard.open }
+        .then(if (shut) Modifier.clearAndSetSemantics { } else Modifier)
+}
+
+/** Takes every touch away from what is inside while [shut] says so. */
+fun Modifier.stops(shut: () -> Boolean): Modifier = composed {
+    val now by rememberUpdatedState(shut)
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (now()) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
+/** For buttons that act for the reader and may stay in sight. They do nothing until the proof is back. */
+@Composable
+fun Modifier.acts(): Modifier = LocalGuard.current?.let { guard -> stops { !guard.open } } ?: this
+
+/** Only the keys of the phone itself work while nobody is proven, so that no button is pressed that cannot be seen. */
+fun Modifier.keys(guard: Guard) = onPreviewKeyEvent { !guard.open && !it.nativeKeyEvent.isSystem }
+
+/** Stands in for a private page that waits for its proof. A short wait shows nothing at all. */
+@Composable
+fun Hold() {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(600); late = true }
+    if (late) Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }
+}

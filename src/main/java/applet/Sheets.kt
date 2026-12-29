@@ -76,7 +76,8 @@ fun SheetHost(app: App) {
     LaunchedEffect(app.pulled) { if (app.sheet != null && app.pulled > 0f) lift.open.snapTo(1f - app.pulled * .25f) else if (app.sheet != null && last != null) lift.open.animateTo(1f, Motion.settle()) }
     val content = last ?: return
     val scrim = colors.scrim
-    Box(Modifier.fillMaxSize()) {
+    // On its way out it no longer answers.
+    Box(Modifier.fillMaxSize().stops { app.sheet == null }.mine()) {
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = lift.open.value) }.pointerInput(Unit) { detectTapGestures { app.hide() } })
         val sharp = colors.sharp
         val shape = (if (sharp) 8.dp else 20.dp).let { RoundedCornerShape(topStart = it, topEnd = it) }
@@ -111,7 +112,9 @@ fun AskHost(app: App) {
     val question = last ?: return
     val scrim = colors.scrim
     val shape = corner(20.dp).let { if (colors.sharp) RoundedCornerShape(4.dp) else it }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
+    // An answer counts once, whatever is pressed while it fades.
+    fun answer(then: () -> Unit) { if (app.question === question) { app.answered(); then() } }
+    Box(Modifier.fillMaxSize().stops { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
         .systemBarsPadding().padding(24.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { alpha = open.value; scaleX = .95f + .05f * open.value; scaleY = scaleX }
             .shadow(12.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.line, shape).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = question.title }) {
@@ -120,14 +123,14 @@ fun AskHost(app: App) {
                 if (question.text.isNotEmpty()) Label(question.text, Modifier.padding(top = 8.dp), 14.5, colors.calm, height = 21.5f)
             }
             if (question.even) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
-                Wide(question.no, quiet = true) { app.answered(); question.refuse() }
-                Wide(question.yes) { app.answered(); question.run() }
+                Wide(question.no, quiet = true) { answer(question.refuse) }
+                Wide(question.yes) { answer(question.run) }
             } else FlowRow(Modifier.align(Alignment.End).padding(start = 12.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
-                Say(question.no, color = colors.strong) { app.answered(); question.refuse() }
+                Say(question.no, color = colors.strong) { answer(question.refuse) }
                 val shape = corner(22.dp)
                 // What takes something away is only outlined, so it is never the loudest thing here.
                 Box(Modifier.heightIn(min = 44.dp).clip(shape).then(if (question.harm) Modifier.border(1.dp, colors.danger, shape) else Modifier.background(colors.action))
-                    .clickable(role = Role.Button) { app.answered(); question.run() }.padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
+                    .clickable(role = Role.Button) { answer(question.run) }.padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
                     Label(question.yes, size = 14.5, color = if (question.harm) colors.danger else colors.onAction, weight = FontWeight.Bold)
                 }
             }

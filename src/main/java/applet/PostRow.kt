@@ -39,7 +39,7 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val bond = remember(post.author.id, live) { live.feeds.bond(post.author) }
     if (from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
-    RowFrame(entry, edge, Modifier.then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
+    RowFrame(entry, edge, (if (post.open) Modifier else Modifier.mine()).then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
         Reason(app, post, pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:"))
         Byline(app, post) { app.options(post, from) }
         Column(Modifier.padding(start = start)) {
@@ -70,7 +70,7 @@ private fun Reason(app: App, post: Post, pinned: Boolean) {
     val words = if (pinned) "Pinned" else if (post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else post.context
     if (words.isEmpty()) return
     val community = post.contextOf.takeIf { !pinned && post.repostedBy.isEmpty() && it.isNotEmpty() && it != "pin" }
-    Row(Modifier.then(if (community == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { app.community(community) }).padding(bottom = 5.dp).heightIn(min = 17.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.mine().then(if (community == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { app.community(community) }).padding(bottom = 5.dp).heightIn(min = 17.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(if (pinned || post.repostedBy.isEmpty() && post.contextOf == "pin") Icons.Pin else if (community != null) Icons.Communities else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, colors.quiet, size = 15.dp)
         Label(words, size = 13, color = colors.quiet, weight = FontWeight.Medium, lines = 1, height = 17f)
     }
@@ -238,9 +238,10 @@ fun Tag(text: String, modifier: Modifier) =
 fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier = Modifier) {
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val quiet = colors.quiet
+    val reposted = mark.reposted && marked()
     Buttons(modifier) {
         Act(Icons.Reply, "Reply", mark.replies, quiet) { app.reply(post) }
-        Act(Icons.Repost, if (mark.reposted) "Reposted" else "Repost", mark.reposts, if (mark.reposted) colors.repost else quiet, on = mark.reposted, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
+        Act(Icons.Repost, if (reposted) "Reposted" else "Repost", mark.reposts, if (reposted) colors.repost else quiet, on = mark.reposted, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
         Heart(mark) { app.like(post, from) }
         if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, quiet) { app.explain(post) }
         Save(app, live, post, mark, from)
@@ -251,7 +252,8 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
 /** The room of a post's buttons. The first and last icon stand under the edges of the text. */
 @Composable
 fun Buttons(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.fillMaxWidth().layout { measurable, space ->
+    // They act for the reader, so they wait for the proof. Outside an account they already do nothing.
+    Row(modifier.acts().fillMaxWidth().layout { measurable, space ->
         val (left, right) = 8.dp.roundToPx() to 12.dp.roundToPx()
         val placed = measurable.measure(space.copy(minWidth = space.maxWidth + left + right, maxWidth = space.maxWidth + left + right))
         layout(space.maxWidth, placed.height) { placed.placeRelative(-left, 0) }
@@ -284,13 +286,14 @@ fun Modifier.springs(on: Boolean): Modifier {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Modifier = Modifier, size: Dp = 19.dp, count: Boolean = false, rest: Color = colors.quiet) {
-    val saved = live.library.contains(post.id)
+    val held = live.library.contains(post.id)
+    val saved = held && marked()
     val tint = if (saved) colors.accent else rest
     val shown = count && mark.saves > 0
     Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = "Choose categories",
         onLongClick = { app.file(post, from) }) { app.save(post, from) }
         .semantics(mergeDescendants = true) { contentDescription = if (saved) "Saved" else "Save" }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp, if (shown) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(saved), size)
+        Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(held), size)
         if (shown) Count(mark.saves, colors.quiet, "setSaved" in mark.busy)
     }
 }
@@ -298,17 +301,18 @@ fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Mo
 /** Like, with a short burst for a tap. */
 @Composable
 fun Heart(mark: Mark, modifier: Modifier = Modifier, size: Dp = 19.dp, rest: Color = colors.quiet, action: () -> Unit) {
-    val tint = if (mark.liked) colors.like else rest
+    val liked = mark.liked && marked()
+    val tint = if (liked) colors.like else rest
     val seen = remember(mark) { mark.burst }
     val ring = remember(mark) { Animatable(1f) }
     LaunchedEffect(mark.burst) { if (mark.burst != seen) { ring.snapTo(0f); ring.animateTo(1f, Motion.rise()) } }
     val burst = colors.like
     Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(role = Role.Button, onClick = action)
-        .semantics(mergeDescendants = true) { contentDescription = (if (mark.liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else "" }.padding(horizontal = 8.dp),
+        .semantics(mergeDescendants = true) { contentDescription = (if (liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else "" }.padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp, if (mark.likes > 0) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Icon(if (mark.liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
+        Icon(if (liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
             if (ring.value < 1f) drawCircle(burst, this.size.width * (.3f + ring.value * .7f), alpha = 1f - ring.value, style = Stroke(this.size.width * .16f * (1f - ring.value)))
         }.springs(mark.liked), size)
-        if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.clearAndSetSemantics { }, weight = if (mark.liked) FontWeight.Bold else FontWeight.Medium)
+        if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.clearAndSetSemantics { }, weight = if (liked) FontWeight.Bold else FontWeight.Medium)
     }
 }

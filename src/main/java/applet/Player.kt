@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 @Stable
 class PlayerScreen(first: Clip, private val from: Place?, private var start: Rect?) : Screen {
     override val key = "play:${first.id}"
+    override val personal get() = !clip.post.open
     override val bare = true
     override val tall = true
     override val clear = true

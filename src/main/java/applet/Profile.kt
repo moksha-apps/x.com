@@ -78,6 +78,9 @@ class Profile(json: JSONObject) {
 class ProfileScreen(private val handle: String, private val start: Rect? = null) : Screen {
     private val name = handle.lowercase()
     override val key = "profile:$name"
+    /** Only a page X shows to anybody stays in sight. Who was blocked or muted, and the reader's own page, are the account's. */
+    private var shut by mutableStateOf(true)
+    override val personal get() = shut
     private val made = HashMap<Part, Section>()
     private var parts by mutableStateOf(listOf(Part.POSTS, Part.REPLIES, Part.MEDIA, Part.REPOSTS))
     private val pager = PagerState { parts.size }
@@ -138,6 +141,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         LaunchedEffect(author?.square, offered) {
             parts = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
         }
+        SideEffect { shut = own || author?.open != true || author.locked || bond == null || bond.blocking || bond.muting || profile?.person?.blocked == true }
         val gone = profile != null && profile.person == null
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
             TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile?.person == null) "" else posts(profile.posts.toInt())) {
@@ -190,14 +194,14 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 val face = measurable.measure(Constraints.fixed(size, size))
                 layout(size, size - 34.dp.roundToPx()) { face.place(0, -34.dp.roundToPx()) }
             }.background(colors.page, corner(38.dp)).padding(4.dp)) { Face(app, author) }
-            FlowRow(Modifier.weight(1f).padding(start = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) { if (author != null) Buttons(app, live, author, bond, profile, own) }
+            FlowRow(Modifier.mine().weight(1f).padding(start = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) { if (author != null) Buttons(app, live, author, bond, profile, own) }
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label(author?.name ?: "@$handle", Modifier.weight(1f, false).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2, height = 29f)
                 if (author != null) Seals(author, 19.dp)
             }
-            if (author != null) Label("@${author.handle}" + if (bond?.back == true) " · Follows you" else "", size = 14, color = colors.quiet, lines = 1)
+            if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) " · Follows you" else "", size = 14, color = colors.quiet, lines = 1)
             if (profile?.person == null) Waiting() else Facts(app, live, profile, bond, own)
         }
     }
@@ -269,7 +273,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         AnimatedVisibility(shown, enter = Motion.unfold, exit = Motion.fold) {
             val value = info.value ?: return@AnimatedVisibility
             val faces = remember(value) { value.optJSONArray("faces")?.let { all -> List(all.length()) { all.optString(it) } }.orEmpty() }
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { app.relations(author, "known") }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.mine().fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { app.relations(author, "known") }, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { for (face in faces) Avatar(face, 28.dp, Modifier.border(2.dp, colors.page, CircleShape).padding(2.dp)) }
                 Label(value.optString("text"), Modifier.padding(start = 10.dp).weight(1f), 13, colors.quiet, lines = 2)
             }

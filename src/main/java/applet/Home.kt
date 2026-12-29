@@ -116,6 +116,7 @@ class Pins(context: Context) {
 @Stable
 class HomeScreen(private val pins: Pins) : Screen {
     override val key = "home"
+    override val personal get() = false
     private val own = listOf(HomeList("For you", Site.forYou), HomeList("Following", Site.following))
     /** Every pinned topic or list keeps its place in its own list. */
     private val pinned = HashMap<String, HomeList>()
@@ -203,7 +204,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                     Tap(Icons.Lists, "Timelines") { app.timelines() }
                 }
                 Tabs(app, scope)
-                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
+                Box(Modifier.onSizeChanged { strip = it.height }.mine()) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
             }
             Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
             Undo(app, live, bottom)
@@ -213,7 +214,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     @Composable
     private fun Tabs(app: App, scope: CoroutineScope) {
         val edge = colors.divider
-        Box(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
+        Box((if (lists.size > own.size) Modifier.mine() else Modifier).fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
             WordTabs(lists.map { it.label }, pager) { index ->
                 when {
                     index != pager.currentPage -> scope.launch { pager.turn(index) }
@@ -241,7 +242,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     /** Where the posts end that came since the reader last looked. */
     @Composable
     private fun Seen(at: Long) = Column {
-        Row(Modifier.fillMaxWidth().background(colors.unread).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.mine().fillMaxWidth().background(colors.unread).padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.Check, colors.accent, size = 20.dp)
             Column {
                 Label("That’s everything since ${since(at)}", size = 14.5, color = colors.strong, weight = FontWeight.Bold)

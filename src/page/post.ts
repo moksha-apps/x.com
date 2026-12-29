@@ -101,6 +101,8 @@ export interface Post {
   audience?: string;
   /** Nothing that X says about the post keeps anybody from reading it. */
   anyone?: boolean;
+  /** The same for a post that someone reposted. Who did that may not be for everybody. */
+  free?: boolean;
 }
 
 export const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -411,7 +413,10 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (Array.isArray(kept) && kept.includes(tweet.rest_id)) value.kept = true;
   const audience = string(details.conversation_control?.policy, 40);
   if (audience) value.audience = audience;
-  if (!inner && anyone(result, by)) value.anyone = true;
+  if (anyone(inner ? outer.legacy.retweeted_status_results.result : result, by)) {
+    if (inner) value.free = true;
+    else value.anyone = true;
+  }
   if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
   else if (!options.nested && quotedId) value.quote = { gone: true };
   if (article && string(article.title)) {

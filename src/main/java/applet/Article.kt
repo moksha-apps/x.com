@@ -26,6 +26,7 @@ import org.json.JSONObject
 @Stable
 class ArticleScreen(private val post: Post) : Screen {
     override val key = "article:${post.id}"
+    override val personal get() = !post.open
     override val place = Site.post(post.author.handle, post.id)
     override val bare = true
     private val scroll = LazyListState()

@@ -32,7 +32,9 @@ fun Shell(app: App, reconnect: () -> Unit) {
     app.bars.travel = with(LocalDensity.current) { (BarHeight + TabsHeight).toPx() }
     val live = app.live
     val online by connected(app.context)
-    Box(Modifier.fillMaxSize()) {
+    val guard = remember(live) { live?.let { Guard(it.account) } }
+    guard?.Follow()
+    CompositionLocalProvider(LocalGuard provides guard) { Box(Modifier.fillMaxSize()) {
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
             // X holds the account back, so not even an earlier Home stands in for it.
@@ -42,7 +44,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
             live.account.phase == Phase.STUCK -> Blank(if (online) "X didn’t answer" else "You’re offline", if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
-            else -> Proven(live.account) { Signed(app, live) }
+            else -> Proven(live.account) { Signed(app, live, guard!!) }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away) {
             Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),
@@ -53,7 +55,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
         }
         // A message can quote someone, so it needs somebody who may read it.
         if (live != null && !app.ended && !live.account.covered && !live.account.resting) key(live.account.self?.id) { ToastHost(app) }
-    }
+    } }
 }
 
 /** What belongs to an account is neither drawn nor reached without a proof. Before the first one there is only an empty Home to see. */
@@ -65,10 +67,9 @@ private fun Proven(account: Account, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Signed(app: App, live: Live) {
+private fun Signed(app: App, live: Live, guard: Guard) {
     key(live.account.self?.id) {
         val visits = app.visits
-        val unproven = live.account.proof.collectAsState().value == 0L
         val leaving = visits.leaving
         // The page below stays composed, so Back shows it at once.
         val pages = listOfNotNull(visits.fading) + visits.stack.takeLast(if (leaving == null) 2 else 1) + listOfNotNull(leaving)
@@ -81,7 +82,7 @@ private fun Signed(app: App, live: Live) {
             if (shut) { left = visits.top.takeIf { behind.saveFocusedChild() }; focus.clearFocus() }
             else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
         }
-        Box(Modifier.fillMaxSize().nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
+        Box(Modifier.fillMaxSize().keys(guard).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {
             for (page in pages) key(page) {
                 val old = page === visits.fading
                 val upper = !old && page === pages.last() && (leaving != null || visits.stack.size > 1)
@@ -103,8 +104,11 @@ private fun Signed(app: App, live: Live) {
                         else if (under && !above.rises && !above.clear) translationX = -visits.cover.value * size.width * .05f
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }
-                }.drawWithContent { if (!(page.personal && unproven) && (!covered || above.clear)) drawContent() }.then(if (covered || old || page.personal && unproven) Modifier.unreachable(true).focusGroup() else Modifier)
-                    .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
+                }.drawWithContent { if (!covered || above.clear) drawContent() }.then(if (covered || old) Modifier.unreachable(true).focusGroup() else Modifier)
+                    .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
+                    Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
+                    if (page === visits.top && page.personal && !guard.open) Hold()
+                }
             }
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

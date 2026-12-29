@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 val BarHeight = 56.dp
@@ -83,7 +84,7 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
         val size = 11.5f * minOf(1f, 1.25f / scale)
         for (tab in Tab.entries) {
             val chosen = app.visits.tab == tab
-            val count = when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
+            val count = if (!marked()) 0 else when (tab) { Tab.NOTIFICATIONS -> self?.notifications ?: 0; Tab.CHAT -> self?.messages ?: 0; else -> 0 }
             Column(Modifier.weight(1f).fillMaxHeight().combinedClickable(remember { MutableInteractionSource() }, Press, role = Role.Tab, onLongClickLabel = if (tab == Tab.EXPLORE) "Search X" else null,
                 onLongClick = if (tab == Tab.EXPLORE) ({ app.find() }) else null) { app.choose(tab) }
                 .semantics(mergeDescendants = true) { selected = chosen; contentDescription = if (count > 0) "${tab.label}, $count new" else tab.label }.padding(top = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
@@ -91,8 +92,8 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
                 // A count grown by large text spills over the icon and never moves the word below it.
                 Box(Modifier.size(23.dp), Alignment.Center) {
                     Icon(tab.glyph, ink, size = 23.dp, wash = chosen)
-                    if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.offset(13.dp, (-9).dp).size(7.dp).background(colors.chip, corner(4.dp)))
-                    if (count > 0) Badge(count, Modifier.wrapContentSize(unbounded = true).offset(14.dp, (-7).dp))
+                    if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.mine().offset(13.dp, (-9).dp).size(7.dp).background(colors.chip, corner(4.dp)))
+                    if (count > 0) Badge(count, Modifier.mine().wrapContentSize(unbounded = true).offset(14.dp, (-7).dp))
                 }
                 Label(tab.label, Modifier.clearAndSetSemantics { }, size, ink, if (chosen) FontWeight.Bold else FontWeight.Medium, 1)
             }
@@ -113,7 +114,7 @@ fun Badge(count: Int, modifier: Modifier = Modifier) =
 fun MenuButton(app: App, live: Live) =
     Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(onClickLabel = "Open menu", role = Role.Button,
         onLongClickLabel = "Switch account", onLongClick = { app.accounts() }) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
-        Avatar(live.account.self?.avatar.orEmpty(), 32.dp)
+        Avatar(live.account.self?.avatar.orEmpty(), 32.dp, Modifier.mine())
     }
 
 /** A page's own bar, with Back. */
@@ -150,10 +151,12 @@ fun Avatar(url: String, size: Dp, modifier: Modifier = Modifier, square: Boolean
 fun ToastHost(app: App) {
     var last by remember { mutableStateOf<Toast?>(null) }
     val shown = remember { Animatable(0f) }
+    val guard = LocalGuard.current
     val current = app.toast
     LaunchedEffect(current) {
         if (current != null) {
             last = current
+            if (!current.plain && guard != null) snapshotFlow { guard.open }.first { it }
             shown.animateTo(1f, Motion.rise())
             delay(if (current.action == null) 3_000 else 5_000)
             app.quiet(current)
@@ -166,7 +169,7 @@ fun ToastHost(app: App) {
     val bare = app.visits.top.bare
     Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = if (bare) app.visits.top.foot else NavHeight + 12.dp), Alignment.BottomCenter) {
         val shape = corner(14.dp)
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
+        Row((if (toast.plain) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
             .shadow(8.dp, shape).clip(shape).background(colors.toast).pointerInput(toast) { detectVerticalDragGestures { _, by -> if (by > 6f) app.quiet(toast) } }
             .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toast.glyph?.let { Icon(it, colors.onToast, size = 19.dp) }

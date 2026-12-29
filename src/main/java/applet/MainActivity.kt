@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackProgressed(backEvent: BackEventCompat) = app.pull(backEvent.progress)
             override fun handleOnBackCancelled() = app.pull(0f)
-            override fun handleOnBackPressed() { if (!app.back()) finish() }
+            override fun handleOnBackPressed() { if (!app.back()) { if (app.apart) moveTaskToBack(true) else finish() } }
         })
         // A session that ends takes this view out of the window, so the screen that offers to start again needs it back.
         fun ended() {

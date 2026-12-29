@@ -20,6 +20,7 @@ import org.json.JSONObject
 @Stable
 class ExploreScreen : Screen {
     override val key = "explore"
+    override val personal get() = false
     private val sections = listOf(section("For you", Site.explore), section("Trending", Site.explore("trending")),
         section("News", Site.explore("news")), section("Sport", Site.explore("sports")))
     private val pager = PagerState { sections.size }
