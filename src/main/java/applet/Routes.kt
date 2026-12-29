@@ -120,7 +120,7 @@ fun App.link(address: String, source: Post? = null) {
 }
 
 /** The link below a group of rows. X names some of its own screens in a way only its app understands. */
-fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
+fun App.more(address: String) = if (address.startsWith("twitter://connect_people") || address.substringBefore('?').endsWith("/i/connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
 
 private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
 private val COMMUNITY = Regex("https://(?:x|twitter)\\.com/i/communities/([0-9]{1,20})")

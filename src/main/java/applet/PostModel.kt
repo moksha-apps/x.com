@@ -141,6 +141,8 @@ class Mark {
     private var held: Post? = null
     /** The reader is not interested, so a note stands in its place. */
     var hidden by mutableStateOf(false)
+    /** What the reader told X about it afterwards, in the words of the note. */
+    var reason by mutableStateOf("")
     var deleted by mutableStateOf(false)
     var quieted by mutableStateOf(false)
     var kept by mutableStateOf(false)

@@ -13,7 +13,7 @@ class PhotoProvider : FileProvider()
 
 /** Distinct from the post link. The receiver gets a read grant only for this public photo. */
 internal fun App.sharePhoto(url: String, copy: Boolean) =
-    shareImage("photo", copy) { images.shareFile(url) }
+    shareImage("picture", copy) { images.shareFile(url) }
 
 internal fun App.shareCode(rows: Array<BooleanArray>) =
     shareImage("QR image", false) { images.shareCodeFile(rows) }
@@ -43,7 +43,7 @@ private fun App.shareImage(label: String, copy: Boolean, prepare: suspend () -> 
             val clip = ClipData.newUri(context.contentResolver, "X $label", uri)
             if (copy) {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                if (android.os.Build.VERSION.SDK_INT < 33) tell("Photo copied")
+                if (android.os.Build.VERSION.SDK_INT < 33) tell("Picture copied")
             } else {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = context.contentResolver.getType(uri) ?: "image/*"
@@ -55,7 +55,7 @@ private fun App.shareImage(label: String, copy: Boolean, prepare: suspend () -> 
             }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            if (current()) tell(if (copy) "Couldn’t copy this photo" else "Couldn’t share this $label")
+            if (current()) tell(if (copy) "Couldn’t copy this $label" else "Couldn’t share this $label")
         }
     }
 }

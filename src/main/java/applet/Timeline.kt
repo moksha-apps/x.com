@@ -69,7 +69,7 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
         } else PostRow(app, live, row, place)
     }
     "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) }
-    "title" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold)
+    "title" -> Titled(row.data?.optString("text").orEmpty(), row.data?.optString("to").orEmpty()) { app.more(it) }
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 14, colors.link, FontWeight.Bold)
     "note" -> Label(row.data?.optString("text").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 15, colors.quiet)
@@ -82,6 +82,14 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
     "person" -> row.person?.let { PersonRow(app, live, it, place) } ?: Unit
     else -> Unit
 }
+
+/** The name of a block inside a list, and the way to the rest of it when X gives one. */
+@Composable
+private fun Titled(text: String, to: String, open: (String) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(text, Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold)
+        if (to.isNotEmpty()) Say("Show more") { open(to) }
+    }
 
 /** Stands for replies the website holds back. Three dashes continue the line of the conversation above it. */
 @Composable

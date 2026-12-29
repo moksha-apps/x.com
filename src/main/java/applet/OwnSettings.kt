@@ -42,7 +42,11 @@ class ReadingScreen : Screen {
 }
 
 /** X decides what is sent. How much of it is shown here is the reader's own choice. */
-fun chatSettings() = SitePage("Chat", "/settings/direct_messages")
+fun chatSettings() = SitePage("Chat", "/settings/direct_messages", after = { app, _ ->
+    Eyebrow("On this phone")
+    Line("Storage on this phone", detail = "Pictures, drafts and saved posts") { app.open(StorageScreen()) }
+    Divider()
+})
 
 fun alertSettings() = SitePage("Notifications", "/settings/notifications/filters",
     before = { app, _ ->

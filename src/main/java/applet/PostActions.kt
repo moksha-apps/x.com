@@ -15,10 +15,24 @@ fun audience(policy: String) = if (policy.isEmpty()) EVERYONE else Policies[poli
 /** Takes a post out of Home. The note that takes its place offers the way back. */
 fun App.uninterested(post: Post, on: Boolean, from: Place) {
     val mark = live?.feeds?.mark(post) ?: return
-    change(post, "hidePost", on, from, if (on) "hide this post" else "bring this post back", { mark.hidden = it }) { next ->
+    change(post, "hidePost", on, from, if (on) "hide this post" else "bring this post back", { mark.hidden = it; mark.reason = "" }) { next ->
         val args = JSONObject().put("id", post.id).put("on", next).put("ad", post.ad)
         // X's own note is only where the post was, so there is no second place to try.
         web.at(from) { if (next && !bring(post.id)) null else submit("hidePost", "hidePost ${post.id}", args) } ?: Outcome.FAILED
+    }
+}
+
+/** Says why a hidden post was not wanted, once X has hidden it. [why] is one of the questions X's own note asks, [said] what the reader chose. */
+fun App.tellMore(post: Post, why: String, said: String, from: Place) {
+    val live = live ?: return
+    val mark = live.feeds.mark(post)
+    if (mark.reason.isNotEmpty() || "tellMore" in mark.busy) return
+    mark.busy("tellMore", true)
+    live.account.scope.launch {
+        val args = JSONObject().put("id", post.id).put("on", true).put("why", why)
+        val result = live.web.at(from) { live.actions.submit("tellMore", "tellMore ${post.id}", args) } ?: Outcome.FAILED
+        mark.busy("tellMore", false)
+        if (result == Outcome.DONE) mark.reason = said else explain(result, post, "tell X more about this post")
     }
 }
 

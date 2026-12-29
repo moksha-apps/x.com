@@ -265,6 +265,12 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "tellMore": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "setConversationMuted": {
       "context": "primary",
       "actionClass": "toggle",

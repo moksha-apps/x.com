@@ -63,6 +63,7 @@ private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
     row("See how it’s doing", Icons.Poll) { app.reveal(Place(Site.post(post.author.handle, post.id).path + "/analytics"), "How it’s doing") }
     row("See reposts and quotes", Icons.Repost) { app.engagements(post) }
     row("See hidden replies", Icons.Hidden) { app.hiddenReplies(post) }
+    row("Say it’s an ad or made with AI", Icons.Tag) { app.reveal(Site.post(post.author.handle, post.id), "Say what this is") }
     row("Boost on X", Icons.Boost) { app.reveal(Site.post(post.author.handle, post.id), "Boost") }
     row("Delete", Icons.Trash, harm = true) { app.delete(post, from) }
 }
@@ -72,7 +73,8 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     val name = "@${post.author.handle}"
     fun row(label: String, glyph: Glyph, harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, harm = harm) { app.hide(); run() })
     // X offers this only where it chose the post itself.
-    if (from.list.startsWith("home:")) row("Not interested in this ${if (post.ad) "ad" else "post"}", Icons.Hidden) { app.uninterested(post, true, from) }
+    if (from.list.startsWith("home:")) row("Not interested in this ${if (post.ad) "ad" else "post"}", Icons.Bad) { app.uninterested(post, true, from) }
+    if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
         row(if (bond.follows) "Unfollow $name" else if (bond.requested) "Take back your follow request" else "Follow $name", if (bond.follows) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, from) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }

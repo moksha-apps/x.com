@@ -110,6 +110,32 @@ const hidePost: Command<OnPost & { ad: boolean }> = ({ document }, args) => {
   };
 };
 
+/** What X's note asks once a post is hidden: the start of its button, and the name its request gives the answer. */
+const REASONS = { person: ["Show fewer", "SeeFewer"], topic: ["This post isn", "NotRelevant"] } as const;
+
+/** Answers one question of X's note, so only while that note still stands where the post was. */
+const tellMore: Command<OnPost & { why: keyof typeof REASONS }> = ({ document }, args) => {
+  const [words, type] = REASONS[args.why];
+  const note = notes.get(args.id);
+  const buttons = [...document.querySelectorAll("button")];
+  const button = buttons.find(one => note?.place.contains(one) && one.textContent?.trim().startsWith(words));
+  if (!note || !button) throw new Error("X does not ask this about the post");
+  return {
+    steps: [{ op: "click", target: { css: "button", nth: buttons.indexOf(button) } }],
+    guard: (element: Element | null) => {
+      if (element !== button) return false;
+      begin({
+        ...pick(args), by: "/2/timeline/feedback.json",
+        names: (sent, address) => sent.feedback_type === type && sent.undo === "false" && [args.id, note.entry].includes(feedbackOn(address) || "none"),
+        proof: () => true,
+      });
+      return true;
+    },
+    until: () => settled(args.submissionId),
+    deadlineMs: 14_000,
+  };
+};
+
 /** Opens one of X's own dialogs from the menu of a post. Nothing is sent. */
 const openDialog: Command<Call & { id: string; row: string }> = ({ document }, args) => ({
   ...fromMenu(document, args.id, [row(args.row)], () => {}),
@@ -127,6 +153,7 @@ export const actions: Area = {
     "/deleteTweetMutation"],
   commands: {
     hidePost,
+    tellMore,
     setConversationMuted: change(
       ({ on }) => [row(`${on ? "Mute" : "Unmute"} this conversation`)],
       ({ on }) => `/1.1/mutes/conversations/${on ? "create" : "destroy"}.json`,

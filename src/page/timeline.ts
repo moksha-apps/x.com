@@ -113,6 +113,12 @@ function entryRows(entry: Json, focus: string): Row[] {
   }
   if (rows.length === 0) return rows;
   const title = text(content.header?.text);
+  if (title && rows.every(row => row.kind === "person")) {
+    // Suggested people carry their link beside the title.
+    const to = text(content.footer?.landing_url?.url, 600);
+    rows.unshift({ key: `${key}-title`, kind: "title", group: key, data: { text: /^who to follow$/i.test(title) ? "People to follow" : title, to } });
+    return rows;
+  }
   if (title) rows.unshift({ key: `${key}-title`, kind: "title", group: key, data: { text: title } });
   const link = text(content.footer?.text);
   if (link) rows.push({ key: `${key}-link`, kind: "link", group: key, data: { text: link, to: text(content.footer.landing_url?.url, 600) } });
