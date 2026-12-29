@@ -126,7 +126,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         life.launch {
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
             snapshotFlow { visits.top.place to visits.still }.collectLatest { (place, still) -> if (place != null) { if (!still) delay(400); live.web.want(place) } }
-         }
+        }
         life.launch {
             snapshotFlow { live.account.self?.id?.takeIf { live.account.shown }?.let { it to live.feeds.front() } }.collectLatest { now ->
                 val (id, front) = now ?: return@collectLatest
