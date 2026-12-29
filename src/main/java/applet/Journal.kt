@@ -19,11 +19,11 @@ class Record(val left: List<Left>, val damaged: List<String?>)
 
 /**
  * What is on its way to X, by account. A write is kept by its identifiers only, without text. A view may name its list,
- * and is gone once it ends. A document with an entry that can't be read is never written again, so that entry stays as
- * it is to the last byte. What changes from then on stands in a further document, and the last one that names an entry counts.
+ * and is gone once it ends. An entry that can't be read stays as it is, see [Changes].
  */
-class Journal(private val session: Session) {
+class Journal(session: Session) {
     private val lock = Mutex()
+    private val record = Changes(session, "operations") { id, value -> left(id, value) != null }
 
     suspend fun open(owner: String, identity: Submission, view: Boolean = false): Boolean = change(owner, identity.submissionId) {
         if (it != null) null
@@ -36,72 +36,35 @@ class Journal(private val session: Session) {
     suspend fun away(owner: String, identity: Submission): Boolean =
         change(owner, identity.submissionId) { entry(identity, it)?.put("told", true)?.put("away", true) }
 
-    suspend fun close(owner: String, identity: Submission) { change(owner, identity.submissionId) { entry(identity, it)?.let { closed() } } }
+    suspend fun close(owner: String, identity: Submission) { change(owner, identity.submissionId) { entry(identity, it)?.let { Changes.closed() } } }
 
     /** What has no answer yet, oldest first. Null when none of it can be read, which says nothing about what is on it. */
     suspend fun left(owner: String): Record? = lock.withLock {
-        val stored = try { documents(owner) } catch (_: ClientFailure) { null } ?: return null
+        val stored = try { record.entries(ownerKey(owner)) } catch (_: ClientFailure) { return null }
         val damaged = mutableListOf<String?>()
-        val left = merged(stored).mapNotNull { (id, value) ->
+        val left = stored.mapNotNull { (id, value) ->
             left(id, value).also { if (it == null) damaged += (value as? JSONObject)?.word("target") }
         }
         Record(left.sortedBy { it.at }, damaged)
     }
 
-    private class Stored(val key: String, val revision: String, val value: JSONObject)
-
-    /** Every document of [owner], oldest first, or null when one of them says nothing sensible. */
-    private suspend fun documents(owner: String): List<Stored>? {
-        val found = mutableListOf<Stored>()
-        while (true) {
-            val key = key(owner, found.size)
-            val stored = session.get(COLLECTION, key, Raw) ?: return found
-            found += Stored(key, stored.revision, parsed(stored.value) ?: return null)
-        }
-    }
-
-    private fun key(owner: String, at: Int) = if (at == 0) ownerKey(owner) else "${ownerKey(owner)}-$at"
-
-    private fun merged(stored: List<Stored>): Map<String, Any?> {
-        val all = LinkedHashMap<String, Any?>()
-        for ((at, document) in stored.withIndex()) for (id in document.value.keys()) {
-            val value = document.value.opt(id)
-            if (at > 0 && ended(value)) all.remove(id) else all[id] = value
-        }
-        return all
-    }
-
-    /** Stands in a further document for an entry that an earlier one still holds. */
-    private fun closed() = JSONObject().put("closed", true)
-    private fun ended(value: Any?) = value is JSONObject && value.length() == 1 && value.opt("closed") == true
-
+    /** An older entry may lack what is said about it, but nothing of another type is taken for an answer. */
     private fun left(id: String, value: Any?): Left? {
         val entry = value as? JSONObject ?: return null
         val (command, target) = (entry.word("command") ?: return null) to (entry.word("target") ?: return null)
         val (attempt, before) = (entry.word("attempt") ?: return null) to (entry.word("revision") ?: return null)
+        fun said(name: String): Boolean? = if (entry.has(name)) entry.opt(name) as? Boolean else false
+        val (view, told, away) = listOf("view", "told", "away").map { said(it) ?: return null }
+        val at = if (entry.has("at")) entry.opt("at").let { (it as? Long) ?: (it as? Int)?.toLong() } ?: return null else 0L
         // Moksha refuses names and identifiers that it could not have given out.
         val identity = try { Submission(PRIMARY, command, target, id, attempt, before) } catch (_: IllegalArgumentException) { return null }
-        return Left(identity, entry.optBoolean("view"), entry.optBoolean("told"), entry.optBoolean("away"), entry.optLong("at"))
+        return Left(identity, view, told, away, at)
     }
 
     /** [value], only if it is the very entry of [identity] and can be read. */
     private fun entry(identity: Submission, value: Any?): JSONObject? =
         (value as? JSONObject)?.takeIf { left(identity.submissionId, it)?.identity == identity }
 
-    /** [edit] takes what stands under [id] and returns what is to stand there, or null when there is nothing to store. */
-    private suspend fun change(owner: String, id: String, edit: (Any?) -> JSONObject?): Boolean = lock.withLock {
-        try {
-            val stored = documents(owner) ?: return false
-            val next = edit(merged(stored)[id]) ?: return false
-            val last = stored.lastOrNull()
-            val whole = last != null && last.value.keys().asSequence().all { last.value.opt(it).let { value -> left(it, value) != null || stored.size > 1 && ended(value) } }
-            val value = if (whole) last!!.value else JSONObject()
-            val earlier = if (whole) stored.dropLast(1) else stored
-            if (ended(next) && earlier.none { it.value.has(id) }) value.remove(id) else value.put(id, next)
-            session.put(COLLECTION, if (whole) last!!.key else key(owner, stored.size), value, if (whole) last!!.revision else null, Json)
-            true
-        } catch (_: ClientFailure) { false }
-    }
-
-    private companion object { const val COLLECTION = "operations" }
+    private suspend fun change(owner: String, id: String, edit: (Any?) -> JSONObject?): Boolean =
+        lock.withLock { try { record.change(ownerKey(owner), id, edit) } catch (_: ClientFailure) { false } }
 }
