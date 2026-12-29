@@ -35,6 +35,12 @@ internal fun Draft.seen(self: Self?): String = when {
 @Composable
 internal fun SeenSheet(app: App, live: Live, draft: Draft, choose: (id: String, name: String) -> Unit) {
     val self = live.account.self
+    if (draft.replyTo != null) {
+        SheetTitle("Who can see this?")
+        Option(draft.seen(self), true, detail = if (self?.protectedPosts == true) "Your posts are protected" else "") { app.hide() }
+        Label("A reply stays with the post it answers, so there’s nothing else to choose here.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
+        return
+    }
     val info = remember(live) { live.feeds.info("communities") }
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(live) {
