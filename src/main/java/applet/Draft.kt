@@ -13,6 +13,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -242,14 +244,17 @@ private class Records(private val session: Session, private val owner: String) {
     private var locked = false
     /** Drafts that a damaged record or a second, different copy also claims. Nobody can say which one counts, so none is changed. */
     private val reserved = HashSet<String>()
+    /** The place after the last one in use. A place in between that is empty or can't be read is never used again. */
     private var size = 0
+    /** Some place gave no answer. It may hold anything, so it is asked again at the next reading. */
+    private var silent = false
     /** Records that are here and can't be read. They stay as they are. */
     var broken = 0
         private set
     var loaded = false
         private set
 
-    suspend fun all(): List<JSONObject> = lock.withLock { load(); texts.values.map(::JSONObject) }
+    suspend fun all(): List<JSONObject> = lock.withLock { if (silent) loaded = false; load(); texts.values.map(::JSONObject) }
 
     /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
     suspend fun put(token: String, text: String?): Boolean = lock.withLock {
@@ -263,8 +268,14 @@ private class Records(private val session: Session, private val owner: String) {
                 val place = old ?: free.firstOrNull() ?: size
                 // The old copy has to stay where it is, so a note beside it says that this draft is gone.
                 val note = text == null && also && locked
-                write("$owner-$place", text ?: if (note) JSONObject().put(GONE, token).toString() else "{}")
-                if (place == size) size++
+                val value = text ?: if (note) JSONObject().put(GONE, token).toString() else "{}"
+                if (place < size) write("$owner-$place", value)
+                else {
+                    // Nothing is known to be there. Should there be something after all, it is not written over but read.
+                    try { session.put(COLLECTION, "$owner-$place", JSONObject(value), null, Json) }
+                    catch (failed: ClientFailure) { loaded = false; throw failed }
+                    size++
+                }
                 free.remove(place)
                 if (text != null || note) places[token] = place else { places.remove(token); free += place }
             }
@@ -292,19 +303,24 @@ private class Records(private val session: Session, private val owner: String) {
 
     private suspend fun load() {
         if (loaded) return
-        texts.clear(); places.clear(); free.clear(); reserved.clear(); size = 0; broken = 0; locked = false
+        texts.clear(); places.clear(); free.clear(); reserved.clear(); size = 0; broken = 0; locked = false; silent = false
         val gone = HashSet<String>()
         fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
         // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
-        while (true) {
-            val stored = parsed(session.get(COLLECTION, "$owner-$size", Raw)?.value ?: break)
+        for ((place, raw) in stored()) {
+            size = place + 1
+            if (raw == null) { broken++; silent = true; continue }
+            val stored = parsed(raw)
             val token = stored?.word("token") ?: stored?.word(GONE)
-            if (stored?.length() == 0) free += size
-            else if (stored != null && stored.length() == 1 && stored.word(GONE) != null) { gone += token!!; places[token] = size }
+            if (stored?.length() == 0) free += place
+            else if (stored != null && stored.length() == 1 && stored.word(GONE) != null) {
+                // A draft and the note that it is gone contradict each other, whichever comes first.
+                gone += token!!
+                if (places.putIfAbsent(token, place) != null) reserved += token
+            }
             else if (stored == null || !readable(stored)) { broken++; token?.let(reserved::add) }
             else if (token!! in places) { broken++; reserved += token }
-            else { texts[token] = stored.toString(); places[token] = size }
-            size++
+            else { texts[token] = stored.toString(); places[token] = place }
         }
         val raw = session.get(COLLECTION, owner, Raw)?.value
         val whole = raw?.let(::parsed)
@@ -320,13 +336,35 @@ private class Records(private val session: Session, private val owner: String) {
             texts[token] = copies[0].toString()
             if (copies.any { it.toString() != texts[token] }) { reserved += token; broken += copies.size - 1 }
         }
+        // The place that gave no answer may hold a newer copy, or say that the draft is gone.
+        if (silent) shared.mapNotNullTo(reserved) { draft -> draft.getString("token").takeIf { it !in apart } }
         for (token in reserved) if (texts.remove(token) != null) broken++
         loaded = true
     }
 
+    /**
+     * What stands in each place, by its number. Null stands for one that gives no answer. Moksha can't name the places in
+     * use, so all are asked in groups until a whole group is empty. One gap does not hide what comes after it.
+     */
+    private suspend fun stored(): List<Pair<Int, String?>> {
+        val found = mutableListOf<Pair<Int, String?>>()
+        while (true) {
+            val from = found.size
+            val group = coroutineScope { List(GROUP) { async { look("$owner-${from + it}") } }.awaitAll() }
+            group.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { if (group.all { one -> one.isFailure }) throw it }
+            group.forEachIndexed { at, one -> found += from + at to if (one.isFailure) null else one.getOrThrow() ?: "" }
+            if (group.none { it.isSuccess && it.getOrThrow() != null }) return found.filter { it.second != "" }
+        }
+    }
+
+    private suspend fun look(key: String): Result<String?> {
+        repeat(2) { try { return Result.success(session.get(COLLECTION, key, Raw)?.value) } catch (_: ClientFailure) { } }
+        return try { Result.success(session.get(COLLECTION, key, Raw)?.value) } catch (failed: ClientFailure) { Result.failure(failed) }
+    }
+
     private suspend fun write(key: String, text: String) { session.put(COLLECTION, key, JSONObject(text), session.get(COLLECTION, key, Raw)?.revision, Json) }
 
-    private companion object { const val COLLECTION = "drafts"; const val GONE = "gone" }
+    private companion object { const val COLLECTION = "drafts"; const val GONE = "gone"; const val GROUP = 16 }
 }
 
 /**
