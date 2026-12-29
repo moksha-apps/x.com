@@ -297,14 +297,14 @@ class SavedSearchScreen(within: String = "") : Screen {
 class OnXScreen(private val likes: Boolean) : Screen {
     override val key = if (likes) "likes" else "bookmarks"
     override val place = if (likes) Site.likes else Site.bookmarks
-    private val list = if (likes) Section("Likes", Site.likes, "No likes yet", "Tap the heart on any post to show it some love. When you do, it’ll show up here.", art = Art.FLOWER)
+    private val list = if (likes) Section("Likes", Site.likes, "Nothing liked yet", "Tap the heart on a post and it’s kept here.", art = Art.FLOWER)
         else Section("Bookmarks on X", Site.bookmarks, "No bookmarks on X", "What you bookmark on X’s website shows up here. What you save in this applet is under Saved.", art = Art.STILL)
 
     override suspend fun top(app: App) = list.scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app, list.label) {
+        TopBar(app, list.label, if (likes) "Only you can see these" else "") {
             if (!likes) {
                 Tap(Icons.Search, "Search bookmarks on X") { app.open(SearchScreen(saved = true)) }
                 Tap(Icons.Download, "Bring them over") { app.open(BringScreen()) }
@@ -312,7 +312,6 @@ class OnXScreen(private val likes: Boolean) : Screen {
         }
         // It is read again when a post was added or taken away since, and stays on screen meanwhile.
         LaunchedEffect(live) { if (live.feeds.changed.remove(place.list) && live.feeds.follow(place.list).known) app.scope.launch { live.reload(place) } }
-        if (likes) Label("Only you can see these.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13.5, colors.quiet)
         Stay(live, list)
         list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight))
     }

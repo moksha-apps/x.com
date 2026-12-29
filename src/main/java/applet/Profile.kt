@@ -317,7 +317,8 @@ private fun RowScope.Square(app: App, shot: Shot, width: Int) {
     val spot = remember { Spot() }
     val hidden = shot.post.sensitive
     val name = if (hidden) "Sensitive content" else shot.media.alt.ifEmpty { if (film) "Video" else "Photo" }
-    Box(Modifier.weight(1f).aspectRatio(1f).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
+    // A post that not everybody may read goes with the proof, here as in a list.
+    Box(Modifier.weight(1f).aspectRatio(1f).then(if (shot.post.open) Modifier else Modifier.mine()).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
         if (hidden) Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Label("Sensitive content", size = 13, color = colors.quiet) }
         else Picture(shot.media.image, width, Modifier.fillMaxSize())
         if (film && shot.media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart).padding(5.dp))

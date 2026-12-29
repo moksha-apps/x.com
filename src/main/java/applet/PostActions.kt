@@ -8,6 +8,17 @@ private val Policies = mapOf("Community" to "Accounts you follow", "MyNetwork" t
 
 fun audience(policy: String) = if (policy.isEmpty()) EVERYONE else Policies[policy].orEmpty()
 
+/** Who else can reply, for somebody who can't. X's name for it says that, and an unknown one is not guessed at. */
+fun limited(post: Post) = "@${post.author.handle}".let { author ->
+    when (post.audience) {
+        "ByInvitation" -> "Only people $author mentioned can reply."
+        "Community" -> "Only people $author follows can reply."
+        "MyNetwork" -> "Only people $author follows, and those they follow, can reply."
+        "Verified" -> "Only verified accounts can reply."
+        else -> "Only people $author chose can reply."
+    }
+}
+
 private const val MENU = "Open this post’s menu, the three dots, and choose"
 
 fun App.repost(post: Post, on: Boolean) =

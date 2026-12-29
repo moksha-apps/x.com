@@ -65,7 +65,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
         .pointerInput(Unit) { detectTapGestures { } }.mine().padding(bottom = maxOf(bottom, keys))) {
         if (post.noReplies) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { app.reply(post) }.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
             Icon(Icons.Reply, colors.quiet, size = 20.dp)
-            Label("Only people @${post.author.handle} chose can reply.", size = 14, color = colors.calm)
+            Label(limited(post), size = 14, color = colors.calm)
         } else {
             Coming(wide) {
                 FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
