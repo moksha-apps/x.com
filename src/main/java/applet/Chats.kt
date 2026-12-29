@@ -45,10 +45,6 @@ class Inbox(val place: Place) {
 @Immutable
 class Results(val words: String, val people: List<Contact>)
 
-/** What X's search for GIFs shows for [words]: their addresses and shapes. */
-@Immutable
-class Gifs(val words: String, val all: List<Pair<String, Float>>)
-
 /** Something with a message that is not text. [kind] is "picture", "link", "post" or "other". */
 @Immutable
 class Attachment(val kind: String, val id: String, val to: String, val name: String, val text: String, val image: String, val avatar: String, val ratio: Float, val video: Boolean)
@@ -95,7 +91,6 @@ class Talk(val path: String) {
     val parcels = mutableStateListOf<Parcel>()
     /** What the reader changed and X has not shown yet, by message. */
     val edited = mutableStateMapOf<String, String>()
-    val reacted = mutableStateMapOf<String, Map<String, Boolean>>()
     val gone = mutableStateMapOf<String, Boolean>()
 
     /** X's switches for it, once its details were open: "mute" and "shield". */
@@ -108,27 +103,6 @@ class Talk(val path: String) {
     /** The photos and GIFs X's page holds for the next message. */
     val shots = mutableStateListOf<Upload>()
     var answers by mutableStateOf<Item?>(null)
-    var edits by mutableStateOf<Item?>(null)
-        private set
-    /** What was typed and answered before an edit took the field. */
-    private var before: Pair<TextFieldValue, Item?>? = null
-
-    /** Puts the words of [item] into the field, to be changed there. */
-    fun edit(item: Item, text: String = item.words.text) {
-        if (edits == null) before = field to answers
-        answers = null
-        edits = item
-        field = TextFieldValue(text, TextRange(text.length))
-    }
-
-    /** The field is again as it was before the edit. */
-    fun endEdit() {
-        val (typed, answered) = before ?: return
-        before = null
-        edits = null
-        field = typed
-        answers = answered
-    }
 
     fun introduce(name: String, avatar: String) { if (this.name.isEmpty()) { this.name = name; this.avatar = avatar } }
 
@@ -136,7 +110,7 @@ class Talk(val path: String) {
         items = emptyList()
         known = false; whole = false; low = true; older = ""
         savedDraft = null; draftReady = false
-        edited.clear(); reacted.clear(); gone.clear(); settings.clear()
+        edited.clear(); gone.clear(); settings.clear()
     }
 }
 

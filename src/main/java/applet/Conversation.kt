@@ -207,7 +207,7 @@ internal fun Talk.person(self: String?): Author? {
 @Composable
 private fun Message(app: App, chats: Chats, talk: Talk, item: Item, last: Boolean, group: Boolean) {
     val words = talk.edited[item.key]?.let { Words(it, emptyList()) } ?: item.words
-    val reactions = talk.reactions(item)
+    val reactions = item.reactions
     val note = when {
         item.state != "sent" && item.state != "pending" && item.state.isNotEmpty() -> "Not sent"
         item.key in talk.edited -> "Saving"
@@ -330,7 +330,7 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
     val item = currentMessage(app, talk, key) ?: return Label("This message is no longer here.", Modifier.padding(24.dp), 15, colors.quiet)
     val settled = item.state == "sent"
     if (settled) {
-        val mine = talk.reactions(item).filter { it.mine }.map { it.emoji }
+        val mine = item.reactions.filter { it.mine }.map { it.emoji }
         // One given already is always in sight, to take it back.
         var all by remember { mutableStateOf(emojis.drop(5).any { it in mine }) }
         Column(Modifier.animateContentSize(Motion.quick()).padding(horizontal = 10.dp).padding(bottom = 6.dp)) {

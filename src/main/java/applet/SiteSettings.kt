@@ -19,17 +19,13 @@ import org.json.JSONObject
 
 // X's own settings, drawn from the switches and choices its pages show. Nothing is listed that X did not show.
 
-/** What a control is called here, by X's words on it. [ask] is said before it is turned on. */
-private class Wording(words: String, val label: String, val detail: String = "", val ask: Asked? = null) {
+/** What a control is called here, by X's words on it. */
+private class Wording(words: String, val label: String, val detail: String = "") {
     val pattern = Regex(words, RegexOption.IGNORE_CASE)
 }
 
-/** [answer] is the button of the question X asks at the same moment. */
-private class Asked(val title: String, val text: String, val yes: String, val answer: String)
-
 private val wordings = listOf(
-    Wording("^protect your posts", "Protect posts", "Only people you approve can see them",
-        Asked("Protect your posts?", "New followers will need your approval. Current followers stay.", "Protect", "Protect")),
+    Wording("^protect your posts", "Protect posts", "Only people you approve can see them"),
     Wording("^protect your videos", "Protect videos", "Videos can’t be downloaded"),
     Wording("^photo tagging", "Let people tag me in photos"),
     Wording("^anyone can tag you", "Anyone"),

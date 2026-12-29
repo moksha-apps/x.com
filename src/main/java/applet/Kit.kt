@@ -269,13 +269,6 @@ fun Banner(text: String, glyph: Glyph = Icons.Info, modifier: Modifier = Modifie
         if (action.isNotEmpty()) Say(action, action = run)
     }
 
-/** Whether something under way has taken long enough to say so. */
-@Composable
-fun Bar(progress: () -> Float, modifier: Modifier = Modifier) {
-    val (track, fill) = colors.bones to colors.accent
-    Spacer(modifier.fillMaxWidth().height(4.dp).drawBehind { drawRect(track); drawRect(fill, size = size.copy(width = size.width * progress().coerceIn(0f, 1f))) })
-}
-
 /** The turning ring, about 26 dp wide. It turns while drawing only, so nothing is laid out again. */
 @Composable
 fun Ring(modifier: Modifier = Modifier, size: Dp = 26.dp) {

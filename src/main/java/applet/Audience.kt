@@ -12,7 +12,6 @@ import org.json.JSONObject
 // Who can see a post, and who can reply to it.
 
 const val EVERYONE = "Everyone"
-val Audiences = listOf(EVERYONE, "Accounts you follow", "Verified accounts", "Only accounts you mention", "Accounts you follow & who they follow")
 
 fun audienceLine(who: String) = when (who) {
     EVERYONE -> "Everyone can reply"

@@ -140,7 +140,7 @@ internal class ChatDrafts(private val context: Context) {
 internal fun Talk.holdsDraft(previous: ChatDraft?) = draftReady && previous?.revision == savedDraft?.revision
 
 internal fun Talk.restore(draft: ChatDraft, now: Long): Boolean {
-    if (!draft.current(now) || field.text.isNotEmpty() || edits != null || answers != null ||
+    if (!draft.current(now) || field.text.isNotEmpty() || answers != null ||
         shots.isNotEmpty() || parcels.isNotEmpty() || !open) return false
     field = TextFieldValue(draft.text, TextRange(draft.text.length))
     return true
@@ -222,12 +222,12 @@ internal fun SaveChatText(app: App, talk: Talk) {
     val live = app.live ?: return
     val proof = live.account.proof.collectAsState().value
     val text = talk.field.text
-    if (proof == 0L || !talk.draftReady || !live.canRead(talk) || talk.edits != null || text.isBlank() || text.length > TEXT_MAX) return
+    if (proof == 0L || !talk.draftReady || !live.canRead(talk) || text.isBlank() || text.length > TEXT_MAX) return
     val old = talk.savedDraft
     val action = if (old == null) "Save" else "Replace"
     SheetRow("$action text draft on this phone", Icons.Edit) {
         app.ask("$action this draft?", "Keep an encrypted copy of just this text for up to 24 hours. It opens again only for this account. Photos and reply details stay out of the copy.", action) {
-            if (proof == live.account.proof.value && app.live === live && talk.field.text == text && talk.edits == null)
+            if (proof == live.account.proof.value && app.live === live && talk.field.text == text)
                 app.changeChatDraft(talk, old, ChatDraft(text, System.currentTimeMillis()))
         }
     }
@@ -236,7 +236,7 @@ internal fun SaveChatText(app: App, talk: Talk) {
 /** Puts the words of a message X refused back into an empty field. One that may have arrived stays out. */
 fun Talk.rewrite(parcel: Parcel): Boolean {
     if (parcel.state != Going.FAILED || parcel !in parcels) return false
-    if (field.text.isNotEmpty() || edits != null || answers != null || shots.isNotEmpty()) return false
+    if (field.text.isNotEmpty() || answers != null || shots.isNotEmpty()) return false
     field = TextFieldValue(parcel.text, TextRange(parcel.text.length))
     answers = parcel.answers
     parcels -= parcel

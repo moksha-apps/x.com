@@ -23,7 +23,6 @@ import java.util.UUID
 const val POST_MAX = 280
 internal const val FIELD_MAX = 4_000
 const val THREAD_MAX = 25
-const val SHOTS_MAX = 4
 internal const val CHOICE = 25
 
 /** A picture, GIF or video of a post. X already holds it, and [state] is how it is doing there: "busy", "ready" or "failed". */
@@ -53,7 +52,6 @@ class Piece(text: String = "") {
     }
 
     val shots = mutableStateListOf<Upload>()
-    val tagged = mutableStateListOf<Author>()
     internal fun shift(shot: Upload, by: Int) {
         val from = shots.indexOf(shot)
         val to = from + by

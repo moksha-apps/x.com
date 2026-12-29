@@ -44,17 +44,6 @@ fun App.send(talk: Talk) {
 /** Opens [talk] on X, where the person does what [todo] says. */
 fun App.onChat(talk: Talk, todo: String) = onSite(talk.place, talk.name.ifEmpty { "Chat" }, todo)
 
-/** The reactions with the reader's own last taps, which X shows a moment later. */
-fun Talk.reactions(item: Item): List<Reaction> {
-    val taps = reacted[item.key]?.takeIf { it.isNotEmpty() } ?: return item.reactions
-    val changed = item.reactions.mapNotNull { given ->
-        val on = taps[given.emoji] ?: given.mine
-        val count = given.count + (if (on) 1 else 0) - (if (given.mine) 1 else 0)
-        if (count > 0) Reaction(given.emoji, count, on) else null
-    }
-    return changed + taps.filter { (emoji, on) -> on && item.reactions.none { it.emoji == emoji } }.map { Reaction(it.key, 1, true) }
-}
-
 /** Words of a message, which the phone's clipboard may show and share. */
 fun App.copyWords(text: String) {
     val clip = ClipData.newPlainText("Message", text)
