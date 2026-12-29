@@ -10,8 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Puts a video among the phone's own videos. Other apps see it only once all of it is there. Android 10 and later. */
-suspend fun keepVideo(context: Context, url: String): Boolean = withContext(Dispatchers.IO) {
+/** Puts a video among the phone's own videos. Other apps see it only once all of it is there and it still [may] leave. Android 10 and later. */
+suspend fun keepVideo(context: Context, url: String, may: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
     if (!url.startsWith(VIDEOS)) return@withContext false
     val resolver = context.contentResolver
     val place = runCatching {
@@ -46,7 +46,7 @@ suspend fun keepVideo(context: Context, url: String): Boolean = withContext(Disp
             }
             if (copied == 0L || whole > 0 && copied != whole) throw IOException("Cut off")
         } finally { connection.disconnect() }
-        done = resolver.update(place, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) > 0
+        done = withContext(Dispatchers.Main.immediate) { may() } && resolver.update(place, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) > 0
     } catch (_: IOException) {
     } catch (_: SecurityException) {
     } finally {

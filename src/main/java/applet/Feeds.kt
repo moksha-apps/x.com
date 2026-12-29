@@ -146,6 +146,9 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Anybody can read all of the [post], also what it quotes, by what is known of its authors now. Whatever X did not say counts as no. */
     fun public(post: Post): Boolean = post.free && bonds[post.author.id]?.shut == false && post.quote.let { it == null || it.bare || public(it) }
 
+    /** Whether the [files] of the [post] may leave the applet, by the newest that X said of the post and its authors. */
+    fun lends(post: Post, files: Set<String>): Boolean = (posts[post.id] ?: post).let { now -> public(post) && public(now) && now.files().containsAll(files) }
+
     /**
      * The [post] may show to whoever holds the phone. It is public, and nothing between the reader and its authors speaks
      * against it. A post that came as a public one vouches for itself. Any other needs X's word that neither blocks the other.

@@ -48,6 +48,9 @@ class Frame(val url: String, val label: String, val ratio: Float, val alt: Strin
             /** A picture of a chat. It is in memory only, so nothing offers to save or share it. */
             val image: ImageBitmap? = null)
 
+/** The pictures of it and of what it quotes that X lets anybody save. A video goes by its first picture. */
+fun Post.files() = listOfNotNull(this, quote).filter { !it.sensitive }.flatMap { it.media }.filter { !it.downloadBlocked }.mapTo(HashSet()) { it.image }
+
 fun Post.frames() = media.mapIndexed { index, it ->
     Frame(it.image, it.alt.ifEmpty { if (it.type != "photo") "Video" else if (media.size > 1) "Photo ${index + 1} of ${media.size}" else "Photo" },
         if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1.5f, it.alt, it.type != "photo", it.downloadBlocked)
@@ -293,14 +296,15 @@ private fun PictureMenu(app: App, frame: Frame, post: Post?, full: () -> Unit) {
     // Older phones let an app write to the shared pictures only with a permission this app does not ask for.
     if (!frame.film && !frame.downloadBlocked && original != null && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
         app.hide()
-        app.scope.launch { app.tell(if (app.images.keep(frame.url)) "Saved to Pictures" else "Couldn’t save the picture") }
+        val may = app.lends(post!!, setOf(frame.url))
+        app.scope.launch { app.tell(if (app.images.keep(frame.url, may)) "Saved to Pictures" else "Couldn’t save the picture") }
     }
     if (!frame.film && original == null) Label(if (post == null) "This picture isn’t part of a public post, so it can’t be saved or shared from here." else if (!open) "X doesn’t say that everyone may see this post, so its pictures can’t be saved or shared."
         else if (post.sensitive) "Pictures marked as sensitive can’t be saved or shared from here." else "X doesn’t say that this picture may be saved, so it can’t be saved or shared.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 13.5, colors.quiet)
     if (!frame.film && photo != null) SheetRow("Load full size", Icons.Full) { app.hide(); full() }
     if (original != null) {
-        SheetRow("Copy picture", Icons.Copy) { app.hide(); app.sharePhoto(original, copy = true) }
-        SheetRow("Share picture", Icons.Share) { app.hide(); app.sharePhoto(original, copy = false) }
+        SheetRow("Copy picture", Icons.Copy) { app.hide(); app.sharePhoto(original, copy = true, app.lends(post!!, setOf(frame.url))) }
+        SheetRow("Share picture", Icons.Share) { app.hide(); app.sharePhoto(original, copy = false, app.lends(post!!, setOf(frame.url))) }
     }
     if (frame.alt.isNotBlank()) SheetRow("Description", Icons.Info) { app.show { AltSheet(frame.alt) } }
     if (post != null) SheetRow("Open post", Icons.File) { app.hide(); app.post(post) }

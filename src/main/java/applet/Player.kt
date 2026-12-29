@@ -266,7 +266,9 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             val file = media(live).let { it.films.maxByOrNull { film -> film.size }?.url ?: it.video }
                             app.hide()
                             app.tell("Saving the video…")
-                            app.scope.launch { app.tell(if (keepVideo(app.context, file)) "Saved to Movies" else "Couldn’t save the video") }
+                            // It can take minutes in which the reader goes on, and each new page takes the proof away for a moment.
+                            val may = app.lends(clip.post, setOf(clip.media.image), proof = false)
+                            app.scope.launch { app.tell(if (keepVideo(app.context, file, may)) "Saved to Movies" else "Couldn’t save the video") }
                         }
                         val report = if (post.ad) "Report ad" else "Report post"
                         SheetRow("Report", Icons.Flag, colors.danger) { app.website(post, report, report) }

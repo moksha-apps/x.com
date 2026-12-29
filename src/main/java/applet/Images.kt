@@ -137,26 +137,34 @@ class Images(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Puts the largest size of a picture among the phone's own pictures. */
-    suspend fun keep(url: String): Boolean = withContext(Dispatchers.IO) {
+    /** Puts the largest size of a picture among the phone's own pictures, if it still [may] leave once it is there. */
+    suspend fun keep(url: String, may: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
         val bytes = fetching.withPermit { fetch(originalPhoto(url) ?: sized(url, Int.MAX_VALUE)) } ?: return@withContext false
         val type = photoType(bytes) ?: return@withContext false
         ensureActive()
-        insert(bytes, type)
+        insert(bytes, type, may)
     }
 
-    suspend fun keep(image: ImageBitmap): Boolean = withContext(Dispatchers.IO) { runCatching { insert(png(image), "png") }.getOrDefault(false) }
+    suspend fun keep(image: ImageBitmap, may: () -> Boolean): Boolean = withContext(Dispatchers.IO) { runCatching { png(image) }.getOrNull()?.let { insert(it, "png", may) } == true }
 
-    private fun insert(bytes: ByteArray, type: String): Boolean {
+    /** Other apps see the picture only once all of it is written and it [may] still leave. */
+    private suspend fun insert(bytes: ByteArray, type: String, may: () -> Boolean): Boolean {
+        val hides = Build.VERSION.SDK_INT >= 29
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "X_${System.currentTimeMillis()}")
             put(MediaStore.Images.Media.MIME_TYPE, "image/$type")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/X")
+            if (hides) put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val place = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return false
-        val written = runCatching { resolver.openOutputStream(place)!!.use { it.write(bytes) } }.isSuccess
-        if (!written) runCatching { resolver.delete(place, null, null) }
-        return written
+        var done = false
+        try {
+            done = runCatching { resolver.openOutputStream(place)!!.use { it.write(bytes) } }.isSuccess && withContext(Dispatchers.Main.immediate) { may() } &&
+                (!hides || runCatching { resolver.update(place, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) > 0 }.getOrDefault(false))
+        } finally {
+            if (!done) runCatching { resolver.delete(place, null, null) }
+        }
+        return done
     }
 
     fun trim() = memory.evictAll()

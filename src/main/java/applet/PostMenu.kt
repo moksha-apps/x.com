@@ -149,6 +149,7 @@ private fun PostPicture(app: App, post: Post) {
         busy = true
         scope.launch { try { run(layer.toImageBitmap()) } finally { busy = false } }
     }
+    val may = remember(post) { app.lends(post, post.files()) }
     SheetTitle("Save as a picture")
     Column(Modifier.padding(16.dp).border(1.dp, colors.line, corner(8.dp)).clip(corner(8.dp)).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
         .background(colors.page).clearAndSetSemantics { contentDescription = "Preview of the picture" }.padding(16.dp)) {
@@ -171,7 +172,7 @@ private fun PostPicture(app: App, post: Post) {
     if (listOfNotNull(post, post.quote).any { !it.sensitive && it.media.firstOrNull()?.downloadBlocked == true })
         Label("A photo or video is left out, because X doesn’t say that it may be saved.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), 13.5, colors.quiet)
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-        Pill("Share", Modifier.weight(1f), quiet = true, enabled = !busy, wide = true) { make { app.sharePicture(it); app.hide() } }
-        Pill("Save picture", Modifier.weight(1f), enabled = !busy, wide = true) { make { app.keepPicture(it); app.hide() } }
+        Pill("Share", Modifier.weight(1f), quiet = true, enabled = !busy, wide = true) { make { app.sharePicture(it, may); app.hide() } }
+        Pill("Save picture", Modifier.weight(1f), enabled = !busy, wide = true) { make { app.keepPicture(it, may); app.hide() } }
     }
 }
