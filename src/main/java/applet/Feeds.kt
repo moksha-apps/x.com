@@ -38,6 +38,8 @@ class Listing(val key: String) {
     /** The website could not read the list since the reader asked. */
     internal var refused by mutableStateOf(false)
     internal var ended by mutableStateOf(false)
+    /** The website took everything back that it had said was in here, and nothing has taken its place. */
+    val withdrawn get() = disputed > 0 && rows.isEmpty() && problem.isNotEmpty()
     val caughtUp get() = key.startsWith("home:") && ended && known && !more && !loading && !asked && !refused &&
         problem.isEmpty() && !apart && waiting.isEmpty() && rows.isNotEmpty() && rows.last().key == site.lastOrNull()?.key
     /** For a Home list, all that the website holds of it now. The [rows] can be from before it started again. */

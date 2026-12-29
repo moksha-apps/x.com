@@ -166,6 +166,8 @@ export const feed: Area = {
     turn(list, true);
     return [{ op: "click", target: byText(doc, '[role="tab"]', tab) }];
   },
+  doubts: list => disputed.has(list),
+  again: list => { if (disputed.has(list)) turn(list, true); },
   look: ({ document }) => {
     // What is asked for from another page belongs to no tab, also when it arrives on Home.
     if (document.location.pathname !== "/home") return turn(document.location.pathname);

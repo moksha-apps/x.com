@@ -100,7 +100,10 @@ export const commands: Record<string, Command> = {
 
   /** The website keeps some lists behind one address, as both of Home are, so its own controls are the only way between them. */
   selectTab: ({ document }, args: Call & { list: string }) => {
-    if (currentList(document) === args.list) return { satisfied: true };
+    if (currentList(document) === args.list) {
+      for (const area of areas) area.again?.(args.list);
+      return { satisfied: true };
+    }
     for (const area of areas) {
       const steps = area.choose?.(args.list, document);
       if (steps) return { steps, until: () => currentList(document) === args.list, deadlineMs: 4_000 };

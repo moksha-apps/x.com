@@ -143,7 +143,20 @@ class HomeScreen(private val pins: Pins) : Screen {
     /** Opens on the list that was kept from the last time. Only somebody proven may be shown which one that was. */
     fun lead(list: String) { own.indexOfFirst { it.place.list == list }.let { if (it >= 0) pager.requestScrollToPage(it) } }
 
-    override suspend fun top(app: App) { app.live?.let { newest(app, it, current) } }
+    override suspend fun top(app: App) {
+        val live = app.live ?: return
+        val list = current
+        if (live.feeds.follow(list.place.list).withdrawn) afresh(live, list) else newest(app, live, list)
+    }
+
+    /**
+     * The website took back what a pinned list held, since it may have been another's. It stands at that tab already and has
+     * no more to say of it, so coming to the list or pressing its tab once more loads the page again.
+     */
+    private suspend fun afresh(live: Live, list: HomeList) {
+        live.feeds.follow(list.place.list).run { problem = ""; known = false }
+        live.reload(list.place)
+    }
 
     /** Goes to the top of a list, with what the website has there by now if posts wait or the reader [asked] for it. */
     private suspend fun newest(app: App, live: Live, list: HomeList, asked: Boolean = false) {
@@ -193,7 +206,10 @@ class HomeScreen(private val pins: Pins) : Screen {
             pins.keep(next)
             for (gone in pinned.keys - next.toSet()) pinned.remove(gone)?.let { live.feeds.forget(it.place.list) }
         }
-        LaunchedEffect(live, pager.settledPage) { own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list } }
+        LaunchedEffect(live, pager.settledPage) {
+            own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list }
+            lists.getOrNull(pager.settledPage)?.takeIf { live.feeds.follow(it.place.list).withdrawn }?.let { scope.launch { afresh(live, it) } }
+        }
         LaunchedEffect(pager.targetPage) { lists.getOrNull(pager.targetPage)?.let { app.bars.over(it.scroll) } }
         Box(Modifier.fillMaxSize().nestedScroll(swipe)) {
             Veil(Modifier.fillMaxSize(), { Bones(Modifier.padding(top = top)) }) {

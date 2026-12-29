@@ -1,6 +1,6 @@
 import type { NetResponse } from "@moksha/page";
 import { aim } from "./area.ts";
-import { all } from "./areas/index.ts";
+import { all, areas } from "./areas/index.ts";
 import { absent, control, currentList, hasSize, pressed, reachable } from "./dom.ts";
 import { account } from "./identity.ts";
 import { list } from "./store.ts";
@@ -113,7 +113,7 @@ export function viewEvidence(doc: Document, args: unknown) {
   // Whether X took one write, for when the website moved its page before the host could read that.
   const revision = kind === "ended" ? Number(settled(name))
     : kind === "more" || kind === "refresh" ? list(name)?.replies ?? 0
-    : kind === "tab" ? Number(currentList(doc) === name) : all("views")[kind]?.(doc, name) ?? 0;
+    : kind === "tab" ? Number(currentList(doc) === name && !areas.some(area => area.doubts?.(name))) : all("views")[kind]?.(doc, name) ?? 0;
   return { target, submissionId, attemptId, revision: String(revision), accepted: revision > 0 };
 }
 
