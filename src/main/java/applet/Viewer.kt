@@ -181,7 +181,8 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
             val speed = VelocityTracker()
             do {
                 val event = awaitPointerEvent()
-                refused = event.changes.any { it.isConsumed && (it.positionChanged() || moved) }
+                // A plain positionChanged() is false for a move that was taken, which is the very one looked for here.
+                refused = event.changes.any { it.isConsumed && (it.positionChangedIgnoreConsumed() || moved) }
                 if (refused) break
                 val pan = event.calculatePan()
                 travel += pan
