@@ -77,7 +77,7 @@ data class Wanted(
             fun rest(mark: String) = names.joinToString(" ") { it.removePrefix(mark) }
             val value = part.substringAfter(':')
             return when {
-                part == POLLS -> copy(holds = part)
+                part == POLLS || part == TEXT_POLLS -> copy(holds = POLLS)
                 from.isEmpty() && all("from:") -> copy(from = rest("from:"))
                 to.isEmpty() && all("to:") -> copy(to = rest("to:"))
                 part.startsWith("(") && about.isEmpty() && all("@") -> copy(about = rest("@"))
@@ -112,8 +112,10 @@ data class Wanted(
 private val WHO = listOf("Anyone" to "", "People you follow" to "filter:follows", "Verified accounts" to "filter:verified")
 private val WITHIN = listOf("All time" to "", "Past hour" to "1h", "Past 24 hours" to "24h", "Past week" to "7d", "Past month" to "30d", "Past year" to "365d")
 private val REPLIES = listOf("" to "", "" to "-filter:replies", "" to "filter:replies")
-/** X has no single word for polls. It knows them by how many answers they offer. */
-private val POLLS = (2..4).joinToString(" OR ", "(", ")") { "card_name:poll${it}choice_text_only" }
+/** X has no single word for polls. It knows them by how many answers they offer and by what stands above those. */
+private val POLLS = listOf("text_only", "image", "video").flatMap { kind -> (2..4).map { "card_name:poll${it}choice_$kind" } }.joinToString(" OR ", "(", ")")
+/** What searches saved by earlier versions hold. */
+private val TEXT_POLLS = (2..4).joinToString(" OR ", "(", ")") { "card_name:poll${it}choice_text_only" }
 private val HOLDS = listOf("Photos" to "filter:images", "Videos" to "filter:videos", "Links" to "filter:links", "Polls" to POLLS, "Spaces" to "filter:spaces", "No links" to "-filter:links")
 
 /** The languages X's search knows, by name. */
