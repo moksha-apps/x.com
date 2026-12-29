@@ -58,6 +58,7 @@ class Choices(context: Context) {
      */
     private fun damaged(name: String, read: Stored): Boolean {
         val empty = read.values.isEmpty()
+        // One that can't be read to its end may have lost a value, even if Android made something of the rest.
         val file = File(app.dataDir, "shared_prefs/$name.xml")
         return try {
             file.exists() && file.inputStream().use { input ->
@@ -70,7 +71,7 @@ class Choices(context: Context) {
                 }
                 other
             }
-        } catch (_: Exception) { empty }
+        } catch (_: Exception) { true }
     }
 
     val appearance = open("appearance")
@@ -102,7 +103,8 @@ class Removals(private val first: Stored, private val broken: Boolean, private v
     fun of(key: String): Boolean? = said[key] ?: when {
         begun(key) -> null
         listOf(first, second).any { key in it && it.read<Boolean>(key) != false } -> true
-        lost && second.read<Boolean>(key) != false -> null
+        // What a damaged file says against a removal counts for nothing, since something newer may be missing from it.
+        lost && (torn || second.read<Boolean>(key) != false) -> null
         else -> false
     }
 
@@ -112,8 +114,8 @@ class Removals(private val first: Stored, private val broken: Boolean, private v
     /** To be called before anything of the account is deleted, and nothing may be when this is false. */
     suspend fun begin(key: String): Boolean {
         val whole = !lost
-        // With neither file to write in, everybody is asked about already.
-        var kept = broken && torn
+        // With neither file to write in, nothing would be left to say that it began.
+        var kept = false
         if (!torn && second.keep { if (whole) copy(this); putString(key, BEGUN) }) kept = true
         if (!broken && first.keep { putString(key, BEGUN) }) kept = true
         if (kept) said.remove(key)
