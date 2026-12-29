@@ -86,7 +86,7 @@ class SavedSettingsScreen : Screen {
         Line("Bring in a file", glyph = Icons.File) { app.bringIn(live) }
         Divider()
         val space = kept(app, library.revision).value
-        Line("Space used", glyph = Icons.Storage, value = space?.let { Formatter.formatShortFileSize(app.context, it.saved) }.orEmpty(), leads = false, open = null)
+        Line("Space used", glyph = Icons.Storage, value = space?.let { Formatter.formatShortFileSize(app.context, it.saved) }.orEmpty()) { app.open(StorageScreen()) }
         Divider()
         Eyebrow("Delete")
         Line("Delete everything saved", glyph = Icons.Trash, tint = colors.danger, leads = false) { app.eraseSaved(live) }
