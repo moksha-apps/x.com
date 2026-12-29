@@ -20,6 +20,8 @@ export interface Author {
   /** X says that anybody can read this person's posts. False when it does not say. */
   open: boolean;
   following: boolean | null;
+  /** What X did not send of the name, picture and seals. An empty one that it did send is not in here. */
+  gaps?: string[];
 }
 
 export interface Media {
@@ -129,12 +131,20 @@ const CLOSED = /communit|exclusiv|trusted|super_follow|subscri|scopes/i;
 const anyone = (result: any, by: Author) =>
   result?.__typename === "Tweet" && by.open && ![...Object.entries(result), ...Object.entries(result.legacy ?? {})].some(([name, value]) => !!value && CLOSED.test(name));
 
+/** The names of what X left out of an answer. What it sent as empty is an answer too. */
+export const missed = (fields: Record<string, unknown>) => Object.keys(fields).filter(name => fields[name] === undefined);
+
 export function author(result: any): Author | null {
   const handle = string(result?.core?.screen_name, 20);
   if (!handle || typeof result.rest_id !== "string") return null;
   const type = result.verification?.verified_type ?? result.legacy?.verified_type;
   const verified = type === "Business" ? "business" : type === "Government" ? "government"
     : (result.verification?.is_blue_verified ?? result.is_blue_verified) === true ? "blue" : "";
+  const gaps = missed({
+    name: result.core.name, avatar: result.avatar === null ? "" : result.avatar?.image_url,
+    verified: type ?? result.verification?.is_blue_verified ?? result.is_blue_verified,
+    square: result.profile_image_shape, badge: result.identity_profile_labels_highlighted_label,
+  });
   return {
     id: result.rest_id,
     name: string(result.core.name, 80) || handle,
@@ -146,6 +156,7 @@ export function author(result: any): Author | null {
     locked: result.privacy?.protected === true,
     open: result.privacy?.protected === false,
     following: flag(result.relationship_perspectives?.following),
+    ...(gaps.length ? { gaps } : {}),
   };
 }
 

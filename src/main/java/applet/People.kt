@@ -55,7 +55,7 @@ class Bond {
     fun stand() = when { blocking -> Stand.BLOCKED; requested -> Stand.REQUESTED; follows -> Stand.FOLLOWS; else -> Stand.NONE }
 
     /** A post says a little about its author, which counts only until X says more. */
-    fun guess(author: Author) { if (said == 0L) follows = author.following }
+    fun guess(author: Author) { if (said == 0L) author.following?.let { follows = it } }
 
     /** X keeps old answers and shows them again, so only the newest counts. */
     fun take(person: Person) {
@@ -96,7 +96,12 @@ fun App.block(author: Author, on: Boolean) = person(author, "${if (on) "Block" e
 
 fun App.report(author: Author) = person(author, "Report @${author.handle}", "Open the menu on their page, the three dots, and choose Report.")
 
-private fun App.person(author: Author, title: String, todo: String) = onSite(Site.profile(author.handle, list = "posts"), title, todo)
+/** Which alerts someone gets is kept by X and can only be chosen there. */
+fun App.alerts(author: Author) = person(author, "Alerts about @${author.handle}", "Press the bell on their page and choose what you want to hear about.")
+
+/** What to press shows only where X says that this very person has the page. The handle alone may be somebody else's by now. */
+private fun App.person(author: Author, title: String, todo: String) =
+    reveal(Site.profile(author.handle, list = "posts"), title, Handoff(todo, about = if (author.id.isEmpty()) "" else "?person=${author.id}") { })
 
 /** Follow, or how the reader already stands to this person. The same everywhere. */
 @Composable
@@ -154,7 +159,7 @@ fun PersonLine(author: Author, note: String = "", end: (@Composable () -> Unit)?
         Avatar(author.avatar, 40.dp, square = author.square)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1); Seals(author) }
-            Label(joined("@${author.handle}", note.ifEmpty { if (author.following) "Following" else "" }), size = 13, color = colors.quiet, lines = 1)
+            Label(joined("@${author.handle}", note.ifEmpty { if (author.following == true) "Following" else "" }), size = 13, color = colors.quiet, lines = 1)
         }
         end?.invoke()
     }

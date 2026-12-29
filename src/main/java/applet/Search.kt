@@ -264,7 +264,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
 
     @Composable
     private fun Someone(live: Live, author: Author, modifier: Modifier, size: Int = 40, remove: (() -> Unit)? = null, open: () -> Unit) = Column(modifier) {
-        val follows = remember(author.id, live) { live.feeds.bond(author) }.follows || author.following
+        val follows = remember(author.id, live) { live.feeds.bond(author) }.follows || author.following == true
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClickLabel = "Open profile", onClick = open).padding(start = 16.dp, end = if (remove == null) 16.dp else 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Avatar(author.avatar, size.dp, square = author.square)
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {

@@ -1,7 +1,7 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
 import { variable, type Area, type Json } from "../area.ts";
 import { focal } from "../dom.ts";
-import { author, bio, flag, https, number, string } from "../post.ts";
+import { author, bio, flag, https, missed, number, string } from "../post.ts";
 import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
 import { info } from "../store.ts";
@@ -41,10 +41,30 @@ function relation(result: Json) {
 }
 
 
+const HELD_MAX = 40;
+/** The last record of each person by ID, for what X leaves out of its next answer about them. */
+const held = new Map<string, Json>();
+/** Whom X showed at each handle when it last answered for one. */
+const handles = new Map<string, string>();
+
+function hold<T>(map: Map<string, T>, key: string, value: T) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > HELD_MAX) map.delete(map.keys().next().value!);
+}
+
+/** Puts back what X left out of [now] and had sent [before]. Whatever is still missing after that stays named in `gaps`. */
+function fill(now: Json, before?: Json) {
+  const known = (now.gaps ?? []).filter((name: string) => before && !before.gaps?.includes(name));
+  for (const name of known) now[name] = before![name];
+  now.gaps = (now.gaps ?? []).filter((name: string) => !known.includes(name));
+}
+
 function profile(data: Json, response: NetResponse) {
   const result = data.user_result_by_screen_name?.result;
   const asked = (variable(response, "screenName") || /^\/(\w{1,15})(?:\/|$)/.exec(location.pathname)?.[1] || "").toLowerCase();
   if (result?.__typename === "UserUnavailable" || !result) {
+    handles.delete(asked);
     if (asked) info(`profile:${asked}`, { state: result?.unavailable_reason === "Suspended" ? "suspended" : "missing" });
     return;
   }
@@ -55,8 +75,13 @@ function profile(data: Json, response: NetResponse) {
   // X can name somebody before it sends the rest. Even that says who may see them now, so no answer is passed over. A missing number is not zero.
   const site = result.profile_bio?.entities?.url?.urls?.[0];
   const born = result.legacy_extended_profile?.birthdate;
-  info(`profile:${by.handle.toLowerCase()}`, {
+  const counted = { followers: people?.followers ?? undefined, following: people?.following ?? undefined, posts: posts?.tweets ?? undefined };
+  const record = {
     state: "ok", author: by, bio: bio(result), ...relation(result),
+    gaps: missed({
+      banner: result.banner, bio: result.profile_bio?.description, site: result.profile_bio?.entities, place: result.location,
+      work: result.professional, born: result.legacy_extended_profile, joined: result.core?.created_at_ms, ...counted,
+    }),
     banner: https(result.banner?.image_url),
     site: site ? { text: string(site.display_url, 80), to: string(site.expanded_url, 600) } : null,
     place: string(result.location?.location, 80),
@@ -65,7 +90,13 @@ function profile(data: Json, response: NetResponse) {
     joined: number(result.core?.created_at_ms),
     followers: people?.followers == null ? null : number(people.followers), following: people?.following == null ? null : number(people.following),
     posts: posts?.tweets == null ? null : number(posts.tweets), media: number(posts?.media_tweets),
-  });
+  };
+  const before = held.get(by.id);
+  fill(record.author, before?.author);
+  fill(record, before);
+  hold(held, by.id, record);
+  hold(handles, by.handle.toLowerCase(), by.id);
+  info(`profile:${by.handle.toLowerCase()}`, record);
 }
 
 function about(data: Json, response: NetResponse) {
@@ -103,7 +134,8 @@ const plainly = (path: string, kind?: string) => (kind ? path.slice(path.indexOf
 
 /**
  * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 2 for exactly
- * that, and 1 where it cannot be told: a post or composer that is not proven, or a page X swapped for one of its own.
+ * that, and 1 where it cannot be told: a post, composer or person that is not proven, or a page X swapped for one of its
+ * own. A handle can pass to somebody else, so `person` names who has to be the one X shows there.
  */
 function opened(doc: Document, address: string): number {
   const want = new URL(address, "https://x.com");
@@ -118,8 +150,11 @@ function opened(doc: Document, address: string): number {
   if (writes) return composing(want) ? 2 : 1;
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
+  const person = want.searchParams.get("person");
+  const shows = handles.get(handle.toLowerCase());
+  if (person && shows && shows !== person) return 0;
   // X can answer a settings page with another one, and what the reader is told to press is not there.
-  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind)) return 1;
+  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !shows) return 1;
   if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
   // Another post can link to this one or quote it, so only the page's own article for it counts.
   return focal(doc, id!) ? 2 : 1;
@@ -172,4 +207,5 @@ export const people: Area = {
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
+  forget: () => { held.clear(); handles.clear(); },
 };

@@ -43,8 +43,9 @@ export function setSelf(result: any) {
   const current = viewer(page.document);
   if (!current || result.rest_id !== current.id) return;
   if (typeof result.privacy?.protected === "boolean") privacy = { owner: current.id, protectedPosts: result.privacy.protected };
-  profile.name = String(result.core?.name ?? "").slice(0, 80);
-  profile.avatar = String(result.avatar?.image_url || profile.avatar);
+  // An answer can leave the name or the picture out, which takes neither of them away.
+  profile.name = String(result.core?.name ?? profile.name).slice(0, 80);
+  profile.avatar = String(result.avatar?.image_url ?? profile.avatar);
   profile.following = count(result.relationship_counts?.following, profile.following);
   profile.followers = count(result.relationship_counts?.followers, profile.followers);
   publishSelf();

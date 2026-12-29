@@ -85,6 +85,8 @@ class Feeds(private val session: Session, private val account: Account) {
     private val posts = HashMap<String, Post>()
     private val bonds = HashMap<String, Bond>()
     private val people = HashMap<String, Met>()
+    /** The handle each person had last, by their ID. */
+    private val handles = HashMap<String, String>()
     private val reading = Semaphore(2)
 
     /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
@@ -119,9 +121,26 @@ class Feeds(private val session: Session, private val account: Account) {
             met.author = held.over(author)
             return
         }
+        val handle = author.handle.lowercase()
+        // Somebody who took another handle has left the old one, and whoever has it now is somebody else.
+        handles.put(author.id, handle)?.takeIf { it != handle }?.let { left -> people[left]?.takeIf { it.author?.id == author.id }?.author = null }
+        if (held != null && held.id != author.id) moved(handle, held.id, author.id)
         met.author = author.over(held)
         met.at = at
         bonds[author.id]?.guess(author)
+    }
+
+    /** The [handle] is somebody else's now, so what was read of its last owner no longer belongs there. */
+    private fun moved(handle: String, from: String, to: String) {
+        for (part in listOf("profile", "about", "known", "tabs")) infos["$part:$handle"]?.let { if (it.value?.optJSONObject("author")?.optString("id") != to) it.value = null }
+        for (part in OWNED) {
+            val listing = listings["$part:$handle"] ?: continue
+            val people = listing.rows.mapNotNull { it.post?.author?.id }
+            if (from !in people && to in people) continue
+            empty(listing)
+            listing.known = false
+            listing.run = ""
+        }
     }
 
     private fun meet(person: Person) {
@@ -191,6 +210,7 @@ class Feeds(private val session: Session, private val account: Account) {
         bonds.clear()
         sizes.clear()
         people.clear()
+        handles.clear()
         posts.clear()
         kept = ""
     }
@@ -240,7 +260,10 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
-        if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
+        if (info.key.startsWith("profile:") && it.has("author")) {
+            Read.fill(it, info.value)
+            meet(Read.person(it))
+        }
         info.value = it
         info.failed = false
     }
@@ -434,6 +457,8 @@ class Feeds(private val session: Session, private val account: Account) {
         const val TRIES = 6
         /** How long a watch must have run to count as a sound one, in milliseconds. */
         const val LASTED = 10_000L
+        /** The lists of one person, which are named by their handle. */
+        val OWNED = listOf("posts", "replies", "media", "reposts", "verified", "known", "followers", "following", "affiliates")
         val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted")
     }
 

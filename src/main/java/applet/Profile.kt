@@ -55,11 +55,13 @@ class Profile(json: JSONObject) {
     val work: String = json.optString("work")
     val born: String = json.optJSONObject("born")?.let(::birthday).orEmpty()
     val joined: Long = json.optLong("joined")
-    val followers: Long = json.optLong("followers")
-    val following: Long = json.optLong("following")
-    val posts: Long = json.optLong("posts")
-    /** X can answer with little more than a name first. Its numbers are missing then, and are not zero. */
-    val whole = listOf("followers", "following", "posts").none(json::isNull)
+    /** X can answer with little more than a name first. A number it has not sent is below zero, and is not zero. */
+    val followers = json.count("followers")
+    val following = json.count("following")
+    val posts = json.count("posts")
+    val whole = followers >= 0 && following >= 0 && posts >= 0
+
+    private fun JSONObject.count(name: String) = if (isNull(name)) -1L else optLong(name)
 
     /** People choose which parts of the date they show. */
     private fun birthday(json: JSONObject): String {
@@ -92,6 +94,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
     private var page: LayoutCoordinates? = null
     /** The reader chose to see the posts of someone they blocked. */
     private var unveiled by mutableStateOf(false)
+    /** The rest of the header has been waited for long enough. */
+    private var late by mutableStateOf(false)
+    private var trying by mutableStateOf(false)
     override val place get() = place(parts[pager.settledPage.coerceAtMost(parts.lastIndex)])
 
     private fun place(part: Part) = Site.profile(handle, part.path, part.list)
@@ -133,11 +138,13 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
     override fun Draw(app: App, live: Live) {
         val scope = rememberCoroutineScope()
         val info = remember(live, live.account.self?.id) { live.feeds.info("profile:$name") }
-        val profile = remember(info.value) { info.value?.let(::Profile) }
+        val read = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
         val own = self?.handle.equals(handle, true)
         val author = remember(live, live.account.self?.id) { live.feeds.met(handle) }.author ?: self?.takeIf { own }
             ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
+        // The handle can pass to somebody else, and what was read of the one before says nothing about them.
+        val profile = read?.takeIf { it.person == null || it.person.author.id == author?.id }
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }
         val offered = live.feeds.info("profileHighlights").value?.optString("handle") == name
         LaunchedEffect(author?.square, offered) {
@@ -146,8 +153,19 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val gone = profile != null && profile.person == null
         // The newest answer has to say that anybody may see them. One that says nothing about it leaves that open, and they hide.
         SideEffect { shut = own || gone || author?.open != true || author.locked || bond == null || !bond.clear || bond.blocking || bond.muting || bond.blocked }
+        val waits = !gone && profile?.whole != true
+        LaunchedEffect(waits) { if (!waits) late = false }
+        Overdue(app, waits && !late && !trying, 20_000, live) { late = true }
+        val head = @Composable {
+            Header(app, live, author, bond, profile, own)
+            if (waits) Rest(profile?.person != null, (late || info.failed) && !trying) {
+                late = false
+                trying = true
+                scope.launch { try { live.reload(place) } finally { trying = false } }
+            }
+        }
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
-            TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile?.person == null || !profile.whole) "" else posts(profile.posts.toInt())) {
+            TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile == null || profile.posts < 0) "" else posts(profile.posts.toInt())) {
                 if (author != null && profile?.person != null) {
                     Tap(Icons.Search, "Search their posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
                     Tap(Icons.More, "Profile options") { app.show { PersonSheet(app, author, bond, own) } }
@@ -165,20 +183,20 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 profile != null && author?.locked == true && !own && bond?.follows == false ->
                     if (bond.requested) {{ Blank("Waiting for $first", "You’ll get a notification if they say yes.", art = null) }}
                     else {{ Blank("Their posts are protected", "Only people they approve can see them.", art = null) }}
-                own && profile?.person != null && profile.whole && profile.posts == 0L -> {{ Blank("You haven’t posted yet", "The first one is the hardest.", action = "Write a post") { app.compose() } }}
+                own && profile?.person != null && profile.posts == 0L -> {{ Blank("You haven’t posted yet", "The first one is the hardest.", action = "Write a post") { app.compose() } }}
                 else -> null
             }
             if (instead != null) {
                 val pull = remember(live) { Pull(app, scope) { live.reload(place) } }
                 Pulling(pull, Modifier.nestedScroll(pull).background(colors.page)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight)) {
-                        if (!gone) Header(app, live, author, bond, profile, own)
+                        if (!gone) Column { head() }
                         instead()
                     }
                 }
             } else {
                 val sections = { parts.map { section(app, live, it, own) } }
-                Folding(app, fold, pager, sections, { Header(app, live, author, bond, profile, own) }) { Sections(app, live, pager, sections = sections) }
+                Folding(app, fold, pager, sections, { Column(Modifier.fillMaxWidth().background(colors.page)) { head() } }) { Sections(app, live, pager, sections = sections) }
             }
         }
     }
@@ -205,7 +223,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 if (author != null) Seals(author, 19.dp)
             }
             if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
-            if (profile?.person == null || !profile.whole) Waiting() else Facts(app, live, profile, bond, own)
+            if (profile?.person != null) Facts(app, live, profile, bond, own)
         }
     }
 
@@ -238,8 +256,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             bond.blocking -> FollowButton(app, live, author, place)
             profile.person.blocked == true -> Unit
             else -> {
-                // Which alerts someone gets is kept by X and can only be chosen there.
-                if (following) Tap(Icons.Bell, "Alerts about @${author.handle}", tint = colors.accent) { app.reveal(Site.profile(handle), "Alerts about @${author.handle}") }
+                if (following) Tap(Icons.Bell, "Alerts about @${author.handle}", tint = colors.accent) { app.alerts(author) }
                 if (!author.locked || following) Tap(Icons.Chat, "Message", tint = colors.accent) { app.message(author) }
                 FollowButton(app, live, author, place)
             }
@@ -261,7 +278,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val extra = if (own || bond == null || person.follows == null) 0 else (if (bond.follows) 1 else 0) - (if (person.follows) 1 else 0)
         FlowRow(Modifier, Arrangement.spacedBy(16.dp)) {
             Tally(profile.following, "following") { app.relations(person.author, "following") }
-            val followers = (profile.followers + extra).coerceAtLeast(0)
+            val followers = if (profile.followers < 0) -1 else (profile.followers + extra).coerceAtLeast(0)
             Tally(followers, if (followers == 1L) "follower" else "followers") { app.relations(person.author, "followers") }
         }
         if (!own) Known(app, person.author)
@@ -283,12 +300,20 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         }
     }
 
-    /** The shapes of the facts until they are known, about as high as most people's. */
+    /**
+     * What stands below the header until X has sent all of it. [some] of the facts are there already, so only the numbers
+     * are drawn as shapes. Otherwise the shapes are about as high as most people's facts. A wait that is [over] says so.
+     */
     @Composable
-    private fun Waiting() = Column(Modifier.clearAndSetSemantics { contentDescription = "Loading" }) {
-        for ((width, top) in listOf(.9f to 14.dp, .6f to 11.dp, .45f to 16.dp, .55f to 20.dp))
-            Spacer(Modifier.padding(top = top).fillMaxWidth(width).height(12.dp).background(colors.bones, corner(4.dp)))
-        Spacer(Modifier.height(14.dp))
+    private fun Rest(some: Boolean, over: Boolean, again: () -> Unit) = Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
+        if (over) Row(Modifier.heightIn(min = 52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Label(if (some) "X didn’t send the rest of this profile." else "X didn’t send this profile.", Modifier.weight(1f), 14, colors.quiet)
+            Pill("Try again", quiet = true, height = 44.dp, action = again)
+        } else Column(Modifier.clearAndSetSemantics { contentDescription = "Loading" }) {
+            for ((width, top) in if (some) listOf(.55f to 10.dp) else listOf(.9f to 8.dp, .6f to 11.dp, .45f to 16.dp, .55f to 20.dp))
+                Spacer(Modifier.padding(top = top).fillMaxWidth(width).height(12.dp).background(colors.bones, corner(4.dp)))
+            Spacer(Modifier.height(14.dp))
+        }
     }
 }
 

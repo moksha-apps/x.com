@@ -25,15 +25,22 @@ fun Color.argb() = toArgb()
 
 @Immutable
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
-             val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean,
+             val square: Boolean, val badge: String, val locked: Boolean, /** Null when X did not say. */ val following: Boolean?,
              /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
-             val open: Boolean = false) {
+             val open: Boolean = false,
+             /** What X left out of the name, picture and seals. One that it sent as empty is not in here. */
+             val gaps: Set<String> = emptySet()) {
     /**
      * X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] shows of them
-     * holds until it comes. Who may see them and how the reader stands to them never do: those are only what this answer says.
+     * holds until it comes, each part by itself. Who may see them and how the reader stands to them never do: those are only
+     * what this answer says.
      */
-    fun over(old: Author?) = if (old == null || old.id != id || avatar.isNotEmpty() || old.avatar.isEmpty()) this
-        else Author(id, if (name == handle) old.name else name, handle, old.avatar, verified.ifEmpty { old.verified }, square || old.square, badge.ifEmpty { old.badge }, locked, following, open)
+    fun over(old: Author?): Author {
+        if (old == null || old.id != id || gaps.isEmpty()) return this
+        fun <T> kept(part: String, from: Author.() -> T) = if (part in gaps && part !in old.gaps) old.from() else from()
+        return Author(id, kept("name") { name }, handle, kept("avatar") { avatar }, kept("verified") { verified }, kept("square") { square }, kept("badge") { badge },
+            locked, following, open, gaps intersect old.gaps)
+    }
 }
 
 /** Text with links in it. */
@@ -258,10 +265,24 @@ object Read {
     }
 
     /** The same for a person. */
-    fun known(json: JSONObject) = json.have<String>("id", "name", "handle", "avatar", "verified", "badge") && json.have<Boolean>("square", "locked", "following", "open")
+    fun known(json: JSONObject) = json.have<String>("id", "name", "handle", "avatar", "verified", "badge") && json.have<Boolean>("square", "locked", "open") && (!json.has("following") || json.have<Boolean>("following"))
 
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
-        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"), json.optBoolean("open"))
+        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.flag("following"), json.optBoolean("open"),
+        json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty())
+
+    /** Puts back what X left out of the profile [now] and had sent [before], if both are about the same person. A new page of X's knows nothing of the last one. */
+    fun fill(now: JSONObject, before: JSONObject?) {
+        val author = now.getJSONObject("author")
+        val old = before?.optJSONObject("author") ?: return
+        if (old.optString("id") != author.optString("id")) return
+        for ((to, from) in listOf(author to old, now to before)) {
+            fun missing(json: JSONObject) = json.optJSONArray("gaps")?.let { names -> List(names.length()) { names.optString(it) } }.orEmpty()
+            val (known, left) = missing(to).partition { it !in missing(from) }
+            for (name in known) to.put(name, from.opt(name))
+            to.put("gaps", JSONArray(left))
+        }
+    }
 
     fun words(json: JSONObject?) = Words(json?.optString("text").orEmpty(),
         json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })
