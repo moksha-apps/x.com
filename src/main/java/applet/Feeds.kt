@@ -291,17 +291,19 @@ class Feeds(private val session: Session, private val account: Account) {
     private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<JSONObject>) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
         var tries = 0
+        var heard = false
         while (true) {
             val began = SystemClock.elapsedRealtime()
             try {
                 session.observeObjects(query(feed, key), Bounds(0, ROWS)).use { watch ->
                     watch.states.takeWhile { it !is FeedState.Failed && it !is FeedState.Closed }.collectLatest { state ->
-                        if (state is FeedState.Rows) take(state)
+                        if (state is FeedState.Rows) { if (state.items.isNotEmpty()) heard = true; take(state) }
                     }
                 }
             } catch (_: ClientFailure) { }
-            // Rows alone do not make it sound, since one that breaks after each of them would be opened forever.
-            if (SystemClock.elapsedRealtime() - began > LASTED) tries = 0
+            // Rows alone do not make it sound, since one that breaks after each of them would be opened forever. Neither does
+            // time alone, since one that never says anything could then put off the word that it failed for good.
+            if (heard && SystemClock.elapsedRealtime() - began > LASTED) tries = 0
             // From here on only a new proof opens it again, and trying again by hand brings one.
             if (++tries == TRIES) { fail(); return@collectLatest }
             delay((500L shl tries.coerceAtMost(4)))

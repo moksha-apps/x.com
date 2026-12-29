@@ -173,14 +173,23 @@ private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scrol
     val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
     // While the end is in sight it goes on by itself. Each one found starts the count again.
     var left by remember(rows.size) { mutableIntStateOf(LOOKS) }
+    var late by remember(live) { mutableStateOf(false) }
+    var trying by remember(live) { mutableStateOf(false) }
+    LaunchedEffect(listing.known) { if (listing.known) late = false }
+    // The same wait as in All. A watch that ends and begins again is no answer, so it does not start this over.
+    Overdue(app, front && !listing.known && !late && !trying, 20_000, listing) { late = true }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
         posts(app, live, listing, rows, Site.notifications, scroll)
         item("more-verified") {
             val goes = front && listing.known && listing.more && !listing.loading && listing.problem.isEmpty() && left > 0
             LaunchedEffect(goes) { if (goes) { left--; live.actions.more(listing, Site.notifications) { app.faces(page) } } }
             when {
-                listing.problem.isNotEmpty() -> Failed(app, Site.notifications, listing.problem) { scope.launch { live.reload(Site.notifications) } }
-                listing.loading || !listing.known || goes -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)
+                (listing.problem.isNotEmpty() || late) && !trying -> Failed(app, Site.notifications, listing.problem) {
+                    late = false
+                    trying = true
+                    scope.launch { try { live.reload(Site.notifications) } finally { trying = false } }
+                }
+                trying || listing.loading || !listing.known || goes -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)
                 listing.more -> Pill("Check older activity", Modifier.padding(16.dp), quiet = true) { left = LOOKS }
                 rows.isEmpty() -> Blank("Nothing here yet", "Likes, mentions and replies from verified accounts show here.", art = Art.FLOWER)
             }
