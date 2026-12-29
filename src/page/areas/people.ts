@@ -1,7 +1,7 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
 import { variable, type Area, type Json } from "../area.ts";
 import { focal } from "../dom.ts";
-import { author, bio, flag, https, missed, number, string } from "../post.ts";
+import { author, bio, flag, https, missed, number, string, within } from "../post.ts";
 import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
 import { asked, holder, learn } from "../holders.ts";
@@ -73,19 +73,24 @@ function profile(data: Json, response: NetResponse) {
   setSelf(result);
   const { relationship_counts: people, tweet_counts: posts } = result;
   // X can name somebody before it sends the rest. Even that says who may see them now, so no answer is passed over. A missing number is not zero.
-  const site = result.profile_bio?.entities?.url?.urls?.[0];
-  const born = result.legacy_extended_profile?.birthdate;
-  const counted = { followers: people?.followers ?? undefined, following: people?.following ?? undefined, posts: posts?.tweets ?? undefined };
+  // Each detail is looked for where it is kept itself. That the part around it came says nothing about it.
+  const sites = within(result, "profile_bio", "entities", "url", "urls");
+  const site = sites?.[0];
+  const born = within(result, "legacy_extended_profile", "birthdate");
+  const jobs = within(result, "professional", "category");
+  const counted = {
+    followers: people?.followers ?? undefined, following: people?.following ?? undefined, posts: posts?.tweets ?? undefined, media: posts?.media_tweets ?? undefined,
+  };
   const record = {
     state: "ok", author: by, bio: bio(result), ...relation(result),
     gaps: missed({
-      banner: result.banner, bio: result.profile_bio?.description, site: result.profile_bio?.entities, place: result.location,
-      work: result.professional, born: result.legacy_extended_profile, joined: result.core?.created_at_ms, ...counted,
+      banner: within(result, "banner", "image_url"), bio: within(result, "profile_bio", "description"), site: site ? site.expanded_url : sites,
+      place: within(result, "location", "location"), work: jobs?.[0] ? jobs[0].name : jobs, born, joined: result.core?.created_at_ms, ...counted,
     }),
     banner: https(result.banner?.image_url),
     site: site ? { text: string(site.display_url, 80), to: string(site.expanded_url, 600) } : null,
     place: string(result.location?.location, 80),
-    work: string(result.professional?.category?.[0]?.name, 60),
+    work: string(jobs?.[0]?.name, 60),
     born: born ? { day: number(born.day), month: number(born.month), year: number(born.year) } : null,
     joined: number(result.core?.created_at_ms),
     followers: people?.followers == null ? null : number(people.followers), following: people?.following == null ? null : number(people.following),

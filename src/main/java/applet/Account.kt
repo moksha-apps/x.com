@@ -283,13 +283,15 @@ class Account(private val app: App, private val session: Session, private val li
         val id = value.optString("id")
         if (id.isEmpty()) return null
         val key = ownerKey(id)
-        val name = value.optString("name").ifEmpty { name(key) }
+        val name = if (value.has("name")) value.optString("name") else name(key)
         if (key != unnamed && name.isNotEmpty()) fresh[key] = name
-        // The website says less while it starts, so what is known of the same person stays.
+        // The website says less while it starts, so what it leaves out stays as it is known of the same person. An empty
+        // picture or a zero is not left out.
         val before = self?.takeIf { it.id == id }
-        fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }
-        return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar").ifEmpty { before?.avatar.orEmpty() },
-            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"), value.opt("protectedPosts") as? Boolean, value.optLong("asked"))
+        fun count(name: String, known: Long?) = if (value.has(name)) value.optLong(name, -1) else known ?: -1
+        return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, if (value.has("avatar")) value.optString("avatar") else before?.avatar.orEmpty(),
+            count("following", before?.following), count("followers", before?.followers),
+            count("notifications", before?.notifications?.toLong() ?: 0).toInt(), count("messages", before?.messages?.toLong() ?: 0).toInt(), value.opt("protectedPosts") as? Boolean, value.optLong("asked"))
     }
 
     fun retry() {

@@ -141,6 +141,9 @@ const CLOSED = /communit|exclusiv|trusted|super_follow|subscri|scopes/i;
 const anyone = (result: any, by: Author) =>
   result?.__typename === "Tweet" && by.open && ![...Object.entries(result), ...Object.entries(result.legacy ?? {})].some(([name, value]) => !!value && CLOSED.test(name));
 
+/** Follows a path into an answer. Null says that X sent nothing there on purpose, and undefined that it left it out. */
+export const within = (value: any, ...path: string[]) => path.reduce((at, name) => (at === null || at === undefined ? at : at[name]), value);
+
 /** The names of what X left out of an answer. What it sent as empty is an answer too. */
 export const missed = (fields: Record<string, unknown>) => Object.keys(fields).filter(name => fields[name] === undefined);
 
@@ -156,10 +159,12 @@ export function author(result: any): Author | null {
     requested: result.follow_request_sent, back: stands.followed_by, muting: stands.muting, blocking: stands.blocking, blocked: stands.blocked_by,
     asked: asked() || undefined,
   };
+  // An object with no label in it is how X says that somebody has none.
+  const label = result.identity_profile_labels_highlighted_label;
   const gaps = missed({
-    name: result.core.name, avatar: result.avatar === null ? "" : result.avatar?.image_url,
+    name: result.core.name, avatar: within(result, "avatar", "image_url"),
     verified: type ?? result.verification?.is_blue_verified ?? result.is_blue_verified,
-    square: result.profile_image_shape, badge: result.identity_profile_labels_highlighted_label,
+    square: result.profile_image_shape, badge: label?.label ? within(label, "label", "badge", "url") : label,
   });
   return {
     id: result.rest_id,
@@ -168,7 +173,7 @@ export function author(result: any): Author | null {
     avatar: https(result.avatar?.image_url),
     verified,
     square: result.profile_image_shape === "Square",
-    badge: https(result.identity_profile_labels_highlighted_label?.label?.badge?.url),
+    badge: https(label?.label?.badge?.url),
     locked: result.privacy?.protected === true,
     open: result.privacy?.protected === false,
     following: flag(stands.following),
