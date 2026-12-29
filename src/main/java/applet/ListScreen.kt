@@ -58,8 +58,9 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
     @Composable
     override fun Draw(app: App, live: Live) {
         val info = remember(live) { live.feeds.info(key) }
-        remember(info.value) { info.value?.let { about = Roster(it) } }
-        val about = about
+        // While X's page is away, what it said last still stands.
+        val about = remember(info.value) { info.value?.let(::Roster) ?: about }
+        LaunchedEffect(about) { this@ListScreen.about = about }
         val roll = remember(live) { live.rolls[id] }
         remember(about) { about?.let { roll.take(it.at, it.follows) } }
         val own = about?.owner != null && about.owner.id == live.account.self?.id
