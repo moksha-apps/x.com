@@ -41,6 +41,13 @@ private fun protected(live: Live): String {
     return if (row.optBoolean("on")) "People you approve" else "Everyone"
 }
 
+/** What X does with sensitive pictures, once its page has said so. */
+private fun warned(live: Live): String {
+    val rows = live.feeds.info("choices:/settings/content_you_see").value?.optJSONArray("rows").items { it }
+    val row = rows.find { it.optString("label").startsWith("Display media that may contain", true) } ?: return ""
+    return if (row.optBoolean("on")) "Show" else "Warn me"
+}
+
 private val account = Inside("Your account", "", listOf(
     Setting("Username", path = "/settings/screen_name", about = "handle change name", value = { _, live -> "@" + live.account.self?.handle.orEmpty() }),
     Setting("Phone", path = "/settings/phone", about = "number"),
@@ -68,10 +75,10 @@ private val privacy = Inside("Privacy and safety", "", listOf(
     page("Who sees your posts", "/settings/audience_and_tagging", head = "What you share", about = "protect private audience videos", value = { _, live -> protected(live) }),
     page("Photo tagging", "/settings/tagging", about = "tag", value = { _, live -> choice(live, "/settings/tagging").let { if (it.startsWith("Anyone")) "Anyone" else if (it.isEmpty()) "" else "People you follow" } }),
     page("Your posts", "/settings/your_tweets", about = "sensitive media location"),
-    page("What X shows you", "/settings/content_you_see", head = "What you see", about = "sensitive media topics interests explore"),
-    Setting("Muted accounts", about = "unmute") { it.open(PeopleSetting(false)) },
-    Setting("Muted words", about = "mute word phrase hashtag filter") { it.open(MutedWordsScreen()) },
-    Setting("Blocked accounts", about = "unblock") { it.open(PeopleSetting(true)) },
+    Setting("Sensitive media", head = "What you see", about = "what x shows you topics interests explore warn", value = { _, live -> warned(live) }) { it.open(SitePage("What X shows you", "/settings/content_you_see")) },
+    Setting("Muted accounts", about = "unmute", value = { _, live -> live.feeds.size(Site.muted.list) }) { it.open(PeopleSetting(false)) },
+    Setting("Muted words", about = "mute word phrase hashtag filter", value = { _, live -> live.feeds.size("words") }) { it.open(MutedWordsScreen()) },
+    Setting("Blocked accounts", about = "unblock", value = { _, live -> live.feeds.size(Site.blocked.list) }) { it.open(PeopleSetting(true)) },
     page("Being found and contacts", "/settings/contacts", head = "Finding you", about = "email phone sync address book discoverability"),
     page("About your account", "/settings/about_your_account", about = "country location based in region proxy vpn"),
     page("Ads, partners and Grok", "/settings/ads_preferences", "/settings/data_sharing_with_business_partners", "/settings/location_information", "/settings/grok_settings", "/settings/account/personalization",

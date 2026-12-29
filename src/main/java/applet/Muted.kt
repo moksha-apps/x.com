@@ -38,7 +38,11 @@ class PeopleSetting(private val blocked: Boolean) : Screen {
     private val pager = PagerState { sections.size }
 
     override suspend fun top(app: App) { app.live?.let { sections[0].top(app, it) } }
-    override fun close(live: Live) = live.feeds.forget(place.list)
+    override fun close(live: Live) {
+        val listing = live.feeds.follow(place.list)
+        if (listing.known && !listing.more && listing.problem.isEmpty()) live.feeds.count(place.list, listing.rows.count { it.person != null })
+        live.feeds.forget(place.list)
+    }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -63,7 +67,10 @@ class MutedWordsScreen : Screen {
     private val scroll = LazyListState()
 
     override suspend fun top(app: App) = scroll.glide()
-    override fun close(live: Live) = live.feeds.drop("words")
+    override fun close(live: Live) {
+        live.feeds.info("words").value?.let { live.feeds.count("words", it.optJSONArray("all")?.length() ?: 0) }
+        live.feeds.drop("words")
+    }
 
     @Composable
     override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize()) {

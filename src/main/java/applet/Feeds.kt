@@ -3,6 +3,7 @@ package applet
 import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -119,6 +120,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** A record published with `info(key, …)` on the page. Followed until [drop]. */
     fun info(key: String): Info = infos.getOrPut(key) { Info(key).also { info -> watches["info $key"] = account.scope.launch { watch(info) } } }
 
+    /** How long a list was when its page was last left. A list that was not read to its end has no size. */
+    private val sizes = mutableStateMapOf<String, Int>()
+    fun size(key: String) = sizes[key]?.toString().orEmpty()
+    fun count(key: String, size: Int) { sizes[key] = size }
+
     fun drop(key: String) {
         watches.remove("info $key")?.cancel()
         infos.remove(key)
@@ -159,6 +165,7 @@ class Feeds(private val session: Session, private val account: Account) {
         home.clear()
         marks.clear()
         bonds.clear()
+        sizes.clear()
         people.clear()
         posts.clear()
         kept = ""
