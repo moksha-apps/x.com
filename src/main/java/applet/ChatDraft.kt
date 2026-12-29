@@ -12,8 +12,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -127,9 +129,11 @@ internal class ChatDrafts(private val context: Context) {
 
     /**
      * Removes the texts of this account alone, once the person has asked for that. True when none is left that can be told
-     * to be theirs. An old one that lies apart carries no owner, so only those of the chats in [paths] are found.
+     * to be theirs. An old one that lies apart carries no owner, so only those of the chats in [paths] are found. Nothing
+     * goes unless every text is still as in [seen].
      */
-    suspend fun erase(owner: String, paths: Collection<String>): Boolean = withContext(lane) {
+    suspend fun erase(owner: String, paths: Collection<String>, seen: Set<String>): Boolean = withContext(lane) {
+        if (marks(owner) != seen) return@withContext false
         val old = paths.mapNotNull { path -> runCatching { File(directory, chatAddress(owner, path)) }.getOrNull() }
         old.forEach { AtomicFile(it).delete() }
         val own = folder(owner)
@@ -139,7 +143,7 @@ internal class ChatDrafts(private val context: Context) {
 
     /**
      * How many texts lie here. [ours] are this account's, the old ones of the chats in [paths] among them. [unnamed] ones do
-     * not say whose they are. [files] changes with any of them. Null when that cannot be read.
+     * not say whose they are. [files] names what each says. Null when that cannot be read.
      */
     data class Tally(val ours: Int, val unnamed: Int, val files: Set<String>)
 
@@ -148,9 +152,15 @@ internal class ChatDrafts(private val context: Context) {
         val own = texts(folder(owner)) ?: return@withContext null
         val old = texts(directory) ?: return@withContext null
         val known = paths.mapNotNullTo(HashSet()) { path -> runCatching { chatAddress(owner, path) }.getOrNull() }
-        val files = listOf(folder(owner), directory).flatMapTo(HashSet()) { of -> of.listFiles().orEmpty().filter { it.isFile }.map { "${it.path} ${it.length()} ${it.lastModified()}" } }
-        Tally((own + old.filter { it in known }).size, old.count { it !in known }, files)
+        Tally((own + old.filter { it in known }).size, old.count { it !in known }, marks(owner) ?: return@withContext null)
     }
+
+    /** Each file with a digest of its sealed bytes, which are never the same for two saves. */
+    private fun marks(owner: String): Set<String>? = try {
+        listOf(folder(owner), directory).filter { it.exists() }.flatMapTo(HashSet()) { of ->
+            (of.listFiles() ?: return null).filter { it.isFile }.map { "${it.path} ${MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toHexString()}" }
+        }
+    } catch (_: IOException) { null }
 
     private companion object {
         val lane = Dispatchers.IO.limitedParallelism(1)

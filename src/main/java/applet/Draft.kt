@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import computer.nirvana.moksha.client.ClientFailure
+import computer.nirvana.moksha.client.Document
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -235,11 +236,13 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
 }
 
 /** The stored drafts of one account, each in a document of its own. The place of one that is gone is used again. Reading them changes nothing. */
-private class Records(private val session: Session, private val owner: String) {
+internal class Records(private val session: Session, private val owner: String) {
     private val lock = Mutex()
     private val texts = HashMap<String, String>()
     private val places = HashMap<String, Int>()
     private val free = ArrayDeque<Int>()
+    /** The revision of each document as it was read or last written here. Only that one is written over. */
+    private val revisions = HashMap<String, String>()
     /** They used to share one document. Each stays in it until its draft is stored again or removed. */
     private var shared = emptyList<JSONObject>()
     /** Something in that document can't be read, so it is never written again and stays exactly as it is. */
@@ -258,6 +261,16 @@ private class Records(private val session: Session, private val owner: String) {
 
     suspend fun all(): List<JSONObject> = lock.withLock { if (silent) loaded = false; load(); texts.values.map(::JSONObject) }
 
+    /** What lies here at this moment, read anew. Null when some place gives no answer, since that may be a draft too. */
+    suspend fun count(): Tally? = lock.withLock {
+        loaded = false
+        try { load() } catch (_: ClientFailure) { return null }
+        if (silent) null else Tally(texts.keys.toSet(), broken, revisions.toMap())
+    }
+
+    /** The drafts by name, how many more can't be read, and the revision of every document they were read from. */
+    data class Tally(val tokens: Set<String>, val broken: Int, val revisions: Map<String, String>)
+
     /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
     suspend fun put(token: String, text: String?): Boolean = lock.withLock {
         try {
@@ -271,13 +284,9 @@ private class Records(private val session: Session, private val owner: String) {
                 // The old copy has to stay where it is, so a note beside it says that this draft is gone.
                 val note = text == null && also && locked
                 val value = text ?: if (note) JSONObject().put(GONE, token).toString() else "{}"
-                if (place < size) write("$owner-$place", value)
-                else {
-                    // Nothing is known to be there. Should there be something after all, it is not written over but read.
-                    try { session.put(COLLECTION, "$owner-$place", JSONObject(value), null, Json) }
-                    catch (failed: ClientFailure) { loaded = false; throw failed }
-                    size++
-                }
+                // Nothing is known to be in a new place. Should there be something after all, it is not written over but read.
+                write("$owner-$place", value)
+                if (place == size) size++
                 free.remove(place)
                 if (text != null || note) places[token] = place else { places.remove(token); free += place }
             }
@@ -288,24 +297,29 @@ private class Records(private val session: Session, private val owner: String) {
             }
             if (text != null) texts[token] = text else texts.remove(token)
             true
-        } catch (_: ClientFailure) { false }
+        } catch (_: ClientFailure) {
+            // Something else may have been stored there, so the next one starts from what is there now.
+            loaded = false
+            false
+        }
     }
 
-    /** Takes away every draft here, and those that can't be read. True once none is left. */
-    suspend fun erase(): Boolean = lock.withLock {
+    /** Takes away every draft here, and those that can't be read, as long as all is still as in [seen]. True once none is left. */
+    suspend fun erase(seen: Map<String, String>): Boolean = lock.withLock {
         try {
+            loaded = false
             load()
-            repeat(size) { write("$owner-$it", "{}") }
-            if (session.get(COLLECTION, owner, Raw) != null) write(owner, "{}")
+            if (silent || revisions != seen) return false
+            for (key in seen.keys) write(key, "{}")
             loaded = false
             load()
             texts.isEmpty() && broken == 0
-        } catch (_: ClientFailure) { false }
+        } catch (_: ClientFailure) { loaded = false; false }
     }
 
     private suspend fun load() {
         if (loaded) return
-        texts.clear(); places.clear(); free.clear(); reserved.clear(); size = 0; broken = 0; locked = false; silent = false
+        texts.clear(); places.clear(); free.clear(); reserved.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false
         val gone = HashSet<String>()
         fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
         // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
@@ -324,7 +338,7 @@ private class Records(private val session: Session, private val owner: String) {
             else if (token!! in places) { broken++; reserved += token }
             else { texts[token] = stored.toString(); places[token] = place }
         }
-        val raw = session.get(COLLECTION, owner, Raw)?.value
+        val raw = session.get(COLLECTION, owner, Raw)?.also { revisions[owner] = it.revision }?.value
         val whole = raw?.let(::parsed)
         val old = whole?.optJSONArray("drafts")
         if (raw != null && old == null && whole?.length() != 0) { broken++; locked = true }
@@ -354,17 +368,21 @@ private class Records(private val session: Session, private val owner: String) {
             val from = found.size
             val group = coroutineScope { List(GROUP) { async { look("$owner-${from + it}") } }.awaitAll() }
             group.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { if (group.all { one -> one.isFailure }) throw it }
-            group.forEachIndexed { at, one -> found += from + at to if (one.isFailure) null else one.getOrThrow() ?: "" }
+            group.forEachIndexed { at, one ->
+                val stored = if (one.isFailure) null else one.getOrThrow()
+                if (stored != null) revisions["$owner-${from + at}"] = stored.revision
+                found += from + at to if (one.isFailure) null else stored?.value ?: ""
+            }
             if (group.none { it.isSuccess && it.getOrThrow() != null }) return found.filter { it.second != "" }
         }
     }
 
-    private suspend fun look(key: String): Result<String?> {
-        repeat(2) { try { return Result.success(session.get(COLLECTION, key, Raw)?.value) } catch (_: ClientFailure) { } }
-        return try { Result.success(session.get(COLLECTION, key, Raw)?.value) } catch (failed: ClientFailure) { Result.failure(failed) }
+    private suspend fun look(key: String): Result<Document<String>?> {
+        repeat(2) { try { return Result.success(session.get(COLLECTION, key, Raw)) } catch (_: ClientFailure) { } }
+        return try { Result.success(session.get(COLLECTION, key, Raw)) } catch (failed: ClientFailure) { Result.failure(failed) }
     }
 
-    private suspend fun write(key: String, text: String) { session.put(COLLECTION, key, JSONObject(text), session.get(COLLECTION, key, Raw)?.revision, Json) }
+    private suspend fun write(key: String, text: String) { revisions[key] = session.put(COLLECTION, key, JSONObject(text), revisions[key], Json) }
 
     private companion object { const val COLLECTION = "drafts"; const val GONE = "gone"; const val GROUP = 16 }
 }
@@ -432,11 +450,11 @@ class Drafts(private val session: Session, private val account: Account, private
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. */
     fun remove(draft: Draft): Deferred<Boolean> = store(draft, null)
 
-    /** The person removes everything they were writing here. True once it is gone. */
-    /** What each stored draft says, by its name, for telling whether anything changed. Null when that can't be read. */
-    suspend fun stored(): Map<String, String>? = try { records[owner]?.all()?.associate { it.optString("token") to it.toString() } } catch (_: ClientFailure) { null }
+    /** What of the person's is stored here now. Null when that can't be read. */
+    internal suspend fun count(): Records.Tally? = records[owner]?.count()
 
-    suspend fun erase(): Boolean = (records[owner]?.erase() == true).also { if (it) { list.clear(); broken = 0 } }
+    /** The person removes everything they were writing here, as long as it still is what [seen] says. True once it is gone. */
+    internal suspend fun erase(seen: Records.Tally): Boolean = (records[owner]?.erase(seen.revisions) == true).also { if (it) { list.clear(); broken = 0 } }
 
     /**
      * How a write of an earlier run ended. The draft only shows it, and what is stored stays as it is. True when no

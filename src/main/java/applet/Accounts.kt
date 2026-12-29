@@ -123,7 +123,7 @@ internal class AccountsScreen : Screen {
 }
 
 /** Everything the question before a removal names, as it was at one moment. */
-private data class Belongings(val tokens: Set<String>, val drafts: Map<String, String>, val broken: Int, val chat: ChatDrafts.Tally, val searches: Recents.Tally,
+private data class Belongings(val tokens: Set<String>, val drafts: Records.Tally, val chat: ChatDrafts.Tally, val searches: Recents.Tally,
     val saves: Map<String, Map<String, String>>, val lost: Int, val posts: Int, val folders: Int, val revision: Long)
 
 /**
@@ -147,15 +147,15 @@ private fun App.removeAccount() {
         suspend fun counted(): Belongings? {
             live.library.open()
             if (!live.library.recount() || live.drafts.unread) return null
-            return Belongings(live.drafts.list.map { it.token }.toSet(), live.drafts.stored() ?: return null, live.drafts.broken, live.chatDrafts.count(self.id, paths) ?: return null,
+            return Belongings(live.drafts.list.map { it.token }.toSet(), live.drafts.count() ?: return null, live.chatDrafts.count(self.id, paths) ?: return null,
                 live.recents.count() ?: return null, live.bookmarks.stamp() ?: return null, live.bookmarks.unread, live.library.count, live.library.folders.size, live.library.revision)
         }
         val held = counted() ?: return@launch tell("What is kept here couldn’t be counted, so nothing was removed")
         if (!mine()) return@launch
         val (chat, searches) = held.chat to held.searches
         fun many(count: Int, one: String, more: String) = if (count == 1) "1 $one" else "$count $more"
-        val going = listOfNotNull(many(held.tokens.size, "draft", "drafts"),
-            many(held.broken, "draft that can’t be read", "drafts that can’t be read").takeIf { held.broken > 0 },
+        val going = listOfNotNull(many((held.tokens + held.drafts.tokens).size, "draft", "drafts"),
+            many(held.drafts.broken, "draft that can’t be read", "drafts that can’t be read").takeIf { held.drafts.broken > 0 },
             "${posts(held.posts).lowercase()} saved with this account", many(chat.ours, "saved chat text", "saved chat texts"),
             many(held.lost, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { held.lost > 0 },
             many(held.folders, "category", "categories").takeIf { held.folders > 0 }, many(searches.recent, "recent search", "recent searches"), many(searches.saved, "saved search", "saved searches"))
@@ -165,20 +165,21 @@ private fun App.removeAccount() {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
                 if (counted() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
-                // Every store is tried and then looked at, so what is said afterwards is what is really still here.
+                // One store after the other, each only if it is still what the question named. The first that isn't stops the rest.
                 val error = said { live.library.erase(held.revision); live.library.open() }
-                // The posts go first, because their store itself refuses once anything in it has changed.
                 if (error.isNotEmpty() && live.library.recount() && live.library.count > 0 && live.library.revision != held.revision)
                     return@launch tell("Your saved posts changed in the meantime, so nothing was removed")
                 suspend fun cleared(run: suspend () -> Boolean) = try { run() } catch (stop: kotlinx.coroutines.CancellationException) { throw stop } catch (_: Exception) { false }
-                val left = buildList {
-                    if (error.isNotEmpty() || live.library.shelf != Shelf.READY || live.library.count > 0) add("saved posts")
-                    if (!cleared { live.drafts.erase() }) add("drafts")
-                    if (!cleared { live.chatDrafts.erase(self.id, paths) }) add("chat text")
-                    if (!cleared { live.recents.erase(searches.revisions) }) add("searches")
-                    if (!cleared { live.bookmarks.erase(held.saves) }) add("unfinished saves")
-                }
-                if (left.isNotEmpty()) return@launch notice("Only partly removed", "Some of this is still on this phone: ${left.joinToString(", ")}. The rest is deleted. You’re still signed in, so you can try again.")
+                val steps = listOf<Pair<String, suspend () -> Boolean>>(
+                    "saved posts" to { error.isEmpty() && live.library.shelf == Shelf.READY && live.library.count == 0 },
+                    "drafts" to { live.drafts.erase(held.drafts) },
+                    "chat text" to { live.chatDrafts.erase(self.id, paths, chat.files) },
+                    "searches" to { live.recents.erase(searches.revisions) },
+                    "unfinished saves" to { live.bookmarks.erase(held.saves) })
+                val left = steps.dropWhile { cleared(it.second) }.map { it.first }
+                if (left.isNotEmpty()) return@launch notice(if (left.size == steps.size) "Not removed" else "Only partly removed",
+                    "The removal stopped because something changed or couldn’t be deleted. Still on this phone, at least in part: ${left.joinToString(", ")}." +
+                        (if (left.size == steps.size) "" else " The rest is deleted.") + " You’re still signed in, so you can try again.")
                 live.account.remove(self.id)
                 reveal(Place("/logout"), "Sign out")
             }
