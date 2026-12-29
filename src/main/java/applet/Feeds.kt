@@ -68,6 +68,14 @@ class Info(val key: String) {
     var failed by mutableStateOf(false)
 }
 
+/** Whom X shows at one handle, as it described them last at [at]. */
+@Stable
+class Met {
+    var author by mutableStateOf<Author?>(null)
+        internal set
+    internal var at = 0L
+}
+
 /** Reads the website's lists into memory. A list is followed for as long as the applet runs, or until [forget]. */
 class Feeds(private val session: Session, private val account: Account) {
     private val listings = HashMap<String, Listing>()
@@ -76,7 +84,7 @@ class Feeds(private val session: Session, private val account: Account) {
     private val marks = HashMap<String, Mark>()
     private val posts = HashMap<String, Post>()
     private val bonds = HashMap<String, Bond>()
-    private val people = HashMap<String, Author>()
+    private val people = HashMap<String, Met>()
     private val reading = Semaphore(2)
 
     /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
@@ -95,19 +103,29 @@ class Feeds(private val session: Session, private val account: Account) {
     fun bond(author: Author): Bond = bonds.getOrPut(author.id) { Bond().apply { guess(author) } }
 
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
-    fun person(handle: String): Author? = people[handle.lowercase()]
+    fun person(handle: String): Author? = people[handle.lowercase()]?.author
+
+    /** The same for a page that has to follow what X says of them next. */
+    fun met(handle: String): Met = people.getOrPut(handle.lowercase()) { Met() }
 
     /** People seen since the applet started whose posts X shows to anybody. */
-    fun known(): List<Author> = people.values.filter { it.open && !it.locked }
+    fun known(): List<Author> = people.values.mapNotNull { it.author }.filter { it.open && !it.locked }
 
-    private fun meet(author: Author) {
-        val whole = author.over(person(author.handle))
-        people[author.handle.lowercase()] = whole
-        bonds[author.id]?.guess(whole)
+    /** X's answers can be read late or twice, so who may see somebody is what the newest of them says and not the last one read. */
+    private fun meet(author: Author, at: Long) {
+        val met = met(author.handle)
+        val held = met.author
+        if (held != null && at < met.at) {
+            met.author = held.over(author)
+            return
+        }
+        met.author = author.over(held)
+        met.at = at
+        bonds[author.id]?.guess(author)
     }
 
     private fun meet(person: Person) {
-        people[person.author.handle.lowercase()] = person.author.over(person(person.author.handle))
+        meet(person.author, person.at)
         bond(person.author).take(person)
     }
 
@@ -222,8 +240,7 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
-        // The first part of a profile leaves out how the reader stands to them, which is not the same as nothing.
-        if (info.key.startsWith("profile:") && it.has("author")) if (Profile(it).whole) meet(Read.person(it)) else meet(Read.author(it.getJSONObject("author")))
+        if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
         info.value = it
         info.failed = false
     }
@@ -388,7 +405,7 @@ class Feeds(private val session: Session, private val account: Account) {
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
-            meet(post.author)
+            meet(post.author, post.asked)
         }
         for (row in rows) row.person?.let(::meet)
         rows

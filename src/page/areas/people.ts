@@ -40,8 +40,6 @@ function relation(result: Json) {
   };
 }
 
-/** The people whose whole profile X has sent to this page. */
-const told = new Set<string>();
 
 function profile(data: Json, response: NetResponse) {
   const result = data.user_result_by_screen_name?.result;
@@ -54,9 +52,7 @@ function profile(data: Json, response: NetResponse) {
   if (!by) return;
   setSelf(result);
   const { relationship_counts: people, tweet_counts: posts } = result;
-  // X can name somebody before it sends the rest. That never takes the place of what is known, and a missing number is not zero.
-  const whole = [people?.followers, people?.following, posts?.tweets].every(count => count != null);
-  if (whole) told.add(by.id); else if (told.has(by.id)) return;
+  // X can name somebody before it sends the rest. Even that says who may see them now, so no answer is passed over. A missing number is not zero.
   const site = result.profile_bio?.entities?.url?.urls?.[0];
   const born = result.legacy_extended_profile?.birthdate;
   info(`profile:${by.handle.toLowerCase()}`, {
@@ -176,5 +172,4 @@ export const people: Area = {
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
-  forget: () => told.clear(),
 };

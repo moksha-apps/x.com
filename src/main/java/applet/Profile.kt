@@ -136,15 +136,16 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val profile = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
         val own = self?.handle.equals(handle, true)
-        val author = remember(live, profile) { live.feeds.person(handle).let { profile?.person?.author?.over(it) ?: it } } ?: self?.takeIf { own }
+        val author = remember(live, live.account.self?.id) { live.feeds.met(handle) }.author ?: self?.takeIf { own }
             ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }
         val offered = live.feeds.info("profileHighlights").value?.optString("handle") == name
         LaunchedEffect(author?.square, offered) {
             parts = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
         }
-        SideEffect { shut = own || author?.open != true || author.locked || bond == null || bond.blocking || bond.muting || profile?.person?.blocked == true }
         val gone = profile != null && profile.person == null
+        // The newest answer has to say that anybody may see them. One that says nothing about it leaves that open, and they hide.
+        SideEffect { shut = own || gone || author?.open != true || author.locked || bond == null || !bond.clear || bond.blocking || bond.muting || bond.blocked }
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
             TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile?.person == null || !profile.whole) "" else posts(profile.posts.toInt())) {
                 if (author != null && profile?.person != null) {
@@ -235,7 +236,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             own -> Pill("Edit profile", quiet = true, height = 44.dp) { app.editProfile() }
             profile?.person == null || bond == null -> Unit
             bond.blocking -> FollowButton(app, live, author, place)
-            profile.person.blocked -> Unit
+            profile.person.blocked == true -> Unit
             else -> {
                 // Which alerts someone gets is kept by X and can only be chosen there.
                 if (following) Tap(Icons.Bell, "Alerts about @${author.handle}", tint = colors.accent) { app.reveal(Site.profile(handle), "Alerts about @${author.handle}") }

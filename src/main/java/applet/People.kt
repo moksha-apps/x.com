@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 /** Someone as X described them at [at]. Null is what X did not say. */
 @Immutable
 class Person(val author: Author, val bio: Words, val at: Long, val follows: Boolean?, val requested: Boolean?, val back: Boolean,
-             val muting: Boolean?, val blocking: Boolean?, val blocked: Boolean) {
+             val muting: Boolean?, val blocking: Boolean?, val blocked: Boolean?) {
     /** The bio without line breaks, for a row of two lines. Every letter keeps its place, so the links still fit. */
     val brief = Words(Regex("\\s*\\n\\s*").replace(bio.text) { " " + "\u200B".repeat(it.value.length - 1) }, bio.spans)
 }
@@ -38,6 +38,14 @@ class Bond {
         internal set
     var blocked by mutableStateOf(false)
         private set
+    /**
+     * The newest answer leaves no doubt that nobody blocked or muted anybody. The words above keep what X said last, and
+     * this doesn't: a block that is no longer mentioned is not known to be gone. X may never mention a mute, so that counts
+     * as unknown only once X has spoken of it.
+     */
+    var clear by mutableStateOf(true)
+        private set
+    private var mutes = false
     private var said = 0L
 
     /** Who follows whom, as far as X has said. Empty when it has not. */
@@ -54,7 +62,9 @@ class Bond {
         if (person.at < said) return
         said = person.at
         back = person.back
-        blocked = person.blocked
+        blocked = person.blocked == true
+        mutes = mutes || person.muting != null
+        clear = person.blocking == false && person.blocked == false && (person.muting == false || person.muting == null && !mutes)
         person.follows?.let { follows = it }
         person.requested?.let { requested = it }
         person.muting?.let { muting = it }

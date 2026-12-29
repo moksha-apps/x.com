@@ -28,11 +28,12 @@ class Author(val id: String, val name: String, val handle: String, val avatar: S
              val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean,
              /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
              val open: Boolean = false) {
-    /** X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] says of them holds until it comes. */
+    /**
+     * X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] shows of them
+     * holds until it comes. Who may see them and how the reader stands to them never do: those are only what this answer says.
+     */
     fun over(old: Author?) = if (old == null || old.id != id || avatar.isNotEmpty() || old.avatar.isEmpty()) this
-        else Author(id, if (name == handle) old.name else name, handle, old.avatar, verified.ifEmpty { old.verified }, square || old.square, badge.ifEmpty { old.badge },
-            // Neither of the two is what X says when it says nothing about it.
-            if (locked || open) locked else old.locked, following || old.following, if (locked || open) open else old.open)
+        else Author(id, if (name == handle) old.name else name, handle, old.avatar, verified.ifEmpty { old.verified }, square || old.square, badge.ifEmpty { old.badge }, locked, following, open)
 }
 
 /** Text with links in it. */
@@ -266,7 +267,7 @@ object Read {
         json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })
 
     fun person(json: JSONObject) = Person(author(json.getJSONObject("author")), words(json.optJSONObject("bio")), json.optLong("at"),
-        json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.optBoolean("blocked"))
+        json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"))
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
 }
