@@ -109,7 +109,10 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                 }
             }
             AnimatedVisibility(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - abs(page.shift.y) / size.height * 6f).coerceIn(0f, 1f).takeIf { page.level == 1f } ?: 1f }) {
+                fun shown(height: Float) = if (page.level == 1f) (1f - abs(page.shift.y) / height * 6f).coerceIn(0f, 1f) else 1f
+                // Too faint to see, they aren't there at all. A second finger or a key could still press them otherwise.
+                val faded by remember(area) { derivedStateOf { shown(area.height) < .1f } }
+                if (!faded) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown(size.height) }) {
                     val at = pager.currentPage
                     val picture = frames[at]
                     Box(Modifier.fillMaxWidth().shade(up = true).statusBarsPadding().displayCutoutPadding().height(48.dp)) {

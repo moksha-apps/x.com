@@ -167,16 +167,19 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             }.then(if (clip.ratio > maxWidth / maxHeight) Modifier.fillMaxWidth().aspectRatio(clip.ratio) else Modifier.fillMaxHeight().aspectRatio(clip.ratio, true))
             Picture(media.image, constraints.maxWidth, fit, label = media.alt.ifEmpty { if (gif) "GIF" else "Video" }, back = Color.Transparent)
             if (active) key(playback.turn) { Film(playback, clip.id, url(live), fit.graphicsLayer { alpha = if (playback.drawn) 1f else 0f }) }
-            val faint = Modifier.graphicsLayer { alpha = (1f - abs(drag) / view.height * 6f).coerceIn(0f, 1f) * grown.value }
+            fun shown() = (1f - abs(drag) / view.height * 6f).coerceIn(0f, 1f) * grown.value
+            val faint = Modifier.graphicsLayer { alpha = shown() }
+            // Too faint to see, the controls aren't there at all. A second finger or a key could still press them otherwise.
+            val faded by remember { derivedStateOf { shown() < .1f } }
             when {
-                active && playback.failed -> Column(Modifier.align(Alignment.Center).then(faint).background(Shade.copy(.88f), corner(16.dp)).padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                active && playback.failed -> if (!faded) Column(Modifier.align(Alignment.Center).then(faint).background(Shade.copy(.88f), corner(16.dp)).padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                     var trying by remember { mutableStateOf(false) }
                     Label("This video can’t be played now", size = 16, color = OnShade, weight = FontWeight.Bold)
                     if (trying) Ring() else Pill("Try again") { trying = true; scope.launch { renew(app, live); trying = false } }
                 }
                 active && playback.waiting && playback.going -> Ring(Modifier.align(Alignment.Center), 40.dp)
                 // On its side the button is in the row at the foot.
-                !flat -> AnimatedVisibility(controls || !running, Modifier.align(Alignment.Center), enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
+                !flat -> if (!faded) AnimatedVisibility(controls || !running, Modifier.align(Alignment.Center), enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                     val shape = corner(32.dp)
                     Box(faint.size(64.dp).clip(shape).background(Shade.copy(.6f)).border(1.dp, OnShade.copy(.5f), shape).clickable(role = Role.Button) { turn() }, Alignment.Center) {
                         Icon(if (running) Icons.Pause else Icons.Play, OnShade, size = 30.dp, label = if (running) "Pause" else "Play")
@@ -185,7 +188,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             }
             if (playback.captions && active && words.isNotEmpty())
                 Spoken(playback, words, Modifier.align(Alignment.BottomCenter).then(faint).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (!controls) 24.dp else if (flat) 64.dp else 150.dp))
-            AnimatedVisibility(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
+            if (!faded) AnimatedVisibility(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                 Box(Modifier.fillMaxSize().then(faint)) {
                     if (flat) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Tap(if (running) Icons.Pause else Icons.Play, if (running) "Pause" else "Play", tint = OnShade) { turn() }

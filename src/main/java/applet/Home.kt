@@ -207,11 +207,13 @@ class HomeScreen(private val pins: Pins) : Screen {
                 }
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
-                MainBar("Home", Modifier.clickable(null, null, onClickLabel = "Go to the top") { scope.launch { top(app) } }, { MenuButton(app, live) }) {
-                    Tap(Icons.Search, "Search this timeline") { app.open(TimelineSearch(current.label, current.place)) }
-                    Tap(Icons.Lists, "Timelines") { app.timelines() }
+                Column(Modifier.sealed(false) { app.bars.gone }) {
+                    MainBar("Home", Modifier.clickable(null, null, onClickLabel = "Go to the top") { scope.launch { top(app) } }, { MenuButton(app, live) }) {
+                        Tap(Icons.Search, "Search this timeline") { app.open(TimelineSearch(current.label, current.place)) }
+                        Tap(Icons.Lists, "Timelines") { app.timelines() }
+                    }
+                    Tabs(app, scope)
                 }
-                Tabs(app, scope)
                 Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
             }
             Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
@@ -328,6 +330,9 @@ class HomeScreen(private val pins: Pins) : Screen {
         // While it leaves it still says what it said.
         var said by remember { mutableIntStateOf(count) }
         if (count > 0) said = count
+        // It fades with the bars. Too faint to see, it isn't there at all, so it takes neither a touch nor the focus.
+        val faded by remember { derivedStateOf { app.bars.level > .9f } }
+        if (faded) return
         val shape = corner(20.dp)
         Row(Modifier.align(Alignment.TopCenter).padding(top = status).mine().graphicsLayer {
             val part = shown.value * (1f - app.bars.level)

@@ -34,6 +34,8 @@ class Fold {
         private set
     /** Nearly all of the header is out of sight. */
     val closed by derivedStateOf { shift > 0f && shift > range * .88f }
+    /** All of it is, so nothing in it may be pressed or focused. */
+    val gone by derivedStateOf { shift > 0f && shift >= range }
     private var link: FoldScroll? = null
 
     /** What the lists under the header hand their scrolling to. */
@@ -76,7 +78,7 @@ fun Folding(app: App, fold: Fold, pager: PagerState, sections: () -> List<Sectio
     val drag = rememberScrollableState { by -> open()?.let { -it.scroll.dispatchRawDelta(-by) } ?: 0f }
     Layout({
         Box((open()?.pull?.let { Modifier.nestedScroll(it) } ?: Modifier).nestedScroll(fold.link(app.bars)).scrollable(drag, Orientation.Vertical)
-            .then(if (fold.closed) Modifier.clearAndSetSemantics { } else Modifier)) { header() }
+            .then(if (fold.closed) Modifier.clearAndSetSemantics { } else Modifier).sealed(false) { fold.gone }) { header() }
         Column(Modifier.background(colors.page), content = body)
     }, Modifier.fillMaxSize().clipToBounds()) { parts, limits ->
         val above = parts[0].measure(Constraints.fixedWidth(limits.maxWidth))

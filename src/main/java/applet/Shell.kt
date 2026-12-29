@@ -1,5 +1,6 @@
 package applet
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -31,6 +32,13 @@ import kotlinx.coroutines.delay
 @Composable
 fun Shell(app: App, reconnect: () -> Unit) {
     app.bars.travel = with(LocalDensity.current) { (BarHeight + TabsHeight).toPx() }
+    val hearing = remember { app.context.getSystemService(AccessibilityManager::class.java) }
+    DisposableEffect(app, hearing) {
+        val watch = AccessibilityManager.TouchExplorationStateChangeListener { app.bars.fixed = it }
+        app.bars.fixed = hearing?.isTouchExplorationEnabled == true
+        hearing?.addTouchExplorationStateChangeListener(watch)
+        onDispose { hearing?.removeTouchExplorationStateChangeListener(watch) }
+    }
     val live = app.live
     val online by connected(app.context)
     val guard = remember(live) { live?.let { Guard(it.account) } }
@@ -119,7 +127,7 @@ private fun Signed(app: App, live: Live, guard: Guard) {
         if (!visits.top.bare) {
             Box(Modifier.fillMaxSize().unreachable(shut).focusGroup(), Alignment.BottomCenter) {
                 Compose(app)
-                BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() })
+                BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.sealed(false) { app.bars.gone })
             }
             Drawer(app, live.account.self)
         }

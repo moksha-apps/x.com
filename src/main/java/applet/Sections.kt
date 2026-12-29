@@ -88,7 +88,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
+        Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }.sealed(false) { app.bars.gone }) { bar() }
         veiled(Modifier.fillMaxWidth(), { TabBones() }) {
             WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
         }

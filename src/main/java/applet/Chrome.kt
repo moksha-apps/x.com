@@ -42,10 +42,15 @@ class Bars(private val scope: CoroutineScope) : NestedScrollConnection {
     val hidden = Animatable(0f)
     private var shift by mutableFloatStateOf(0f)
     val level get() = shift
+    /** They are out of sight, so nothing in them may be pressed, focused or read out. It changes in the very frame they come back. */
+    val gone by derivedStateOf { shift >= .98f }
+    /** Somebody who hears the screen has no way to see that they left, so for them the bars stay. */
+    var fixed = false
+        set(value) { field = value; if (value) show() }
     var travel = 1f
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (consumed.y != 0f) shift = (shift - consumed.y / travel).coerceIn(0f, 1f)
+        if (consumed.y != 0f && !fixed) shift = (shift - consumed.y / travel).coerceIn(0f, 1f)
         return Offset.Zero
     }
 
