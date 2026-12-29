@@ -34,6 +34,9 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 
     private var answer: Answer? = null
 
+    /** How many of the replies are made. The first ones come a frame apart, since a screen full of them takes too long for one. */
+    private var made by mutableIntStateOf(0)
+
     override fun hold(live: Live) { answer?.hold(live) }
     override fun close(live: Live) { for (place in places.values) live.feeds.forget(place.list); answer?.close(live) }
 
@@ -47,8 +50,10 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val first = remember(live, live.account.self?.id) { live.feeds.follow(places.getValue(Order.RELEVANT).list) }
         val choose = remember(live) { { next: Order -> order = next } }
         // What X answers while the page is on its way in waits until it stands, so neither takes frames from the other.
+        // The field for a reply is made in the frame before that. Until then a plain picture of it stands there.
+        var writes by remember { mutableStateOf(false) }
         var ready by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { snapshotFlow { app.visits.still }.first { it }; ready = true }
+        LaunchedEffect(Unit) { snapshotFlow { app.visits.still }.first { it }; writes = true; withFrameNanos { }; ready = true }
         val early = remember(listing) { Triple(listing.rows, listing.known, first.rows) }
         val given = if (ready) listing.rows else early.first
         val known = if (ready) listing.known else early.second
@@ -72,9 +77,13 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val rest = (LocalConfiguration.current.screenHeightDp * .7f).dp
-        // The reply field waits one frame, so the post itself answers the tap sooner.
+        LaunchedEffect(below.isEmpty()) {
+            if (below.isEmpty()) made = 0 else { while (made < SCREENFUL) { withFrameNanos { }; made++ }; made = Int.MAX_VALUE }
+        }
+        val growing = below.isNotEmpty() && made < SCREENFUL
+        // The words of the post answer the tap. What stands below them is made in the next frame, which is the last one before the page moves.
         var settled by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { withFrameNanos { }; settled = true }
+        LaunchedEffect(Unit) { settled = true }
         Box(Modifier.fillMaxSize()) {
             val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
             val front = facing(app) && live.account.open
@@ -88,7 +97,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 posts(app, live, listing, above, place)
                 // Its key never changes, so the posts above it arrive without moving what is being read.
                 item("main", "main") {
-                    if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, choose)
+                    if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, settled, choose)
                     else if (middle < 0 && (!ready || listing.problem.isEmpty())) Bones(count = 3)
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
                     else Blank("This post is gone", "It was deleted, or the account is closed. " + when (kept.value) { true -> "The text you saved is still here."; false -> "You didn’t save it here."; null -> "If you saved it, the text is in Saved." },
@@ -97,22 +106,22 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                     }
                 }
                 // The post may stand alone. Which replies X puts under it, and in what order, is for the reader.
-                posts(app, live, listing, below, place, picked = true)
-                if (main != null && !known && below.isEmpty()) item("bones") { if (settled) Bones(count = 3, pictures = false) }
+                posts(app, live, listing, if (made < below.size) below.take(made) else below, place, picked = true)
+                if (main != null && (!known && below.isEmpty() || growing)) item("bones") { if (settled) Bones(count = 3, pictures = false) }
                 else if (main != null && below.isEmpty() && known && !listing.more && listing.problem.isEmpty()) item("quiet") {
                     Label("No replies yet.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), 14.5, colors.quiet)
                 } else if (main != null) foot(app, live, listing, place)
                 // Room below keeps the post where it is while the posts above it, or another order, arrive.
-                if (above.isNotEmpty() || given.isEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
+                if (above.isNotEmpty() || given.isEmpty() || growing) item("rest", "rest") { Spacer(Modifier.height(rest)) }
             }
             Box(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding()) { TopBar(app, if (main != null && above.isNotEmpty() && rows.take(middle + 1).all { it.post?.author?.id == main.author.id }) "Thread" else "Post") }
-            if (main != null && settled) ReplyBox(app, live, main, answer ?: Answer(main).also { answer = it }, bottom)
+            if (main != null && settled) ReplyBox(app, live, main, answer ?: Answer(main).also { answer = it }, bottom, writes)
         }
     }
 }
 
 @Composable
-private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place, order: Order, choose: (Order) -> Unit) {
+private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Place, order: Order, whole: Boolean, choose: (Order) -> Unit) {
     val line = colors.line
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     // Someone who was followed already gets no button, and one that was just pressed stays.
@@ -132,7 +141,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
             if (words.text.isNotEmpty()) Linked(words, 18, 27f, Modifier.fillMaxWidth().padding(top = 10.dp), open = app::link)
             if (post.translation != null) Translated(mark, post.translation)
             Extras(app, live, post, place, whole = true)
-            FlowRow(Modifier.padding(top = 12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (whole) FlowRow(Modifier.padding(top = 12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Label(moment(post.at), size = 13.5, color = colors.quiet)
                 if (post.counts.view > 0) {
                     Label(" · ", size = 13.5, color = colors.quiet)
@@ -141,14 +150,15 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
                 }
                 if (post.edited) Label(" · Edited", Modifier.clickable(onClickLabel = "See edit history", role = Role.Button) { app.history(post) }, 13.5, colors.link, FontWeight.Bold)
             }
-            if (mark.reposts + post.counts.quote + mark.likes > 0) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
+            if (whole && mark.reposts + post.counts.quote + mark.likes > 0) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
                 Tally(mark.reposts, "repost", "setReposted" in mark.busy) { app.engagements(post) }
                 Tally(post.counts.quote, "quote", false) { app.engagements(post, reposts = false) }
                 Tally(mark.likes, "like", "setLiked" in mark.busy, null)
             }
-            Divider(Modifier.padding(top = if (mark.reposts + post.counts.quote + mark.likes > 0) 0.dp else 12.dp))
-            ActionBar(app, live, post, place)
+            if (whole) Divider(Modifier.padding(top = if (mark.reposts + post.counts.quote + mark.likes > 0) 0.dp else 12.dp))
+            if (whole) ActionBar(app, live, post, place)
         }
+        if (!whole) return@Column
         Divider()
         Row(Modifier.fillMaxWidth().padding(start = Edge, end = Edge).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Replies", Modifier.weight(1f).semantics { heading() }, 15, colors.strong, FontWeight.Bold)
@@ -157,6 +167,9 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
         Divider()
     }
 }
+
+/** More replies than fit on a screen below the shortest post. */
+private const val SCREENFUL = 7
 
 /** How many did something with the post. With [open] it leads to who they are. */
 @Composable

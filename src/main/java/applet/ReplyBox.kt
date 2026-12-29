@@ -39,14 +39,18 @@ class Answer(private val post: Post) {
     fun close(live: Live) { if (!draft.empty) live.drafts.keep(draft, Stage.KEPT) }
 }
 
-/** The reply field at the foot of a post. While it is used it opens in place above the keyboard, with the same words the full composer goes on with. */
+/**
+ * The reply field at the foot of a post. While it is used it opens in place above the keyboard, with the same words the full composer goes on with.
+ * A field takes long to make, so until it may be [made] only its picture is there. A tap on that makes it at once and puts the cursor in it.
+ */
 @Composable
-fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: Dp) {
+fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: Dp, made: Boolean) {
     val draft = answer.draft
     val part = draft.parts[0]
     val focus = LocalFocusManager.current
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    var pressed by remember { mutableStateOf(false) }
     val wide = !post.noReplies && (focused || part.text.isNotEmpty())
     val keys = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
     var typed by remember { mutableStateOf(false) }
@@ -73,8 +77,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             val over = colors.danger.copy(alpha = .25f)
             val paint = remember(accent, over) { Paint(accent, over) }
             val rim by animateColorAsState(if (focused) colors.danger else colors.line, Motion.quick(), label = "edge")
-            BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }, readOnly = draft.going, textStyle = style(15.5, colors.text, height = 22f),
-                maxLines = 6, cursorBrush = SolidColor(accent), interactionSource = source, visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
+            val shape: @Composable (@Composable () -> Unit) -> Unit = { inner ->
                 Row(Modifier.background(colors.page, corner(22.dp)).border(1.dp, rim, corner(22.dp)).animateContentSize(Motion.quick()).heightIn(min = 44.dp).padding(horizontal = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (!wide) Avatar(live.account.self?.avatar.orEmpty(), 26.dp)
                     Box(Modifier.weight(1f).padding(vertical = 10.dp), Alignment.CenterStart) {
@@ -83,6 +86,10 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
                     }
                 }
             }
+            val room = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }
+            if (!made && !pressed) Box(room.clickable(null, null) { pressed = true }) { shape { Label("", size = 15.5, height = 22f, lines = 1) } }
+            else BasicTextField(part.field, part::edit, room.eager(app, pressed), readOnly = draft.going, textStyle = style(15.5, colors.text, height = 22f),
+                maxLines = 6, cursorBrush = SolidColor(accent), interactionSource = source, visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), decorationBox = shape)
             Coming(wide) {
                 Column {
                     FieldLimit(part)
