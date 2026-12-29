@@ -68,10 +68,14 @@ internal fun SnoozeOptions(app: App) {
     val original = remember { pins.paused }
     var topics by remember { mutableStateOf(original.keys.toList()) }
     var typed by remember { mutableStateOf("") }
-    val offered = remember(rows) {
-        rows.asSequence().mapNotNull { it.post }.flatMap { it.words.spans }
+    val trends = app.live?.feeds?.let { it.follow(Site.explore("trending").list).rows + it.follow(Site.explore.list).rows }.orEmpty()
+    val offered = remember(rows, trends.size) {
+        val named = trends.asSequence().filter { it.kind == "trend" && it.data?.optString("by").isNullOrEmpty() }.mapNotNull { it.data?.optString("name")?.trim()?.lowercase() }
+            .filter { it.length in 2..50 }.distinct().take(6)
+        val tagged = rows.asSequence().mapNotNull { it.post }.flatMap { it.words.spans }
             .filter { it.kind == "tag" && it.to.startsWith("#") && it.to.length in 2..50 }
-            .map { it.to.lowercase() }.distinct().take(8).toList()
+            .map { it.to.lowercase() }.distinct().take(8)
+        (named + tagged).distinct().take(12).toList()
     }
     fun add() {
         val topic = typed.trim().lowercase()
