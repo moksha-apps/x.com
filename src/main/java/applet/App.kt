@@ -164,12 +164,12 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         live.web.start()
         life.launch {
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
-            val been = java.util.WeakHashMap<Screen, Place>()
+            // A page of many tabs has as many places. X's page goes back to one of them only when something there is asked for.
+            val been = java.util.WeakHashMap<Screen, HashSet<Place>>()
             snapshotFlow { Triple(visits.top, visits.top.place, visits.still) }.collectLatest { (page, place, still) ->
                 if (place == null) return@collectLatest
                 if (!still) delay(700)
-                live.web.want(place, been[page] == place && live.feeds.whole(place.list))
-                been[page] = place
+                live.web.want(place, !been.getOrPut(page, ::HashSet).add(place) && live.feeds.whole(place.list))
             }
         }
         life.launch {
