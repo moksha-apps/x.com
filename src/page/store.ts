@@ -17,6 +17,8 @@ interface List {
   problem: string;
   /** Replies seen, good or bad. The evidence that asking for more had an answer. */
   replies: number;
+  /** When it turned out that what stood here may belong to another list, or 0. */
+  disputed: number;
   order: string[];
 }
 
@@ -63,7 +65,8 @@ export const list = (key: string) => lists.get(key);
 function open(key: string): List {
   const fresh: List = {
     run: `${Date.now().toString(36)}-${++runs}`, batches: 0, newer: 0, rows: 0, top: 0n, bottom: 0n,
-    more: true, ended: false, problem: "", replies: lists.get(key)?.replies ?? 0, order: [],
+    more: true, ended: false, problem: "", replies: lists.get(key)?.replies ?? 0,
+    disputed: lists.get(key)?.disputed ?? 0, order: [],
   };
   lists.delete(key);
   lists.set(key, fresh);
@@ -72,8 +75,8 @@ function open(key: string): List {
 }
 
 function announce(key: string, current: List) {
-  const { run, batches, newer, more, ended, problem, replies } = current;
-  page?.feed("timeline", key).set({ run, batches, newer, more, ended, problem, replies });
+  const { run, batches, newer, more, ended, problem, replies, disputed } = current;
+  page?.feed("timeline", key).set({ run, batches, newer, more, ended, problem, replies, disputed });
 }
 
 function send(key: string, rows: Row[]) {
@@ -129,6 +132,14 @@ export function accept(key: string, batch: Batch, restart?: boolean) {
   current.order = ids;
   send(`${key}/${current.run}/0`, batch.rows);
   current.batches = 1;
+  announce(key, current);
+}
+
+/** Takes back all that was told of a list, since nobody can say any more that it belongs there. */
+export function withdraw(key: string) {
+  const current = open(key);
+  current.disputed = Date.now();
+  current.problem = "failed";
   announce(key, current);
 }
 

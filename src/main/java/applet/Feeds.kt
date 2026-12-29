@@ -54,6 +54,8 @@ class Listing(val key: String) {
     /** The row for more replies that was pressed last, until its answer is in. */
     var opening by mutableStateOf("")
     internal var run = ""
+    /** When the website's rows last turned out to belong to another list, perhaps. */
+    internal var disputed = 0L
     internal var held by mutableStateOf(0)
     internal var newer = 0
 }
@@ -194,7 +196,7 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     /** Puts the [Listing.past] rows back. What the website has above them waits. */
-    fun restore(listing: Listing) = keep(listing, listing.past)
+    fun restore(listing: Listing) { if (listing.past.isNotEmpty()) keep(listing, listing.past) }
 
     /** For you has no order, so what the website has now can as well follow the end of what was there. */
     fun carry(listing: Listing) {
@@ -264,6 +266,8 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun update(listing: Listing, meta: JSONObject) {
+        val disputed = meta.optLong("disputed")
+        if (disputed > listing.disputed) { listing.disputed = disputed; empty(listing) }
         val run = meta.getString("run")
         val batches = meta.getInt("batches")
         val newer = meta.getInt("newer")
@@ -318,6 +322,20 @@ class Feeds(private val session: Session, private val account: Account) {
             }
         }
         settle(listing, meta, fresh || above.isNotEmpty())
+    }
+
+    /** Nobody can say any more that these rows belong here, so none of them stays, not even to be brought back. */
+    private fun empty(listing: Listing) {
+        listing.rows = emptyList()
+        listing.waiting = emptyList()
+        listing.site = emptyList()
+        listing.past = emptyList()
+        listing.read = null
+        listing.saved = null
+        listing.apart = false
+        listing.loading = false
+        listing.asked = false
+        listing.opening = ""
     }
 
     /** What [meta] says is in the list by now. [moved] when it started again or has new rows at its top. */

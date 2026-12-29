@@ -60,7 +60,7 @@ export const communities: Area = {
     topCommunitiesPostSearchQuery: ofWords("top"),
     latestCommunitiesPostSearchQuery: ofWords("latest"),
     /** Home's tab for a pinned community asks for the same thing. */
-    communityTimelineRankedQuery: response => (location.pathname === "/home" ? pinnedList(variable(response, "communityId"), response) : ofCommunity("")(response)),
+    communityTimelineRankedQuery: response => (location.pathname === "/home" ? pinnedList(variable(response, "communityId"), response, "communityTimelineRankedQuery") : ofCommunity("")(response)),
     communityTimelineQuery: ofCommunity("latest:"),
     communityTimelineMediaQuery: ofCommunity("media:"),
     communityMembersQuery: ofCommunity("members:"),

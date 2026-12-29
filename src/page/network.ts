@@ -56,6 +56,9 @@ function read(response: NetResponse, name: string) {
   }
 }
 
+/** Reads an answer once more, now that it is known where it belongs. */
+export const replay = (response: NetResponse, name: string) => bind(response, () => { try { read(response, name); } catch { unread(name); } });
+
 /** The error itself can quote what someone wrote, so only the name of the reply is told. */
 const unread = (name: string) => console.warn(`X: the reply to ${name} did not read`);
 
