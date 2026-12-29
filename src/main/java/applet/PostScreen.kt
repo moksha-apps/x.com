@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** One post with the posts above it and its replies. [seed] is the row it was opened from, so it is drawn at once. */
 @Stable
@@ -45,8 +46,14 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val listing = remember(live, live.account.self?.id, place) { live.feeds.follow(place.list) }
         val first = remember(live, live.account.self?.id) { live.feeds.follow(places.getValue(Order.RELEVANT).list) }
         val choose = remember(live) { { next: Order -> order = next } }
+        // What X answers while the page is on its way in waits until it stands, so neither takes frames from the other.
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { snapshotFlow { app.visits.still }.first { it }; ready = true }
+        val early = remember(listing) { listing.rows to listing.known }
+        val given = if (ready) listing.rows else early.first
+        val known = if (ready) listing.known else early.second
         // The post itself stays while its replies are read in another order.
-        val rows = listing.rows.ifEmpty { first.rows.take(first.rows.indexOfFirst(::reads) + 1) }
+        val rows = given.ifEmpty { first.rows.take(first.rows.indexOfFirst(::reads) + 1) }
         val middle = remember(rows) { rows.indexOfFirst(::reads) }
         // Once X has answered, its word counts and not the row this was opened from.
         val main = if (middle >= 0) rows[middle].post else seed
@@ -81,7 +88,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 // Its key never changes, so the posts above it arrive without moving what is being read.
                 item("main", "main") {
                     if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, choose)
-                    else if (middle < 0 && listing.problem.isEmpty()) Bones(count = 3)
+                    else if (middle < 0 && (!ready || listing.problem.isEmpty())) Bones(count = 3)
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
                     else Blank("This post is gone", "It was deleted, or the account is closed. " + when (kept.value) { true -> "The text you saved is still here."; false -> "You didn’t save it here."; null -> "If you saved it, the text is in Saved." },
                         action = if (kept.value == true) "Open the saved copy" else "Look in Saved", art = Art.DUSK, more = { Pill("Back", quiet = true, height = 46.dp) { app.back() } }) {
@@ -90,12 +97,12 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                 }
                 // The post may stand alone. Which replies X puts under it, and in what order, is for the reader.
                 posts(app, live, listing, below, place, picked = true)
-                if (main != null && !listing.known && below.isEmpty()) item("bones") { Bones(count = 3, pictures = false) }
-                else if (main != null && below.isEmpty() && listing.known && !listing.more && listing.problem.isEmpty()) item("quiet") {
+                if (main != null && !known && below.isEmpty()) item("bones") { if (settled) Bones(count = 3, pictures = false) }
+                else if (main != null && below.isEmpty() && known && !listing.more && listing.problem.isEmpty()) item("quiet") {
                     Label("No replies yet.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), 14.5, colors.quiet)
                 } else if (main != null) foot(app, live, listing, place)
                 // Room below keeps the post where it is while the posts above it, or another order, arrive.
-                if (above.isNotEmpty() || listing.rows.isEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
+                if (above.isNotEmpty() || given.isEmpty()) item("rest", "rest") { Spacer(Modifier.height(rest)) }
             }
             Box(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding()) { TopBar(app, if (main != null && above.isNotEmpty() && rows.take(middle + 1).all { it.post?.author?.id == main.author.id }) "Thread" else "Post") }
             if (main != null && settled) ReplyBox(app, live, main, answer ?: Answer(main).also { answer = it }, bottom)

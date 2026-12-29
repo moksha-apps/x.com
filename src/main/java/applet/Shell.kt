@@ -81,8 +81,9 @@ private fun Signed(app: App, live: Live, guard: Guard) {
     key(live.account.self?.id) {
         val visits = app.visits
         val leaving = visits.leaving
-        // The page below stays composed, so Back shows it at once.
-        val pages = listOfNotNull(visits.fading) + visits.stack.takeLast(if (leaving == null) 2 else 1) + listOfNotNull(leaving)
+        // The page below stays composed, so Back shows it at once. So does the one below that, which nobody sees until it is next.
+        val pages = listOfNotNull(visits.fading) + visits.stack.takeLast(if (leaving == null && visits.fading == null) 3 else 2) + listOfNotNull(leaving)
+        val near = visits.stack.getOrNull(visits.stack.lastIndex - 1)
         // While a sheet, a question or the menu is open, neither a keyboard nor TalkBack reaches what is behind it.
         val shut by remember { derivedStateOf { app.sheet != null || app.question != null || app.drawer.value == 1f } }
         val behind = remember { FocusRequester() }
@@ -96,13 +97,14 @@ private fun Signed(app: App, live: Live, guard: Guard) {
             for (page in pages) key(page) {
                 val old = page === visits.fading
                 val upper = !old && page === pages.last() && (leaving != null || visits.stack.size > 1)
+                val deep = !old && page !== leaving && page !== visits.top && (leaving != null || page !== near)
                 val under = !old && !upper && page !== visits.top
                     || leaving != null && page === visits.top
                 val above = pages.last()
                 // The view behind all pages has this colour already. Only a page that moves over another one paints its own.
                 val paper = colors.page
                 // Covered, it cannot be reached. It is still drawn when the page above lets it through.
-                val covered by remember(under) { derivedStateOf { under && visits.leaving == null && visits.cover.value == 1f } }
+                val covered by remember(under, deep) { derivedStateOf { deep || under && visits.leaving == null && visits.cover.value == 1f } }
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     if (old) { alpha = 1f - (visits.turn.value * 2.5f).coerceAtMost(1f); translationX = -visits.side * visits.turn.value * Aside.toPx() }
                     else {
@@ -114,7 +116,7 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                         else if (under && !above.rises && !above.clear) translationX = -visits.cover.value * size.width * .05f
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }
-                }.drawWithContent { if (!covered || above.clear) drawContent() }
+                }.drawWithContent { if (!deep && (!covered || above.clear)) drawContent() }
                     // A page that is covered or on its way out answers nothing, so nothing on it can be pressed twice.
                     .sealed(false) { covered || page === visits.leaving || page === visits.fading }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
@@ -125,13 +127,15 @@ private fun Signed(app: App, live: Live, guard: Guard) {
         }
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         if (!visits.top.bare && !visits.top.tall) Spacer(Modifier.fillMaxWidth().height(status).background(colors.page))
-        if (!visits.top.bare) {
-            Box(Modifier.fillMaxSize().unreachable(shut).focusGroup(), Alignment.BottomCenter) {
+        // Kept on a page without them, so Back need not make them anew. There they have no place, and so take no touch.
+        val bare = visits.top.bare
+        Box(Modifier.fillMaxSize().unreachable(shut || bare).focusGroup().placed { !visits.top.bare }) {
+            Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                 Compose(app)
                 BottomBar(app, live.account.self, Modifier.graphicsLayer { translationY = app.bars.level * NavHeight.toPx() }.sealed(false) { app.bars.gone })
             }
-            Drawer(app, live.account.self)
         }
+        Drawer(app, live.account.self)
         SmallHost(app, live)
         SheetHost(app)
         AskHost(app)

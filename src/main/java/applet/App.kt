@@ -128,7 +128,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         live.web.start()
         life.launch {
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
-            snapshotFlow { visits.top.place to visits.still }.collectLatest { (place, still) -> if (place != null) { if (!still) delay(400); live.web.want(place) } }
+            snapshotFlow { visits.top.place to visits.still }.collectLatest { (place, still) -> if (place != null) { if (!still) delay(700); live.web.want(place) } }
         }
         life.launch {
             snapshotFlow { live.account.self?.id?.takeIf { live.account.shown }?.let { it to live.feeds.front() } }.collectLatest { now ->
@@ -414,8 +414,10 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         motion?.cancel()
         leaving = null
         motion = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            cover.snapTo(0f)
+            // Making a page takes longer than a frame. It is made first, as good as invisible, so the movement itself is whole.
+            cover.snapTo(if (Motion.calm) 0f else .01f)
             stack.add(screen)
+            if (!Motion.calm) repeat(2) { withFrameNanos { } }
             cover.animateTo(1f, Motion.page())
         }
     }
@@ -429,6 +431,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         val left = stack.removeAt(stack.lastIndex)
         leaving = left
         motion = scope.launch {
+            // What returns with the page below gets a frame of its own.
+            if (!Motion.calm) withFrameNanos { }
             cover.animateTo(0f, Motion.back())
             leaving = null
             cover.snapTo(1f)
