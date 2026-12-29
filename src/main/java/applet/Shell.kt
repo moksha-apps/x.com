@@ -12,8 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -48,7 +50,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
     val online by connected(app.context)
     val guard = remember(live) { live?.let { Guard(it.account) } }
     guard?.Follow()
-    CompositionLocalProvider(LocalGuard provides guard, LocalFeeds provides live?.feeds) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalGuard provides guard, LocalFeeds provides live?.feeds) { Box(Modifier.fillMaxSize().onFocusEvent { app.touches.focused() }) {
         // The menu can be open while somebody is being proven. It doesn't wait behind a page that has none.
         val none = app.ended || live != null && (live.account.phase == Phase.STARTING && !online || live.account.phase != Phase.STARTING && live.account.phase != Phase.READY)
         LaunchedEffect(none) { if (none) app.dropMenu() }
@@ -64,7 +66,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
             else -> Told(app, live.account.late, online) {
                 val account = live.account
-                Typing({ if (account.open) account.scope to account.proof.value else null }) { Signed(app, live, guard!!) }
+                Typing(app.touches, { if (account.open) account.scope to account.proof.value else null }) { Signed(app, live, guard!!) }
             }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away && app.drawer.targetValue == 0f) {
@@ -86,14 +88,16 @@ fun Shell(app: App, reconnect: () -> Unit) {
 @Composable
 private fun Told(app: App, late: Boolean, online: Boolean, content: @Composable () -> Unit) {
     val status = WindowInsets.statusBars
+    val retry = remember { FocusRequester() }
     Layout({
         Box { content() }
         if (late) Row(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding().padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Label(if (online) "X is slow to confirm it’s you" else "You’re offline", Modifier.weight(1f), 14, colors.quiet)
             DisposableEffect(app) { onDispose { app.touches.again = null; app.touches.chosen = false } }
-            Say("Try again", Modifier.onPlaced { app.touches.again = it.boundsInRoot() }.onFocusChanged { app.touches.chosen = it.hasFocus }) { app.reconnect() }
+            Say("Try again", Modifier.focusRequester(retry).onPlaced { app.touches.again = it.boundsInRoot() }.onFocusChanged { app.touches.chosen = it.hasFocus }) { app.reconnect() }
         }
-    }, Modifier.fillMaxSize()) { parts, limits ->
+        // The page comes first and refuses the focus while it is shut, so a key would never lead on to the button.
+    }, Modifier.fillMaxSize().focusProperties { onEnter = { if (late && app.live?.account?.open == false) retry.requestFocus() } }.focusGroup()) { parts, limits ->
         val line = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
         // The pages leave room for the status bar themselves, and that is where the line begins.
         val down = line?.let { it.height - status.getTop(this) } ?: 0

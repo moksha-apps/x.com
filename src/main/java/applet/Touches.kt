@@ -33,7 +33,13 @@ class Touches(private val app: App) : NestedScrollConnection {
     private var send: ((MotionEvent) -> Boolean)? = null
     private var began: Ground? = null
     private var reach: Ground? = null
-    private val keys = HashMap<Int, Ground?>()
+    /** What a key relies on besides that: the control that has the focus, and what each editor stands for. */
+    private data class Press(val ground: Ground, val focus: Int, val editors: List<Any?>)
+
+    private val keys = HashMap<Int, Press?>()
+    /** Grows with each move of the focus. */
+    private var focus = 0
+    private val editors = ArrayList<() -> Any?>()
     private var down = 0L
     private var sending = false
     private var scrolls = false
@@ -156,15 +162,27 @@ class Touches(private val app: App) : NestedScrollConnection {
         return taken
     }
 
-    /** A key that went down for one thing does not press another when it is let go. */
+    /** The focus went to another control, or left. */
+    fun focused() { focus++ }
+
+    /** Heeds what an editor stands for, as long as it is there. The answer ends that. */
+    fun heed(editor: () -> Any?): () -> Unit { editors += editor; return { editors -= editor } }
+
+    /** Holding down a key that leads on takes the focus along, so for that one only the ground counts. */
+    private fun press(code: Int) = if (code in LEADING) Press(ground(), 0, emptyList()) else Press(ground(), focus, editors.map { it() })
+
+    /**
+     * A key that went down for one thing does nothing to another, neither while it is held nor when it is let go. A key that
+     * is held already when it first comes here belonged to something else as well.
+     */
     fun key(event: KeyEvent, send: (KeyEvent) -> Boolean): Boolean {
         if (event.isSystem) return send(event)
         val code = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN) {
-            val shut = app.unread && !spare(code)
-            if (event.repeatCount == 0) keys[code] = if (shut) null else ground()
-            if (shut || code in keys && keys[code] == null) return true
-        } else if (event.action == KeyEvent.ACTION_UP && code in keys && keys.remove(code) != ground()) return true
+            val now = if (shut(code)) null else press(code)
+            if (event.repeatCount == 0) keys[code] = now else if (keys[code] != now) keys[code] = null
+            if (keys[code] == null) return true
+        } else if (event.action == KeyEvent.ACTION_UP && code in keys && keys.remove(code) != press(code)) return true
         return send(event)
     }
 
@@ -179,8 +197,8 @@ class Touches(private val app: App) : NestedScrollConnection {
      */
     private val adrift get() = again != null && app.live?.account?.open == false
     private fun spare(x: Float, y: Float) = adrift && again?.contains(Offset(x, y)) == true
-    /** A key that presses the button, or one that leads to it. */
-    private fun spare(code: Int) = adrift && (chosen || code == KeyEvent.KEYCODE_TAB || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT)
+    /** While that button is there, a key only leads somewhere or presses something. Of what waits, only the button is pressed. */
+    private fun shut(code: Int) = if (adrift) code !in LEADING && (code !in PRESSING || app.unread && !chosen) else app.unread
 
     /** A Back swipe begins. */
     fun reach() { reach = ground() }
@@ -192,6 +210,9 @@ class Touches(private val app: App) : NestedScrollConnection {
         return Offset.Zero
     }
 }
+
+private val LEADING = setOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+private val PRESSING = setOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE)
 
 /** How many times further than the slop of a press a finger may wander and still press. */
 private const val ASTRAY = 3

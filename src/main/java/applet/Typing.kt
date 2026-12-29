@@ -16,6 +16,7 @@ import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.SurroundingText
 import android.view.inputmethod.TextAttribute
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,11 +32,12 @@ import kotlinx.coroutines.flow.collectLatest
  * Ties the keyboard to what the fields inside stand for. [ground] is that: who is proven, or which draft may be changed,
  * and null while nothing may be typed. A keyboard keeps a word back until it is finished, so it can still send one long
  * after the field was closed. Each connection to it therefore ends for good when its ground changes. The next one begins
- * with the words the field accepted last.
+ * with the words the field accepted last. A key that is held down ends the same way, see [Touches.key].
  */
 @Composable
-fun Typing(ground: () -> Any?, content: @Composable () -> Unit) {
+fun Typing(touches: Touches, ground: () -> Any?, content: @Composable () -> Unit) {
     val now by rememberUpdatedState(ground)
+    DisposableEffect(touches) { onDispose(touches.heed { now() }) }
     val ties = remember {
         PlatformTextInputInterceptor { request, next ->
             snapshotFlow { now() }.collectLatest { mine ->

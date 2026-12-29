@@ -160,7 +160,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val hint = if (saved) "Search bookmarks on X" else "Search X"
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { if (!back()) app.back() }
-            Box(Modifier.padding(start = 4.dp).weight(1f)) { Typing({ if (typing && app.visits.top === this@SearchScreen) edition else null }) {
+            Box(Modifier.padding(start = 4.dp).weight(1f)) { Typing(app.touches, { if (typing && app.visits.top === this@SearchScreen) edition else null }) {
                 BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.fillMaxWidth().eager(app).semantics { contentDescription = hint },
                     textStyle = style(15, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent), interactionSource = source,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { if (typing) search(live, typed.text) }) { inner ->
