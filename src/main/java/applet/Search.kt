@@ -14,8 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -155,13 +153,11 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
 
     @Composable
     private fun Typing(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        val focus = remember { FocusRequester() }
         val source = remember { MutableInteractionSource() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
         val hint = if (saved) "Search bookmarks on X" else "Search X"
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { if (!back()) app.back() }
-            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.padding(start = 4.dp).weight(1f).focusRequester(focus).semantics { contentDescription = hint },
+            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.padding(start = 4.dp).weight(1f).eager(app).semantics { contentDescription = hint },
                 textStyle = style(15, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent), interactionSource = source,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { search(live, typed.text) }) { inner ->
                 SearchBox(typed.text.isEmpty(), hint, source = source, clear = { typed = TextFieldValue() }, inner = inner)

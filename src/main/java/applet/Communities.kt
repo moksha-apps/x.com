@@ -11,8 +11,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -173,8 +171,6 @@ class CommunitySearch(private val within: String = "", private val name: String 
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { if (asked.isEmpty()) focus.requestFocus() }
         LaunchedEffect(typed) {
             val words = typed.trim()
             if (words.isNotEmpty()) delay(500)
@@ -183,7 +179,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
         val hint = if (within.isEmpty()) "Search communities" else "Search $name"
         Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { app.back() }
-            SearchField(typed, hint, Modifier.padding(start = 4.dp).weight(1f).focusRequester(focus), WORDS_MAX) { typed = it }
+            SearchField(typed, hint, Modifier.padding(start = 4.dp).weight(1f).eager(app, asked.isEmpty()), WORDS_MAX) { typed = it }
         }
         Divider()
         if (sections.isEmpty()) Blank(if (within.isEmpty()) "Find a community" else "Search this community", if (within.isEmpty()) "Search by name, or for words in people’s posts." else "Look for words in its posts.", art = null)

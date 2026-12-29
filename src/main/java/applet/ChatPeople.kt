@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.Role
@@ -37,8 +35,6 @@ class FindChatScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { if (typed.isEmpty()) focus.requestFocus() }
         LaunchedEffect(chats) {
             snapshotFlow { typed.trim() }.conflate().collect { words ->
                 delay(150)
@@ -48,7 +44,7 @@ class FindChatScreen : Screen {
         val open = opener(app)
         Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { open { app.back() } }
-            SearchField(typed, "Search chats", Modifier.weight(1f).focusRequester(focus)) { typed = it }
+            SearchField(typed, "Search chats", Modifier.weight(1f).eager(app, typed.isEmpty())) { typed = it }
         }
         Chips(Modifier.padding(vertical = 4.dp)) { for (each in Among.entries) Chip(each.label, each == among) { among = each } }
         if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f))
@@ -119,13 +115,11 @@ class NewMessageScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
-        val focus = remember { FocusRequester() }
         var failed by remember { mutableStateOf(false) }
         var again by remember { mutableIntStateOf(0) }
         val open = opener(app)
         TopBar(app, "New message", close = true, leave = { open { app.back() } })
         if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f))
-        LaunchedEffect(Unit) { focus.requestFocus() }
         LaunchedEffect(chats, again) {
             failed = false
             snapshotFlow { typed.trim() }.conflate().collect { asked ->
@@ -136,7 +130,7 @@ class NewMessageScreen : Screen {
                 if (asked == typed.trim()) failed = !chats.view(Site.chat, "people", text = asked) && asked == typed.trim()
             }
         }
-        SearchField(typed, "Search people", Modifier.padding(horizontal = 16.dp, vertical = 10.dp).focusRequester(focus)) { typed = it }
+        SearchField(typed, "Search people", Modifier.padding(horizontal = 16.dp, vertical = 10.dp).eager(app)) { typed = it }
         val asked = typed.trim()
         val people = chats.people
         LazyColumn(Modifier.fillMaxSize()) {

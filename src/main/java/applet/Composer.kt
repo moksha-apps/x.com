@@ -29,7 +29,9 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** What is happening to the draft, for as long as nothing in it can be changed. */
     internal val busy get() = if (draft.going) "Deleting" else if (saving != null) "Saving" else ""
     /** The words had the keyboard, so they get it back after something else was open. */
-    internal var typing = true
+    internal var typing by mutableStateOf(true)
+    /** Its words have the cursor now. */
+    internal var held = false
 
     override fun back(): Boolean {
         if (done) return false

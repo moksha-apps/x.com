@@ -12,8 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -36,6 +34,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -67,14 +66,14 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
     val offers = suggestions(live, screen)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {
         draft.replyTo?.let { Parent(app, it) }
-        val requesters = remember { HashMap<Piece, FocusRequester>() }
+        // A keyboard that went away while the words still had the cursor was put away by the reader, so it stays away.
+        val writing = writing()
+        LaunchedEffect(writing) { snapshotFlow { writing() }.drop(1).collect { if (screen.held) screen.typing = it } }
         val scope = rememberCoroutineScope()
         val moves = remember(draft) { PartMoves(draft, scope) { app.tick() } }
         draft.parts.forEachIndexed { index, part ->
             key(part) {
-                val asked = requesters.getOrPut(part) { FocusRequester() }
-                LaunchedEffect(draft.part === part, app.sheet == null, screen.busy) { if (draft.part === part && screen.typing && app.sheet == null && screen.busy.isEmpty()) asked.requestFocus() }
-                PartRow(app, live, screen, index, part, asked, moves)
+                PartRow(app, live, screen, index, part, moves)
                 if (draft.part === part) Column(Modifier.animateContentSize(Motion.quick())) { offers() }
             }
         }
@@ -104,7 +103,7 @@ private fun Lost(app: App, screen: ComposerScreen) = Column(Modifier.fillMaxWidt
 }
 
 private val ComposerScreen.grows get() = draft.quote == null && draft.scheduled.isEmpty() && !draft.parts.last().empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
-private fun ComposerScreen.grow() { draft.parts += Piece(); draft.active = draft.parts.lastIndex }
+private fun ComposerScreen.grow() { draft.parts += Piece(); draft.active = draft.parts.lastIndex; typing = true }
 
 @Composable
 private fun ComposerBar(app: App, screen: ComposerScreen, drafts: () -> Unit) {
@@ -184,7 +183,7 @@ private class PartMoves(private val draft: Draft, private val scope: CoroutineSc
 }
 
 @Composable
-private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, part: Piece, asked: FocusRequester, moves: PartMoves) {
+private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, part: Piece, moves: PartMoves) {
     val draft = screen.draft
     val self = live.account.self
     val focus = LocalFocusManager.current
@@ -223,8 +222,9 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
                     val over = colors.danger.copy(alpha = .25f)
                     val paint = remember(accent, over) { Paint(accent, over) }
                     val size = if (index == 0) 18 else 17
-                    BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().heightIn(min = if (index == 0 && part.shots.isEmpty() && poll == null) 60.dp else 40.dp).focusRequester(asked)
-                        .onFocusChanged { if (it.isFocused) { screen.typing = true; draft.active = draft.parts.indexOf(part).coerceAtLeast(0) } }.semantics { contentDescription = hint },
+                    BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().heightIn(min = if (index == 0 && part.shots.isEmpty() && poll == null) 60.dp else 40.dp)
+                        .eager(app, draft.part === part && screen.busy.isEmpty() && screen.typing, anew = true)
+                        .onFocusChanged { if (draft.part === part) screen.held = it.isFocused; if (it.isFocused) { screen.typing = true; draft.active = draft.parts.indexOf(part).coerceAtLeast(0) } }.semantics { contentDescription = hint },
                         textStyle = style(size, colors.text, height = 27f), cursorBrush = SolidColor(accent), visualTransformation = paint,
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
                         Box(Modifier.padding(vertical = 4.dp)) {

@@ -15,15 +15,62 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+/** How often a field asks for the cursor before it leaves that to the reader. */
+private const val TRIES = 8
+
+/** Whether the reader has the keyboard up, or works without the one on the screen. Only then may a field that lost the cursor take it back. */
+@Composable
+fun writing(): () -> Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val mode = LocalInputModeManager.current
+    return remember(ime, density, mode) { { ime.getBottom(density) > 0 || mode.inputMode == InputMode.Keyboard } }
+}
+
+/**
+ * Puts the cursor in this field by itself while it is [wanted], as soon as its page or sheet stands in front and may be
+ * used. It looks whether that worked and tries a few times more. After that the cursor is the reader's, unless [anew]
+ * asks for it each time the field is in front again.
+ */
+@Composable
+fun Modifier.eager(app: App, wanted: Boolean = true, anew: Boolean = false, got: () -> Unit = {}): Modifier {
+    val page = LocalPage.current
+    val guard = LocalGuard.current
+    val asked = remember { FocusRequester() }
+    val has = remember { booleanArrayOf(false) }
+    var done by remember { mutableStateOf(false) }
+    val told by rememberUpdatedState(got)
+    val clear by remember(app, page, guard) { derivedStateOf {
+        guard?.open != false && app.question == null && if (page == null) app.sheet != null else app.sheet == null && app.drawer.targetValue == 0f && app.faces(page)
+    } }
+    LaunchedEffect(clear, wanted) {
+        if (!clear || !wanted) { if (anew) done = false; return@LaunchedEffect }
+        var left = TRIES
+        while (!done && left-- > 0) {
+            if (!has[0]) runCatching { asked.requestFocus() }
+            withFrameNanos { }
+            if (has[0]) { done = true; told() } else if (left < TRIES - 2) delay(50)
+        }
+    }
+    return focusRequester(asked).onFocusChanged { has[0] = it.isFocused }
+}
 
 // The places where the reader types. Every one of them has the same outline, which turns red while it is used or refused.
 

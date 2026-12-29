@@ -82,8 +82,9 @@ private fun Modifier.silent(again: Boolean, shut: () -> Boolean): Modifier = com
     val focus = LocalFocusManager.current
     val held = remember { booleanArrayOf(false, false) }
     val closed by remember { derivedStateOf { now() } }
+    val writing = writing()
     LaunchedEffect(closed) {
-        if (closed) { if (held[0]) { held[1] = again && inside.saveFocusedChild(); focus.clearFocus(true) } }
+        if (closed) { if (held[0]) { held[1] = again && writing() && inside.saveFocusedChild(); focus.clearFocus(true) } }
         else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
     }
     onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }

@@ -9,8 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -160,11 +158,9 @@ class SettingsScreen : Screen {
     @Composable
     private fun Search(app: App) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val focus = LocalFocusManager.current
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
         Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { focus.clearFocus(); app.back() }
-            SearchField(words, "Search settings", Modifier.weight(1f).focusRequester(first), 60) { words = it }
+            SearchField(words, "Search settings", Modifier.weight(1f).eager(app), 60) { words = it }
         }
         val found = remember(words) { if (words.isBlank()) emptyList() else find(words) }
         if (words.isNotBlank() && found.isEmpty()) Blank("Nothing called “${words.trim()}”", "Try another word.")

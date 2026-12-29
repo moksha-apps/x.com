@@ -12,8 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -242,9 +240,8 @@ class SavedSearchScreen(within: String = "") : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val library = live.library
-        val focus = remember { FocusRequester() }
         val keyboard = LocalFocusManager.current
-        LaunchedEffect(Unit) { live.recents.open(); if (!focused) { focused = true; focus.requestFocus() } }
+        LaunchedEffect(Unit) { live.recents.open() }
         LaunchedEffect(library.folders) { if (shelf.isNotEmpty() && shelf != UNFILED && library.name(shelf) == null && library.shelf == Shelf.READY) shelf = "" }
         val asked = words.trim()
         var settled by remember { mutableStateOf(asked) }
@@ -254,7 +251,7 @@ class SavedSearchScreen(within: String = "") : Screen {
         else Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { app.back() }
             val source = remember { MutableInteractionSource() }
-            BasicTextField(words, { words = it.points(100) }, Modifier.padding(start = 4.dp).weight(1f).focusRequester(focus).semantics { contentDescription = "Search saved" }, textStyle = style(15, colors.text), singleLine = true,
+            BasicTextField(words, { words = it.points(100) }, Modifier.padding(start = 4.dp).weight(1f).eager(app, !focused) { focused = true }.semantics { contentDescription = "Search saved" }, textStyle = style(15, colors.text), singleLine = true,
                 cursorBrush = SolidColor(colors.accent), interactionSource = source, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions { keyboard.clearFocus(); if (asked.isNotEmpty()) live.recents.shelve(asked) }) { inner ->
                 SearchBox(words.isEmpty(), "Search text, people and notes", source = source, clear = { words = "" }, inner = inner)

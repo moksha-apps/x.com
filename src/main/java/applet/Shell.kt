@@ -89,8 +89,9 @@ private fun Signed(app: App, live: Live, guard: Guard) {
         val behind = remember { FocusRequester() }
         val focus = LocalFocusManager.current
         var left by remember { mutableStateOf<Screen?>(null) }
+        val writing = writing()
         LaunchedEffect(shut) {
-            if (shut) { left = visits.top.takeIf { behind.saveFocusedChild() }; focus.clearFocus() }
+            if (shut) { left = visits.top.takeIf { writing() && behind.saveFocusedChild() }; focus.clearFocus() }
             else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
         }
         Box(Modifier.fillMaxSize().keys(guard).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(shut).focusGroup()) {

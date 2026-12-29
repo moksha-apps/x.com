@@ -13,8 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
@@ -137,7 +135,7 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
                 Step.NOTE -> {
                     SheetTitle("Note")
                     var text by remember { mutableStateOf(note) }
-                    NoteField(text) { text = it }
+                    NoteField(app, text) { text = it }
                     Wide("Save note", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { note = text.trim(); go(Step.LIST) }
                 }
                 Step.NEW -> {
@@ -176,14 +174,12 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
 }
 
 @Composable
-private fun NoteField(text: String, change: (String) -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+private fun NoteField(app: App, text: String, change: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.SpaceBetween) {
         Label("Only you can see this", Modifier.weight(1f).padding(end = 8.dp), 13, colors.quiet)
         Label("${text.codePointCount(0, text.length)}/${grouped(Library.NOTE_MAX)}", size = 12.5, color = colors.quiet, lines = 1, family = Mono)
     }
-    Field(text, "Note", Modifier.padding(horizontal = 20.dp).focusRequester(focus), Library.NOTE_MAX, lines = 8, shown = "Why you kept it, or what to do with it", tall = true, change = change)
+    Field(text, "Note", Modifier.padding(horizontal = 20.dp).eager(app), Library.NOTE_MAX, lines = 8, shown = "Why you kept it, or what to do with it", tall = true, change = change)
 }
 
 /** Closes this sheet, unless it is gone by then and another one stands there. */
@@ -201,7 +197,7 @@ fun NoteSheet(app: App, bookmarks: Bookmarks, item: Saved) {
     val close = closer(app)
     fun keep(note: String, label: String) { if (note == item.note) app.hide() else bookmarks.file(Choice(item.snapshot, item.folders, note, item.revision, local = true), Site.bookmarks, label, close) }
     SheetTitle("Note")
-    NoteField(text) { text = it }
+    NoteField(app, text) { text = it }
     if (item.note.isEmpty()) Wide("Save note", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }
     else if (stacked) Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
         Wide("Save", enabled = text.isNotBlank()) { keep(text.trim(), "Note saved") }
@@ -219,8 +215,6 @@ private fun CategoryForm(app: App, library: Library, edited: Folder?, start: Str
     var tint by remember { mutableStateOf(edited?.let { tint(it.color) } ?: Hue.EMBER) }
     var problem by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (name.isEmpty()) focus.requestFocus() }
     val wanted = name.trim().replace(Regex("\\s+"), " ")
     val taken = library.folders.find { it.id != edited?.id && it.name.equals(wanted, true) }?.takeIf { !busy }
     fun save() {
@@ -234,7 +228,7 @@ private fun CategoryForm(app: App, library: Library, edited: Folder?, start: Str
         }
     }
     Label("Name", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp), 13, colors.strong, FontWeight.Bold)
-    Field(name, "Name", Modifier.padding(horizontal = 20.dp).focusRequester(focus), Library.NAME_MAX, shown = "For example, Weekend reading", wrong = taken != null, done = ::save) { name = it; problem = "" }
+    Field(name, "Name", Modifier.padding(horizontal = 20.dp).eager(app, name.isEmpty()), Library.NAME_MAX, shown = "For example, Weekend reading", wrong = taken != null, done = ::save) { name = it; problem = "" }
     Problem(if (taken != null) "You already have “${taken.name}”. Pick another name." else problem)
     Label("Colour", Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), 13, colors.strong, FontWeight.Bold)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).selectableGroup(), Arrangement.SpaceBetween) {

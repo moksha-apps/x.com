@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -130,12 +128,10 @@ internal class ChatSearch(private val talk: Talk) : Screen {
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        val focus = remember { FocusRequester() }
         val open = opener(app)
-        LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
         Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { open { app.back() } }
-            SearchField(query, "Search this chat", Modifier.weight(1f).focusRequester(focus)) { query = it; past.left = Past.AT_ONCE; scroll.requestScrollToItem(0) }
+            SearchField(query, "Search this chat", Modifier.weight(1f).eager(app, query.isEmpty())) { query = it; past.left = Past.AT_ONCE; scroll.requestScrollToItem(0) }
         }
         Chips(Modifier.padding(vertical = 4.dp)) { for (choice in ChatFilter.entries) Chip(choice.label, choice == filter) { filter = choice; scroll.requestScrollToItem(0) } }
         Divider()
