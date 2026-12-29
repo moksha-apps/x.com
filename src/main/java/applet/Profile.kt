@@ -340,10 +340,12 @@ private fun Fact(glyph: Glyph, text: String, tint: Color = colors.quiet, open: (
     }
 
 @Composable
-fun Tally(count: Long, word: String, open: () -> Unit) =
+fun Tally(count: Long, word: String, open: () -> Unit) {
+    // X may not have said how many yet. The word alone would say nothing.
+    if (count < 0) return
     Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = open), verticalAlignment = Alignment.CenterVertically) {
         // Up to ten thousand every single one is worth telling.
-        // X may not have said how many yet.
-        if (count >= 0) Label(if (count < 10_000) "${grouped(count.toInt())} " else "${short(count)} ", size = 14.5, color = colors.strong, weight = FontWeight.Bold)
+        Label(if (count < 10_000) "${grouped(count.toInt())} " else "${short(count)} ", size = 14.5, color = colors.strong, weight = FontWeight.Bold)
         Label(word, size = 14.5, color = colors.text)
     }
+}
