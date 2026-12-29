@@ -47,6 +47,14 @@ function list(content: Json) {
   } };
 }
 
+/** X's own correction of a search. It is a remark about the words, not a result, so it makes no row. */
+function spelling(content: Json) {
+  const asked = string(content.original_query ?? content.originalQuery, 500).trim();
+  const words = string((content.spelling_result ?? content.spellingResult)?.text, 500).trim();
+  if (asked && words && asked !== words) info(`spelling:${asked}`, { words });
+  return null;
+}
+
 const BOX = '[data-testid="SearchBox_Search_Input"]';
 
 /** Types into X's own search box, which then asks for its suggestions. */
@@ -237,7 +245,7 @@ export const discover: Area = {
   lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList, explorePageQuery: explore, genericTimelineQuery: general, AiTrendById: storyLists,
     NotificationsTimeline: response => ({ key: notices(response), fresh: first(response) }) },
   values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread, AudioSpaceById: space },
-  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice },
+  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice, TimelineSpelling: spelling },
   place: (path, doc) => {
     if (path === "/search") {
       const asked = new URLSearchParams(doc.location.search);

@@ -51,7 +51,8 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val filtered = Wanted.read(words).activeFilters > 0
         fun section(label: String, tab: String, list: String, grid: Boolean = false) =
             Section(label, Site.search(words, tab, list), empty, if (filtered) "Check the spelling, or take off a filter." else "Check the spelling, or try fewer words.", grid, list == "top" || list == "latest",
-                if (filtered) "Change filters" else "Search settings", art = Art.STILL, people = list == "people", head = if (filtered) ({ Active(words) }) else null) { if (filtered) filters() else settings() }
+                if (filtered) "Change filters" else "Search settings", art = Art.STILL, people = list == "people", head = if (filtered) ({ Active(words) }) else null,
+                instead = { live -> spelling(live, words) }, take = ::search) { if (filtered) filters() else settings() }
         return listOf(section("Top", "", "top"), section("Latest", "live", "latest"), section("People", "user", "people"),
             section("Media", "media", "media", true), section("Lists", "list", "lists"))
     }
@@ -82,6 +83,14 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         }
     }
 
+    /** How X would spell [words], or nothing when it has no remark. */
+    @Composable
+    private fun spelling(live: Live, words: String): String {
+        val key = "spelling:$words"
+        val info = remember(live, live.account.self?.id, words) { live.feeds.info(key) }
+        return info.value?.optString("words").orEmpty()
+    }
+
     private fun search(live: Live, words: String) {
         val next = words.trim()
         if (next.isEmpty()) return
@@ -102,7 +111,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     override fun back(): Boolean = (typing && asked.isNotEmpty()).also { if (it) typing = false }
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
     override fun close(live: Live) = forget(live)
-    private fun forget(live: Live) { for (section in sections) live.feeds.forget(section.place.list) }
+    private fun forget(live: Live) { for (section in sections) live.feeds.forget(section.place.list); live.feeds.drop("spelling:$asked") }
 
     @Composable
     override fun Draw(app: App, live: Live) {

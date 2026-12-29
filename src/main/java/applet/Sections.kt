@@ -47,6 +47,8 @@ class Section(val label: String, val place: Place, val empty: String, val detail
               val art: Art? = Art.ARCHES, val people: Boolean = false,
               /** Puts the rows in groups with a name each, in the order the names have. A row without a name is left out. */
               val groups: List<String> = emptyList(), val group: (Entry) -> String? = { null },
+              /** Words X would rather look for when nothing was found, and what takes them. */
+              val instead: (@Composable (Live) -> String)? = null, val take: (Live, String) -> Unit = { _, _ -> },
               val run: () -> Unit = {}) {
     /** Set while the list is on screen. */
     internal var pull by mutableStateOf<Pull?>(null)
@@ -126,7 +128,11 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
                 scope.launch { try { live.reload(place) } finally { trying = false } }
             }
             trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
-            else -> Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)
+            else -> {
+                val instead = section.instead?.invoke(live).orEmpty()
+                if (instead.isEmpty()) Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)
+                else Message(section.empty, section.detail, "Search “$instead”", padding, section.head, art = section.art) { section.take(live, instead) }
+            }
         }
     }
 }
