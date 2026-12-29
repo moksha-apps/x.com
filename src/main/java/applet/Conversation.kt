@@ -71,7 +71,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
     /** The message at the bottom of the screen, to return to once X has shown it again. */
     private var anchor: Pair<String, Int>? = initialKey?.let { it to 0 }
 
-    override suspend fun top(app: App) = scroll.animateScrollToItem(0)
+    override suspend fun top(app: App) = scroll.glide()
     // The messages come one frame after the screen, so that a tap is answered at once.
     private var drawn by mutableStateOf(false)
 
@@ -98,7 +98,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
                 items(rows, { it.key }, { it.kind }) { item ->
-                    Column(Modifier.animateItem(if (item.mine) null else Motion.quick(), Motion.settle(), Motion.press())) {
+                    Column(settling(!item.mine)) {
                         when (item.kind) {
                             "message" -> Column(if (item.key == initialKey) Modifier.background(colors.unread) else Modifier) {
                                 Message(app, chats, talk, item, item.key == last, group)

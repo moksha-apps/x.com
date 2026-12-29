@@ -34,7 +34,7 @@ class SavedScreen : Screen {
     override val address = Site.bookmarks
     private val scroll = LazyListState()
 
-    override suspend fun top(app: App) = scroll.animateScrollToItem(0)
+    override suspend fun top(app: App) = scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -84,7 +84,7 @@ class SavedScreen : Screen {
                 }
             }
             items(library.folders, { it.id }) { folder ->
-                Column(Modifier.animateItem()) {
+                Column(settling()) {
                     Row(Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onLongClickLabel = "Category options", onLongClick = { app.show { CategoryMenu(app, live, folder) } }) { app.open(ShelfScreen(folder.id)) }
                         .heightIn(min = 66.dp).padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Tile(folder.color, 44.dp)
@@ -98,12 +98,12 @@ class SavedScreen : Screen {
                 }
             }
             item("new") {
-                Column(Modifier.animateItem()) {
+                Column(settling()) {
                     Line("New category", glyph = Icons.Plus, leads = false) { app.show { NewCategorySheet(app, library) {} } }
                     Divider()
                 }
             }
-            item("x") { Column(Modifier.animateItem()) { OnX(app, live, true) } }
+            item("x") { Column(settling()) { OnX(app, live, true) } }
         }
     }
 
@@ -158,7 +158,7 @@ class ShelfScreen(private val shelf: String) : Screen {
 
     fun select() { picking = true }
     override fun back() = list?.takeIf { it.selecting }?.let { it.cancel(); true } ?: false
-    override suspend fun top(app: App) { list?.scroll?.animateScrollToItem(0) }
+    override suspend fun top(app: App) { list?.scroll?.glide() }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -302,7 +302,7 @@ class OnXScreen(private val likes: Boolean) : Screen {
     private val list = if (likes) Section("Likes", Site.likes, "No likes yet", "Tap the heart on any post to show it some love. When you do, it’ll show up here.", art = Art.FLOWER)
         else Section("Bookmarks on X", Site.bookmarks, "No bookmarks on X", "What you bookmark on X’s website shows up here. What you save in this applet is under Saved.", art = Art.STILL)
 
-    override suspend fun top(app: App) = list.scroll.animateScrollToItem(0)
+    override suspend fun top(app: App) = list.scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {

@@ -88,7 +88,7 @@ internal class AccountsScreen : Screen {
             else items(moves.order.filter { it in all }, { it }) { id ->
                 val handle = all.getValue(id)
                 val mine = handle.equals(self.handle, true)
-                Column(Modifier.animateItem().then(Modifier.lifted(moves, id)).background(colors.page)) {
+                Column(settling().then(Modifier.lifted(moves, id)).background(colors.page)) {
                     Who(if (mine) self.name else "@$handle", if (mine) self.handle else "", if (mine) self.avatar else "", mine, end = {
                         if (all.size > 1) Handle(moves, id, "@$handle")
                         Tap(Icons.More, "Options for @$handle") { app.show { Choices(app, handle, mine) } }

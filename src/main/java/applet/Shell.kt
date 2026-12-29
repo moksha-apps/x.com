@@ -104,7 +104,9 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                         else if (under && !above.rises && !above.clear) translationX = -visits.cover.value * size.width * .05f
                         if (!upper && !under && visits.turn.value < 1f) { alpha = visits.turn.value; translationX = visits.side * (1f - visits.turn.value) * Aside.toPx() }
                     }
-                }.drawWithContent { if (!covered || above.clear) drawContent() }.then(if (covered || old) Modifier.unreachable(true).focusGroup() else Modifier)
+                }.drawWithContent { if (!covered || above.clear) drawContent() }.then(if (covered || old || page === leaving) Modifier.unreachable(true).focusGroup() else Modifier)
+                    // A page on its way out takes no more touches, so nothing on it can be pressed twice.
+                    .stops { covered || page === visits.leaving || page === visits.fading }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
                     Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
                     if (page === visits.top && page.personal && !guard.open) Hold()

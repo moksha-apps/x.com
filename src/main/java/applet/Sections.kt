@@ -54,7 +54,7 @@ class Section(val label: String, val place: Place, val empty: String, val detail
     /** What tapping the open tab does: up to the first row, and from there a new look at X. */
     suspend fun top(app: App, live: Live) {
         app.bars.show()
-        if (scroll.canScrollBackward) { if (scroll.firstVisibleItemIndex > 8) scroll.scrollToItem(8); scroll.animateScrollToItem(0) }
+        if (scroll.canScrollBackward) { if (scroll.firstVisibleItemIndex > 8) scroll.scrollToItem(8); scroll.glide() }
         else pull?.run() ?: live.reload(place)
     }
 }
@@ -67,7 +67,7 @@ enum class Tabs { EVEN, WORDS, SEGMENTS }
 fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = Tabs.EVEN, names: List<String>? = null, sections: () -> List<Section>) {
     val scope = rememberCoroutineScope()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
-    val choose = { index: Int -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.animateScrollToItem(0) else pager.turn(index) }; Unit }
+    val choose = { index: Int -> scope.launch { if (index == pager.currentPage) sections()[index].scroll.glide() else pager.turn(index) }; Unit }
     val names = names ?: sections().map { it.label }
     if (names.size > 1 && tabs == Tabs.SEGMENTS) Segments(names, pager.targetPage.coerceAtMost(names.lastIndex), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), choose)
     else if (names.size > 1) WordTabs(names, pager, even = tabs == Tabs.EVEN, choose = choose)
@@ -196,7 +196,7 @@ fun WordTabs(labels: List<String>, pager: PagerState, modifier: Modifier = Modif
     val current = pager.currentPage.coerceIn(0, labels.lastIndex)
     LaunchedEffect(current, ends[current]) {
         val (from, to) = ends[current]
-        if (to > 0f) slide.animateScrollTo((edge + (from + to - width) / 2).roundToInt().coerceAtLeast(0), Motion.lasting(240))
+        if (to > 0f) slide.glide((edge + (from + to - width) / 2).roundToInt().coerceAtLeast(0), Motion.lasting(240))
     }
     val mark = colors.accent
     val side = if (even) 0.dp else 5.dp

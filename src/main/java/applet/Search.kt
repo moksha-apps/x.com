@@ -192,9 +192,9 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val handle = words.removePrefix("@")
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = NavHeight)) {
             if (searches.none { it.equals(words, true) }) item("typed") { Words(words, Icons.Search, { fill(words) }) { search(live, words) } }
-            items(searches, { "words $it" }) { offered -> Words(offered, Icons.Search, { fill(offered) }, Modifier.animateItem()) { search(live, offered) } }
-            items(people, { "person ${it.id}" }) { author -> Someone(live, author, Modifier.animateItem()) { open(author) } }
-            if (handle.matches(Regex("[A-Za-z0-9_]{1,15}"))) item("handle") { Line("Go to @$handle", Modifier.animateItem(), glyph = Icons.Person) { app.person(handle) }; Divider() }
+            items(searches, { "words $it" }) { offered -> Words(offered, Icons.Search, { fill(offered) }, settling()) { search(live, offered) } }
+            items(people, { "person ${it.id}" }) { author -> Someone(live, author, settling()) { open(author) } }
+            if (handle.matches(Regex("[A-Za-z0-9_]{1,15}"))) item("handle") { Line("Go to @$handle", settling(), glyph = Icons.Person) { app.person(handle) }; Divider() }
         }
     }
 
@@ -209,16 +209,16 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
             return Blank("Search for people, topics or words", "Try “from:name” to look inside one account.", art = null)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = NavHeight)) {
             if (recents.words.isNotEmpty() || recents.people.isNotEmpty()) item("title") {
-                Row(Modifier.animateItem().fillMaxWidth().padding(end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(settling().fillMaxWidth().padding(end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Eyebrow("Recent", Modifier.weight(1f))
                     Say("Clear all") { focus.clearFocus(); app.ask("Clear recent searches?", "Saved searches stay.", "Clear") { recents.clear() } }
                 }
             }
-            items(recents.people, { "person ${it.id}" }) { author -> Someone(live, author, Modifier.animateItem(), 36, { recents.remove(author) }) { open(author) } }
-            items(recents.words, { "words $it" }) { words -> Gone(words, Icons.Clock, "Remove “$words”", Modifier.animateItem(), { recents.remove(words) }) { search(live, words) } }
+            items(recents.people, { "person ${it.id}" }) { author -> Someone(live, author, settling(), 36, { recents.remove(author) }) { open(author) } }
+            items(recents.words, { "words $it" }) { words -> Gone(words, Icons.Clock, "Remove “$words”", settling(), { recents.remove(words) }) { search(live, words) } }
             if (recents.saved.isNotEmpty()) {
-                item("saved") { Eyebrow("Saved searches", Modifier.animateItem().padding(top = 6.dp)) }
-                items(recents.saved, { "saved $it" }) { query -> Gone(query, Icons.Search, "Remove saved search “$query”", Modifier.animateItem(), { recents.pin(query, false) { app.tell(it) } }) { search(live, query) } }
+                item("saved") { Eyebrow("Saved searches", settling().padding(top = 6.dp)) }
+                items(recents.saved, { "saved $it" }) { query -> Gone(query, Icons.Search, "Remove saved search “$query”", settling(), { recents.pin(query, false) { app.tell(it) } }) { search(live, query) } }
             }
         }
     }

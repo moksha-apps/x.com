@@ -421,7 +421,7 @@ class ReorderScreen : Screen {
         LazyColumn(Modifier.weight(1f), scroll) {
             items(moves.order.filter { it in folders }, { it }) { id ->
                 val folder = folders.getValue(id)
-                Column(Modifier.then(if (moves.held == id) Modifier else Modifier.animateItem()).lifted(moves, id).background(colors.page)) {
+                Column(Modifier.then(if (moves.held == id) Modifier else settling()).lifted(moves, id).background(colors.page)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Handle(moves, id, folder.name)
                         Box(Modifier.padding(start = 4.dp, end = 12.dp)) { Tile(folder.color, 40.dp) }

@@ -39,7 +39,7 @@ class GrokScreen : Screen {
     private var field by mutableStateOf(TextFieldValue())
     private val words get() = field.text
     private val scroll = ScrollState(Int.MAX_VALUE)
-    override suspend fun top(app: App) { scroll.animateScrollTo(0) }
+    override suspend fun top(app: App) { scroll.glide() }
 
     private fun ask(app: App, question: String) {
         val asked = question.trim()

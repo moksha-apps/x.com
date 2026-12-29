@@ -124,7 +124,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, folder: Folder? = null, top: 
         when (shown) {
             0 -> LazyColumn(Modifier.fillMaxSize(), list.scroll, PaddingValues(top = top, bottom = bottom)) {
                 if (head != null) item("head") { head() }
-                items(list.items, { it.post.id }) { SavedRow(app, live, it, list, folder, Modifier.animateItem()) }
+                items(list.items, { it.post.id }) { SavedRow(app, live, it, list, folder, settling()) }
                 if (list.failed) item("failed") { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.Center) { Pill("Try again", quiet = true) { scope.launch { list.load() } } } }
             }
             1 -> Message("Your saved posts couldn’t be opened", "They are still on this phone. Try once more.", "Try again", PaddingValues(top = top), art = Art.HILLS, glyph = Icons.Reload) { scope.launch { library.open(); if (library.shelf == Shelf.READY) list.load() } }

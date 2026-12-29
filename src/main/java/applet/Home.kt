@@ -167,7 +167,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     private suspend fun glide(scroll: LazyListState) {
         val far = scroll.firstVisibleItemIndex > 8
         scroll.scrollToItem(if (far) 8 else scroll.firstVisibleItemIndex, if (far) 0 else scroll.firstVisibleItemScrollOffset)
-        scroll.animateScrollToItem(0)
+        scroll.glide()
     }
 
     @Composable

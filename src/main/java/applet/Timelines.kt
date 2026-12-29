@@ -25,7 +25,7 @@ class TimelinesScreen : Screen {
     override val key = "timelines"
     private val rows = LazyListState()
 
-    override suspend fun top(app: App) = rows.animateScrollToItem(0)
+    override suspend fun top(app: App) = rows.glide()
 
     private fun choose(app: App, live: Live) = app.onSite(Place("/home"), "Timelines", "Press the button at the end of the tabs to pin, unpin or move them.") { app.scope.launch { live.web.again(Place("/home")) } }
 
@@ -45,7 +45,7 @@ class TimelinesScreen : Screen {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
         LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(bottom = bottom)) {
             items(moves.order.ifEmpty { tabs }, { it }) { tab ->
-                Column((if (moves.held == tab) Modifier else Modifier.animateItem()).lifted(moves, tab).background(colors.page)) {
+                Column((if (moves.held == tab) Modifier else settling()).lifted(moves, tab).background(colors.page)) {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         Handle(moves, tab, tab)
                         Label(tab, Modifier.weight(1f).padding(horizontal = 6.dp), 15, colors.strong, FontWeight.Medium, 2)

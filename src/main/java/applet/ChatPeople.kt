@@ -82,7 +82,7 @@ private fun Note(text: String) = Label(text, Modifier.padding(horizontal = 16.dp
 class RequestsScreen : Screen {
     override val key = "chat:requests"
     override val place = Site.requests
-    override suspend fun top(app: App) { app.live?.chats?.requests?.scroll?.animateScrollToItem(0) }
+    override suspend fun top(app: App) { app.live?.chats?.requests?.scroll?.glide() }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {

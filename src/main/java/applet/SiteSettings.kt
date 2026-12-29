@@ -93,7 +93,7 @@ class SitePage(private val title: String, private vararg val parts: String, priv
     private val missed = mutableStateListOf<String>()
     private var tries by mutableIntStateOf(0)
 
-    override suspend fun top(app: App) = scroll.animateScrollTo(0, Motion.page())
+    override suspend fun top(app: App) = scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) {

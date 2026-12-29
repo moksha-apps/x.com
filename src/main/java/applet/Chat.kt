@@ -32,7 +32,7 @@ internal fun several(path: String) = path.isNotEmpty() && !pair.containsMatchIn(
 class ChatScreen : Screen {
     override val key = "chat"
     override val place = Site.chat
-    override suspend fun top(app: App) { app.live?.chats?.inbox?.scroll?.animateScrollToItem(0) }
+    override suspend fun top(app: App) { app.live?.chats?.inbox?.scroll?.glide() }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().nestedScroll(remember(app) { DrawerSwipe(app) }).statusBarsPadding()) {
@@ -95,7 +95,7 @@ internal fun Threads(app: App, live: Live, box: Inbox, foot: LazyListScope.() ->
         if (box.known && box.failed) item("stale") { Banner("New messages may be missing", Icons.Warning, action = "Try again") { box.failed = false; app.scope.launch { live.web.again(box.place) } } }
         head()
         items(box.rows.filter { it.key !in box.gone }, { it.key }, { "thread" }) { thread ->
-            ThreadRow(thread, box.marked[thread.key] ?: thread.unread, Modifier.animateItem(Motion.quick(), Motion.settle(), Motion.press()), hold = { app.show { ThreadSheet(app, box, thread) } }) { app.talk(thread.path, thread.name, thread.avatar) }
+            ThreadRow(thread, box.marked[thread.key] ?: thread.unread, settling(), hold = { app.show { ThreadSheet(app, box, thread) } }) { app.talk(thread.path, thread.name, thread.avatar) }
         }
         if (!box.known) item("wait") {
             if (late || box.failed) Blank("Chat didn’t load", "Check the connection, then try again.", action = "Try again", art = Art.HILLS) { late = false; box.failed = false; app.scope.launch { live.web.again(box.place) } }

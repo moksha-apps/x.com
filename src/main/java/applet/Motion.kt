@@ -1,6 +1,9 @@
 package applet
 
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -9,6 +12,9 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +39,19 @@ object Motion {
     /** Everything arrives at once. */
     val calm get() = reduced || still
 
-    fun read(context: Context) { still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    private var watched = false
+
+    /** Follows the phone's own switch for as long as the applet runs, also while a page is open. */
+    fun read(context: Context) {
+        val resolver = context.applicationContext.contentResolver
+        fun look() { still = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+        look()
+        if (watched) return
+        watched = true
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(self: Boolean) = look()
+        })
+    }
 
     /** A page opens, and goes back. */
     fun <T> page(): FiniteAnimationSpec<T> = lasting(300)
@@ -66,6 +84,13 @@ object Motion {
         if (opens) (fadeIn(lasting(200)) + slideInVertically(rise()) { it / 14 }) togetherWith fadeOut(press())
         else fadeIn(lasting(200)) togetherWith (fadeOut(lasting(160)) + slideOutVertically(fall()) { it / 14 })
 }
+
+/** A row of a list that comes, moves and goes. [comes] is off for a row that its own page brings in. */
+fun LazyItemScope.settling(comes: Boolean = true) = Modifier.animateItem(if (comes) Motion.quick() else null, Motion.settle(), Motion.press())
+
+/** Goes to a place in a list or page, at once for a reader who wants less movement. */
+suspend fun LazyListState.glide(index: Int = 0) = if (Motion.calm) scrollToItem(index) else animateScrollToItem(index)
+suspend fun ScrollState.glide(to: Int = 0, spec: FiniteAnimationSpec<Float> = Motion.page()) { if (Motion.calm) scrollTo(to) else animateScrollTo(to, spec) }
 
 /** A soft tint on press and focus. Clip the target before making it clickable. */
 object Press : IndicationNodeFactory {

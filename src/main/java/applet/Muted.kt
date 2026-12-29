@@ -62,7 +62,7 @@ class MutedWordsScreen : Screen {
     override val place = Site.mutedWords
     private val scroll = LazyListState()
 
-    override suspend fun top(app: App) = scroll.animateScrollToItem(0)
+    override suspend fun top(app: App) = scroll.glide()
     override fun close(live: Live) = live.feeds.drop("words")
 
     @Composable
@@ -80,7 +80,7 @@ class MutedWordsScreen : Screen {
                     1 -> Waiting(false)
                     2 -> Blank("No muted words", "Posts and alerts with a muted word stay out of your way.", action = "Mute a word", art = Art.STILL) { add(app, live) }
                     else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 84.dp)) {
-                        items(words, { it.optString("id") }) { word -> Word(app, live, word, Modifier.animateItem()) }
+                        items(words, { it.optString("id") }) { word -> Word(app, live, word, settling()) }
                     }
                 }
             }

@@ -119,7 +119,7 @@ class SettingsScreen : Screen {
     private val scroll = ScrollState(0)
 
     override fun back(): Boolean = searching.also { searching = false }
-    override suspend fun top(app: App) = scroll.animateScrollTo(0, Motion.page())
+    override suspend fun top(app: App) = scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) = AnimatedContent(searching, transitionSpec = { Motion.swap }, label = "settings search") { search ->
@@ -164,7 +164,7 @@ class SettingsScreen : Screen {
         if (words.isNotBlank() && found.isEmpty()) Blank("Nothing called “${words.trim()}”", "Try another word.")
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
             items(found, { it.second + it.first.label }) { (row, under) ->
-                Column(Modifier.animateItem()) { Line(row.label, detail = under, out = row.run == null) { focus.clearFocus(); app.open(row) }; Divider() }
+                Column(settling()) { Line(row.label, detail = under, out = row.run == null) { focus.clearFocus(); app.open(row) }; Divider() }
             }
         }
     }
@@ -175,7 +175,7 @@ private class SettingsPage(private val inside: Inside) : Screen {
     override val key = "settings:${inside.title}"
     override val address = Site.settings
     private val scroll = ScrollState(0)
-    override suspend fun top(app: App) = scroll.animateScrollTo(0, Motion.page())
+    override suspend fun top(app: App) = scroll.glide()
 
     @Composable
     override fun Draw(app: App, live: Live) = SettingsBody(app, inside.title, scroll) {
