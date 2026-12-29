@@ -68,6 +68,8 @@ class Pins(context: Context) {
         private set
     internal var paused by mutableStateOf(emptyMap<String, Long>())
         private set
+    /** Stored topics that can't be read. They are stored again beside every later choice, as they are. */
+    private var strays = emptySet<String>()
 
     internal fun orderBy(value: FollowingOrder) {
         if (key.isEmpty()) return
@@ -79,8 +81,11 @@ class Pins(context: Context) {
         if (key.isEmpty()) return
         val now = System.currentTimeMillis()
         paused = until.filterValues { it > now }
-        store.edit().putStringSet("$key.paused", paused.map { "${it.value}:${it.key}" }.toSet()).apply()
+        store.edit().putStringSet("$key.paused", paused.map { "${it.value}:${it.key}" }.toSet() + strays).apply()
     }
+
+    /** Topics whose time is over count no longer. What is stored changes with the next choice. */
+    internal fun lapse() { val now = System.currentTimeMillis(); paused = paused.filterValues { it > now } }
 
     // They used to be kept without saying whose they are.
     init { if ("tabs" in store) store.edit().remove("tabs").apply() }
@@ -91,7 +96,7 @@ class Pins(context: Context) {
         order = FollowingOrder.entries.find { it.name == sort } ?: FollowingOrder.SITE
         val records = store.words("$key.paused")
         paused = activeTopics(records, System.currentTimeMillis())
-        if (paused.size != records.size) pause(paused)
+        strays = records.filterTo(HashSet()) { snoozed(it) == null }
         tabOrder.open(key)
         accountOrder.open(key)
         siteTabs = store.read<String>(key).orEmpty().lines().filter { it.isNotEmpty() }
@@ -104,6 +109,7 @@ class Pins(context: Context) {
         accountOrder.open("")
         order = FollowingOrder.SITE
         paused = emptyMap()
+        strays = emptySet()
     }
 
     fun keep(next: List<String>) {
@@ -181,7 +187,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         LaunchedEffect(pins.paused) {
             val until = pins.paused.values.minOrNull() ?: return@LaunchedEffect
             while (until > System.currentTimeMillis()) delay((until - System.currentTimeMillis()).coerceAtLeast(1L))
-            pins.pause(pins.paused)
+            pins.lapse()
         }
         val tabs = live.feeds.info("tabs").value
         LaunchedEffect(tabs) {

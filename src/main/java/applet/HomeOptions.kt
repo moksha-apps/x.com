@@ -14,10 +14,15 @@ internal const val WEEK_MS = 604_800_000L
 
 internal fun activeTopics(stored: Set<String>, now: Long): Map<String, Long> = buildMap {
     for (value in stored) {
-        val until = value.substringBefore(':').toLongOrNull() ?: continue
-        val topic = value.substringAfter(':', "").trim()
-        if (until > now && topic.isNotEmpty()) put(topic, until)
+        val (topic, until) = snoozed(value) ?: continue
+        if (until > now) put(topic, until)
     }
+}
+
+/** One stored topic and when it ends. Null when it can't be read. */
+internal fun snoozed(value: String): Pair<String, Long>? {
+    val until = value.substringBefore(':').toLongOrNull() ?: return null
+    return value.substringAfter(':', "").trim().ifEmpty { null }?.let { it to until }
 }
 
 /** Match whole words and literal phrases. A leading # restricts a match to a hashtag. */
