@@ -314,6 +314,7 @@ class OnXScreen(private val likes: Boolean) : Screen {
         }
         // It is read again when a post was added or taken away since, and stays on screen meanwhile.
         LaunchedEffect(live) { if (live.feeds.changed.remove(place.list) && live.feeds.follow(place.list).known) app.scope.launch { live.reload(place) } }
+        if (likes) Label("Only you can see these.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13.5, colors.quiet)
         Stay(live, list)
         list.Draw(app, live, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight))
     }
