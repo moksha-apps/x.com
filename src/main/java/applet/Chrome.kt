@@ -99,8 +99,8 @@ fun BottomBar(app: App, self: Self?, modifier: Modifier) {
                 // A count grown by large text spills over the icon and never moves the word below it.
                 Box(Modifier.size(23.dp), Alignment.Center) {
                     Icon(tab.glyph, ink, size = 23.dp, wash = chosen)
-                    if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.mine().offset(13.dp, (-9).dp).size(7.dp).background(colors.chip, corner(4.dp)))
-                    if (count > 0) Badge(count, Modifier.mine().wrapContentSize(unbounded = true).offset(14.dp, (-7).dp))
+                    if (tab == Tab.HOME && app.live?.feeds?.waiting == true) Spacer(Modifier.veiled().offset(13.dp, (-9).dp).size(7.dp).background(colors.chip, corner(4.dp)))
+                    if (count > 0) Badge(count, Modifier.veiled().wrapContentSize(unbounded = true).offset(14.dp, (-7).dp))
                 }
                 Label(tab.label, Modifier.clearAndSetSemantics { }, size, ink, if (chosen) FontWeight.Bold else FontWeight.Medium, 1)
             }
@@ -121,7 +121,7 @@ fun Badge(count: Int, modifier: Modifier = Modifier) =
 fun MenuButton(app: App, live: Live) =
     Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(onClickLabel = "Open menu", role = Role.Button,
         onLongClickLabel = "Switch account", onLongClick = { app.accounts() }) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) {
-        Avatar(live.account.self?.avatar.orEmpty(), 32.dp, Modifier.mine())
+        Avatar(live.account.self?.avatar.orEmpty(), 32.dp, Modifier.veiled())
     }
 
 /** A page's own bar, with Back. */

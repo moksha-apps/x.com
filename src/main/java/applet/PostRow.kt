@@ -70,7 +70,7 @@ private fun Reason(app: App, post: Post, pinned: Boolean) {
     val words = if (pinned) "Pinned" else if (post.repostedBy.isNotEmpty()) "${post.repostedBy} reposted" else post.context
     if (words.isEmpty()) return
     val community = post.contextOf.takeIf { !pinned && post.repostedBy.isEmpty() && it.isNotEmpty() && it != "pin" }
-    Row(Modifier.mine().then(if (community == null) Modifier else Modifier.clickable(null, null, role = Role.Button) { app.community(community) }).padding(bottom = 5.dp).heightIn(min = 17.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row((if (community == null) Modifier.veiled() else Modifier.mine().clickable(null, null, role = Role.Button) { app.community(community) }).padding(bottom = 5.dp).heightIn(min = 17.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(if (pinned || post.repostedBy.isEmpty() && post.contextOf == "pin") Icons.Pin else if (community != null) Icons.Communities else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, colors.quiet, size = 15.dp)
         Label(words, size = 13, color = colors.quiet, weight = FontWeight.Medium, lines = 1, height = 17f)
     }

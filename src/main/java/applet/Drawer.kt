@@ -42,9 +42,11 @@ private fun App.relations(self: Self, kind: String) {
     relations(Author(self.id, self.name, self.handle, self.avatar, "", false, "", false, false), kind)
 }
 
+/** The menu. Until [self] is proven it shows its rows without anybody's name, and none of them leads anywhere yet. */
 @Composable
 fun Drawer(app: App, self: Self?) {
     val open = app.drawer
+    val known = self != null && LocalGuard.current?.open != false
     val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * .81f, 360.dp)
     app.menuWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
     val away by remember { derivedStateOf { open.value == 0f && !open.isRunning } }
@@ -54,7 +56,7 @@ fun Drawer(app: App, self: Self?) {
     if (away && !made) return
     // Closing, it no longer answers.
     // Hidden, it has no place at all, and neither have its guards, so no touch meant for the page can end there.
-    Box(Modifier.placed { !away }.fillMaxSize().sealed(false) { open.targetValue == 0f }.mine()) {
+    Box(Modifier.placed { !away }.fillMaxSize().sealed(false) { open.targetValue == 0f }) {
         val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
         val scrim = colors.scrim
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = open.value) }
@@ -62,26 +64,41 @@ fun Drawer(app: App, self: Self?) {
         Row(Modifier.width(width).fillMaxHeight().graphicsLayer { translationX = (open.value - 1f) * size.width }.background(colors.field).then(drag)
             .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "Menu" }) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).systemBarsPadding().padding(bottom = 12.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
-                    Avatar(self?.avatar.orEmpty(), 52.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); self?.let { app.person(it.handle) } })
+                if (!known) Nobody() else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
+                    Avatar(self.avatar, 52.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); app.person(self.handle) })
                     Spacer(Modifier.weight(1f))
                     Tap(Icons.Switch, "Switch account", tint = colors.link) { app.closeMenu(); app.accounts() }
                 }
-                Label(self?.name.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), 18, colors.strong, FontWeight.Bold, 2)
-                Label("@" + self?.handle.orEmpty(), Modifier.padding(horizontal = 16.dp), 13, colors.quiet, lines = 1)
-                FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
-                    if (self != null) Tally(self.following, "following") { app.relations(self, "following") }
-                    if (self != null) Tally(self.followers, "followers") { app.relations(self, "followers") }
+                if (known) {
+                    Label(self.name, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), 18, colors.strong, FontWeight.Bold, 2)
+                    Label("@${self.handle}", Modifier.padding(horizontal = 16.dp), 13, colors.quiet, lines = 1)
+                    FlowRow(Modifier.heightIn(min = 50.dp).padding(start = 16.dp, end = 16.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
+                        Tally(self.following, "following") { app.relations(self, "following") }
+                        Tally(self.followers, if (self.followers == 1L) "follower" else "followers") { app.relations(self, "followers") }
+                    }
                 }
                 Divider()
                 for (row in rows) {
-                    val kept = if (row.label == DRAFTS) app.live?.drafts?.list?.count { it.stage != Stage.OPEN } ?: 0 else 0
-                    Line(row.label, glyph = row.glyph, value = if (kept > 0) "$kept" else "", leads = false) { app.closeMenu(); self?.let { row.open(app, it) } }
+                    val kept = if (known && row.label == DRAFTS) app.live?.drafts?.list?.count { it.stage != Stage.OPEN } ?: 0 else 0
+                    Line(row.label, if (known) Modifier else Modifier.alpha(.45f).semantics { disabled() }, glyph = row.glyph, value = if (kept > 0) "$kept" else "", leads = false, open = if (known) ({ app.closeMenu(); row.open(app, self) }) else null)
                     Divider()
                 }
             }
             val edge = colors.line
             Spacer(Modifier.width(1.dp).fillMaxHeight().background(edge))
         }
+    }
+}
+
+/** The head of the menu while X has not said who is signed in. It is as high as the other one. */
+@Composable
+private fun Nobody() {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(600); late = true }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        Spacer(Modifier.size(52.dp).background(colors.bones, CircleShape))
+        Label(if (late) "Checking your account" else "", Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, 18, colors.quiet, FontWeight.Medium, 1)
+        Label("", size = 13, lines = 1)
+        Spacer(Modifier.height(50.dp))
     }
 }

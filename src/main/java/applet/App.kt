@@ -236,14 +236,16 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Something private is open that waits for a proof, or all of it does. Nothing below it may answer for it. */
     private val held: Boolean get() {
         val account = live?.account ?: return false
-        return account.phase == Phase.READY && (!account.shown || !account.open && (question != null || sheet != null || drawer.targetValue > 0f || visits.top.personal))
+        return account.phase == Phase.READY && !menuFirst && (!account.shown || !account.open && (question != null || sheet != null || visits.top.personal))
     }
+    /** The menu is what Back closes next. It tells nothing about anybody while it waits for a proof. */
+    private val menuFirst get() = question == null && sheet == null && drawer.targetValue > 0f
     /** Another screen stands over the pages, because X did not answer, locked the account or signed it out. */
     val apart get() = live?.account?.phase.let { it != null && it != Phase.READY }
 
     private fun close(): Boolean = when {
         held -> true
-        apart -> false
+        apart && !menuFirst -> false
         // Back was pressed a moment ago, and what it closes is still on its way out.
         question == null && sheet == null && drawer.targetValue == 0f && (visits.leaving != null || visits.fading != null) -> true
         // One that needs an answer stays. Back then leaves the applet, and it is still here afterwards.

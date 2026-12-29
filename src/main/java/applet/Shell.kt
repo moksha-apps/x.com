@@ -45,9 +45,12 @@ fun Shell(app: App, reconnect: () -> Unit) {
     val guard = remember(live) { live?.let { Guard(it.account) } }
     guard?.Follow()
     CompositionLocalProvider(LocalGuard provides guard) { Box(Modifier.fillMaxSize()) {
+        // The menu can be open while somebody is being proven. It doesn't wait behind a page that has none.
+        val none = app.ended || live != null && (live.account.phase == Phase.STARTING && !online || live.account.phase != Phase.STARTING && live.account.phase != Phase.READY)
+        LaunchedEffect(none) { if (none) app.drawer.snapTo(0f) }
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
-            live == null || live.account.phase == Phase.STARTING && online -> Opening(app)
+            live == null || live.account.phase == Phase.STARTING && online -> { Opening(app); Drawer(app, null) }
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
             live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
             // Without a connection nobody can be proven, so there is no use in waiting for it.
@@ -56,7 +59,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
             else -> Proven(app, live.account) { Signed(app, live, guard!!) }
         }
-        if ((app.ended || live?.account?.phase != Phase.READY) && !app.away) {
+        if ((app.ended || live?.account?.phase != Phase.READY) && !app.away && app.drawer.targetValue == 0f) {
             Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),
                 // The picture behind it is as light in the dark.
                 if (live?.account?.phase == Phase.SIGN_IN && !app.ended) Color(0xff2a1a14) else colors.strong) {
@@ -73,7 +76,10 @@ fun Shell(app: App, reconnect: () -> Unit) {
 private fun Proven(app: App, account: Account, content: @Composable () -> Unit) {
     val shown = account.shown
     Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.sealed { !account.shown }) { content() }
-    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { if (app.visits.top === app.visits.home) Opening(app) else Ring() }
+    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) {
+        if (app.visits.top === app.visits.home) Opening(app) else Ring()
+        Drawer(app, null)
+    }
 }
 
 @Composable
@@ -207,7 +213,7 @@ private fun Opening(app: App) = Box(Modifier.fillMaxSize()) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(1_500); late = true }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        MainBar("Home", start = { Box(Modifier.size(48.dp), Alignment.Center) { Box(Modifier.size(32.dp).background(colors.bones, CircleShape)) } })
+        MainBar("Home", start = { Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open menu", role = Role.Button) { app.menu() }.semantics { contentDescription = "Menu" }, Alignment.Center) { Box(Modifier.size(32.dp).background(colors.bones, CircleShape)) } })
         Box(Modifier.fillMaxWidth().height(TabsHeight), Alignment.CenterStart) {
             if (late) Label("Checking your account", Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, 14.5, colors.quiet, lines = 1) else TabBones()
         }

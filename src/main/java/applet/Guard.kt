@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
 
 /**
@@ -50,6 +51,13 @@ fun marked(): Boolean = LocalGuard.current?.open != false
 /** For something that belongs to the account. Without a proof it is neither drawn, touched nor read out. What was typed in it stays. */
 @Composable
 fun Modifier.mine(): Modifier = LocalGuard.current?.let { behind(it, true) } ?: this
+
+/**
+ * The same for a picture or a number inside a button that anybody may press. It leaves the touches alone, because one that
+ * it took would be lost to the button.
+ */
+@Composable
+fun Modifier.veiled(): Modifier = LocalGuard.current?.let { guard -> graphicsLayer { alpha = guard.seen }.then(if (guard.open) Modifier else Modifier.clearAndSetSemantics { }) } ?: this
 
 /**
  * For a list X picked for the reader. Which posts are in it, and in what order, tells about them even where everybody may
