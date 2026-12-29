@@ -169,10 +169,11 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val page = LocalPage.current
     val settled = LocalSettled.current
     LaunchedEffect(scroll, settled) {
+        fun playable(key: Any) = find(key)?.takeIf { it.film && !it.sensitive }
         var mine: Seat? = null
         // Which rows are there says nothing while the list moves, and asking would begin all of this anew with every row. At
-        // rest others can take their place without the list moving at all.
-        try { snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) null else scroll.layoutInfo.visibleItemsInfo.map { it.key }, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
+        // rest others can take their place without the list moving at all, and a row can get another film or lose the one it had.
+        try { snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) null else scroll.layoutInfo.visibleItemsInfo.map { item -> item.key to playable(item.key)?.let { it.id + " " + it.media[0].video } }, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
             // Under another page or beside the tab that is read nothing plays. What plays there is not this list's to stop.
             if (top == false) { if (mine != null && app.playback.seat == mine) app.playback.stop(); mine = null; return@collectLatest }
             // The small window keeps what it plays.
@@ -181,7 +182,7 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
             val layout = scroll.layoutInfo
             val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
             val film = layout.visibleItemsInfo.mapNotNull { item ->
-                val found = find(item.key)?.takeIf { it.film && !it.sensitive } ?: return@mapNotNull null
+                val found = playable(item.key) ?: return@mapNotNull null
                 Seat(scroll, item.key) to found.id to kotlin.math.abs(item.offset + item.size / 2 - middle)
             }.filter { it.second < layout.viewportSize.height / 2 }.minByOrNull { it.second }?.first
             mine = film?.first

@@ -30,8 +30,11 @@ import java.net.URL
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -48,6 +51,8 @@ class Images(context: Context, private val scope: CoroutineScope) {
     /** One picture on its way, for as many places as [wait] for it. */
     private class Load(val work: Deferred<ImageBitmap?>) { var waits = 0; @Volatile var begun = false }
     private val loading = HashMap<String, Load>()
+    /** Whether the phone has a connection. Asked only once a picture waits. */
+    val linked = links(context).stateIn(scope, SharingStarted.Lazily, true)
     private val fetching = Semaphore(6)
     private val decoding = Semaphore(2)
 
@@ -214,12 +219,17 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
             // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
             // The same goes for one that another page has covered since. It goes on from where it was once it is seen again.
             drawn.await()
-            snapshotFlow(settled).mapLatest { seen ->
-                if (seen) {
-                    if (coming.picture == null) coming.picture = images.load(address, width)
-                    animate(coming.shown, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
+            // One that did not arrive is asked for again as the reader comes back to it and as the phone gets a connection. What
+            // fails without a connection is over at once and does not count.
+            var failed = 0
+            snapshotFlow(settled).combine(images.linked) { seen, linked -> seen to linked }.mapLatest { (seen, linked) ->
+                if (seen && coming.picture == null && failed < GIVES_UP) {
+                    coming.picture = images.load(address, width)
+                    if (coming.picture == null && linked) failed++
                 }
-                seen
+                val here = seen && coming.picture != null
+                if (here) animate(coming.shown, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
+                here
             }.first { it }
         }
     }
@@ -250,6 +260,8 @@ private fun DrawScope.fill(image: ImageBitmap, alpha: Float) {
 }
 
 private const val IMAGE_LIMIT = 16 shl 20
+/** How often a picture may fail with a connection before its place stays as it is. */
+private const val GIVES_UP = 4
 private const val SHARE_TIME = 60 * 60 * 1000L
 
 /** Count actual bytes, including chunked responses without a content length. */
