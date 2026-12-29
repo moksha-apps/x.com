@@ -54,7 +54,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live == null || live.account.phase == Phase.STARTING && online -> { Opening(app); Drawer(app, null) }
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
             live.account.phase == Phase.ASKED -> Removed(app, live.account)
-            live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
+            live.account.phase == Phase.LOCKED -> Held(app)
             // Without a connection nobody can be proven, so there is no use in waiting for it.
             live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",
                 (if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.") + if (live.account.known) " Your timeline shows as soon as X confirms it’s you." else "", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
@@ -228,11 +228,11 @@ fun Fab(app: App, glyph: Glyph, label: String, worded: Boolean = false, action: 
     }
 }
 
-/** X keeps the account shut until its owner has been to its own page. What was open waits underneath, out of sight. */
+/** X keeps the account shut until its owner has been to its own page. What was open waits out of sight, and nobody is proven, so nobody is named. */
 @Composable
-private fun Held(app: App, handle: String?) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+private fun Held(app: App) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     Box(Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 16.dp), Alignment.CenterStart) {
-        Label(handle?.let { "@$it" } ?: "X", Modifier.padding(end = 48.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1)
+        Label("X", Modifier.padding(end = 48.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1)
     }
     Divider()
     Message("X has locked this account", "They need you to confirm something on their own page. Nothing here is lost.", "Continue on x.com", art = Art.SHUT,
