@@ -166,6 +166,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     internal var held by mutableStateOf(false)
     /** It can be read and copied, and nothing else, since what is stored may be newer. */
     val fixed get() = held || past
+    /** What is stored still says that it was open when the applet ended. */
+    internal var woke = false
     /** The version that the person last kept or opened, as it is certainly stored. What is stored while they type never takes its place. */
     internal var base: String? = null
     /** It stays until the person deletes it, also when every word in it is taken out. */
@@ -397,7 +399,15 @@ internal class Records(private val session: Session, private val owner: String) 
     data class Tally(val tokens: Set<String>, val broken: Int, val sure: Boolean, val revisions: Map<String, String>)
 
     /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
-    suspend fun put(token: String, text: String?): Boolean = lock.withLock {
+    suspend fun put(token: String, text: String?): Boolean = lock.withLock { place(token, text) }
+
+    /** The person closed the draft [token] without a change, so it no longer opens by itself. All else that is stored of it stays. */
+    suspend fun rest(token: String): Boolean = lock.withLock {
+        val text = texts[token] ?: return false
+        place(token, JSONObject(text).put("stage", Stage.KEPT.name).toString())
+    }
+
+    private suspend fun place(token: String, text: String?): Boolean {
         try {
             if (uncounted || token in doubted) loaded = false
             load()
@@ -428,11 +438,11 @@ internal class Records(private val session: Session, private val owner: String) 
                 } catch (_: ClientFailure) { loaded = false }
             }
             if (text != null) texts[token] = text else texts.remove(token)
-            true
+            return true
         } catch (_: ClientFailure) {
             // Something else may have been stored there, so the next one starts from what is there now.
             loaded = false
-            false
+            return false
         }
     }
 
@@ -664,7 +674,7 @@ class Drafts(private val session: Session, private val account: Account, private
         }
         for (one in list) one.held = one.token in mine.held
         val found = read.filter { one -> one.token !in deleted && list.none { it.token == one.token } }.sortedByDescending { it.changed }
-        found.forEach { left(it, id); it.held = it.token in mine.held }
+        found.forEach { left(it, id); it.woke = it.stage == Stage.OPEN; it.held = it.token in mine.held }
         list.addAll(found)
         // An older copy is never opened by itself.
         val open = found.firstOrNull { it.stage == Stage.OPEN && !it.held }
@@ -701,7 +711,7 @@ class Drafts(private val session: Session, private val account: Account, private
      */
     fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
         if (draft.going || draft.past) return CompletableDeferred(false)
-        if (!draft.touched) { draft.stage = stage; return CompletableDeferred(true) }
+        if (!draft.touched) { draft.stage = stage; if (stage == Stage.KEPT) rest(); return CompletableDeferred(true) }
         if (draft.held) return CompletableDeferred(false)
         val before = if (draft.empty) draft.before() else null
         if (draft.empty && draft.saved && before == null) { draft.stage = stage; return CompletableDeferred(true) }
@@ -715,6 +725,19 @@ class Drafts(private val session: Session, private val account: Account, private
         draft.changed = System.currentTimeMillis()
         if (list.firstOrNull() !== draft) { list.removeAll { it.token == draft.token }; list.add(0, draft) }
         return store(draft, (before ?: draft).snapshot()).also { draft.asked = now; draft.answer = it }
+    }
+
+    /** Stores of each draft that was open when the applet ended, and is closed now, that it no longer opens by itself. */
+    fun rest() {
+        val records = records[owner] ?: return
+        for (draft in list) if (draft.woke && draft.stage == Stage.KEPT && !draft.fixed && !draft.touched) {
+            draft.woke = false
+            life.launch {
+                drain(draft.owner)
+                // One that is opened or changed again by now is stored with that.
+                if (draft.stage == Stage.KEPT && !draft.touched && !draft.going && !draft.past && !records.rest(draft.token)) draft.woke = true
+            }
+        }
     }
 
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
