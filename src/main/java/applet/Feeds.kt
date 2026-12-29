@@ -64,7 +64,7 @@ class Listing(val key: String) {
 @Stable
 class Info(val key: String) {
     var value by mutableStateOf<JSONObject?>(null)
-    /** It could not be read twice in a row. It is still tried. */
+    /** None of the tries to read it worked. */
     var failed by mutableStateOf(false)
 }
 
@@ -242,7 +242,7 @@ class Feeds(private val session: Session, private val account: Account) {
     /**
      * Hands each new state of a feed to [take] until the caller is cancelled. The host ends a private watch whenever the
      * website moves, so each new proof opens it again. One that ends or cannot be opened while the proof holds is tried
-     * again a few times, and [fail] is told once that did not help either.
+     * again for about twenty seconds, and [fail] is told only once none of that helped.
      */
     private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<JSONObject>) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
@@ -258,9 +258,8 @@ class Feeds(private val session: Session, private val account: Account) {
             } catch (_: ClientFailure) { }
             // Rows alone do not make it sound, since one that breaks after each of them would be opened forever.
             if (SystemClock.elapsedRealtime() - began > LASTED) tries = 0
-            if (++tries == 2) fail()
             // From here on only a new proof opens it again, and trying again by hand brings one.
-            if (tries == TRIES) return@collectLatest
+            if (++tries == TRIES) { fail(); return@collectLatest }
             delay((500L shl tries.coerceAtMost(4)))
         }
     }
