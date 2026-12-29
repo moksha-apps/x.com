@@ -138,8 +138,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** Somebody is proven to be signed in, for the first time or in place of another. */
     fun welcome(self: Self) {
         val live = live ?: return
-        pins.open(self.id)
-        reading.open(self.id)
+        // A setting that can't be read is left as it is, and the start goes on with the usual one.
+        runCatching { pins.open(self.id) }
+        runCatching { reading.open(self.id) }
         live.actions.recall()
         saved.claim(self.id)?.let { held ->
             live.feeds.start(held)

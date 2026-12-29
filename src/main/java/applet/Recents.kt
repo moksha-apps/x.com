@@ -26,6 +26,18 @@ class Recents(private val session: Session, private val account: Account) {
         private set
     private val gate = Mutex()
     private var owner = ""
+    /** Entries that can't be read, by the list they stand in. They are stored again as they are, unless that list is cleared. */
+    private val strays = HashMap<String, List<Any>>()
+
+    private fun <T> JSONObject?.each(name: String, read: (Any) -> T?): List<T> {
+        val value = this?.opt(name)
+        val rows = when (value) { null, JSONObject.NULL -> emptyList(); is JSONArray -> List(value.length()) { value.get(it) }; else -> listOf(JSONObject().put("unreadable", value)) }
+        val bad = mutableListOf<Any>()
+        val good = rows.mapNotNull { row -> runCatching { read(row) }.getOrNull().also { if (it == null) bad += row } }
+        strays[name] = bad
+        return good
+    }
+    private fun all(name: String, rows: List<Any>) = JSONArray(rows + strays[name].orEmpty())
 
     suspend fun open() = gate.withLock { load() }
 
@@ -34,10 +46,10 @@ class Recents(private val session: Session, private val account: Account) {
         if (owner == id) return
         val stored = try { session.get(COLLECTION, ownerKey(id), Json)?.value } catch (_: ClientFailure) { return }
         if (id != account.self?.id) return
-        saved = stored?.optJSONArray("saved")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
-        shelf = stored?.optJSONArray("shelf")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
-        words = stored?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
-        people = stored?.optJSONArray("people").items(Read::author)
+        saved = stored.each("saved") { it as? String }
+        shelf = stored.each("shelf") { it as? String }
+        words = stored.each("words") { it as? String }
+        people = stored.each("people") { Read.author(it as JSONObject) }
         owner = id
     }
 
@@ -59,21 +71,21 @@ class Recents(private val session: Session, private val account: Account) {
     fun add(author: Author) = keep { people = (listOf(author) + people.filter { it.id != author.id }).take(MAX) }
     fun remove(text: String) = keep { words = words - text }
     fun remove(author: Author) = keep { people = people.filter { it.id != author.id } }
-    fun clear() = keep { words = emptyList(); people = emptyList() }
+    fun clear() = keep { words = emptyList(); people = emptyList(); strays -= setOf("words", "people") }
 
     fun shelve(text: String) = keep { shelf = (listOf(text) + shelf.filter { !it.equals(text, true) }).take(MAX) }
-    fun clearShelf() = keep { shelf = emptyList() }
+    fun clearShelf() = keep { shelf = emptyList(); strays -= "shelf" }
 
     /** Removes everything here for the account that is signed in. True once that is stored. */
     suspend fun erase(): Boolean = gate.withLock {
         load()
         if (owner.isEmpty()) return@withLock false
-        words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList()
+        words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList(); strays.clear()
         write(saved)
     }
 
     /** Another account is signed in. */
-    fun forget() { owner = ""; words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList() }
+    fun forget() { owner = ""; strays.clear(); words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList() }
 
     private fun keep(change: () -> Unit) {
         account.scope.launch {
@@ -88,8 +100,8 @@ class Recents(private val session: Session, private val account: Account) {
 
     private suspend fun write(pinned: List<String>): Boolean {
         val key = ownerKey(owner)
-        val value = JSONObject().put("words", JSONArray(words)).put("people", JSONArray(people.map(::record)))
-            .put("saved", JSONArray(pinned)).put("shelf", JSONArray(shelf))
+        val value = JSONObject().put("words", all("words", words)).put("people", all("people", people.map(::record)))
+            .put("saved", all("saved", pinned)).put("shelf", all("shelf", shelf))
         return try {
             session.put(COLLECTION, key, value, session.get(COLLECTION, key, Json)?.revision, Json)
             true

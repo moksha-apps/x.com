@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -237,6 +238,10 @@ private class Records(private val session: Session, private val owner: String) {
     private val free = ArrayDeque<Int>()
     /** They used to share one document. Each stays in it until its draft is stored again or removed. */
     private var shared = emptyList<JSONObject>()
+    /** Something in that document can't be read, so it is never written again and stays exactly as it is. */
+    private var locked = false
+    /** Drafts that a damaged record or a second, different copy also claims. Nobody can say which one counts, so none is changed. */
+    private val reserved = HashSet<String>()
     private var size = 0
     /** Records that are here and can't be read. They stay as they are. */
     var broken = 0
@@ -250,18 +255,22 @@ private class Records(private val session: Session, private val owner: String) {
     suspend fun put(token: String, text: String?): Boolean = lock.withLock {
         try {
             load()
+            if (token in reserved) return false
             if (texts[token] == text) return true
+            val also = shared.any { it.optString("token") == token }
             val old = places[token]
-            if (text != null || old != null) {
+            if (text != null || old != null || also && locked) {
                 val place = old ?: free.firstOrNull() ?: size
-                write("$owner-$place", text ?: "{}")
+                // The old copy has to stay where it is, so a note beside it says that this draft is gone.
+                val note = text == null && also && locked
+                write("$owner-$place", text ?: if (note) JSONObject().put(GONE, token).toString() else "{}")
                 if (place == size) size++
                 free.remove(place)
-                if (text != null) places[token] = place else { places.remove(token); free += place }
+                if (text != null || note) places[token] = place else { places.remove(token); free += place }
             }
-            if (shared.any { it.optString("token") == token }) {
+            if (also && !locked) {
                 val rest = shared.filter { it.optString("token") != token }
-                write(owner, JSONObject().put("drafts", JSONArray(rest.map { it.opt("unknown") ?: it })).toString())
+                write(owner, JSONObject().put("drafts", JSONArray(rest)).toString())
                 shared = rest
             }
             if (text != null) texts[token] = text else texts.remove(token)
@@ -274,7 +283,7 @@ private class Records(private val session: Session, private val owner: String) {
         try {
             load()
             repeat(size) { write("$owner-$it", "{}") }
-            if (session.get(COLLECTION, owner, Json) != null) write(owner, "{}")
+            if (session.get(COLLECTION, owner, Raw) != null) write(owner, "{}")
             loaded = false
             load()
             texts.isEmpty() && broken == 0
@@ -283,24 +292,41 @@ private class Records(private val session: Session, private val owner: String) {
 
     private suspend fun load() {
         if (loaded) return
-        texts.clear(); places.clear(); free.clear(); size = 0; broken = 0
-        fun readable(draft: JSONObject) = draft.optString("token").isNotEmpty() && runCatching { Draft.read(draft) }.isSuccess
+        texts.clear(); places.clear(); free.clear(); reserved.clear(); size = 0; broken = 0; locked = false
+        val gone = HashSet<String>()
+        fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
+        // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
         while (true) {
-            val stored = session.get(COLLECTION, "$owner-$size", Json)?.value ?: break
-            if (stored.length() == 0) free += size
-            else if (!readable(stored)) broken++
-            else { val token = stored.getString("token"); texts[token] = stored.toString(); places[token] = size }
+            val stored = parsed(session.get(COLLECTION, "$owner-$size", Raw)?.value ?: break)
+            val token = stored?.word("token") ?: stored?.word(GONE)
+            if (stored?.length() == 0) free += size
+            else if (stored != null && stored.length() == 1 && stored.word(GONE) != null) { gone += token!!; places[token] = size }
+            else if (stored == null || !readable(stored)) { broken++; token?.let(reserved::add) }
+            else if (token!! in places) { broken++; reserved += token }
+            else { texts[token] = stored.toString(); places[token] = size }
             size++
         }
-        val old = session.get(COLLECTION, owner, Json)?.value?.optJSONArray("drafts")
-        shared = List(old?.length() ?: 0) { old!!.optJSONObject(it) ?: JSONObject().put("unknown", old.get(it)) }
-        for (draft in shared) if (!readable(draft)) broken++ else draft.getString("token").let { if (it !in texts) texts[it] = draft.toString() }
+        val raw = session.get(COLLECTION, owner, Raw)?.value
+        val whole = raw?.let(::parsed)
+        val old = whole?.optJSONArray("drafts")
+        if (raw != null && old == null && whole?.length() != 0) { broken++; locked = true }
+        val rows = List(old?.length() ?: 0) { old!!.optJSONObject(it) }
+        shared = rows.filterNotNull().filter(::readable)
+        if (shared.size < rows.size) { broken += rows.size - shared.size; locked = true }
+        val apart = texts.keys + gone
+        // A copy of its own is newer than the one in the shared document. Where only that one is left, a damaged namesake casts doubt on it.
+        rows.filterNotNull().filter { !readable(it) }.mapNotNull { it.word("token") }.filterTo(reserved) { it !in apart }
+        for ((token, copies) in shared.groupBy { it.getString("token") }) if (token !in apart) {
+            texts[token] = copies[0].toString()
+            if (copies.any { it.toString() != texts[token] }) { reserved += token; broken += copies.size - 1 }
+        }
+        for (token in reserved) if (texts.remove(token) != null) broken++
         loaded = true
     }
 
-    private suspend fun write(key: String, text: String) { session.put(COLLECTION, key, JSONObject(text), session.get(COLLECTION, key, Json)?.revision, Json) }
+    private suspend fun write(key: String, text: String) { session.put(COLLECTION, key, JSONObject(text), session.get(COLLECTION, key, Raw)?.revision, Json) }
 
-    private companion object { const val COLLECTION = "drafts" }
+    private companion object { const val COLLECTION = "drafts"; const val GONE = "gone" }
 }
 
 /**
@@ -329,7 +355,7 @@ class Drafts(private val session: Session, private val account: Account, private
         val mine = records.getOrPut(id) { Records(session, ownerKey(id)) }
         var stored: List<JSONObject>? = null
         for (wait in listOf(300L, 1_500L, 0L)) {
-            stored = try { mine.all() } catch (_: ClientFailure) { delay(wait); null }
+            stored = try { mine.all() } catch (stop: CancellationException) { throw stop } catch (_: Exception) { delay(wait); null }
             if (stored != null) break
         }
         unread = stored == null

@@ -30,6 +30,11 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** The one to offer first, and the one of a single post. Nothing is offered while it is still being done. */
     val left get() = unfinished.values.filter { it.post.id !in running }.let { all -> all.firstOrNull { it.onX } ?: all.firstOrNull() }
     fun left(id: String) = unfinished[id].takeIf { id !in running }
+    /** Stored saves that can't be read, by the name each is stored under. They stay as they are. */
+    var damaged by mutableStateOf(emptySet<String>())
+        private set
+    /** Where the save of the post [id] is stored. A damaged one keeps its name, so a new one takes another. */
+    private fun slot(id: String): String { var name = id; while (name in damaged) name += "~"; return name }
     internal var threads by mutableStateOf<ThreadSaves?>(null)
         private set
     val busy get() = running.isNotEmpty() || threads?.idle != true
@@ -43,7 +48,9 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         val copies = ThreadSaves(session, account, owner, library) {
             lock.withLock {
                 val stored = session.get(COLLECTION, ownerKey(owner), Json)?.value ?: return@withLock
-                for (id in stored.keys()) unfinished.getOrPut(id) { choice(stored.getJSONObject(id)) }
+                val bad = mutableSetOf<String>()
+                for (id in stored.keys()) runCatching { choice(stored.getJSONObject(id)) }.onSuccess { unfinished.getOrPut(it.post.id) { it } }.onFailure { bad += id }
+                damaged = bad
             }
         }
         threads = copies
@@ -67,6 +74,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         threads = null
         preferences.close()
         unfinished.clear()
+        damaged = emptySet()
         running = emptySet()
         library.clear()
     }
@@ -212,7 +220,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         val owner = account.self?.id ?: return
         val stored = session.get(COLLECTION, ownerKey(owner), Json)
         val value = stored?.value ?: JSONObject()
-        if (gone) value.remove(id) else value.put(id, JSONObject().put("snapshot", choice.snapshot).put("folders", JSONArray(choice.folders))
+        if (gone) value.remove(slot(id)) else value.put(slot(id), JSONObject().put("snapshot", choice.snapshot).put("folders", JSONArray(choice.folders))
             .put("note", choice.note).put("seen", choice.seen ?: JSONObject.NULL).put("remove", choice.remove).put("onX", choice.onX).put("at", choice.at).put("local", choice.local))
         session.put(COLLECTION, ownerKey(owner), value, stored?.revision, Json)
     }

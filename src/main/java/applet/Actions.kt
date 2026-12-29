@@ -2,7 +2,9 @@ package applet
 
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.Codec
@@ -16,6 +18,18 @@ object Json : Codec<JSONObject> {
     override fun encode(value: JSONObject) = value.toString()
     override fun decode(json: String) = JSONObject(json)
 }
+
+/** A record as it is stored. Reading it this way cannot fail over what it says, so damage is not taken for a store that does not answer. */
+object Raw : Codec<String> {
+    override fun encode(value: String) = value
+    override fun decode(json: String) = json
+}
+
+/** Null when it is no object at all. */
+internal fun parsed(raw: String): JSONObject? = try { JSONObject(raw) } catch (_: Exception) { null }
+
+/** The words of a field that has to be text and has to say something. */
+internal fun JSONObject.word(name: String): String? = (opt(name) as? String)?.ifEmpty { null }
 
 /** [CHANGED] is a wish the reader took back before X answered. */
 enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
@@ -186,7 +200,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val owner = account.self?.id ?: return Outcome.FAILED
         recalled?.join()
         // Nobody knows how the earlier one ended. Asking again is no answer to that, so the person settles it first.
-        if (held[target] != null) return Outcome.UNSURE
+        if (held[target] != null || target in reserved) return Outcome.UNSURE
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
@@ -354,26 +368,41 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return true
     }
 
-    private var recalled: Deferred<List<Left>?>? = null
+    /** How many records of such changes can't be read. They stay as they are, and hold back nothing but what they name. */
+    var damaged by mutableIntStateOf(0)
+        private set
+    /** None of those records could be opened, which is not the same as there being none. */
+    var unread by mutableStateOf(false)
+        private set
+    /** What a damaged record still names. Nobody knows how that ended, so nothing new is sent for it. */
+    private val reserved = HashSet<String>()
+
+    private var recalled: Deferred<Record?>? = null
 
     /** Reads what earlier runs left without an answer. New writes wait for it. */
     fun recall() {
         val owner = account.self?.id ?: return
         recalled = scope.async {
-            journal.left(owner)?.filter { !it.identity.target.endsWith(run) }?.onEach { if (it.away) unsure.add(it) else if (!it.view) held[it.identity.target] = it.identity }?.filter { !it.away }
+            val record = journal.left(owner)
+            unread = record == null
+            damaged = record?.damaged?.size ?: 0
+            record?.damaged?.mapNotNullTo(reserved) { it }
+            record?.left?.filter { !it.identity.target.endsWith(run) }?.onEach { if (it.away) unsure.add(it) else if (!it.view) held[it.identity.target] = it.identity }
+                ?.filter { !it.away }?.let { Record(it, record.damaged) }
         }
     }
 
     /**
      * Looks up how each of those ended. [ended] applies that for a write, and one that is answered and applied is
      * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them,
-     * or null when the record could not be read.
+     * those that can't be read included. Null when nobody can say what all of them are, so that nothing is taken for
+     * never sent only because it is not among them.
      */
     suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String>? {
         val owner = account.self?.id ?: return null
         var unknown = false
         val recorded = recalled?.await() ?: return null
-        for (left in recorded) {
+        for (left in recorded.left) {
             val identity = left.identity
             if (left.view) { clear(owner, identity); continue }
             // It was dealt with in the meantime.
@@ -388,7 +417,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             }
         }
         if (unknown) tell("Something you did wasn’t confirmed by X", "Look") { look() }
-        return recorded.mapTo(HashSet()) { it.identity.target }
+        if (null in recorded.damaged) return null
+        return recorded.left.mapTo(HashSet()) { it.identity.target }.apply { addAll(reserved) }
     }
 
     fun stop() {
@@ -396,7 +426,10 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         wishes.clear()
         recalled = null
         held.clear()
+        reserved.clear()
         unsure.clear()
+        damaged = 0
+        unread = false
     }
 
     private companion object {

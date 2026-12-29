@@ -8,6 +8,7 @@ import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 @Immutable
@@ -95,7 +96,7 @@ class Library(private val session: Session, private val account: Account) {
                 base = at
                 Shelf.READY
             }
-        } catch (_: LibraryError) { Shelf.FAILED } catch (_: ClientFailure) { Shelf.FAILED }
+        } catch (_: LibraryError) { Shelf.FAILED } catch (_: ClientFailure) { Shelf.FAILED } catch (_: JSONException) { Shelf.FAILED }
     }
 
     fun clear() {

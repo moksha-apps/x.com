@@ -48,6 +48,9 @@ internal class ThreadSaves(
     private val scope = account.scope
     private val key = ownerKey("thread:$owner")
     private var revision: String? = null
+    /** Posts of a stored save that can't be read. They go along unchanged, and the others can be finished without them. */
+    private var strays by mutableStateOf(emptyList<Any>())
+    val damaged get() = strays.size
     var pending by mutableStateOf<ThreadBatch?>(null)
         private set
     var ready by mutableStateOf(false)
@@ -79,11 +82,15 @@ internal class ThreadSaves(
         failed = false
         try {
             val record = session.get("filings", key, Json)
-            val rows = record?.value?.optJSONArray("posts")
-            pending = if (rows == null || rows.length() == 0) null else {
-                val posts = List(rows.length()) { Read.post(Library.open(rows.getJSONObject(it))) }
-                ThreadBatch(posts, record.value.optString("folder"))
+            val value = record?.value
+            val rows = value?.optJSONArray("posts")
+            val bad = value?.optJSONArray(STRAYS).all().toMutableList()
+            val posts = rows.all().mapNotNull { row ->
+                runCatching { Read.post(Library.open(row as JSONObject)) }.getOrNull().also { if (it == null) bad += row }
             }
+            if (rows == null && value?.has("posts") == true) bad += value.get("posts")
+            strays = bad
+            pending = if (posts.isEmpty()) null else ThreadBatch(posts, value!!.optString("folder"))
             revision = record?.revision
             ready = true
         } catch (_: ClientFailure) { failed = true }
@@ -94,6 +101,7 @@ internal class ThreadSaves(
         if (batch != null && batch.posts.size > 100) throw LibraryError("TOO_MUCH_TEXT")
         val value = batch?.document() ?: JSONObject()
         if (value.toString().toByteArray().size > 32_768) throw LibraryError("TOO_MUCH_TEXT")
+        if (strays.isNotEmpty()) value.put(STRAYS, JSONArray(strays))
         revision = session.put("filings", key, value, revision, Json)
         pending = batch
     }
@@ -153,4 +161,8 @@ internal class ThreadSaves(
             }
         }
     }
+
+    private companion object { const val STRAYS = "unreadable" }
 }
+
+private fun JSONArray?.all(): List<Any> = if (this == null) emptyList() else List(length()) { get(it) }

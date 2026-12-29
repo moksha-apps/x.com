@@ -39,6 +39,8 @@ internal fun ThreadReminder(app: App, live: Live) {
             if (!copies.active) app.open(ThreadReview(copies))
         }
     }
+    val lost = copies.damaged + live.bookmarks.damaged.size
+    if (lost > 0) Line(if (lost == 1) "1 unfinished save can’t be read" else "$lost unfinished saves can’t be read", glyph = Icons.Warning, detail = "Kept as stored. Your other saves work as usual.", open = null)
 }
 
 /** The selection is fixed at review time. No navigation, automatic paging or website actions on this screen. */

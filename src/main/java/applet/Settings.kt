@@ -139,7 +139,7 @@ class SettingsScreen : Screen {
                 }
                 Divider()
             }
-            if (live.actions.unsure.isNotEmpty()) {
+            if (live.actions.unsure.isNotEmpty() || live.actions.damaged > 0 || live.actions.unread) {
                 Line("Not confirmed by X", glyph = Icons.Warning, value = "${live.actions.unsure.count { !it.away }}".takeIf { it != "0" }.orEmpty()) { app.open(UnconfirmedScreen()) }
                 Divider()
             }

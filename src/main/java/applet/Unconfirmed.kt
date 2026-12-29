@@ -16,6 +16,10 @@ class UnconfirmedScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = SettingsBody(app, "Not confirmed by X", scroll) {
         val (checked, open) = live.actions.unsure.partition { it.away }
+        val damaged = live.actions.damaged
+        if (live.actions.unread) Banner("The record of these couldn’t be opened. Nothing in it was changed, and no change on X counts as settled.", Icons.Warning)
+        else if (damaged > 0) Banner(if (damaged == 1) "One record can’t be read. It’s kept as it is, and what it names isn’t sent again." else "$damaged records can’t be read. They’re kept as they are, and what they name isn’t sent again.", Icons.Warning)
+        if (open.isEmpty() && checked.isEmpty() && (live.actions.unread || damaged > 0)) return@SettingsBody
         if (open.isEmpty() && checked.isEmpty()) return@SettingsBody Label("Nothing is waiting. Every change X was asked for has a clear answer.", Modifier.padding(16.dp), 15, colors.quiet)
         Label("X was asked for these and didn’t say what happened. They aren’t sent again. Look on X to see how things stand.", Modifier.padding(16.dp), 14, colors.quiet)
         for (left in open) key(left.identity.submissionId) { Entry(app, live, left) }
