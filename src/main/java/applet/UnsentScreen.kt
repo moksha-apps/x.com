@@ -128,7 +128,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                     else -> "Kept by X"
                 }
                 Row(app, live, post.id, post.text, note, post.handle, settling(), false, if (post.at > 0) if (failed) Icons.Warning else Icons.Clock else null) {
-                    if (post.at > 0) app.show { Timed(app, live, post) } else app.onSite(Site.compose(unsent = post.id), "Draft", "Finish this draft here.") { app.scope.launch { live.web.again(place) } }
+                    if (post.at > 0) app.show { Timed(app, live, post) } else edit(app, live, false, post.text, "finish it there")
                 }
             }
             if (said == null) item("wait") {
@@ -144,10 +144,10 @@ class UnsentScreen(first: Int = 0) : Screen {
     @Composable
     private fun Timed(app: App, live: Live, post: Unsent) {
         SheetTitle(date("EEEEdMMMMjmm", post.at))
-        fun on(todo: String) = app.onSite(Site.compose(scheduled = post.id), "Scheduled post", todo) { app.scope.launch { live.web.again(Site.scheduled) } }
-        SheetRow("Post now", Icons.Send, detail = "On x.com") { on("Take the time off this post, then press Post.") }
-        SheetRow("Edit", Icons.Edit, detail = "On x.com") { on("Change the words here, then press Schedule.") }
-        SheetRow("Change the time", Icons.Clock, detail = "On x.com") { on("Press the date to choose another time.") }
+        fun on(todo: String) = edit(app, live, true, post.text, todo)
+        SheetRow("Post now", Icons.Send, detail = "On x.com") { on("take its time off to post it now") }
+        SheetRow("Edit", Icons.Edit, detail = "On x.com") { on("change it there") }
+        SheetRow("Change the time", Icons.Clock, detail = "On x.com") { on("press its date to choose another time") }
         SheetRow("Delete", Icons.Trash, colors.danger, detail = "On x.com") { remove(app, live, true, post.text) }
     }
 
@@ -161,9 +161,15 @@ class UnsentScreen(first: Int = 0) : Screen {
     }
 
     /** X deletes its own from its own list. */
-    private fun remove(app: App, live: Live, timed: Boolean, text: String) {
+    private fun remove(app: App, live: Live, timed: Boolean, text: String) = find(app, live, timed, text, "delete it here")
+
+    /** X's page never says which saved post its composer holds, so the reader opens the right one from the list. */
+    private fun edit(app: App, live: Live, timed: Boolean, text: String, todo: String) = find(app, live, timed, text, "open it, then $todo")
+
+    private fun find(app: App, live: Live, timed: Boolean, text: String, todo: String) {
         val from = if (timed) Site.scheduled else Site.unsent
-        app.onSite(from, if (timed) "Scheduled posts" else "Drafts", if (text.isBlank()) "Look for it in this list and delete it here." else "Look for “${text.replace(Regex("\\s+"), " ").trim().points(40)}” in this list and delete it here.") { app.scope.launch { live.web.again(from) } }
+        val what = if (text.isBlank()) "it" else "“${text.replace(Regex("\\s+"), " ").trim().points(40)}”"
+        app.onSite(from, if (timed) "Scheduled posts" else "Drafts", "Look for $what in this list and $todo.") { app.scope.launch { live.web.again(from) } }
     }
 
     @Composable

@@ -261,7 +261,11 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
             when (live.web.reveal(owner, place, title, palette, handoff)) {
                 Shown.YES -> { }
                 Shown.NO -> tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X")
-                Shown.GONE -> handoff?.instead?.invoke() ?: tell("X didn’t show this. It may be gone, or X is slow right now.")
+                Shown.GONE -> when {
+                    handoff == null || handoff.loose -> tell("X didn’t show this. It may be gone, or X is slow right now.")
+                    handoff.instead != null -> handoff.instead.invoke()
+                    else -> reveal(place, title, handoff.guide(place, title))
+                }
             }
         }
     }

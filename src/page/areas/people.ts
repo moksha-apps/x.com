@@ -1,6 +1,6 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
 import { variable, type Area, type Json } from "../area.ts";
-import { articles } from "../dom.ts";
+import { focal } from "../dom.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
 import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
@@ -95,9 +95,12 @@ function highlights(doc: Document): string {
 /** The tabs X offers for this person, and whom the reader knows among their followers. Only the page itself says both. */
 const NAMED = /\/(status|lists|communities|spaces|trending|muted_keywords|chat)\/(?=[\w:-]*\d)([\w:-]+)/;
 
+/** An address without what X may change by itself: the case of its letters, a last slash, and the name before a post's number. */
+const plainly = (path: string, kind?: string) => (kind ? path.slice(path.indexOf(`/${kind}/`)) : path).replace(/(.)\/+$/, "$1").toLowerCase();
+
 /**
- * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 1 for a post or
- * composer it has not drawn, and 2 for the right one. X may change the name in a post's address, but never its number.
+ * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 2 for exactly
+ * that, and 1 where it cannot be told: a post or composer that is not proven, or a page X swapped for one of its own.
  */
 function opened(doc: Document, address: string): number {
   const want = new URL(address, "https://x.com");
@@ -112,9 +115,11 @@ function opened(doc: Document, address: string): number {
   if (writes) return composing(want) ? 2 : 1;
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
+  // X can answer a settings page with another one, and what the reader is told to press is not there.
+  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind)) return 1;
   if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
   // Another post can link to this one or quote it, so only the page's own article for it counts.
-  return articles(doc).has(id!) ? 2 : 1;
+  return focal(doc, id!) ? 2 : 1;
 }
 
 function look(page: PageRuntime) {

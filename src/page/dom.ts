@@ -18,6 +18,33 @@ const sized = (element: Element) => element.getBoundingClientRect().height > 0;
 /** X gives a button that it leaves out, or no longer uses, no size. */
 export const hasSize = (button: Element) => { const { width, height } = button.getBoundingClientRect(); return width > 0 && height > 0; };
 
+/** Drawn where a person can see it: with a size, and in no part that X hides or has switched off. */
+export function seen(element: Element): boolean {
+  if (!hasSize(element) || element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  return element.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
+}
+
+/** Every post an article links to outside a quoted one. More than one leaves open which of them the article is. */
+function claims(article: Element): Set<string> {
+  const ids = new Set<string>();
+  for (const link of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
+    if (link.closest("article") !== article || link.closest('[role="link"]')) continue;
+    const id = /\/status\/(\d{1,20})(?:[/?#]|$)/.exec(link.getAttribute("href") ?? "")?.[1];
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+/** The one article a person can see for post `id`. Null when there is none, when there are two, or when it could be another post. */
+export function focal(doc: Document, id: string): Element | null {
+  const page = [...doc.querySelectorAll("main")].at(-1);
+  const found = [...doc.querySelectorAll("article")].filter(article => {
+    const main = article.closest("main");
+    return (!main || main === page) && outer(article) && seen(article) && claims(article).has(id);
+  });
+  return found.length === 1 && claims(found[0]!).size === 1 && own(found[0]!) === id ? found[0]! : null;
+}
+
 /** Each post on the page. After a load X can leave a dead copy of its page before the live one, and only the last one counts, also while it is still empty. */
 export function articles(doc: Document): Map<string, Element> {
   const found = new Map<string, Element>();

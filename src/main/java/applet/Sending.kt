@@ -49,7 +49,7 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     show {
         SheetTitle(title)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
-            Label(if (words.isEmpty()) "X’s own composer opens next." else "Your words are copied. X’s own composer opens next, and you paste them there.", size = 15, color = colors.text)
+            Label(if (words.isEmpty()) "X opens next." else "Your words are copied. X opens next.", size = 15, color = colors.text)
             for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
             Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
@@ -61,13 +61,26 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                 if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
                 if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
                 if (words.isNotEmpty()) copyWords(words)
-                val todo = (listOf(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}.") + adding).filter(String::isNotEmpty).joinToString(" ")
+                fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
                 fun after() { if (!draft.empty && live.account.self?.id == owner) settle(draft, ::mine, posted) }
-                // X may show an empty composer or another one. Then the post itself opens, and the way from there is told.
-                val about = draft.replyTo ?: draft.quote
-                val way = if (draft.replyTo != null) "Press the reply button below this post." else "Press the repost button below this post and choose “Quote”."
-                reveal(draft.place, title, Handoff(todo, about?.let { { onSite(Site.post(it.author.handle.ifEmpty { "i" }, it.id), title, "$way $todo", ::after) } },
-                    about?.let { (if (draft.replyTo != null) "#in_reply_to=" else "#quote_tweet_id=") + it.id }.orEmpty(), ::after))
+                val copied = if (words.isEmpty()) "" else "Your words are copied."
+                // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
+                val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
+                if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::after)
+                // X may show another composer than the one asked for, or none. Then only the way to it is told, and what to check.
+                val reply = draft.replyTo
+                val quote = draft.quote
+                val about = reply ?: quote
+                val way = when {
+                    reply != null && quote != null -> "Press the reply button below this post, and add the quoted post yourself."
+                    reply != null -> "Press the reply button below this post."
+                    quote != null -> "Press the repost button below this post and choose “Quote”."
+                    else -> "Start a new post here."
+                }
+                val check = if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
+                reveal(draft.place, title, Handoff(told(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
+                    { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::after) },
+                    listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, after = ::after))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -109,7 +122,7 @@ fun App.addFiles(draft: Draft) {
         SheetTitle("Add photos or videos")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
-            if (words.isNotEmpty()) Label("Your words are copied, so you can paste them there.", size = 14, color = colors.quiet)
+            if (words.isNotEmpty()) Label("Your words are copied. Check what X shows before you use them.", size = 14, color = colors.quiet)
             if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
             Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
             Label("The draft stays here until you delete it.", size = 14, color = colors.quiet)

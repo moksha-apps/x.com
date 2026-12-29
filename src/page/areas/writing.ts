@@ -1,6 +1,7 @@
 import type { Command, NetResponse } from "@moksha/page";
 import { aim, pick, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
+import { seen } from "../dom.ts";
 import { https, number, post, string } from "../post.ts";
 import { source } from "../source.ts";
 import { bytes, info, RECORD_MAX } from "../store.ts";
@@ -122,7 +123,11 @@ const sendPost: Command<Send> = (_, args) => {
   };
 };
 
-const form = () => document.querySelector(`${DIALOG} form`);
+/** The one composer a person can see. With two of them nobody can tell which one X would send. */
+function form(): Element | null {
+  const found = all(`${DIALOG} form`).filter(seen);
+  return found.length === 1 ? found[0]! : null;
+}
 const shows = () => (new URLSearchParams(location.search).has("in_reply_to") ? form() : document.querySelector(`${DIALOG} article`) ?? form());
 
 /** A reply inherits its target. Never switch to a different community selected on the site. */
@@ -132,16 +137,26 @@ function destination({ community = "", reply }: Send): boolean {
   return selected === null || selected === community;
 }
 
-/** What X's own data says the open composer is for. An empty number means that it says nothing of the kind. */
-const aims = (name: string) => source(form(), props => string(props[name], 20) || null) ?? "";
+/**
+ * What X's own data says the open composer is for. An empty number means that X names the field and leaves it empty.
+ * Null means that the field was not found or holds something else, so nobody knows.
+ */
+function aims(name: string): string | null {
+  const said = source(form(), props => {
+    if (!(name in props)) return null;
+    const value = props[name] ?? "";
+    return { id: typeof value === "string" && /^\d{0,20}$/.test(value) ? value : null };
+  });
+  return said?.id ?? null;
+}
 
-/** Whether X's composer stands open just as [want] names it. What X restores from a draft has to answer the post named behind the address. */
+/** Whether X's composer stands open just as [want] names it: what it answers and what it quotes, also when that has to be nothing. */
 export function composing(want: URL): boolean {
   const said = new URLSearchParams(want.hash.slice(1));
   const asked = (name: string) => want.searchParams.get(name) ?? said.get(name) ?? "";
-  const [reply, quote] = [asked("in_reply_to"), asked("quote_tweet_id")];
-  if (reply || quote) return !!form() && aims("inReplyToTweetId") === reply && aims("quoteTweetId") === quote;
-  return want.searchParams.size > 0 || !aims("inReplyToTweetId");
+  // Where X keeps the number of an opened draft is not known, and the address alone does not prove that it was loaded.
+  if (asked("draft_tweet_id") || asked("scheduled_tweet_id")) return false;
+  return aims("inReplyToTweetId") === asked("in_reply_to") && aims("quoteTweetId") === asked("quote_tweet_id");
 }
 
 /** X's composer will answer and quote just these posts, and shows the reader's choice. Two posts can have the same author, so X's own numbers count. */

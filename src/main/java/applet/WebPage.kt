@@ -199,7 +199,7 @@ class WebPage(private val session: Session, private val account: Account, privat
                 found = opened(place, handoff)
             }
             // Whoever is told to press something needs the very post in front of them.
-            if (found < if (handoff == null) 1 else 2) { lost(); return Shown.GONE }
+            if (found < if (handoff == null || handoff.loose) 1 else 2) { lost(); return Shown.GONE }
             // Asking took a while. The person, the document and the place all have to be the same right before it shows.
             if (!account.still(owner)) return Shown.NO
             val proof = account.proof.value
@@ -223,7 +223,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         for (turn in 0 until 32) {
             found = looked(place, handoff)
             // X may still be on its way for a while, and draws a post some time after its address.
-            if (found == 2 || found == 1 && handoff == null || found == 0 && turn >= 12) break
+            if (found == 2 || found == 1 && handoff?.loose != false || found == 0 && turn >= 12) break
             delay(250)
         }
         return found
