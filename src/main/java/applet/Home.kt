@@ -204,7 +204,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                     Tap(Icons.Lists, "Timelines") { app.timelines() }
                 }
                 Tabs(app, scope)
-                Box(Modifier.onSizeChanged { strip = it.height }.mine()) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
+                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
             }
             Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
             Undo(app, live, bottom)
