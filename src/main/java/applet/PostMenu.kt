@@ -23,8 +23,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
-    val mark = live.feeds.mark(post)
-    SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.repost(post, !mark.reposted) }
+    // The press does what the row said, also when X says otherwise in between.
+    val reposted = live.feeds.mark(post).reposted
+    SheetRow(if (reposted) "Undo repost" else "Repost", Icons.Repost, if (reposted) colors.danger else colors.strong) { app.repost(post, !reposted) }
     SheetRow("Quote", Icons.Edit) { app.quote(post) }
     if (post.counts.repost + post.counts.quote > 0) {
         SheetRow("See who shared it", Icons.Communities) { app.engagements(post) }
@@ -57,7 +58,8 @@ private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
         if (post.editableUntil > System.currentTimeMillis()) app.website(post, "Edit post", "Edit post")
         else { app.hide(); app.tell("X no longer allows edits to this post") }
     }
-    row(if (mark.kept) "Unpin from your profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept) }
+    val kept = mark.kept
+    row(if (kept) "Unpin from your profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !kept) }
     row("Change who can reply", Icons.Reply, if (mark.audience.isEmpty()) "" else mark.audience.replace("&", "and")) { app.audience(post) }
     row("See how it’s doing", Icons.Poll) { app.reveal(Place(Site.post(post.author.handle, post.id).path + "/analytics"), "How it’s doing") }
     row("See reposts and quotes", Icons.Repost) { app.engagements(post) }
@@ -76,13 +78,17 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     if (from.list.startsWith("home:")) row("Not interested in this ${if (post.ad) "ad" else "post"}", Icons.Bad) { app.uninterested(post) }
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
-        row(if (bond.follows) "Unfollow $name" else if (bond.requested) "Take back your follow request" else "Follow $name", if (bond.follows) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
+        // Someone blocked can only be unblocked, which has a row of its own.
+        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; else -> "Follow $name" },
+            if (stood == Stand.FOLLOWS) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
     // X hides it from its own menu, where the reader sees what becomes of the reply.
     if (post.replyTo.isNotEmpty() && post.replyTo.equals(live.account.self?.handle, true)) row("Hide this reply", Icons.Hidden) { app.reveal(Site.post(post.author.handle, post.id), "Hide this reply") }
-    row(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.mute(post.author, !bond.muting) }
-    row(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(post.author, !bond.blocking) }
+    val muting = bond.muting
+    val blocking = stood == Stand.BLOCKED
+    row(if (muting) "Unmute $name" else "Mute $name", if (muting) Icons.SoundOn else Icons.SoundOff) { app.mute(post.author, !muting) }
+    row(if (blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(post.author, !blocking) }
     if (!post.ad) {
         row("See reposts and quotes", Icons.Repost) { app.engagements(post) }
         row("See hidden replies", Icons.Hidden) { app.hiddenReplies(post) }
@@ -95,11 +101,13 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
 private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean) = buildList {
     val mark = live.feeds.mark(post)
     fun row(label: String, glyph: Glyph, detail: String = "", run: () -> Unit) = add(MenuRow(label, glyph, detail) { run() })
-    row(if (mark.quieted) "Unmute this conversation" else "Mute this conversation", if (mark.quieted) Icons.BellFill else Icons.BellOff) { app.quietConversation(post, !mark.quieted) }
+    val quieted = mark.quieted
+    val saved = mark.saved
+    row(if (quieted) "Unmute this conversation" else "Mute this conversation", if (quieted) Icons.BellFill else Icons.BellOff) { app.quietConversation(post, !quieted) }
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
     if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
-    row(if (mark.saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !mark.saved) }
+    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !saved) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }
