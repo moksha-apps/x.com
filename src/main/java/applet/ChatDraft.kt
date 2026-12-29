@@ -59,10 +59,21 @@ internal fun chatAddress(owner: String, path: String): String {
     return ownerKey("chat/$owner/$path")
 }
 
-/** All calls use the same IO lane, including cleanup on account change and confirmed conversation deletion. */
+/**
+ * All calls use the same IO lane. Each account has a folder of its own. Signing out or changing account leaves the text
+ * where it is, unreadable to anyone else, until its day is over or the person removes it.
+ */
 internal class ChatDrafts(private val context: Context) {
     private val directory get() = File(context.noBackupFilesDir, "chat-drafts")
-    private fun file(address: String) = AtomicFile(File(directory, address))
+    private fun folder(owner: String) = File(directory, ownerKey("chat-drafts/$owner"))
+
+    private fun file(owner: String, address: String): AtomicFile {
+        val now = File(folder(owner), address)
+        // Texts used to lie together. The address already names the owner, so only theirs can move here.
+        val before = File(directory, address)
+        if (!now.exists() && before.isFile) { folder(owner).mkdirs(); before.renameTo(now) }
+        return AtomicFile(now)
+    }
 
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -76,31 +87,30 @@ internal class ChatDrafts(private val context: Context) {
         }
     }
 
-    private fun read(address: String): ChatDraft? {
-        val file = file(address)
+    private fun read(owner: String, address: String): ChatDraft? {
+        val file = file(owner, address)
         if (!file.baseFile.exists()) return null
         require(file.baseFile.length() in 1..32_768L)
         val draft = ChatDraft.open(file.readFully(), key(false), address)
-        if (draft.current(System.currentTimeMillis())) return draft
-        file.delete()
+        val now = System.currentTimeMillis()
+        if (draft.current(now)) return draft
+        // A clock that was set back does not make it old.
+        if (now >= draft.saved) file.delete()
         return null
     }
 
-    suspend fun load(address: String) = withContext(lane) {
-        val cutoff = System.currentTimeMillis() - ChatDraft.DAY
-        directory.listFiles()?.filter { it.lastModified() in 1..cutoff }?.forEach { it.delete() }
-        read(address)
-    }
+    suspend fun load(owner: String, address: String) = withContext(lane) { read(owner, address) }
 
-    suspend fun change(address: String, expected: UUID?, next: ChatDraft?) = withContext(lane) {
-        check(read(address)?.revision == expected)
-        val file = file(address)
+    suspend fun change(owner: String, address: String, expected: UUID?, next: ChatDraft?) = withContext(lane) {
+        check(read(owner, address)?.revision == expected)
+        val file = file(owner, address)
         if (next == null) {
             file.delete()
             check(!file.baseFile.exists())
         } else {
             val bytes = next.seal(key(true), address)
             ensureActive()
+            folder(owner).mkdirs()
             val output = file.startWrite()
             try {
                 output.write(bytes)
@@ -110,15 +120,14 @@ internal class ChatDrafts(private val context: Context) {
                 file.failWrite(output)
                 throw error
             }
-            check(read(address)?.revision == next.revision)
+            check(read(owner, address)?.revision == next.revision)
         }
     }
 
-    suspend fun remove(address: String) = withContext(lane) { file(address).delete() }
-
-    suspend fun clear() = withContext(lane) {
-        directory.listFiles()?.forEach { it.delete() }
-        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS) }
+    /** Removes the texts of this account alone, once the person has asked for that. True when none is left. */
+    suspend fun erase(owner: String): Boolean = withContext(lane) {
+        folder(owner).listFiles()?.forEach { it.delete() }
+        folder(owner).listFiles().isNullOrEmpty()
     }
 
     private companion object {
@@ -146,7 +155,7 @@ internal fun ChatDraftBar(app: App, live: Live, talk: Talk) {
     val address = remember(owner, talk) { chatAddress(owner, talk.path) }
     LaunchedEffect(proof, address, talk.draftChange) {
         try {
-            val draft = live.chatDrafts.load(address)
+            val draft = live.chatDrafts.load(owner, address)
             if (live.canRead(talk) && proof == live.account.proof.value) {
                 talk.savedDraft = draft
                 talk.draftReady = true
@@ -194,7 +203,7 @@ internal fun App.changeChatDraft(talk: Talk, previous: ChatDraft?, next: ChatDra
     talk.draftReady = false
     scope.launch {
         try {
-            live.chatDrafts.change(address, previous?.revision, next)
+            live.chatDrafts.change(owner, address, previous?.revision, next)
             if (live.canRead(talk)) {
                 talk.savedDraft = next
                 if (next != null) tell("Text saved on this phone")
@@ -217,7 +226,7 @@ internal fun SaveChatText(app: App, talk: Talk) {
     val old = talk.savedDraft
     val action = if (old == null) "Save" else "Replace"
     SheetRow("$action text draft on this phone", Icons.Edit) {
-        app.ask("$action this draft?", "Keep an encrypted copy of just this text for up to 24 hours. Signing out or switching accounts clears it. Photos and reply details stay out of the copy.", action) {
+        app.ask("$action this draft?", "Keep an encrypted copy of just this text for up to 24 hours. It opens again only for this account. Photos and reply details stay out of the copy.", action) {
             if (proof == live.account.proof.value && app.live === live && talk.field.text == text && talk.edits == null)
                 app.changeChatDraft(talk, old, ChatDraft(text, System.currentTimeMillis()))
         }

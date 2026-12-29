@@ -58,9 +58,24 @@ class Account(private val app: App, private val session: Session, private val li
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
+    /**
+     * Accounts the reader removed here while X may still have them signed in. It only makes the applet ask again.
+     * Nothing is ever deleted because of what stands here.
+     */
+    private val gone = app.context.getSharedPreferences("removed", Context.MODE_PRIVATE)
+    /** Removed in this run, so the name is not written down again before X has signed them out. */
+    private var unnamed = ""
     private var profile: Job? = null
     /** Somebody has been signed in here before. */
     val known get() = names.all.isNotEmpty()
+
+    fun removed(id: String) = gone.contains(ownerKey(id))
+    fun remove(id: String) {
+        unnamed = ownerKey(id)
+        gone.edit().putLong(unnamed, System.currentTimeMillis()).apply()
+        names.edit().remove(unnamed).apply()
+    }
+    fun stay(id: String) { unnamed = ""; gone.edit().remove(ownerKey(id)).apply() }
 
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false
@@ -83,7 +98,7 @@ class Account(private val app: App, private val session: Session, private val li
                             if (state !is FeedState.Rows) return@collectLatest
                             when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {
                                 "ready" -> { if (phase == Phase.SIGN_IN || phase == Phase.LOCKED) app.closeWebsite(); prove() }
-                                "signin" -> { forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false }
+                                "signin" -> { gone.edit().clear().apply(); forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false }
                                 // X still knows the person, so what is open waits for them. Nothing private shows meanwhile.
                                 "locked" -> { cover(); phase = Phase.LOCKED }
                                 "pending" -> lost()
@@ -153,7 +168,7 @@ class Account(private val app: App, private val session: Session, private val li
         covered = false
         resting = false
         current.value = ++count
-        if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Undo") { app.reveal(Site.accounts, "Choose @$handle") }
+        if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
         before == null || before == found.id
     }
 
@@ -183,7 +198,7 @@ class Account(private val app: App, private val session: Session, private val li
         if (id.isEmpty()) return null
         val key = ownerKey(id)
         val name = value.optString("name").ifEmpty { names.getString(key, "").orEmpty() }
-        if (name.isNotEmpty() && name != names.getString(key, "")) names.edit().putString(key, name).apply()
+        if (key != unnamed && name.isNotEmpty() && name != names.getString(key, "")) names.edit().putString(key, name).apply()
         // The website says less while it starts, so what is known of the same person stays.
         val before = self?.takeIf { it.id == id }
         fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }
@@ -206,6 +221,7 @@ class Account(private val app: App, private val session: Session, private val li
         // The lists were followed in the scope that just ended, also before anybody was known.
         if (self != null) app.forget() else { app.live?.feeds?.clear(); app.saved.purge() }
         expected = 0
+        unnamed = ""
         resting = false
         self = null
     }

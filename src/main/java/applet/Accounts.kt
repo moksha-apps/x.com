@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 
 private val accountHandle = Regex("[A-Za-z0-9_]{1,15}")
@@ -118,11 +117,16 @@ internal class AccountsScreen : Screen {
     }
 }
 
-/** Signs out and leaves nothing of the account on this phone. The question comes once it is known what there is to lose. */
+/**
+ * Deletes what the applet keeps for the account and then opens X's own page to sign out. The question comes once it is
+ * known what there is to lose, and the deletion runs only from that answer, never from anything stored.
+ */
 private fun App.removeAccount() {
     val live = live ?: return
-    val handle = live.account.self?.handle ?: return
+    val self = live.account.self ?: return
+    val handle = self.handle
     hide()
+    fun mine() = this.live === live && live.account.shown && live.account.self?.id == self.id
     fun busy() = live.library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || live.transfer.running || live.drafts.list.any { it.stage == Stage.SENDING }
     scope.launch {
         live.library.open()
@@ -130,18 +134,29 @@ private fun App.removeAccount() {
         if (live.drafts.unread) return@launch tell("Your drafts couldn’t be opened, so nothing was removed")
         if (busy()) return@launch tell("Finish what is being sent or saved first")
         val version = live.library.revision
-        val drafts = live.drafts.list.size
-        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now. Then X asks you to confirm signing out, here only.", "Remove") {
-            scope.launch {
+        val held = live.drafts.list.map { it.token }.toSet()
+        val drafts = held.size
+        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now, and so are its searches. Then X asks you to confirm signing out, here only.", "Remove") {
+            if (mine()) scope.launch {
+                if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
+                if (live.drafts.list.map { it.token }.toSet() != held) return@launch tell("Your drafts changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
                 val error = said { live.library.erase(version); live.library.open() }
                 if (error.isNotEmpty()) return@launch tell(error)
-                live.chatDrafts.clear()
-                if (!live.drafts.list.toList().map(live.drafts::remove).awaitAll().all { it }) return@launch tell("Some drafts couldn’t be deleted. Try again.")
+                if (live.library.shelf != Shelf.READY || live.library.count > 0) return@launch tell("Some saved posts couldn’t be deleted. Try again.")
+                if (!live.chatDrafts.erase(self.id) || !live.drafts.erase() || !live.recents.erase()) return@launch tell("Some drafts or searches couldn’t be deleted. Try again.")
+                live.account.remove(self.id)
                 reveal(Place("/logout"), "Sign out")
             }
         }
     }
+}
+
+/** This account was removed here before, and X has it signed in. Only the reader says what happens now. */
+fun App.askAgain(self: Self) {
+    val account = live?.account ?: return
+    decide("You removed @${self.handle}", "What the applet kept for it was deleted then, but X still has it signed in here. You can finish on X’s own page.", "Sign out on X", "Keep using it",
+        refuse = { account.stay(self.id) }) { if (account.shown && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 
 /** Leaves the account on X's own page. What was kept here waits for the next sign-in. */

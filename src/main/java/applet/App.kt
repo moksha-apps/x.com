@@ -141,6 +141,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()
         live.chats.start()
+        if (live.account.removed(self.id)) askAgain(self)
         scope.launch {
             resume(live)
             // Without that record nobody knows whether a draft went out, so it stays unconfirmed.
@@ -282,7 +283,6 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live?.feeds?.clear()
         live?.recents?.forget()
         live?.chats?.forget()
-        live?.chatDrafts?.let { drafts -> life.launch { drafts.clear() } }
         live?.drafts?.forget()
         reading.forget()
         pins.forget()

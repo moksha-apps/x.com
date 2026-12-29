@@ -64,6 +64,14 @@ class Recents(private val session: Session, private val account: Account) {
     fun shelve(text: String) = keep { shelf = (listOf(text) + shelf.filter { !it.equals(text, true) }).take(MAX) }
     fun clearShelf() = keep { shelf = emptyList() }
 
+    /** Removes everything here for the account that is signed in. True once that is stored. */
+    suspend fun erase(): Boolean = gate.withLock {
+        load()
+        if (owner.isEmpty()) return@withLock false
+        words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList()
+        write(saved)
+    }
+
     /** Another account is signed in. */
     fun forget() { owner = ""; words = emptyList(); people = emptyList(); saved = emptyList(); shelf = emptyList() }
 

@@ -235,6 +235,15 @@ private class Records(private val session: Session, private val owner: String) {
         } catch (_: ClientFailure) { false }
     }
 
+    /** Takes away every draft here. True once none is left. */
+    suspend fun erase(): Boolean {
+        val tokens = lock.withLock { try { load(); texts.keys.toList() } catch (_: ClientFailure) { return false } }
+        if (!tokens.map { put(it, null) }.all { it }) return false
+        return lock.withLock {
+            try { if (session.get(COLLECTION, owner, Json) != null) write(owner, "{}"); texts.isEmpty() } catch (_: ClientFailure) { false }
+        }
+    }
+
     private suspend fun load() {
         if (loaded) return
         texts.clear(); places.clear(); free.clear(); size = 0
@@ -246,15 +255,20 @@ private class Records(private val session: Session, private val owner: String) {
         }
         // They used to share one document.
         val old = session.get(COLLECTION, owner, Json)?.value?.optJSONArray("drafts").items { it }
+        val left = mutableListOf<JSONObject>()
         for (draft in old) {
             val token = draft.optString("token")
-            if (token.isEmpty() || token in places) continue
+            if (token in places) continue
             // An older record can quote a post without saying that it is public. Reading it leaves such words out.
-            val text = runCatching { Draft.read(draft).json().put("shots", draft.optInt("shots")).toString() }.getOrNull() ?: continue
+            val text = runCatching { Draft.read(draft).json().put("shots", draft.optInt("shots")).toString() }.getOrNull()?.takeIf { token.isNotEmpty() }
+            if (text == null) { left += draft; continue }
             write("$owner-$size", text)
+            // The old copy goes only once the new one can be read back.
+            if (session.get(COLLECTION, "$owner-$size", Json)?.value?.optString("token") != token) { left += draft; size++; continue }
             texts[token] = text; places[token] = size++
         }
-        if (old.isNotEmpty()) write(owner, "{}")
+        // What could not be read stays where it was.
+        if (left.size < old.size) write(owner, JSONObject().put("drafts", JSONArray(left)).toString())
         loaded = true
     }
 
@@ -315,6 +329,9 @@ class Drafts(private val session: Session, private val account: Account, private
     }
 
     fun remove(draft: Draft): Deferred<Boolean> { list.removeAll { it.token == draft.token }; return store(draft, null) }
+
+    /** The person removes everything they were writing here. True once it is gone. */
+    suspend fun erase(): Boolean = (records[owner]?.erase() == true).also { if (it) list.clear() }
 
     /** How a write of an earlier run ended. True once that is stored. A draft the reader went on with is theirs. */
     suspend fun ended(attempt: String, outcome: Outcome): Boolean {
