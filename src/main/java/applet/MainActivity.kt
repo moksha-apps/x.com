@@ -9,7 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -19,6 +23,7 @@ import computer.nirvana.moksha.client.SessionSignal
 import computer.nirvana.moksha.runtime.DebugControls
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
+import kotlinx.coroutines.selects.select
 
 /** Draws the applet, opens its session and passes on what happens to the website and the account. */
 class MainActivity : ComponentActivity() {
@@ -90,7 +95,38 @@ class MainActivity : ComponentActivity() {
         val root = FrameLayout(this)
         setContentView(root)
         // The window keeps its own plain background until the settings are read, which says how all the rest looks.
-        scope.launch { start(root, withContext(Dispatchers.IO) { Choices(applicationContext) }) }
+        scope.launch { start(root, settings(root)) }
+    }
+
+    /**
+     * Nothing of the applet is made without the settings, because their place would be taken by what it stores next. When
+     * they can't be read, or not soon, the reader is told and may try again.
+     */
+    private suspend fun settings(root: FrameLayout): Choices {
+        var reading: Deferred<Result<Choices>>? = null
+        while (true) {
+            // Nothing ends a read that hangs, so no second one is put beside it. It still counts whenever it is done.
+            val now = reading?.takeIf { it.isActive } ?: scope.async(Dispatchers.IO) { runCatching { Choices(applicationContext) } }.also { reading = it }
+            val soon = withTimeoutOrNull(PATIENCE) { now.await() }
+            soon?.getOrNull()?.let { return it }
+            val again = CompletableDeferred<Unit>()
+            val notice = notice(soon == null) { again.complete(Unit) }
+            root.addView(notice)
+            try {
+                select { again.onAwait { null }; if (soon == null) now.onAwait { it.getOrNull() } }?.let { return it }
+            } finally { root.removeView(notice) }
+        }
+    }
+
+    private fun notice(slow: Boolean, again: () -> Unit) = ComposeView(this).apply {
+        setContent {
+            Themed(initialLook("SYSTEM", resources.configuration.night).palette()) {
+                Box(Modifier.fillMaxSize().background(colors.page).systemBarsPadding(), Alignment.CenterStart) {
+                    if (slow) Blank("Still reading your settings", "X opens by itself as soon as they are read.", action = "Try again", art = null, glyph = Icons.Reload, run = again)
+                    else Blank("Couldn’t read your settings", "Nothing on this phone was changed. If trying again doesn’t help, close X and open it again.", action = "Try again", art = null, glyph = Icons.Reload, run = again)
+                }
+            }
+        }
     }
 
     private fun start(root: FrameLayout, choices: Choices) {
@@ -198,4 +234,7 @@ class MainActivity : ComponentActivity() {
         session?.close()
         super.onDestroy()
     }
+
+    /** How long the settings may take before the reader hears of it. */
+    private companion object { const val PATIENCE = 4_000L }
 }
