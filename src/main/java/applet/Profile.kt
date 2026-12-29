@@ -169,7 +169,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 }
             }
             Coming(!own && author != null && bond?.muting == true) {
-                Banner("You muted this account.", Icons.SoundOff, action = "Unmute") { author?.let { app.mute(it, false) } }
+                Box(Modifier.mine()) { Banner("You muted this account.", Icons.SoundOff, action = "Unmute") { author?.let { app.mute(it, false) } } }
             }
             val first = author?.name?.substringBefore(' ').orEmpty()
             val instead: (@Composable () -> Unit)? = when {
@@ -188,7 +188,8 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 Pulling(pull, Modifier.nestedScroll(pull).background(colors.page)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight)) {
                         if (!gone) Column { head() }
-                        instead()
+                        // All but an account that is gone is between the two of them, so each of these hides by itself too.
+                        if (gone) instead() else Column(Modifier.mine()) { instead() }
                     }
                 }
             } else {
