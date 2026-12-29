@@ -133,6 +133,11 @@ class UnsentScreen(first: Int = 0) : Screen {
             }
             if (said == null) item("wait") {
                 if (late || info.failed) Failed(app, place) { late = false; info.failed = false; app.scope.launch { live.web.again(place) } }
+                // Those on this phone stand above already.
+                else if (page == 0) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Ring(size = 16.dp)
+                    Label("Looking for drafts kept by X", size = 13.5, color = colors.quiet)
+                }
                 else Column { repeat(5) { Shape() } }
             } else if (said.optBoolean("more")) item("more") {
                 Line("See the rest on X", out = true) { app.reveal(place, if (page == 0) "Drafts" else "Scheduled posts") }
