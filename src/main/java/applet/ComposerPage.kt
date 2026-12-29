@@ -398,9 +398,8 @@ private fun AddSheet(app: App, screen: ComposerScreen) {
     SheetRow("A place", Icons.Location, detail = "On x.com") { on("Add the place there.") }
     SheetRow("Say what this is", Icons.Tag, detail = "An ad, or made with AI. On x.com") { on("Say there that it is an ad or made with AI.") }
     SheetRow("Help me write it", Icons.Grok, detail = "Uses Grok on x.com") {
-        app.hide()
         val words = screen.draft.part.text.trim()
         app.askGrok(if (words.isEmpty()) "Help me write a post for X" else "Help me improve this post for X: $words")
     }
-    SheetRow("Start a Space instead", Icons.Mic, detail = "On x.com") { app.hide(); app.onSite(Site.newSpace, "Start a Space", "Set up your Space on this page.") }
+    SheetRow("Start a Space instead", Icons.Mic, detail = "On x.com") { app.onSite(Site.newSpace, "Start a Space", "Set up your Space on this page.") }
 }

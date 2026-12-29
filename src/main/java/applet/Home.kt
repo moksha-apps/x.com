@@ -212,7 +212,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                     }
                     Tabs(app, scope)
                 }
-                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
+                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.here) HomeStrip(app, live.feeds.follow(current.place.list).read) }
             }
             Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
             Undo(app, live, bottom)

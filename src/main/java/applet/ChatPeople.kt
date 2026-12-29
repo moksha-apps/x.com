@@ -82,6 +82,7 @@ private fun Note(text: String) = Label(text, Modifier.padding(horizontal = 16.dp
 /** Messages from people the reader does not know. */
 @Stable
 class RequestsScreen : Screen {
+    override val heading get() = "Message requests"
     override val key = "chat:requests"
     override val place = Site.requests
     override suspend fun top(app: App) { app.live?.chats?.requests?.scroll?.glide() }
@@ -104,6 +105,7 @@ class RequestsScreen : Screen {
 /** Chooses who to write to. */
 @Stable
 class NewMessageScreen : Screen {
+    override val heading get() = "New message"
     override val key = "chat:new"
     override val place = Site.chat
     override val rises get() = true
@@ -152,7 +154,7 @@ class NewMessageScreen : Screen {
 
     private fun select(app: App, live: Live, person: Contact) {
         val self = live.account.self ?: return
-        if (!live.account.open || live.chats.lock.isNotEmpty()) return
+        if (!live.account.here || live.chats.lock.isNotEmpty()) return
         val target = chatTarget(self.id, person) ?: return app.tell("This conversation is unavailable")
         app.back()
         app.talk(target.path, person.name, person.avatar)

@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         if (uri?.scheme != "content" || live.account.scope !== accountScope || live.account.self?.id != owner)
             return@registerForActivityResult
         accountScope.launch {
-            if (live.account.prove() && live.account.shown && owner == live.account.self?.id)
+            if (live.account.prove() && live.account.open && owner == live.account.self?.id)
                 restoreBackup(app, live, uri)
             else app.tell("Check your account before restoring again")
         }
@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         val live = app.live ?: return@registerForActivityResult
         if (request.owner != live.account.self?.id || request.scope !== live.account.scope) return@registerForActivityResult
         request.scope.launch {
-            if (live.account.prove() && live.account.shown && request.owner == live.account.self?.id)
+            if (live.account.prove() && live.account.open && request.owner == live.account.self?.id)
                 request.write(app, live.library, uri)
             else app.tell("Check your account before exporting again")
         }
@@ -183,7 +183,8 @@ class MainActivity : ComponentActivity() {
                 app.away = signal.visible
                 if (signal.visible) { live.account.visiting = true; app.playback.stop() }
                 when (live.account.phase) {
-                    Phase.READY -> { live.account.cover(); if (!signal.visible) live.web.returned() }
+                    // On X's own account pages the person may become somebody else or leave. Anywhere else what they see here waits for them.
+                    Phase.READY -> if (!signal.visible) live.web.returned() else if (live.web.risky) live.account.cover() else live.account.lost()
                     // Whoever was held back or could not be reached may be somebody else by now.
                     Phase.STUCK, Phase.LOCKED -> if (!signal.visible) live.web.returned()
                     else -> if (!signal.visible) live.account.back()
@@ -207,10 +208,7 @@ class MainActivity : ComponentActivity() {
         Motion.read(this)
         if (!ready) return
         app.saved.check()
-        val account = app.live?.account ?: return
-        if (app.away) return
-        // While the applet was away the page could not prove anything, which says nothing about the connection.
-        if (account.phase == Phase.STUCK) account.retry() else if (account.phase == Phase.READY) scope.launch { account.prove() }
+        app.live?.account?.wake()
     }
 
     override fun onPause() {
@@ -223,7 +221,8 @@ class MainActivity : ComponentActivity() {
         if (ready) {
             app.hold()
             app.playback.stop()
-            app.live?.account?.let { if (it.phase == Phase.READY) it.cover() }
+            app.waits.drop()
+            app.live?.account?.sleep()
         }
         super.onStop()
     }

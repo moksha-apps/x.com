@@ -48,8 +48,8 @@ fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
     SheetRow("About this account", Icons.Info) { app.about(author.handle) }
     if (bond == null) return
     if (bond.follows) SheetRow("Turn off their reposts", Icons.Repost) { app.reveal(place, "Turn off reposts from $name") }
-    SheetRow(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.mute(author, !bond.muting) }
-    SheetRow(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.hide(); app.block(author, !bond.blocking) }
+    SheetRow(if (bond.muting) "Unmute $name" else "Mute $name", if (bond.muting) Icons.SoundOn else Icons.SoundOff) { app.mute(author, !bond.muting) }
+    SheetRow(if (bond.blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(author, !bond.blocking) }
     SheetRow("Report $name", Icons.Flag, colors.danger) { app.report(author) }
 }
 

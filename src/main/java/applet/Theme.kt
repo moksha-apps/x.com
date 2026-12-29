@@ -116,9 +116,9 @@ private val MokshaNight = Palette(
 /** The dark colours around a photo or a video, in the look the reader chose. */
 val night: Palette @Composable get() = if (colors.sharp) MokshaNight else Black
 
-private val current = staticCompositionLocalOf { White }
+internal val LocalPalette = staticCompositionLocalOf { White }
 
-val colors: Palette @Composable get() = current.current
+val colors: Palette @Composable get() = LocalPalette.current
 
 /** The same look with small text, lines and outlines nearer to its strongest colour. */
 fun Palette.clearer() = copy(calm = lerp(calm, strong, .45f), quiet = lerp(quiet, strong, .45f), edge = lerp(edge, strong, .45f),
@@ -126,7 +126,7 @@ fun Palette.clearer() = copy(calm = lerp(calm, strong, .45f), quiet = lerp(quiet
 
 @Composable
 fun Themed(palette: Palette, content: @Composable () -> Unit) =
-    CompositionLocalProvider(current provides palette, LocalIndication provides Press, content = content)
+    CompositionLocalProvider(LocalPalette provides palette, LocalIndication provides Press, content = content)
 
 private val Sharp = RoundedCornerShape(3.dp)
 

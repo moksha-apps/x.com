@@ -135,8 +135,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val pinned = query in live.recents.saved
         SheetTitle(query)
         SheetRow(if (pinned) "Remove this saved search" else "Save this search", if (pinned) Icons.BookmarkFill else Icons.BookmarkAdd) {
-            app.hide()
-            live.recents.pin(query, !pinned) { app.tell(it) }
+            app.sure { app.hide(); live.recents.pin(query, !pinned) { app.tell(it) } }
         }
         SheetRow("Share search", Icons.Share) { app.hide(); app.share(Site.search(query)) }
         SheetRow("Search settings", Icons.Settings) { app.hide(); settings() }

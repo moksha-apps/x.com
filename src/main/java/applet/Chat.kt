@@ -160,7 +160,6 @@ private fun FilterSheet(app: App, live: Live) {
     SheetTitle("Show")
     for ((id, label) in filters) Option(label, label == now) { app.narrow(chats, id, label) }
     SheetRow("Mark all as read", Icons.Check) {
-        app.hide()
         app.onSite(Site.chat, "Chat", "Open the menu at the top of the list to mark everything as read.")
     }
 }
@@ -174,12 +173,12 @@ private fun ThreadSheet(app: App, box: Inbox, thread: Thread) {
     val unread = box.marked[thread.key] ?: thread.unread
     SheetTitle(thread.name)
     // X answers a request on its own page.
-    if (box.place == Site.requests) { SheetRow("Open on X", Icons.Globe, end = { Out() }) { app.hide(); app.reveal(Place(thread.path), thread.name) }; return }
+    if (box.place == Site.requests) { SheetRow("Open on X", Icons.Globe, end = { Out() }) { app.reveal(Place(thread.path), thread.name) }; return }
     val talk = app.live?.chats?.talk(thread.path) ?: return
     val muted = talk.settings["mute"] == true
-    SheetRow(if (unread) "Mark as read" else "Mark as unread", Icons.Chat) { app.hide(); app.markRead(box, thread, unread) }
-    SheetRow(if (thread.pinned) "Unpin" else "Pin to the top", Icons.Pin) { app.hide(); app.pin(box, thread) }
-    SheetRow(if (muted) "Unmute" else "Mute", if (muted) Icons.Bell else Icons.BellOff) { app.hide(); talk.introduce(thread.name, thread.avatar); app.set(talk, "mute", !muted) }
-    SheetRow("Archive", Icons.Archive, end = { Out() }) { app.hide(); app.reveal(Place("${thread.path}/info"), thread.name) }
-    SheetRow("Delete chat", Icons.Trash, colors.danger) { app.hide(); app.delete(box, thread) }
+    SheetRow(if (unread) "Mark as read" else "Mark as unread", Icons.Chat) { app.markRead(box, thread, unread) }
+    SheetRow(if (thread.pinned) "Unpin" else "Pin to the top", Icons.Pin) { app.pin(box, thread) }
+    SheetRow(if (muted) "Unmute" else "Mute", if (muted) Icons.Bell else Icons.BellOff) { talk.introduce(thread.name, thread.avatar); app.set(talk, "mute", !muted) }
+    SheetRow("Archive", Icons.Archive, end = { Out() }) { app.reveal(Place("${thread.path}/info"), thread.name) }
+    SheetRow("Delete chat", Icons.Trash, colors.danger) { app.delete(box, thread) }
 }

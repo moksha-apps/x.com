@@ -135,6 +135,9 @@ class Feeds(private val session: Session, private val account: Account) {
     /** The one that is kept now. */
     private var kept = ""
 
+    /** X's page has read this list, and nothing about it is open. Lists that tell of something new have to be asked again. */
+    fun whole(key: String) = !key.startsWith("notifications") && listings[key].let { it != null && it.known && it.rows.isNotEmpty() && it.problem.isEmpty() && !it.asked }
+
     /** What may be kept of it now. Before the website has read it, that is what is left of the last time. */
     fun front(): Front? {
         // Until the website has read the list the reader is on, the one from before stays kept.

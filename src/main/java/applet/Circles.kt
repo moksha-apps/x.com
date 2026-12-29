@@ -51,6 +51,7 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
 /** People X thinks the reader may want to follow. */
 @Stable
 class SuggestionsScreen : Screen {
+    override val heading get() = "Find people"
     override val key = "suggestions"
     private val circles = listOf(
         Section("Suggested", Place("/i/connect_people?show_topics=false", "connect:people"), "Nobody to suggest yet", "Follow or like something, and X will find people for you.", people = true),
@@ -75,6 +76,7 @@ class SuggestionsScreen : Screen {
 /** Everyone who follows the reader, the newest first. */
 @Stable
 class NewFollowersScreen(handle: String) : Screen {
+    override val heading get() = "New followers"
     override val key = "new followers"
     override val place = Site.profile(handle, "/followers", "followers")
     private val parts = listOf(Section("Followers", place, "No followers yet", "When someone follows you, they show here.", people = true))

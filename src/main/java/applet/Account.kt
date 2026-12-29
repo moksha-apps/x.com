@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.runtime.snapshotFlow
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
@@ -34,18 +35,21 @@ class Account(private val app: App, private val session: Session, private val li
         private set
     var self by mutableStateOf<Self?>(null)
         private set
-    /** Private rows are hidden: the reader may have changed account, or X's page can't say who is signed in. */
+    /** The reader may have become somebody else on the website, so what was opened in a chat is dropped as well. */
     var covered by mutableStateOf(false)
         private set
-    /** The person is known and their rows may be seen and used. */
-    val shown get() = phase == Phase.READY && !covered && !resting
-    /** The person is proven at this very moment. During a move of X's page they are not, though public rows stay. See [Guard]. */
-    val open get() = shown && proven
+    /** Somebody was proven, and nothing says that they have left. The pages stay built for them. This never says that anything private may show. */
+    val here get() = phase == Phase.READY
+    /** The person is proven at this very moment. Only then does anything of theirs show, see [Guard], or is done for them, see [App.sure]. */
+    val open get() = here && !covered && proven
     private var proven by mutableStateOf(false)
-
-    /** X's page was loaded again, or moved by itself as an action was expected to make it do. The rows stay to look at, but nobody can use them before the next proof. */
-    var resting by mutableStateOf(false)
+    /** The proof has been missing for a while, so the reader hears of it. */
+    var late by mutableStateOf(false)
         private set
+    /** Since when there is no proof. */
+    private var since = SystemClock.elapsedRealtime()
+    /** The applet is out of sight, where X's page may stand still. No wait counts then. */
+    private var asleep by mutableStateOf(false)
 
     /**
      * Everything done for the person who is signed in runs here. It ends with them, so what they tapped can neither be
@@ -59,7 +63,7 @@ class Account(private val app: App, private val session: Session, private val li
     private var count = 0L
     /** Goes up with every proof and every loss of one, so an answer that was asked for before either is not taken for a new one. */
     private var era = 0L
-    private fun note(proof: Long) { era++; proven = proof != 0L; current.value = proof }
+    private fun note(proof: Long) { era++; if (proof == 0L && proven) since = SystemClock.elapsedRealtime(); proven = proof != 0L; current.value = proof }
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.choices.names
@@ -96,14 +100,12 @@ class Account(private val app: App, private val session: Session, private val li
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false
 
-    /** Until when X may go to another address by itself, because an action that makes it do so runs or has just ended. */
-    private var expected = 0L
-    fun leaving(millis: Long) { expected = SystemClock.elapsedRealtime() + millis }
-
     /** The reader is on the website itself, or X's page still stands where they left it. Nothing is proven there. See [WebPage.returned]. */
-    var visiting = false
+    var visiting by mutableStateOf(false)
     /** X's page is at a neutral address again, unless the website has come up once more. */
     fun back() { visiting = app.away }
+    /** The website itself is on the screen. */
+    val away get() = app.away
     /** X could not be brought anywhere, so nobody can be proven. */
     fun stuck() { if (phase == Phase.READY) { cover(); phase = Phase.STUCK } }
 
@@ -139,8 +141,21 @@ class Account(private val app: App, private val session: Session, private val li
             }
         }
         patience()
-        // Rows stay through a move of the applet's own, but not for long.
-        life.launch { proof.collectLatest { if (it == 0L && phase == Phase.READY && !covered) { delay(if (resting && !moving) 2_000 else 5_000); if (phase == Phase.READY) cover() } } }
+        life.launch { snapshotFlow { here && !proven && !(visiting && app.away) && !asleep }.collectLatest { waits -> late = false; if (waits) wait() } }
+    }
+
+    /** Asks X's page again until it answers, while all that is private stays hidden. The reader is told after a while, and later decides. */
+    private suspend fun wait() = coroutineScope {
+        val began = SystemClock.elapsedRealtime()
+        val asking = launch { while (true) { if (!moving) prove(); delay(250) } }
+        while (true) {
+            val waited = SystemClock.elapsedRealtime() - maxOf(began, since)
+            late = waited >= LATE
+            if (waited >= LONG) break
+            delay(250)
+        }
+        asking.cancel()
+        stuck()
     }
 
     private var waiting: Job? = null
@@ -153,30 +168,30 @@ class Account(private val app: App, private val session: Session, private val li
 
     fun cover() {
         covered = true
-        resting = false
         note(0)
         app.playback.stop()
     }
 
-    /** The applet is about to load X's page from the start, which ends the proof for longer than a move does. */
-    fun loading() {
-        if (phase == Phase.READY && !covered && !visiting) { resting = true; app.playback.stop() }
+    /** X's page moved or was loaded again, which ends the proof. What is private hides at once, and a private video stops with it. */
+    fun lost() {
+        if (app.visits.top.personal || !moving && !app.playback.muted) app.playback.pause()
         note(0)
+        if (!visiting && !moving && phase == Phase.READY) life.launch { prove() }
     }
 
-    fun lost() {
-        if (!moving && !visiting && phase == Phase.READY && !covered) {
-            if (SystemClock.elapsedRealtime() > expected) cover() else { resting = true; app.playback.stop() }
-        }
-        note(0)
-        if (visiting || phase != Phase.READY) return
-        if (!moving) life.launch { prove() }
+    /** The applet leaves the screen, and with it the proof ends. */
+    fun sleep() { asleep = true; note(0) }
+    fun wake() {
+        asleep = false
+        // While the applet was away the page could not prove anything, which says nothing about the connection.
+        if (visiting) return
+        if (phase == Phase.STUCK) retry() else if (phase == Phase.READY) life.launch { prove() }
     }
 
     /** For work that goes on after a wait: whether [owner] is, by a proof that holds now, still the one signed in. */
     suspend fun still(owner: String?) = owner != null && prove() && self?.id == owner
 
-    /** Proves the account again and returns whether it is still the same person. */
+    /** Proves the account again and returns whether it is still the same person. False also when X's page gave no answer in time. */
     suspend fun prove(): Boolean = proving.withLock {
         if (current.value != 0L) return true
         val until = SystemClock.elapsedRealtime() + 5_000
@@ -190,23 +205,19 @@ class Account(private val app: App, private val session: Session, private val li
                     val proven = try { session.verifyAccount(PRIMARY) } catch (_: ClientFailure) { false }
                     val person = if (proven) read() else null
                     if (person != null) return@withTimeoutOrNull person
-                    delay(120)
+                    delay(50)
                 }
                 null
             }
             // The page moved on or the website came up while this was read, so it says nothing about now.
         } while (found != null && (asked != era || visiting))
-        if (found == null) {
-            if (phase == Phase.READY && !visiting) { cover(); phase = Phase.STUCK }
-            return false
-        }
+        if (found == null) return false
         val (before, handle) = self?.id to self?.handle
         if (before != null && before != found.id) forget()
         self = found
         if (before != found.id) app.welcome(found)
         phase = Phase.READY
         covered = false
-        resting = false
         note(++count)
         if (acting) { acting = false; store() }
         if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
@@ -261,9 +272,13 @@ class Account(private val app: App, private val session: Session, private val li
         scope = fresh()
         // The lists were followed in the scope that just ended, also before anybody was known.
         if (self != null) app.forget() else { app.live?.feeds?.clear(); app.saved.purge() }
-        expected = 0
         unnamed = ""
-        resting = false
         self = null
+    }
+
+    private companion object {
+        /** How long the proof may be missing before the reader hears of it, and before they are asked to try again. */
+        const val LATE = 5_000L
+        const val LONG = 30_000L
     }
 }

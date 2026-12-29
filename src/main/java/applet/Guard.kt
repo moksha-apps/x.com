@@ -32,17 +32,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The one place that says whether what belongs to the account may be seen and used. It is shut from the moment the proof
- * ends, also while the applet only moves X's page, and opens softly with the next proof.
+ * The one place that says whether what belongs to the account may be seen. It is shut from the moment the proof ends, also
+ * while the applet only moves X's page, and opens softly with the next proof. What is pressed meanwhile waits in [App.sure].
  *
  * A page is private unless it says otherwise, see [Screen.personal]. On a public page the parts that tell something about
- * the reader, and the buttons that act for them, stand behind [mine] or [stops]. Moving on from there still works.
+ * the reader stand behind [mine]. Moving on from there still works.
  */
 @Stable
 class Guard(private val account: Account) {
     private val level = Animatable(1f)
     val open get() = account.open
-    /** How much of it shows, from 0 to 1. Without a proof that is nothing, whatever is still moving. */
+    /** How much of it shows, from 0 to 1. Once it is shut that is nothing, whatever is still moving. */
     val seen get() = if (open) level.value else 0f
 
     @Composable
@@ -172,18 +172,5 @@ fun Modifier.stops(shut: () -> Boolean): Modifier = composed {
     }
 }
 
-/** For buttons that act for the reader and may stay in sight. They do nothing until the proof is back. */
-@Composable
-fun Modifier.acts(): Modifier = LocalGuard.current?.let { guard -> sealed { !guard.open } } ?: this
-
-/** Only the keys of the phone itself work while nobody is proven, so that no button is pressed that cannot be seen. */
+/** Only the keys of the phone itself work while everything is hidden, so that no button is pressed that cannot be seen. */
 fun Modifier.keys(guard: Guard) = onPreviewKeyEvent { !guard.open && !it.nativeKeyEvent.isSystem }
-
-/** Stands in for a private page that waits for its proof. A short wait shows nothing at all. */
-@Composable
-fun Hold(guard: Guard) {
-    if (guard.open) return
-    var late by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(600); late = true }
-    if (late) Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }
-}

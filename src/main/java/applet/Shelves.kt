@@ -194,8 +194,8 @@ private fun SavedMenu(app: App, live: Live, item: Saved, list: Shelved, folder: 
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     SheetRow("Share", Icons.Share) { app.hide(); app.share(place) }
     SheetRow("Select more", Icons.Check) { app.hide(); list.toggle(item.post.id) }
-    if (folder != null) SheetRow("Take out of ${folder.name}", Icons.Minus) { app.hide(); app.takeOut(live.library, item, folder) }
-    SheetRow("Remove from saved", Icons.Trash, colors.danger) { app.hide(); live.bookmarks.removeCopy(item) }
+    if (folder != null) SheetRow("Take out of ${folder.name}", Icons.Minus) { app.sure { app.hide(); app.takeOut(live.library, item, folder) } }
+    SheetRow("Remove from saved", Icons.Trash, colors.danger) { app.sure { app.hide(); live.bookmarks.removeCopy(item) } }
 }
 
 private fun App.takeOut(library: Library, item: Saved, folder: Folder) {

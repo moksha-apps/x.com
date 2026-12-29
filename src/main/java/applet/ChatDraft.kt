@@ -181,14 +181,13 @@ internal fun Talk.restore(draft: ChatDraft, now: Long): Boolean {
 /** Read only after the same account has unlocked this chat. A saved copy never submits a message. */
 @Composable
 internal fun ChatDraftBar(app: App, live: Live, talk: Talk) {
-    val proof = live.account.proof.collectAsState().value
     val owner = live.account.self?.id ?: return
-    if (proof == 0L || !live.canRead(talk) || app.visits.top.place != talk.place) return
+    if (!live.canRead(talk) || app.visits.top.place != talk.place) return
     val address = remember(owner, talk) { chatAddress(owner, talk.path) }
-    LaunchedEffect(proof, address, talk.draftChange) {
+    LaunchedEffect(owner, address, talk.draftChange) {
         try {
             val draft = live.chatDrafts.load(owner, address)
-            if (live.canRead(talk) && proof == live.account.proof.value) {
+            if (live.canRead(talk) && live.account.self?.id == owner) {
                 talk.savedDraft = draft
                 talk.draftReady = true
             }
@@ -206,10 +205,8 @@ internal fun ChatDraftBar(app: App, live: Live, talk: Talk) {
     }
     Banner("You saved text for this chat", Icons.Edit, action = "Open") {
         app.show {
-            val currentProof by live.account.proof.collectAsState()
-            fun current() = app.live === live && live.canRead(talk) && live.account.self?.id == owner &&
-                live.account.proof.value == proof && talk.holdsDraft(draft) && draft.current(System.currentTimeMillis())
-            if (currentProof != proof || !current()) return@show Label("Draft unavailable", Modifier.padding(24.dp))
+            fun current() = app.live === live && live.canRead(talk) && live.account.self?.id == owner && talk.holdsDraft(draft) && draft.current(System.currentTimeMillis())
+            if (!current()) return@show Label("Draft unavailable", Modifier.padding(24.dp))
             SheetTitle("Saved text")
             Label(draft.text, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
             Label("Check this chat on X before restoring. A previous send may have arrived.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13.5, colors.quiet)
@@ -252,14 +249,14 @@ internal fun App.changeChatDraft(talk: Talk, previous: ChatDraft?, next: ChatDra
 @Composable
 internal fun SaveChatText(app: App, talk: Talk) {
     val live = app.live ?: return
-    val proof = live.account.proof.collectAsState().value
+    val owner = live.account.self?.id
     val text = talk.field.text
-    if (proof == 0L || !talk.draftReady || !live.canRead(talk) || text.isBlank() || text.length > TEXT_MAX) return
+    if (!talk.draftReady || !live.canRead(talk) || text.isBlank() || text.length > TEXT_MAX) return
     val old = talk.savedDraft
     val action = if (old == null) "Save" else "Replace"
     SheetRow("$action text draft on this phone", Icons.Edit) {
         app.ask("$action this draft?", "Keep an encrypted copy of just this text for up to 24 hours. It opens again only for this account. Photos and reply details stay out of the copy.", action) {
-            if (proof == live.account.proof.value && app.live === live && talk.field.text == text)
+            if (owner == live.account.self?.id && app.live === live && talk.field.text == text)
                 app.changeChatDraft(talk, old, ChatDraft(text, System.currentTimeMillis()))
         }
     }

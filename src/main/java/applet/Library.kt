@@ -249,7 +249,6 @@ class Library(private val session: Session, private val account: Account) {
             version++
             throw LibraryError("REVISION_CONFLICT")
         }
-        if (!account.shown || account.proof.value == 0L) throw LibraryError("OWNER_CHANGED")
         val body = JSONObject().put("itemIds", JSONArray(ids))
         if (erase) body.put("remove", true)
         else {
@@ -300,6 +299,8 @@ class Library(private val session: Session, private val account: Account) {
     /** Reaches only a namespace that [open] found to be this account's own. */
     private suspend fun request(method: String, path: String, body: JSONObject? = null, missing: String = ""): JSONObject? {
         if (shelf != Shelf.READY) throw LibraryError("NOT_OPEN")
+        // Reading is for whoever this belongs to. A change waits until that is proven to be the one who is signed in now.
+        if (method != "GET" && !account.still(owner)) throw LibraryError("OWNER_CHANGED")
         return ask(owner, method, base + path, body, missing)
     }
 

@@ -219,7 +219,7 @@ private fun BoxScope.Video(app: App, post: Post, media: Media) {
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
         if (media.ms > 0) Tag(length(media.ms), Modifier.align(Alignment.BottomStart))
-        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(null, null, role = Role.Button) { playback.sound() }, Alignment.Center) {
+        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(null, null, role = Role.Button) { if (playback.muted) app.sure { if (playback.current == post.id) playback.sound(true) } else playback.sound(false) }, Alignment.Center) {
             Icon(if (playback.muted) Icons.SoundOff else Icons.SoundOn, OnShade, Modifier.background(Shade.copy(.88f), corner(14.dp)).padding(6.dp), 16.dp, if (playback.muted) "Turn sound on" else "Turn sound off")
         } else PlayMark(Modifier.align(Alignment.Center))
     }
@@ -252,8 +252,7 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
 /** The room of a post's buttons. The first and last icon stand under the edges of the text. */
 @Composable
 fun Buttons(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    // They act for the reader, so they wait for the proof. Outside an account they already do nothing.
-    Row(modifier.acts().fillMaxWidth().layout { measurable, space ->
+    Row(modifier.fillMaxWidth().layout { measurable, space ->
         val (left, right) = 8.dp.roundToPx() to 12.dp.roundToPx()
         val placed = measurable.measure(space.copy(minWidth = space.maxWidth + left + right, maxWidth = space.maxWidth + left + right))
         layout(space.maxWidth, placed.height) { placed.placeRelative(-left, 0) }

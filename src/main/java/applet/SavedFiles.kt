@@ -27,8 +27,8 @@ fun ExportSheet(app: App, live: Live, folder: Folder? = null) {
     Column(Modifier.selectableGroup()) { for (each in CopyFormat.entries) Option(each.label, format == each, detail = each.detail) { format = each } }
     Ticked("Include notes", notes, detail = "Anyone with the file can read them") { notes = it }
     Wide("Choose where to save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-        val owner = live.account.self?.id
-        if (owner != null && live.account.open) {
+        app.sure {
+            val owner = live.account.self?.id ?: return@sure
             app.hide()
             (app.context as MainActivity).export(ExportRequest(owner, live.account.scope, format, notes, folder?.id.orEmpty()))
         }

@@ -60,6 +60,7 @@ class PeopleSetting(private val blocked: Boolean) : Screen {
 /** The muted words. X's own pages add one, change it or take it off. */
 @Stable
 class MutedWordsScreen : Screen {
+    override val heading get() = "Muted words"
     override val key = "settings:words"
     override val place = Site.mutedWords
     private val scroll = LazyListState()

@@ -51,6 +51,7 @@ fun CommunityRow(app: App, data: JSONObject, joining: Boolean = false, mine: Boo
 /** The reader's own communities with their posts, and others by topic. */
 @Stable
 class CommunitiesScreen(private val handle: String) : Screen {
+    override val heading get() = "Communities"
     override val key = "communities"
     private val home = Section("Yours", Site.communities(handle), "No posts yet", "What people post in your communities shows up here.", head = { Mine() })
     /** X has no page for someone in no community: it sends them to Explore. */

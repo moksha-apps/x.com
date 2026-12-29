@@ -44,6 +44,7 @@ internal const val MISSED = "An earlier version of this applet may have kept mor
 /** What is written but not sent: X's own drafts, those that stay on this phone, and the posts X will send later. */
 @Stable
 class UnsentScreen(first: Int = 0) : Screen {
+    override val heading get() = "Drafts"
     override val key = "unsent"
     private val pager = PagerState(first) { 2 }
     override val place get() = if (pager.settledPage == 0) Site.unsent else Site.scheduled

@@ -64,7 +64,7 @@ internal class ThreadSaves(
     val idle get() = ready && !active && pending == null
     fun running(id: String) = active && id in ids
 
-    fun visible() = scope === account.scope && account.self?.id == owner && account.shown && account.proof.value != 0L
+    fun visible() = scope === account.scope && account.self?.id == owner && account.open
 
     suspend fun restore() {
         if (active) return
@@ -112,9 +112,8 @@ internal class ThreadSaves(
     /** Passing null explicitly discards the remainder. It never deletes a copy. */
     fun submit(app: App, screen: ThreadReview, expected: ThreadBatch?, batch: ThreadBatch?) {
         if (active || !ready || pending !== expected || !visible() || app.visits.top !== screen) return
-        val proof = account.proof.value
         fun guard() {
-            if (!visible() || account.proof.value != proof || app.visits.top !== screen || app.away ||
+            if (!visible() || app.visits.top !== screen || app.away ||
                 library.shelf != Shelf.READY || library.restoring || screen.stopped) throw LibraryError("PAUSED")
         }
         val posts = batch?.posts.orEmpty()

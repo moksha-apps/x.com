@@ -126,7 +126,7 @@ class CommunityScreen(private val id: String) : Screen {
     private fun Menu(app: App, about: Community, roll: Roll) {
         SheetTitle(about.name)
         if (roll.follows) {
-            SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinCommunity(id, about.name, !roll.pinned) }
+            SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.pinCommunity(id, about.name, !roll.pinned) }
             SheetRow("Notifications", Icons.Bell, detail = "On X’s own page") { app.reveal(own, "Notifications") }
         }
         SheetRow("Share", Icons.Share) { app.hide(); app.share(own) }

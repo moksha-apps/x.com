@@ -148,7 +148,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
         TopBar(app, "Lists", if (own) "" else "@$handle") {
             if (!own) return@TopBar
             Tap(Icons.Search, "Search lists") { app.open(SearchScreen(opened = 4)) }
-            Tap(Icons.Plus, "New list", Modifier.acts()) { app.newList() }
+            Tap(Icons.Plus, "New list") { app.newList() }
         }
         Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } }
     }

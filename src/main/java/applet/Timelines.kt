@@ -55,6 +55,7 @@ internal fun PinnedHead(app: App, live: Live, tab: String) {
 /** The tabs of Home and their order on this phone. X's own page is where a topic or list gets a tab or loses it. */
 @Stable
 class TimelinesScreen : Screen {
+    override val heading get() = "Timelines"
     override val key = "timelines"
     private val rows = LazyListState()
 

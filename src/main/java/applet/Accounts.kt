@@ -66,6 +66,7 @@ private fun Who(name: String, handle: String, picture: String, current: Boolean,
 
 /** Account changes stay on the visible site. Only the order of the currently offered handles is local. */
 internal class AccountsScreen : Screen {
+    override val heading get() = "Manage accounts"
     override val key = "accounts"
     override val place = Site.accounts
     private val scroll = LazyListState()
@@ -76,7 +77,7 @@ internal class AccountsScreen : Screen {
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Manage accounts")
         val self = live.account.self ?: return@Column
-        if (!live.account.shown) return@Column
+        if (!live.account.here) return@Column
         val all = offered(app, live)
         val order = app.pins.accountOrder
         val keys = all.orEmpty().keys.toList()
@@ -135,7 +136,7 @@ private fun App.removeAccount() {
     val self = live.account.self ?: return
     val handle = self.handle
     hide()
-    fun mine() = this.live === live && live.account.open && live.account.self?.id == self.id
+    fun mine() = this.live === live && live.account.here && live.account.self?.id == self.id
     fun busy() = live.library.restoring || live.bookmarks.open || live.transfer.running || live.drafts.list.any { it.stage == Stage.SENDING }
     scope.launch {
         live.library.open()

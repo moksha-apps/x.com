@@ -65,6 +65,7 @@ internal fun Talk.rowIndex(key: String): Int? {
 /** One conversation, newest message at the bottom. Opening it marks it as read, as it does on X. */
 @Stable
 class TalkScreen(override val place: Place, private val initialKey: String? = null) : Screen {
+    override val heading get() = "Chat"
     override val key = place.path
     override val steady get() = true
     override val bare get() = true
@@ -94,7 +95,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         val newest = rows.firstOrNull()?.key
         val last = remember(talk.items) { talk.items.lastOrNull { it.kind == "message" }?.takeIf { it.mine }?.key }
         LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
-        if (drawn && app.visits.top === this@TalkScreen && live.account.shown) Follow(app, live, talk, newest)
+        if (drawn && app.visits.top === this@TalkScreen && live.account.here) Follow(app, live, talk, newest)
         if (chats.stale && talk.known) Banner("New messages may be missing", Icons.Warning, action = "Try again") { app.scope.launch { live.web.again(talk.place) } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
@@ -194,7 +195,7 @@ private fun Asking(app: App, live: Live, talk: Talk) = Column(Modifier.fillMaxWi
             app.show {
                 SheetTitle(talk.name)
                 SheetRow("Block @${person.handle}", Icons.Block, colors.danger) { app.block(person, true) }
-                SheetRow("Report @${person.handle}", Icons.Flag, colors.danger, end = { Out() }) { app.hide(); app.report(person) }
+                SheetRow("Report @${person.handle}", Icons.Flag, colors.danger, end = { Out() }) { app.report(person) }
             }
         }
     }
@@ -346,28 +347,28 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
         Column(Modifier.animateContentSize(Motion.quick()).padding(horizontal = 10.dp).padding(bottom = 6.dp)) {
             for (row in (if (all) emojis else emojis.take(5)).chunked(6)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (emoji in row) Box(Modifier.size(48.dp).clip(corner(24.dp)).background(if (emoji in mine) colors.unread else Color.Transparent).then(if (emoji in mine) Modifier.border(1.dp, colors.accent, corner(24.dp)) else Modifier)
-                    .clickable(role = Role.Button) { app.hide(); app.onMessage(talk, item, "${if (emoji in mine) "take back" else "choose"} $emoji") }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
+                    .clickable(role = Role.Button) { app.onMessage(talk, item, "${if (emoji in mine) "take back" else "choose"} $emoji") }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
                 if (!all) Tap(Icons.Plus, "More reactions", Modifier.size(48.dp)) { all = true }
             }
         }
         Divider()
     }
     val text = talk.edited[item.key] ?: item.words.text
-    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); app.onMessage(talk, item, "press Reply") }
+    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.onMessage(talk, item, "press Reply") }
     if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, null, text) } }
-    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.onMessage(talk, item, "press Pin") }
-    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); app.onMessage(talk, item, "press Edit") }
+    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.onMessage(talk, item, "press Pin") }
+    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.onMessage(talk, item, "press Edit") }
     if (text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(text) }
     SheetRow("Details", Icons.Info) { app.messageDetails(talk, key) }
     SheetRow("Select", Icons.Check) { app.hide(); app.open(MessageSelection(talk, key)) }
-    SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); app.onMessage(talk, item, "press Delete") }
+    SheetRow("Delete", Icons.Trash, colors.danger) { app.onMessage(talk, item, "press Delete") }
 }
 
 /** What can go with a message. X keeps the rest on its own page. */
 @Composable
 private fun AddSheet(app: App, talk: Talk) {
     SheetTitle("Add")
-    SheetRow("GIF", Icons.Gif, end = { Out() }) { app.hide(); app.onChat(talk, "Press the button next to X’s own message field, then GIF.") }
+    SheetRow("GIF", Icons.Gif, end = { Out() }) { app.onChat(talk, "Press the button next to X’s own message field, then GIF.") }
     for ((label, glyph) in listOf("Photo or video" to Icons.Photo, "File" to Icons.Attach))
         SheetRow(label, glyph, detail = "In your browser") { app.inBrowser("Adding a photo, video or file", talk.place) }
     SaveChatText(app, talk)
@@ -381,10 +382,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
         Line("You can’t write here", detail = "X’s own page says why", glyph = Icons.Lock, out = true) { app.reveal(talk.place, talk.name) }
         return@Column
     }
-    // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
-    val proof by app.live!!.account.proof.collectAsState()
-    val hidden = proof == 0L && talk.field.text.isNotEmpty()
-    Column(Modifier.drawWithContent { if (!hidden) drawContent() }.unreachable { hidden }) {
+    Column {
         Divider()
         Row(Modifier.padding(horizontal = 5.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Tap(Icons.Plus, "Add a photo, GIF or file", tint = colors.accent) { app.show { AddSheet(app, talk) } }
@@ -400,7 +398,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
                 (fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .6f)) togetherWith (fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f))
             }, label = "send") { glyph ->
                 if (glyph === Icons.Mic) Tap(glyph, "Record a voice message in your browser", tint = colors.accent) { app.inBrowser("Recording a voice message", talk.place) }
-                else Tap(glyph, "Send on X", tint = colors.accent) { if (!hidden) app.send(talk) }
+                else Tap(glyph, "Send on X", tint = colors.accent) { app.send(talk) }
             }
         }
     }

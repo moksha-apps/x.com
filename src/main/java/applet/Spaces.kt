@@ -21,6 +21,7 @@ import org.json.JSONObject
 /** Live audio. X lists Spaces nowhere, so they are gathered from the newest posts that hold one. Listening and hosting need X's own page. */
 @Stable
 class SpacesScreen : Screen {
+    override val heading get() = "Spaces"
     override val key = "spaces"
     private var app: App? = null
     private val section = Section("Spaces", Site.spaces, "No Spaces right now", "Live rooms show up here once someone posts about one.", head = { Rooms() })

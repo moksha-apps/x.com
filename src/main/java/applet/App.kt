@@ -42,6 +42,8 @@ interface Screen {
      * A page has to say so if it shows only what anybody can read. Its marks of the reader then stand behind [mine].
      */
     val personal: Boolean get() = true
+    /** Its name while it is hidden for want of a proof, where that name is the same for everybody. */
+    val heading: String get() = ""
     /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
     val tall: Boolean get() = false
     /** The bottom bar stays while the list moves. */
@@ -60,7 +62,7 @@ interface Screen {
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
 /** Whether [page] is the one the reader looks at. A page below stays drawn, but it neither counts time nor moves X's page. */
-fun App.faces(page: Screen?) = page != null && visits.top === page && !away && live?.account?.shown == true
+fun App.faces(page: Screen?) = page != null && visits.top === page && !away && live?.account?.here == true
 
 /** [faces] for the page that is being drawn. */
 @Composable
@@ -119,7 +121,8 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     val visits = Visits(this, life)
     val saved = SavedHome(context.applicationContext, life)
     val bars = Bars(life)
-    val playback = Playback(context.applicationContext) { live?.account?.shown == true }
+    internal val waits = Waits(this)
+    val playback = Playback(context.applicationContext) { live?.account?.here == true }
     /** The video that plays on over the other pages. */
     var small by mutableStateOf<Small?>(null)
     var live by mutableStateOf<Live?>(null)
@@ -147,10 +150,16 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         live.web.start()
         life.launch {
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
-            snapshotFlow { visits.top.place to visits.still }.collectLatest { (place, still) -> if (place != null) { if (!still) delay(700); live.web.want(place) } }
+            val been = java.util.WeakHashMap<Screen, Place>()
+            snapshotFlow { Triple(visits.top, visits.top.place, visits.still) }.collectLatest { (page, place, still) ->
+                if (place == null) return@collectLatest
+                if (!still) delay(700)
+                live.web.want(place, been[page] == place && live.feeds.whole(place.list))
+                been[page] = place
+            }
         }
         life.launch {
-            snapshotFlow { live.account.self?.id?.takeIf { live.account.shown }?.let { it to live.feeds.front() } }.collectLatest { now ->
+            snapshotFlow { live.account.self?.id?.takeIf { live.account.open }?.let { it to live.feeds.front() } }.collectLatest { now ->
                 val (id, front) = now ?: return@collectLatest
                 // The first answers come close together.
                 delay(500)
@@ -233,10 +242,10 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Back closes the nearest layer first. False when nothing is left to close. */
     fun back(): Boolean { pulled = 0f; return close().also { if (visits.leaving == null) visits.pull(0f) } }
 
-    /** Something private is open that waits for a proof, or all of it does. Nothing below it may answer for it. */
+    /** Something private is open that waits for a proof. Nothing below it may answer for it. */
     private val held: Boolean get() {
         val account = live?.account ?: return false
-        return account.phase == Phase.READY && !menuFirst && (!account.shown || !account.open && (question != null || sheet != null || visits.top.personal))
+        return account.phase == Phase.READY && !menuFirst && !account.open && (question != null || sheet != null || visits.top.personal)
     }
     /** The menu is what Back closes next. It tells nothing about anybody while it waits for a proof. */
     private val menuFirst get() = question == null && sheet == null && drawer.targetValue > 0f
@@ -290,6 +299,10 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
 
     /** Opens X itself for what the applet does not draw, and only for whoever is signed in at the press. */
     fun reveal(place: Place, title: String, handoff: Handoff? = null) {
+        sure { show(place, title, handoff) }
+    }
+
+    private fun show(place: Place, title: String, handoff: Handoff?) {
         val live = live ?: return
         val owner = live.account.self?.id
         if (place == Site.accounts || place.path == "/logout") live.account.acted()

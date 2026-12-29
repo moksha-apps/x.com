@@ -15,6 +15,7 @@ fun App.info(talk: Talk) = open(TalkInfoScreen(talk))
 /** Who a chat is with, what was shared in it, and X's settings for it. */
 @Stable
 class TalkInfoScreen(private val talk: Talk) : Screen {
+    override val heading get() = "Chat details"
     override val key = "${talk.path}/info"
     override val place = Place("${talk.path}/info")
 
@@ -22,7 +23,7 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         val group = several(talk.path)
         TopBar(app, if (group) "Group details" else "Chat details")
-        if (!live.account.shown) return@Column
+        if (!live.account.here) return@Column
         if (live.chats.lock.isNotEmpty()) return@Column Locked(app, live.chats.lock, Modifier.weight(1f).padding(bottom = NavHeight))
         fun onX(todo: String) = app.onSite(place, talk.name.ifEmpty { "Chat" }, todo)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavHeight + 24.dp)) {

@@ -30,9 +30,7 @@ internal fun App.keepPicture(image: ImageBitmap) {
 private fun App.shareImage(label: String, copy: Boolean, prepare: suspend () -> File?) {
     val account = live?.account ?: return
     val owner = account.self?.id ?: return
-    val proof = account.proof.value
-    fun current() = account.shown && live?.account === account && account.self?.id == owner &&
-        proof > 0 && account.proof.value == proof
+    fun current() = account.open && live?.account === account && account.self?.id == owner
     if (!current()) return
     account.scope.launch {
         try {

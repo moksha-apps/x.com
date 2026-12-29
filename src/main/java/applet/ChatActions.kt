@@ -32,10 +32,12 @@ fun App.send(talk: Talk) {
         SheetTitle("Send this on X")
         Label("Copy and open X will copy your message and open this chat on X. Paste it there and send it. It also stays here until you clear it.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
         Wide("Copy and open X", Modifier.padding(horizontal = 16.dp)) {
-            hide()
-            if (live?.account?.self?.id != owner || live?.canRead(talk) != true) return@Wide tell("Unlock this chat first")
-            copyWords(text)
-            onChat(talk, "Paste your message into the field at the bottom, then send it.")
+            sure {
+                hide()
+                if (live?.account?.self?.id != owner || live?.canRead(talk) != true) return@sure tell("Unlock this chat first")
+                copyWords(text)
+                onChat(talk, "Paste your message into the field at the bottom, then send it.")
+            }
         }
         Spacer(Modifier.height(12.dp))
     }

@@ -25,14 +25,13 @@ internal fun Item.details() = listOf(
     "Attachments" to parts.size.takeIf { it > 0 }?.toString().orEmpty(),
 ).filter { it.second.isNotBlank() }
 
-internal fun Live.canRead(talk: Talk) = account.shown && account.proof.value > 0 &&
+internal fun Live.canRead(talk: Talk) = account.open &&
     account.self != null && chats.lock.isEmpty() && talk.known && chats.current(talk)
 
 @Composable
 internal fun currentMessage(app: App, talk: Talk, key: String): Item? {
     val live = app.live ?: return null
-    val proof = live.account.proof.collectAsState().value
-    if (proof == 0L || !live.canRead(talk)) return null
+    if (!live.canRead(talk)) return null
     return talk.items.singleOrNull { it.key == key && talk.visible(it) }
 }
 
@@ -48,7 +47,7 @@ internal fun App.messageDetails(talk: Talk, key: String) = show {
         }
         Spacer(Modifier.height(10.dp))
         Divider()
-        SheetRow("Open chat on X", Icons.Globe, end = { Out() }) { hide(); reveal(talk.place, talk.name) }
+        SheetRow("Open chat on X", Icons.Globe, end = { Out() }) { reveal(talk.place, talk.name) }
     }
 }
 
@@ -62,13 +61,13 @@ internal fun Talk.selectedText(keys: Set<String>): String? {
 
 /** A separate list keeps links and attachment actions out of the way while selecting text. */
 internal class MessageSelection(private val talk: Talk, private val start: String) : Screen {
+    override val heading get() = "Select messages"
     override val key = "select:${talk.path}"
     override val place = talk.place
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val proof = live.account.proof.collectAsState().value
-        if (proof == 0L || !live.canRead(talk)) {
+        if (!live.canRead(talk)) {
             TopBar(app, "Select messages", close = true)
             if (live.chats.lock.isNotEmpty()) Locked(app, live.chats.lock, Modifier.weight(1f))
             else Label("Messages unavailable", Modifier.padding(16.dp))
@@ -76,12 +75,12 @@ internal class MessageSelection(private val talk: Talk, private val start: Strin
         }
         val rows by remember(talk) { derivedStateOf { talk.items.filter { talk.visible(it) } } }
         val scroll = remember(talk) { LazyListState(rows.indexOfFirst { it.key == start }.coerceAtLeast(0)) }
-        var keys by remember(talk, proof) { mutableStateOf(setOf(start)) }
-        LaunchedEffect(rows, proof) { keys = keys.intersect(rows.map { it.key }.toSet()) }
-        val canCopy by remember(talk, proof) { derivedStateOf { talk.selectedText(keys) != null } }
+        var keys by remember(talk) { mutableStateOf(setOf(start)) }
+        LaunchedEffect(rows) { keys = keys.intersect(rows.map { it.key }.toSet()) }
+        val canCopy by remember(talk) { derivedStateOf { talk.selectedText(keys) != null } }
         TopBar(app, "${keys.size} selected", close = true) {
             if (canCopy) Tap(Icons.Copy, "Copy selected text") {
-                if (app.visits.top === this@MessageSelection && proof == live.account.proof.value && live.canRead(talk)) {
+                if (app.visits.top === this@MessageSelection && live.canRead(talk)) {
                     talk.selectedText(keys)?.let { app.copyWords(it); app.back() }
                 }
             }

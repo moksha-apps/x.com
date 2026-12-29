@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 // The applet's own settings. They are kept on this phone.
 
 class AppearanceScreen : Screen {
+    override val heading get() = "Theme"
     override val key = "settings:appearance"
     override val address = Place("/settings/display")
     private val scroll = ScrollState(0)

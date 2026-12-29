@@ -77,15 +77,15 @@ class ComposerScreen(val draft: Draft) : Screen {
             Label("You took everything out of it. What was saved before is still on this phone.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
             Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                 Wide("Keep what was saved") { app.hide(); if (draft.empty) { app.leave(this@ComposerScreen); then() } }
-                Harm("Delete draft") { app.hide(); app.scope.launch { if (drop(app, live)) then() } }
+                Harm("Delete draft") { app.sure { app.hide(); app.scope.launch { if (drop(app, live)) then() } } }
             }
             return@show
         }
         SheetTitle("Keep this for later?")
         Label("Drafts stay on this phone, separate for each account.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-            Wide("Save draft") { app.hide(); app.scope.launch { if (save(app, live)) then() } }
-            Harm("Throw away") { app.hide(); app.scope.launch { if (drop(app, live)) then() } }
+            Wide("Save draft") { app.sure { app.hide(); app.scope.launch { if (save(app, live)) then() } } }
+            Harm("Throw away") { app.sure { app.hide(); app.scope.launch { if (drop(app, live)) then() } } }
         }
     }
 

@@ -26,7 +26,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 
 /** Opens Grok with [question] copied. The reader pastes it and sends it, so nothing is asked by itself. */
-fun App.askGrok(question: String) { copyWords(question); onSite(Site.grok, "Grok", "Your question is copied. Paste it here and send it.") }
+fun App.askGrok(question: String) = sure { copyWords(question); onSite(Site.grok, "Grok", "Your question is copied. Paste it here and send it.") }
 
 /**
  * Where a question for Grok starts. X's own page answers it, since only that page knows what the account may ask and

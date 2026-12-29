@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
     val mark = live.feeds.mark(post)
-    SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.hide(); app.repost(post, !mark.reposted) }
+    SheetRow(if (mark.reposted) "Undo repost" else "Repost", Icons.Repost, if (mark.reposted) colors.danger else colors.strong) { app.repost(post, !mark.reposted) }
     SheetRow("Quote", Icons.Edit) { app.quote(post) }
     if (post.counts.repost + post.counts.quote > 0) {
         SheetRow("See who shared it", Icons.Communities) { app.engagements(post) }
@@ -52,10 +52,10 @@ private fun Rows(rows: List<MenuRow>) = rows.forEach { row ->
 
 private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
     val mark = live.feeds.mark(post)
-    fun row(label: String, glyph: Glyph, detail: String = "", harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, detail, harm) { app.hide(); run() })
+    fun row(label: String, glyph: Glyph, detail: String = "", harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, detail, harm) { run() })
     if (post.editableUntil > System.currentTimeMillis()) row("Edit", Icons.Edit, "Premium, for an hour after posting") {
-        if (post.editableUntil > System.currentTimeMillis() && live.account.open && live.account.self?.id == post.author.id) app.website(post, "Edit post", "Edit post")
-        else app.tell("X no longer allows edits to this post")
+        if (post.editableUntil > System.currentTimeMillis()) app.website(post, "Edit post", "Edit post")
+        else { app.hide(); app.tell("X no longer allows edits to this post") }
     }
     row(if (mark.kept) "Unpin from your profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept) }
     row("Change who can reply", Icons.Reply, if (mark.audience.isEmpty()) "" else mark.audience.replace("&", "and")) { app.audience(post) }
@@ -70,7 +70,7 @@ private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
 private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     val bond = live.feeds.bond(post.author)
     val name = "@${post.author.handle}"
-    fun row(label: String, glyph: Glyph, harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, harm = harm) { app.hide(); run() })
+    fun row(label: String, glyph: Glyph, harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, harm = harm) { run() })
     // X offers this only where it chose the post itself.
     if (from.list.startsWith("home:")) row("Not interested in this ${if (post.ad) "ad" else "post"}", Icons.Bad) { app.uninterested(post) }
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
@@ -93,11 +93,11 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
 /** What is asked for less often. */
 private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean) = buildList {
     val mark = live.feeds.mark(post)
-    fun row(label: String, glyph: Glyph, detail: String = "", run: () -> Unit) = add(MenuRow(label, glyph, detail) { app.hide(); run() })
+    fun row(label: String, glyph: Glyph, detail: String = "", run: () -> Unit) = add(MenuRow(label, glyph, detail) { run() })
     row(if (mark.quieted) "Unmute this conversation" else "Mute this conversation", if (mark.quieted) Icons.BellFill else Icons.BellOff) { app.quietConversation(post, !mark.quieted) }
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
-    if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) row("Save the whole thread", Icons.Bookmark) { app.reviewThread(live, from, post) }
+    if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
     row(if (mark.saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !mark.saved) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }

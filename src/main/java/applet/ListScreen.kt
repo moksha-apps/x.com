@@ -82,7 +82,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
     @Composable
     private fun Menu(app: App, about: Roster, roll: Roll, own: Boolean) {
         SheetTitle(about.name)
-        if (own || roll.follows) SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinList(about.name, !roll.pinned) }
+        if (own || roll.follows) SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.pinList(about.name, !roll.pinned) }
         SheetRow("People on it", Icons.Person) { app.open(people(about, own)) }
         if (own) SheetRow("Edit", Icons.Edit) { edit(app, about.name, "Change its name, description or picture here, then press Done.") }
         if (about.shareable) SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }

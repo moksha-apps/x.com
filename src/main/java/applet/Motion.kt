@@ -1,5 +1,17 @@
 package applet
 
+import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -97,16 +109,33 @@ object Press : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource)
     override fun equals(other: Any?) = other === this
     override fun hashCode() = 1
+
+    internal var last: PressNode? = null
+    internal var at = 0L
+    /** What the reader pressed for something that was asked for at [time]. A press by TalkBack leaves no trace here. */
+    internal fun since(time: Long) = last?.takeIf { it.isAttached && at > time - 2_000 }
 }
 
-private class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+internal class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private val level = Animatable(0f)
+    private val turn = Animatable(0f)
+    private var turning: Job? = null
+
+    /** Draws a small ring at the end of what was pressed while its work waits. */
+    fun wait(on: Boolean) {
+        turning?.cancel()
+        turning = if (on && isAttached) coroutineScope.launch {
+            invalidateDraw()
+            try { while (!Motion.calm) { turn.snapTo(0f); turn.animateTo(1f, tween(900, easing = LinearEasing)) }; awaitCancellation() } finally { turning = null; invalidateDraw() }
+        } else null
+    }
+
     override fun onAttach() {
         coroutineScope.launch {
             val held = mutableSetOf<Interaction>()
             source.interactions.collect { event ->
                 when (event) {
-                    is PressInteraction.Press -> held.add(event)
+                    is PressInteraction.Press -> { held.add(event); Press.last = this@PressNode; Press.at = SystemClock.uptimeMillis() }
                     is PressInteraction.Release -> held.remove(event.press)
                     is PressInteraction.Cancel -> held.remove(event.press)
                     is FocusInteraction.Focus -> held.add(event)
@@ -120,6 +149,13 @@ private class PressNode(private val source: InteractionSource) : Modifier.Node()
     override fun ContentDrawScope.draw() {
         drawContent()
         if (level.value > 0f) drawRect(Tint, alpha = .1f * level.value)
+        if (turning == null) return
+        val ink = currentValueOf(LocalPalette)
+        val wide = 13.dp.toPx()
+        val at = Offset(if (layoutDirection == LayoutDirection.Ltr) size.width - 11.dp.toPx() else 11.dp.toPx(), size.height / 2)
+        // Its own ground makes it plain on any button.
+        drawCircle(ink.page, 9.dp.toPx(), at)
+        drawArc(ink.accent, turn.value * 360f, 270f, false, at - Offset(wide / 2, wide / 2), Size(wide, wide), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 

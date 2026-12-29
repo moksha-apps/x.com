@@ -206,10 +206,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     private suspend fun perform(identity: Submission, args: JSONObject): String {
-        val leaves = identity.command in LEAVING
-        if (leaves) account.leaving(30_000)
         return try { session.perform(identity, args, Json).await().status } catch (_: ClientFailure) { "uncertain" }
-            finally { if (leaves) account.leaving(2_000) }
     }
 
     /** X can move its page before its answer is read, which leaves the write uncertain. The page still knows how it ended. */

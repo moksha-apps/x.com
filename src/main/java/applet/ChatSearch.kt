@@ -135,7 +135,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         }
         Chips(Modifier.padding(vertical = 4.dp)) { for (choice in ChatFilter.entries) Chip(choice.label, choice == filter) { filter = choice; scroll.requestScrollToItem(0) } }
         Divider()
-        if (!live.account.shown) return@Column
+        if (!live.account.here) return@Column
         if (live.chats.lock.isNotEmpty()) return@Column Locked(app, live.chats.lock, Modifier.weight(1f))
         val asked = query.trim()
         val idle = asked.isEmpty() && filter == ChatFilter.ALL
@@ -145,7 +145,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         if (idle) return@Column Label("Search looks through this chat on your phone, newest first.", Modifier.padding(16.dp), 13.5, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll) {
             items(rows, { it.key }, { "message" }) { item ->
-                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.open && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.here && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label(if (item.mine) "You" else item.from, Modifier.weight(1f), 13.5, colors.strong, FontWeight.Bold, 1)
                         Label(item.at, Modifier.padding(start = 8.dp), 12.5, colors.quiet, lines = 1)
@@ -164,6 +164,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
 
 /** The photos, links and files of one chat, newest first. */
 internal class SharedScreen(private val talk: Talk) : Screen {
+    override val heading get() = "Shared here"
     override val key = "chat-shared:${talk.path}"
     override val place = talk.place
     private val kinds = listOf(ChatFilter.MEDIA, ChatFilter.LINKS, ChatFilter.OTHER)
@@ -176,7 +177,7 @@ internal class SharedScreen(private val talk: Talk) : Screen {
         val scope = rememberCoroutineScope()
         WordTabs(kinds.map { it.label }, pager, even = true) { index -> scope.launch { pager.turn(index) } }
         Divider()
-        if (!live.account.shown) return@Column
+        if (!live.account.here) return@Column
         if (live.chats.lock.isNotEmpty()) return@Column Locked(app, live.chats.lock, Modifier.weight(1f).padding(bottom = NavHeight))
         val front = app.visits.top === this@SharedScreen
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 16.dp

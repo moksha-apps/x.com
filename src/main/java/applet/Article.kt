@@ -83,14 +83,13 @@ class ArticleScreen(private val post: Post) : Screen {
         Label(post.article?.title.orEmpty(), Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp).semantics { heading() }, 27, colors.strong, FontWeight.Bold, height = 32f, tracking = (-.01).em)
         val at = about?.optLong("at")?.takeIf { it > 0 } ?: post.at
         val minutes = about?.optInt("minutes") ?: 0
-        val proof by live.account.proof.collectAsState()
         val owner = live.account.self?.id
         val author = post.author
         val bond = live.feeds.bond(author)
         // Read once, so the button stays to say what came of it.
         val stranger = remember(author.id) { !bond.blocking && !bond.blocked && !bond.follows && !bond.requested }
         val follow: @Composable (Modifier) -> Unit = { modifier ->
-            if (stranger && proof > 0 && live.account.shown && !owner.isNullOrBlank() && owner != author.id && post.article?.canFollow == true &&
+            if (stranger && live.account.open && !owner.isNullOrBlank() && owner != author.id && post.article?.canFollow == true &&
                 author.id.matches(Regex("[1-9][0-9]{0,19}")) && author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) FollowButton(app, live, author, place, modifier)
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

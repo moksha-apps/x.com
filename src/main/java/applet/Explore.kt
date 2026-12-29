@@ -67,7 +67,7 @@ fun TrendRow(app: App, data: JSONObject, place: Place) {
 @Composable
 private fun TrendSheet(app: App, name: String, words: String, place: Place) {
     SheetTitle(name)
-    fun onX(choice: String) { app.hide(); app.onSite(place, "Trends", "Look for “${name.points(40)}” in this list. Open its three dots and choose “$choice”.") }
+    fun onX(choice: String) { app.onSite(place, "Trends", "Look for “${name.points(40)}” in this list. Open its three dots and choose “$choice”.") }
     val out = @Composable { Icon(Icons.Expand, colors.quiet, size = 17.dp) }
     SheetRow("Not interested", Icons.Bad, end = out) { onX("Not interested") }
     SheetRow("This is misleading or harmful", Icons.Warning, end = out) { onX("This is misleading or harmful") }

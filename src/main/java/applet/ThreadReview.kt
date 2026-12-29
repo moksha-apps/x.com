@@ -149,7 +149,7 @@ internal class ThreadReview(
                         return@Wide
                     }
                 }
-                copies.submit(app, this@ThreadReview, pending, ThreadBatch(chosen, folder))
+                app.sure { copies.submit(app, this@ThreadReview, pending, ThreadBatch(chosen, folder)) }
             }
         }
     }

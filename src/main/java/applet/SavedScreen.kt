@@ -27,6 +27,7 @@ const val UNFILED = "unfiled"
 /** Everything kept on this phone, by category. X's own bookmarks and likes are one step further, because they are X's. */
 @Stable
 class SavedScreen : Screen {
+    override val heading get() = "Saved"
     override val key = "saved"
     override val address = Site.bookmarks
     private val scroll = LazyListState()

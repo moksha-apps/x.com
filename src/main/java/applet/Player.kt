@@ -215,7 +215,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!gif) Clock(playback, clip.id, media.ms.toInt())
                                 Spacer(Modifier.weight(1f))
-                                if (!gif) Tap(if (playback.muted) Icons.SoundOff else Icons.SoundOn, if (playback.muted) "Turn sound on" else "Turn sound off", tint = OnShade) { touched++; playback.sound() }
+                                if (!gif) Tap(if (playback.muted) Icons.SoundOff else Icons.SoundOn, if (playback.muted) "Turn sound on" else "Turn sound off", tint = OnShade) { touched++; if (playback.muted) app.sure { if (playback.current == clip.id) playback.sound(true) } else playback.sound(false) }
                                 Tap(Icons.Minus, "Keep playing in a small window", tint = OnShade) { shrink(app, live) }
                                 if (clip.ratio > 1f) Tap(Icons.Full, "Full screen", tint = OnShade) { touched++; wide = true }
                             }

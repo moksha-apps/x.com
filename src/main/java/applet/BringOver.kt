@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.first
 /** Looks at one page only, after Home has loaded. It copies nothing and never moves the reader without a tap. */
 internal suspend fun checkForBookmarks(app: App, live: Live) {
     val prefs = live.bookmarks.preferences
-    fun allowed() = prefs.check && app.live === live && live.account.shown && !app.away && !live.transfer.running &&
+    fun allowed() = prefs.check && app.live === live && live.account.here && !app.away && !live.transfer.running &&
         app.drawer.value == 0f && app.sheet == null && app.question == null && app.visits.top === app.visits.home
     if (!prefs.check) return
     delay(15_000)
@@ -160,6 +160,7 @@ class Transfer(private val app: App, private val live: Live) {
 
 /** Where a copy of the X bookmarks is started, watched and stopped. */
 class BringScreen : Screen {
+    override val heading get() = "Bring over X bookmarks"
     override val key = "saved:bring"
     override val place = Site.bookmarks
     override val rises get() = true
@@ -188,10 +189,10 @@ class BringScreen : Screen {
                     }
                     Foot {
                         Wide("Start") {
-                            if (!fresh) transfer.start("") else app.scope.launch {
+                            app.sure { if (!fresh) transfer.start("") else app.scope.launch {
                                 val problem = said { transfer.start((library.folders.find { it.name.equals(FROM_X, true) } ?: library.create(FROM_X)).id) }
                                 if (problem.isNotEmpty()) app.tell(problem)
-                            }
+                            } }
                         }
                     }
                 }
@@ -205,7 +206,7 @@ class BringScreen : Screen {
                 }
                 else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Blank(transfer.stopped, "${if (transfer.seen == 0) "Nothing was copied yet." else "${grouped(transfer.seen)} ${if (transfer.seen == 1) "is" else "are"} saved. The rest can wait:"} ${if (transfer.seen == 0) "Try again in a moment." else "try again and it carries on from there."}",
-                        action = "Carry on", art = Art.HILLS, glyph = Icons.Reload, more = { Pill("Leave it", quiet = true, height = 46.dp) { transfer.leave(); app.back() } }) { transfer.resume() }
+                        action = "Carry on", art = Art.HILLS, glyph = Icons.Reload, more = { Pill("Leave it", quiet = true, height = 46.dp) { transfer.leave(); app.back() } }) { app.sure { transfer.resume() } }
                 }
             }
         }

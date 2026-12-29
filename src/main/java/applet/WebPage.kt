@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.withLock
 
 /** A page of X that loads fast and holds no list. */
 private const val LIGHT = "/settings"
+/** From how many steps on going back is slower than opening the place once more. */
+private const val FAR = 2
 /** How long X gets to answer for a page it was brought back to. */
 private const val ANSWER = 1_500L
 
@@ -43,18 +45,20 @@ class WebPage(private val session: Session, private val account: Account, privat
      * Without a connection X's page can't be loaded again. The one that stands there still proves who is signed in, and
      * with it what was read stays readable. So it is left alone until the phone is connected.
      */
-    val cut get() = !linked.value && (account.shown || account.resting)
+    val cut get() = !linked.value && account.here
 
     fun start() {
         life.launch { links.collect { linked.value = it } }
         life.launch {
             combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged(), linked) { place, proven, _ -> place to proven }.collect { (place, proven) ->
-                if (proven) alone { if (wanted.value == place && !account.visiting) go(place) }
+                if (proven) alone { if (wanted.value == place && !rests && !account.visiting) go(place) }
             }
         }
     }
 
-    fun want(place: Place) { if (place != wanted.value) reread = false; wanted.value = place }
+    /** With [read] the rows of [place] are in already. Every move ends the proof, so X's page stays where it is until something there is asked for. */
+    fun want(place: Place, read: Boolean = false) { if (place != wanted.value) reread = false; rests = read; wanted.value = place }
+    private var rests = false
 
     /** The open place was read again because an answer had been thrown away. Once is enough, so this never goes round. */
     private var reread = false
@@ -117,7 +121,7 @@ class WebPage(private val session: Session, private val account: Account, privat
             // The account can have changed while this waited or on the way.
             currentCoroutineContext().ensureActive()
             if (there) work() else null
-        } finally { if (wanted.value != place) life.launch { alone { if (!account.visiting) go(wanted.value) } } }
+        } finally { if (wanted.value != place && !rests) life.launch { alone { if (!account.visiting) go(wanted.value) } } }
     }
 
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
@@ -148,6 +152,8 @@ class WebPage(private val session: Session, private val account: Account, privat
     private suspend fun move(path: String): Boolean {
         account.moving = true
         try {
+            // Each step back is a move of its own, so a place far back is opened anew.
+            if (trail.lastIndexOf(path) in 0..trail.lastIndex - FAR) { if (session.openPath(PRIMARY, path)) { trail.addLast(path); return true } }
             while (trail.size > 1 && path in trail && trail.last() != path) {
                 trail.removeLast()
                 if (!session.openPath(PRIMARY, trail.last(), back = true)) return restart(path)
@@ -182,7 +188,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         tab = ""
         trail.clear()
         trail.addLast(path)
-        account.loading()
+        account.lost()
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
 
@@ -255,6 +261,8 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     private class Handed(val visit: Int, val owner: String?, val place: Place, val handoff: Handoff?)
     private var handed: Handed? = null
+    /** The website that is open was not opened here for the person, or it stands where accounts are signed in, switched and left. */
+    val risky get() = handed.let { it?.owner == null || it.place.path == Site.accounts.path || it.place.path == "/logout" || it.place.path == "/login" || it.place.path.startsWith("/i/flow") }
 
     /**
      * The reader may have gone anywhere on the website and may have become somebody else there. So X first goes to an address
@@ -267,10 +275,16 @@ class WebPage(private val session: Session, private val account: Account, privat
         life.launch {
             val same = alone {
                 lost()
-                val neutral = try { move(LIGHT) } finally { account.back() }
-                if (account.phase == Phase.STUCK) account.retry()
+                // Nothing is proven where the reader left X's page. It is asked again to leave there for as long as they are willing to wait. See [Account.stuck].
+                val neutral = try {
+                    var left = move(LIGHT)
+                    while (!left && account.phase == Phase.READY && !account.away) { delay(500); left = move(LIGHT) }
+                    left
+                } finally { account.back() }
                 if (!neutral) { account.stuck(); return@alone false }
-                account.prove()
+                if (account.phase == Phase.STUCK) account.retry()
+                // What the person does next about their visit still waits for it, so one slow answer does not end that.
+                withTimeoutOrNull(10_000) { while (!account.prove() && !account.open && !account.visiting) delay(100) }
                 if (!account.open) return@alone false
                 val same = back != null && back.owner == account.self?.id
                 if (same && back?.handoff != null && go(back.place)) delay(ANSWER)

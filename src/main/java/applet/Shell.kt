@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.ui.layout.Layout
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -57,7 +58,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",
                 (if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.") + if (live.account.known) " Your timeline shows as soon as X confirms it’s you." else "", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
-            else -> Proven(app, live.account) { Signed(app, live, guard!!) }
+            else -> Told(live.account.late, online, app::reconnect) { Signed(app, live, guard!!) }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away && app.drawer.targetValue == 0f) {
             Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),
@@ -67,18 +68,48 @@ fun Shell(app: App, reconnect: () -> Unit) {
             }
         }
         // A message can quote someone, so it needs somebody who may read it.
-        if (live != null && !app.ended && !live.account.covered && !live.account.resting) key(live.account.self?.id) { ToastHost(app) }
+        if (live != null && !app.ended) key(live.account.self?.id) { ToastHost(app) }
     } }
 }
 
-/** What belongs to an account is neither drawn nor reached without a proof. In place of Home there are only its empty shapes to see. */
+/**
+ * One quiet line above the pages once X has not said for a while who is signed in. The pages stay below it, and only
+ * move down by the height of that line.
+ */
 @Composable
-private fun Proven(app: App, account: Account, content: @Composable () -> Unit) {
-    val shown = account.shown
-    Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.sealed { !account.shown }) { content() }
-    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) {
-        if (app.visits.top === app.visits.home) Opening(app) else Ring()
-        Drawer(app, null)
+private fun Told(late: Boolean, online: Boolean, again: () -> Unit, content: @Composable () -> Unit) {
+    val status = WindowInsets.statusBars
+    Layout({
+        Box { content() }
+        if (late) Row(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding().padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+            Label(if (online) "X is slow to confirm it’s you" else "You’re offline", Modifier.weight(1f), 14, colors.quiet)
+            Say("Try again", action = again)
+        }
+    }, Modifier.fillMaxSize()) { parts, limits ->
+        val line = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
+        // The pages leave room for the status bar themselves, and that is where the line begins.
+        val down = line?.let { it.height - status.getTop(this) } ?: 0
+        val pages = parts[0].measure(limits.copy(minHeight = 0, maxHeight = limits.maxHeight - down))
+        layout(limits.maxWidth, limits.maxHeight) { pages.place(0, down); line?.place(0, 0) }
+    }
+}
+
+/**
+ * Stands in for a private page while its proof is missing. The page itself stays built below, neither drawn nor reached, and
+ * is back at the same place with the next proof. The bar here says nothing that is the reader's own.
+ */
+@Composable
+private fun Hold(app: App, page: Screen, guard: Guard) {
+    if (guard.open) return
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(600); late = true }
+    Box(Modifier.fillMaxSize()) {
+        if (!page.tall) Box(Modifier.statusBarsPadding()) {
+            val root = app.visits.stack.size == 1
+            if (root) MainBar(app.visits.tab.label.takeIf { it != Tab.NOTIFICATIONS.label } ?: "Notifications", start = { Spacer(Modifier.size(48.dp)) })
+            else TopBar(app, page.heading, edge = false, close = page.rises, leave = { app.sure { app.back() } })
+        }
+        if (late) Ring(Modifier.align(Alignment.Center))
     }
 }
 
@@ -132,7 +163,7 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                     .sealed(false) { page !== visits.top }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
                     Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page) { page.Draw(app, live) } }
-                    if (page === visits.top && page.personal) Hold(guard)
+                    if (page === visits.top && page.personal) Hold(app, page, guard)
                 }
             }
         }

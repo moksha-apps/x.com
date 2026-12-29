@@ -138,6 +138,8 @@ fun AskHost(app: App) {
     val shape = corner(20.dp).let { if (colors.sharp) RoundedCornerShape(4.dp) else it }
     // An answer counts once, whatever is pressed while it fades.
     fun answer(then: () -> Unit) { if (app.question === question) { app.answered(); then() } }
+    // Going on with something waits for the account, and the question waits with it. A mere notice needs nobody.
+    fun yes() { if (question.no.isEmpty()) answer(question.run) else app.sure { answer(question.run) } }
     Box(Modifier.fillMaxSize().sealed(false) { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { if (!question.stays) app.answered() } }
         .systemBarsPadding().padding(24.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { alpha = open.value; scaleX = .95f + .05f * open.value; scaleY = scaleX }
@@ -148,13 +150,13 @@ fun AskHost(app: App) {
             }
             if (question.even) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
                 if (question.no.isNotEmpty()) Wide(question.no, quiet = true) { answer(question.refuse) }
-                Wide(question.yes) { answer(question.run) }
+                Wide(question.yes) { yes() }
             } else FlowRow(Modifier.align(Alignment.End).padding(start = 12.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (question.no.isNotEmpty()) Say(question.no, color = colors.strong) { answer(question.refuse) }
                 val shape = corner(22.dp)
                 // What takes something away is only outlined, so it is never the loudest thing here.
                 Box(Modifier.heightIn(min = 44.dp).clip(shape).then(if (question.harm) Modifier.border(1.dp, colors.danger, shape) else Modifier.background(colors.action))
-                    .clickable(role = Role.Button) { answer(question.run) }.padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
+                    .clickable(role = Role.Button) { yes() }.padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
                     Label(question.yes, size = 14.5, color = if (question.harm) colors.danger else colors.onAction, weight = FontWeight.Bold)
                 }
             }

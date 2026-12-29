@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /** Opens the choice of who gets [words]. [first] is already ticked. */
 fun App.passOn(live: Live, first: Thread?, words: String) {
-    if (!live.account.open) return
+    if (!live.account.here) return
     val app = this
     show { SendSheet(app, live, first?.contact(), words) }
 }
@@ -68,8 +68,7 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     Field(note, "Optional", Modifier.padding(horizontal = 16.dp), max = NOTE_MAX, lines = 4, name = "Add a message") { note = it }
     Wide("Copy and open chat on X", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), enabled = chosen != null, glyph = Icons.Send) {
         val to = chosen ?: return@Wide
-        app.hide()
-        app.pass(live, to, note.trim(), words)
+        app.sure { app.pass(live, to, note.trim(), words) }
     }
 }
 

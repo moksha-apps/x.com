@@ -116,6 +116,7 @@ private fun App.open(row: Setting) { row.run?.invoke(this) ?: reveal(Place(row.p
 
 @Stable
 class SettingsScreen : Screen {
+    override val heading get() = "Settings"
     override val key = "settings"
     override val address = Site.settings
     private var searching by mutableStateOf(false)

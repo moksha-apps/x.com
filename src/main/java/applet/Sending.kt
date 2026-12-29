@@ -44,7 +44,7 @@ internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video
 fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val live = live ?: return
     val owner = live.account.self?.id ?: return
-    if (!live.account.open || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
+    if (!live.account.here || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
     suspend fun mine() = this.live === live && live.account.still(owner)
     val extras = draft.extras()
     val words = draft.parts.joinToString("\n\n") { it.text }.trim()
@@ -57,9 +57,7 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
             if (words.isEmpty()) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
         Wide(if (words.isEmpty()) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
-            hide()
-            if (!live.account.open || !draft.free) return@Wide
-            scope.launch {
+            sure { hide(); if (draft.free) scope.launch {
                 // Stored first, so nothing that happens on X can lose it.
                 if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
                 if (!draft.free || !lend(live, draft)) return@launch
@@ -86,7 +84,7 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                 reveal(draft.place, title, Handoff(told(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
                     { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::after) },
                     listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, after = ::after))
-            }
+            } }
         }
         Spacer(Modifier.height(12.dp))
     }

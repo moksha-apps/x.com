@@ -59,6 +59,7 @@ catch (error: LibraryError) {
         "FOLDER_NAME_TAKEN" -> "You already have a category with this name."
         "FOLDER_LIMIT", "FOLDER_QUOTA_EXCEEDED" -> "You have as many categories as this applet can keep."
         "REVISION_CONFLICT", "FOLDER_NOT_FOUND", "INVALID_ORDER" -> "This changed in the meantime. Close this and look again."
+        "OWNER_CHANGED" -> "X couldn’t confirm your account. Try again."
         else -> "That didn’t work. Try again."
     }
 } catch (_: ClientFailure) { "That didn’t work. Try again." }
@@ -221,12 +222,14 @@ private fun CategoryForm(app: App, library: Library, edited: Folder?, start: Str
     val taken = library.folders.find { it.id != edited?.id && it.name.equals(wanted, true) }?.takeIf { !busy }
     fun save() {
         if (wanted.isEmpty() || taken != null || busy) return
+        app.sure {
         busy = true
         app.scope.launch {
             if (edited == null) problem = said { done(library.create(wanted, tint.stored)) }
             else problem = rename(app, library, edited, wanted, tint.stored)
             busy = false
             if (edited != null && problem.isEmpty()) done(edited)
+        }
         }
     }
     Label("Name", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp), 13, colors.strong, FontWeight.Bold)
@@ -302,8 +305,7 @@ private fun MoveSheet(app: App, library: Library, folder: Folder) {
     }
     Wide(target?.let { "Move ${posts(folder.count)} to ${it.name}" } ?: "Move ${posts(folder.count)}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = target != null) {
         val to = target ?: return@Wide
-        app.hide()
-        app.scope.launch {
+        app.sure { app.hide(); app.scope.launch {
             var ids = emptySet<String>()
             // Those that were in both already stay there when this is undone.
             var fresh = emptySet<String>()
@@ -314,7 +316,7 @@ private fun MoveSheet(app: App, library: Library, folder: Folder) {
             app.tell("Moved ${posts(ids.size)} to ${to.name}", "Undo") {
                 app.scope.launch { app.tell(said { library.change(ids, add = folder.id); library.change(fresh, remove = to.id) }.ifEmpty { "Moved back to ${folder.name}" }) }
             }
-        }
+        } }
     }
 }
 
@@ -364,10 +366,9 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
             }, { folder -> inside(folder.id).let { if (it == 0) "${grouped(folder.count)} saved" else "$it of ${ids.size} already here" } },
                 make = { making = it; app.inner = { making = null } }) { folder, on -> wanted = wanted + (folder.id to on) }
             Wide("Done", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                app.hide()
                 val steps = wanted.map { (folder, on) -> Triple(folder, on, folderChanges(ids, memberships, folder, on)) }.filter { it.third.isNotEmpty() }
-                if (steps.isEmpty()) return@Wide done()
-                app.scope.launch {
+                if (steps.isEmpty()) { app.hide(); return@Wide done() }
+                app.sure { app.hide(); app.scope.launch {
                     // Only what is really undone here is offered to be undone.
                     val carried = mutableListOf<Triple<String, Boolean, Set<String>>>()
                     suspend fun carry(folder: String, on: Boolean, posts: Set<String>) { library.change(posts, add = folder.takeIf { on }, remove = folder.takeIf { !on }) }
@@ -383,7 +384,7 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
                     app.tell(error.ifEmpty { if (to.isEmpty()) "Categories changed" else "Added to ${joined(to)}" }, "Undo") {
                         app.scope.launch { app.tell(said { for ((folder, on, posts) in carried.asReversed()) if (library.name(folder) != null) carry(folder, !on, posts) }.ifEmpty { "Categories are as they were" }) }
                     }
-                }
+                } }
             }
         }
     }
@@ -411,7 +412,7 @@ class ReorderScreen : Screen {
         }
         TopBar(app, "Reorder categories", close = true) {
             Pill("Done", Modifier.padding(end = 12.dp), fill = colors.action, ink = colors.onAction) {
-                app.scope.launch { val problem = said { library.order(moves.order) }; if (problem.isEmpty()) { if (app.visits.top === this@ReorderScreen) app.back() } else app.tell(problem) }
+                app.sure { app.scope.launch { val problem = said { library.order(moves.order) }; if (problem.isEmpty()) { if (app.visits.top === this@ReorderScreen) app.back() } else app.tell(problem) } }
             }
         }
         val folders = library.folders.associateBy { it.id }

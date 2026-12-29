@@ -218,8 +218,8 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** One step at a time for each post. A second tap while one runs is ignored. */
     private fun run(choice: Choice, step: suspend () -> Unit) = run(choice.post.id, step)
 
-    private fun run(id: String, step: suspend () -> Unit) {
-        if (busy(id)) return
+    private fun run(id: String, step: suspend () -> Unit) = app.sure {
+        if (busy(id)) return@sure
         running = running + id
         scope.launch {
             try { step() } catch (error: LibraryError) { app.tell(if (error.code == CHANGED) "This save changed here in the meantime, so look at it again" else "Your saved posts couldn’t be opened") } catch (_: ClientFailure) { app.tell("Your saved posts couldn’t be opened") }
