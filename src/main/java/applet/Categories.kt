@@ -77,10 +77,10 @@ private fun CategoryRow(folder: Folder, modifier: Modifier, detail: String = "${
 
 /** The categories to tick, with a field that finds one or makes it. */
 @Composable
-private fun Picker(folders: List<Folder>, state: (Folder) -> ToggleableState, detail: (Folder) -> String = { "${grouped(it.count)} saved" }, make: (String) -> Unit, change: (Folder, Boolean) -> Unit) {
+private fun Picker(folders: List<Folder>, state: (Folder) -> ToggleableState, detail: (Folder) -> String, make: (String) -> Unit, change: (Folder, Boolean) -> Unit) {
     var words by remember { mutableStateOf("") }
     val typed = words.trim()
-    if (folders.isNotEmpty()) SearchField(words, "Find or make a category", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), Library.NAME_MAX) { words = it }
+    SearchField(words, "Find or make a category", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), Library.NAME_MAX) { words = it }
     for (folder in folders) key(folder.id) {
         if (typed.isEmpty() || folder.name.contains(typed, true)) {
             val now = state(folder)
@@ -153,7 +153,9 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
                         !ready -> Bones(Modifier.heightIn(max = 220.dp), count = 3, pictures = false, people = 38.dp, square = true)
                         else -> {
                             val rows = library.folders.sortedBy { folder -> order.indexOf(folder.id).let { if (it < 0) Int.MAX_VALUE else it } }
-                            Picker(rows, { ToggleableState(it.id in chosen) }, make = { named = it; go(Step.NEW) }) { folder, on -> chosen = if (on) chosen + folder.id else chosen - folder.id }
+                            // The number is what it will be with this choice.
+                            fun count(folder: Folder) = (folder.count + (if (folder.id in chosen) 1 else 0) - (if (held?.folders?.contains(folder.id) == true) 1 else 0)).coerceAtLeast(0)
+                            Picker(rows, { ToggleableState(it.id in chosen) }, { "${grouped(count(it))} saved" }, { named = it; go(Step.NEW) }) { folder, on -> chosen = if (on) chosen + folder.id else chosen - folder.id }
                             if (!filed) {
                                 Divider()
                                 SheetRow(if (note.isEmpty()) "Add a note" else "Note", Icons.Edit, end = if (note.isEmpty()) ({ Label("Optional", size = 13, color = colors.quiet) }) else null, detail = note.replace('\n', ' ').points(80)) { go(Step.NOTE) }
@@ -228,7 +230,7 @@ private fun CategoryForm(app: App, library: Library, edited: Folder?, start: Str
         }
     }
     Label("Name", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp), 13, colors.strong, FontWeight.Bold)
-    Field(name, "Name", Modifier.padding(horizontal = 20.dp).eager(app, name.isEmpty()), Library.NAME_MAX, shown = "For example, Weekend reading", wrong = taken != null, done = ::save) { name = it; problem = "" }
+    Field(name, "Name", Modifier.padding(horizontal = 20.dp).eager(app, edited == null), Library.NAME_MAX, shown = "For example, Weekend reading", wrong = taken != null, done = ::save) { name = it; problem = "" }
     Problem(if (taken != null) "You already have “${taken.name}”. Pick another name." else problem)
     Label("Colour", Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), 13, colors.strong, FontWeight.Bold)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).selectableGroup(), Arrangement.SpaceBetween) {

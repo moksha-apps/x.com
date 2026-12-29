@@ -149,7 +149,8 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             val post = live?.feeds?.post(choice.post.id)
             // Someone who wants both presses X's own bookmark for X's half.
             val both = fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved
-            if (fresh && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
+            // Categories that were just chosen can be changed at once. The menu of the post offers the thread as well.
+            if (fresh && names.isEmpty() && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
             else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { website(post!!, true) }
             else if (said.isNotEmpty() || choice.at != null) app.tell(label, null, Icons.BookmarkFill)
             else app.tell(label, if (names.isEmpty()) "Add to category" else "Change", Icons.BookmarkFill) { choose(choice.post, from) }
