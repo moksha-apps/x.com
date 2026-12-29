@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import kotlinx.coroutines.delay
 
 /** Everything on screen: the open pages, the bars and what floats over them. */
 @Composable
@@ -37,14 +38,14 @@ fun Shell(app: App, reconnect: () -> Unit) {
     CompositionLocalProvider(LocalGuard provides guard) { Box(Modifier.fillMaxSize()) {
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
-            // X holds the account back, so not even an earlier Home stands in for it.
-            app.saved.view != null && live?.account?.phase != Phase.LOCKED -> app.saved.view?.let { Early(app, it) }
-            live == null || live.account.phase == Phase.STARTING -> Opening()
+            live == null || live.account.phase == Phase.STARTING && online -> Opening(app)
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
             live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
-            live.account.phase == Phase.STUCK -> Blank(if (online) "X didn’t answer" else "You’re offline", if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
+            // Without a connection nobody can be proven, so there is no use in waiting for it.
+            live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",
+                (if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.") + if (live.account.known) " Your timeline shows as soon as X confirms it’s you." else "", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
-            else -> Proven(live.account) { Signed(app, live, guard!!) }
+            else -> Proven(app, live.account) { Signed(app, live, guard!!) }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away) {
             Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),
@@ -58,12 +59,12 @@ fun Shell(app: App, reconnect: () -> Unit) {
     } }
 }
 
-/** What belongs to an account is neither drawn nor reached without a proof. Before the first one there is only an empty Home to see. */
+/** What belongs to an account is neither drawn nor reached without a proof. In place of Home there are only its empty shapes to see. */
 @Composable
-private fun Proven(account: Account, content: @Composable () -> Unit) {
+private fun Proven(app: App, account: Account, content: @Composable () -> Unit) {
     val shown = account.shown
     Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.unreachable(!shown).focusGroup()) { content() }
-    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Ring() }
+    if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { if (app.visits.top === app.visits.home) Opening(app) else Ring() }
 }
 
 @Composable
@@ -174,13 +175,20 @@ private fun Held(app: App, handle: String?) = Column(Modifier.fillMaxSize().stat
         more = { Pill("Switch account", quiet = true, height = 46.dp) { app.otherAccount() } }) { app.unlock() }
 }
 
-/** The first moment, before the session answers. It already looks like Home. */
+/** The shapes of Home while nobody is proven. It is the same for everybody, so it tells nothing about the one who was here last. */
 @Composable
-private fun Opening() = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    MainBar("Home", start = { Box(Modifier.size(48.dp), Alignment.Center) { Box(Modifier.size(32.dp).background(colors.bones, CircleShape)) } })
-    Box(Modifier.fillMaxWidth().height(TabsHeight).padding(horizontal = 16.dp), Alignment.CenterStart) { Label("For you", size = 14.5, color = colors.accent, weight = FontWeight.Bold) }
-    Divider()
-    Bones()
+private fun Opening(app: App) = Box(Modifier.fillMaxSize()) {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(1_500); late = true }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        MainBar("Home", start = { Box(Modifier.size(48.dp), Alignment.Center) { Box(Modifier.size(32.dp).background(colors.bones, CircleShape)) } })
+        Box(Modifier.fillMaxWidth().height(TabsHeight), Alignment.CenterStart) {
+            if (late) Label("Checking your account", Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, 14.5, colors.quiet, lines = 1) else TabBones()
+        }
+        Divider()
+        Bones()
+    }
+    BottomBar(app, null, Modifier.align(Alignment.BottomCenter).stops { true }.unreachable(true).focusGroup())
 }
 
 /** Who this is and the one way in. The way in stays in reach at the foot. */

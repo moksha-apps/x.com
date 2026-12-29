@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 fun HomeStrip(app: App, read: Moment?) {
     val online by connected(app.context)
     AnimatedVisibility(!online, enter = expandVertically(Motion.quick(), Alignment.Top) + fadeIn(Motion.quick()), exit = shrinkVertically(Motion.quick(), Alignment.Top) + fadeOut(Motion.quick())) {
-        Column { Banner(offline(read), Icons.Offline); Divider() }
+        Column { Banner(if (marked()) offline(read) else "You’re offline", Icons.Offline); Divider() }
     }
 }
 

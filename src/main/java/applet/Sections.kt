@@ -74,17 +74,22 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = T
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
 }
 
-/** The same under a [bar] that folds away as the reader moves down, while the tabs stay. */
+/** The same under a [bar] that folds away as the reader moves down, while the tabs stay. With [picked] X chose the rows for the reader, on a page that is otherwise anybody's. */
 @Composable
-fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, picked: Boolean = false, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
-    HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
+    val veiled = @Composable { modifier: Modifier, stand: @Composable () -> Unit, content: @Composable () -> Unit -> if (picked) Veil(modifier, stand, content) else Box(modifier) { content() } }
+    veiled(Modifier.fillMaxSize(), { Bones(Modifier.padding(top = top), pictures = false) }) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
+    }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }) { bar() }
-        WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
+        veiled(Modifier.fillMaxWidth(), { TabBones() }) {
+            WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
+        }
     }
 }
 
@@ -184,6 +189,12 @@ suspend fun Live.reload(place: Place): Boolean {
     withTimeoutOrNull(8_000) { while (listing.asked) delay(50) }
     listing.asked = false
     return listing.run != before
+}
+
+/** The shapes of a page's tabs, with none of them chosen. */
+@Composable
+internal fun TabBones() = Row(Modifier.fillMaxWidth().height(TabsHeight).padding(horizontal = 16.dp).clearAndSetSemantics { }, Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+    for (width in listOf(56, 72, 48)) Spacer(Modifier.size(width.dp, 12.dp).background(colors.bones, corner(2.dp)))
 }
 
 /** Tabs with names, which slide sideways when they do not fit. With [even] they share the width when they do. The mark under them follows the finger between two. */

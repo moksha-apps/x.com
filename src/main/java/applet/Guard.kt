@@ -43,6 +43,20 @@ fun marked(): Boolean = LocalGuard.current?.open != false
 @Composable
 fun Modifier.mine(): Modifier = LocalGuard.current?.let { behind(it, true) } ?: this
 
+/**
+ * For a list X picked for the reader. Which posts are in it, and in what order, tells about them even where everybody may
+ * read each post. Without a proof [stand] is there in its place, which says nothing about anybody, and gives way softly.
+ */
+@Composable
+fun Veil(modifier: Modifier = Modifier, stand: @Composable () -> Unit, content: @Composable () -> Unit) {
+    val guard = LocalGuard.current
+    val veiled by remember(guard) { derivedStateOf { guard != null && guard.seen < 1f } }
+    Box(modifier) {
+        Box(Modifier.mine()) { content() }
+        if (veiled) Box(Modifier.graphicsLayer { alpha = 1f - (guard?.seen ?: 1f) }) { stand() }
+    }
+}
+
 /** The same for something that is only [sometimes] the account's. */
 fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier {
     val shut = sometimes && !guard.open

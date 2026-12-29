@@ -95,7 +95,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     val reading = ReadingPreferences(context)
     val pins = Pins(context)
     val visits = Visits(this, life)
-    val saved = SavedHome(context.applicationContext, life) { visits.clear() }
+    val saved = SavedHome(context.applicationContext, life)
     val bars = Bars(life)
     val playback = Playback(context.applicationContext) { live?.account?.shown == true }
     /** The video that plays on over the other pages. */
@@ -143,6 +143,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live.actions.recall()
         saved.claim(self.id)?.let { held ->
             live.feeds.start(held)
+            visits.home.lead(held.list)
         }
         reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()

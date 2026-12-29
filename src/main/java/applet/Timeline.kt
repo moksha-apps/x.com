@@ -33,7 +33,7 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
     }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         if (head != null) item("head", "head") { head() }
-        posts(app, live, listing, rows, place, over)
+        posts(app, live, listing, rows, place, over = over)
         foot(app, live, listing, place, newest)
     }
 }
@@ -50,9 +50,10 @@ fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Bool
 }
 
 /** [over] draws what stands above a row, as a part of it, so a row's number is also its place among the posts. */
-fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry>, place: Place, over: (@Composable (Entry, Boolean) -> Unit)? = null) =
+fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry>, place: Place, picked: Boolean = false, over: (@Composable (Entry, Boolean) -> Unit)? = null) =
     items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
-        if (over != null) Column { over(row, row === rows[0]); OneRow(app, live, listing, row, place) }
+        if (picked) Veil(stand = { Bones(count = 1, pictures = false) }) { OneRow(app, live, listing, row, place) }
+        else if (over != null) Column { over(row, row === rows[0]); OneRow(app, live, listing, row, place) }
         else if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, listing, row, place) } else OneRow(app, live, listing, row, place)
     }
 

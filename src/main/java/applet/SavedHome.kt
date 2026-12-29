@@ -6,10 +6,6 @@ import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -29,24 +25,17 @@ class Moment(val wall: Long = System.currentTimeMillis(), val up: Long = SystemC
 class Front(val list: String, val at: Moment, val rows: List<Entry>)
 
 /** What an earlier run kept of Home. [owner] is known only by its [ownerKey]. */
-@Stable
-class Lately(val owner: String, val list: String, val at: Moment, val rows: List<Entry>) {
-    private val marks = rows.mapNotNull { it.post }.associate { post -> post.id to Mark().apply { take(post) } }
-    fun mark(post: Post) = marks.getValue(post.id)
-}
+class Lately(val owner: String, val list: String, val at: Moment, val rows: List<Entry>)
 
 /**
- * The first posts of Home, kept so that the next start has something to read while X answers.
+ * The first posts of Home, kept so that the next start has something to read the moment the account is proven.
  *
- * Only posts that anybody can read are kept, and nothing of what the reader did with them. They are shown before the
- * account is proven, so they go as soon as somebody else, or nobody, turns out to be signed in. [dropped] is told when
- * that happens to posts the reader could see.
+ * Only posts that anybody can read are kept, and nothing of what the reader did with them. X still picked them for one
+ * person, and which list they were on tells about that person too. So they are read into memory early, and nobody is
+ * told that they are there until [claim] is asked for the person they belong to.
  */
-@Stable
-class SavedHome(private val context: Context, private val life: CoroutineScope, private val dropped: () -> Unit) {
-    /** What can be read until the account is proven. */
-    var view by mutableStateOf<Lately?>(null)
-        private set
+class SavedHome(private val context: Context, private val life: CoroutineScope) {
+    private var held: Lately? = null
     /** The [ownerKey] of who is signed in, once that is proven. */
     private var owner = ""
     private var last: Front? = null
@@ -54,30 +43,29 @@ class SavedHome(private val context: Context, private val life: CoroutineScope, 
     private var turn = Vault.turn.value
 
     /** Reads what is kept. An answer that comes after the proof only shows whether it may stay. */
-    fun open(shown: (Lately) -> Unit) {
+    fun open() {
         life.launch { Vault.turn.collect { if (it != turn) close() } }
         life.launch {
             val began = turn
             val found = withContext(Vault.lane) { Vault.read(context) } ?: return@launch
             if (began != Vault.turn.value) return@launch
             if (owner.isNotEmpty()) { if (found.owner != owner) drop(); return@launch }
-            shown(found)
-            view = found
+            held = found
             delay(Vault.left(found.at))
             check()
         }
     }
 
-    /** The person with this [id] is signed in. Gives back what was kept for them, which is then no longer apart from the rest. */
+    /** The person with this [id] is proven to be signed in. Gives back what was kept for them, once. */
     fun claim(id: String): Lately? {
         check()
         if (turn != Vault.turn.value) close()
         turn = Vault.turn.value
         owner = ownerKey(id)
-        val held = view ?: return null
-        if (held.owner != owner) { drop(); return null }
-        view = null
-        return held
+        val found = held ?: return null
+        if (found.owner != owner) { drop(); return null }
+        held = null
+        return found
     }
 
     /** Keeps [front] in place of what was kept before. */
@@ -109,13 +97,13 @@ class SavedHome(private val context: Context, private val life: CoroutineScope, 
 
     /** It is too old by now to be shown any longer. */
     fun check() {
-        if (view?.let { Vault.recent(it.at) } != false) return
+        if (held?.let { Vault.recent(it.at) } != false) return
         close()
         // Reading deletes what is too old. By now another window may have kept something newer.
         Vault.scope.launch { Vault.read(context) }
     }
 
-    fun close() { if (view != null) { view = null; dropped() } }
+    fun close() { held = null }
 
     companion object {
         const val MOST = 20

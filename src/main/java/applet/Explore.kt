@@ -20,6 +20,7 @@ import org.json.JSONObject
 @Stable
 class ExploreScreen : Screen {
     override val key = "explore"
+    /** Its frame may stay. X picks the rows for the reader, so those wait for the proof. */
     override val personal get() = false
     private val sections = listOf(section("For you", Site.explore), section("Trending", Site.explore("trending")),
         section("News", Site.explore("news")), section("Sport", Site.explore("sports")))
@@ -31,7 +32,7 @@ class ExploreScreen : Screen {
 
     @Composable
     override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize().nestedScroll(remember(app) { DrawerSwipe(app) })) {
-        FoldingSections(app, live, pager, sections, even = false) {
+        FoldingSections(app, live, pager, sections, even = false, picked = true) {
             Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MenuButton(app, live)
                 SearchBox("", Modifier.padding(start = 6.dp).weight(1f)) { app.open(SearchScreen()) }

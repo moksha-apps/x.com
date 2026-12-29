@@ -116,6 +116,7 @@ class Pins(context: Context) {
 @Stable
 class HomeScreen(private val pins: Pins) : Screen {
     override val key = "home"
+    /** Its frame may stay, but what X picked for the reader, and which list they read last, stand behind [Veil] and [mine]. */
     override val personal get() = false
     private val own = listOf(HomeList("For you", Site.forYou), HomeList("Following", Site.following))
     /** Every pinned topic or list keeps its place in its own list. */
@@ -135,9 +136,8 @@ class HomeScreen(private val pins: Pins) : Screen {
         before = null
     }
 
-    /** Opens on the list that was kept from the last time, and gives its place on the screen, which stays the same once the account is proven. */
+    /** Opens on the list that was kept from the last time. Only somebody proven may be shown which one that was. */
     fun lead(list: String) { own.indexOfFirst { it.place.list == list }.let { if (it >= 0) pager.requestScrollToPage(it) } }
-    fun reading(list: String) = (own.find { it.place.list == list } ?: own[0]).scroll
 
     override suspend fun top(app: App) { app.live?.let { newest(app, it, current) } }
 
@@ -192,11 +192,13 @@ class HomeScreen(private val pins: Pins) : Screen {
         LaunchedEffect(live, pager.settledPage) { own.getOrNull(pager.settledPage)?.let { live.feeds.front = it.place.list } }
         LaunchedEffect(pager.targetPage) { lists.getOrNull(pager.targetPage)?.let { app.bars.over(it.scroll) } }
         Box(Modifier.fillMaxSize().nestedScroll(swipe)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { lists[it].place.list }) { page ->
-                val list = lists[page]
-                val listing = live.feeds.follow(list.place.list)
-                val seen by remember(page) { derivedStateOf { pager.currentPage == page || pager.isScrollInProgress } }
-                Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom))
+            Veil(Modifier.fillMaxSize(), { Bones(Modifier.padding(top = top)) }) {
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { lists[it].place.list }) { page ->
+                    val list = lists[page]
+                    val listing = live.feeds.follow(list.place.list)
+                    val seen by remember(page) { derivedStateOf { pager.currentPage == page || pager.isScrollInProgress } }
+                    Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom))
+                }
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
                 MainBar("Home", Modifier.clickable(null, null, onClickLabel = "Go to the top") { scope.launch { top(app) } }, { MenuButton(app, live) }) {
@@ -214,7 +216,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     @Composable
     private fun Tabs(app: App, scope: CoroutineScope) {
         val edge = colors.divider
-        Box((if (lists.size > own.size) Modifier.mine() else Modifier).fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }) {
+        Veil(Modifier.fillMaxWidth().height(TabsHeight).drawBehind { drawRect(edge, Offset(0f, size.height - 1f), Size(size.width, 1f)) }, { TabBones() }) {
             WordTabs(lists.map { it.label }, pager) { index ->
                 when {
                     index != pager.currentPage -> scope.launch { pager.turn(index) }
@@ -320,7 +322,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         var said by remember { mutableIntStateOf(count) }
         if (count > 0) said = count
         val shape = corner(20.dp)
-        Row(Modifier.align(Alignment.TopCenter).padding(top = status).graphicsLayer {
+        Row(Modifier.align(Alignment.TopCenter).padding(top = status).mine().graphicsLayer {
             val part = shown.value * (1f - app.bars.level)
             translationY = (BarHeight + TabsHeight + 10.dp).toPx() * part - (1f - part) * 48.dp.toPx()
             alpha = part
@@ -354,7 +356,7 @@ class HomeScreen(private val pins: Pins) : Screen {
         val scope = rememberCoroutineScope()
         // It stays clear of the button for a new post on the right.
         val shape = corner(24.dp)
-        Row(Modifier.align(Alignment.BottomCenter).padding(start = 88.dp, end = 88.dp, bottom = bottom + 20.dp).graphicsLayer {
+        Row(Modifier.align(Alignment.BottomCenter).padding(start = 88.dp, end = 88.dp, bottom = bottom + 20.dp).mine().graphicsLayer {
             translationY = app.bars.level * NavHeight.toPx() + (1f - shown.value) * 40.dp.toPx()
             alpha = shown.value
         }.shadow(4.dp, shape).clip(shape).background(colors.toast).clickable(was != null, role = Role.Button) { scope.launch { undo(live) } }

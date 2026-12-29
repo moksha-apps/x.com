@@ -110,7 +110,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             else { if (!gif) playback.sound(true); playback.want(clip.id, loops(app, live)) }
         }
         LaunchedEffect(playback.ended) {
-            if (!playback.ended || playback.current != clip.id || !app.appearance.follows) return@LaunchedEffect
+            if (!playback.ended || playback.current != clip.id || !app.appearance.follows || !live.account.open) return@LaunchedEffect
             // It has no place on the page below to go back to.
             clip.next(live, from)?.let { start = null; size = 0; clip = it }
         }

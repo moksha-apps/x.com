@@ -77,7 +77,8 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                         Pill("Back", quiet = true, height = 46.dp) { app.back() }
                     }) { app.open(if (live.library.contains(id)) SavedCopyScreen(id) else SavedScreen()) }
                 }
-                posts(app, live, listing, below, place)
+                // The post may stand alone. Which replies X puts under it, and in what order, is for the reader.
+                posts(app, live, listing, below, place, picked = true)
                 if (main != null && !listing.known && below.isEmpty()) item("bones") { Bones(count = 3, pictures = false) }
                 else if (main != null && below.isEmpty() && listing.known && !listing.more && listing.problem.isEmpty()) item("quiet") {
                     Label("No replies yet.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), 14.5, colors.quiet)

@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         DebugControls.install(this)
         val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE), resources.configuration.night)
         app = App(this, appearance, scope)
-        app.saved.open { app.visits.home.lead(it.list) }
+        app.saved.open()
         paint(appearance.palette())
         val root = FrameLayout(this)
         setContentView(root)
