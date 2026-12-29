@@ -165,7 +165,7 @@ class StorageScreen : Screen {
         val posts = if (live.drafts.unread) null else live.drafts.list.count { !it.empty }
         Part("Drafts and their records", size(kept?.drafts), about = listOf(if (posts == null) "Posts couldn’t be counted" else if (posts == 1) "1 post" else "$posts posts",
             if (chat == null) "chat texts couldn’t be counted" else if (chat.ours == 1) "1 chat text" else "${chat.ours} chat texts",
-            if (live.drafts.broken > 0) "${live.drafts.broken} can’t be read" else "").filter { it.isNotEmpty() }.joinToString(" · "))
+            if (live.drafts.marred) "some storage couldn’t be read" else "").filter { it.isNotEmpty() }.joinToString(" · "))
         val old = chat?.unnamed ?: 0
         val saves = live.bookmarks.unread
         Label(listOf("The drafts are counted for the account in use. The size also holds other accounts’ drafts and the applet’s record of unfinished actions.",

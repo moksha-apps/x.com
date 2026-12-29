@@ -98,15 +98,14 @@ class UnsentScreen(first: Int = 0) : Screen {
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(said == null, late, pager.settledPage) { if (said == null && !late && pager.settledPage == page) { delay(12_000); late = true } }
         val unread = page == 0 && live.drafts.unread
-        if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || live.drafts.broken == 0) && !said.optBoolean("more")) return Message(
-            if (page == 0) "No drafts" else "Nothing scheduled",
-            if (page == 0) (if (live.drafts.sure) "Leave a post half-written and it waits here." else "Leave a post half-written and it waits here. $MISSED") else "A post you give a time waits here until it goes out.",
+        if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || !live.drafts.marred) && !said.optBoolean("more")) return Message(
+            if (page == 1) "Nothing scheduled" else if (live.drafts.sure) "No drafts" else "No drafts found",
+            if (page == 0) (if (live.drafts.hinted) "Leave a post half-written and it waits here. $MISSED" else "Leave a post half-written and it waits here.") else "A post you give a time waits here until it goes out.",
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
-            val broken = if (page == 0) live.drafts.broken else 0
-            if (broken > 0) item("broken") { Banner(if (broken == 1) "One more draft on this phone can’t be read. It’s kept as it is." else "$broken more drafts on this phone can’t be read. They’re kept as they are.", Icons.Warning) }
-            if (page == 0 && !unread && !live.drafts.sure) item("unsure") { Label(MISSED, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet) }
+            if (page == 0 && live.drafts.marred) item("broken") { Banner("Some draft storage couldn’t be read. It’s kept as it is.", Icons.Warning) }
+            if (page == 0 && !unread && live.drafts.hinted) item("unsure") { Label(MISSED, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet) }
             items(here, { it.token }, { "draft" }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {

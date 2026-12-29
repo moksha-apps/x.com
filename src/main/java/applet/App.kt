@@ -50,6 +50,8 @@ interface Screen {
     fun back(): Boolean = false
     /** The same tab was tapped again at its first page. */
     suspend fun top(app: App) {}
+    /** Stores what is typed here at this moment, because the applet or the account may be about to go. */
+    fun hold(live: Live) {}
     /** The reader left this page for good. */
     fun close(live: Live) {}
 }
@@ -328,6 +330,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
 
     /** Another person, or nobody, is signed in. Nothing of the last one stays. */
     fun forget() {
+        hold()
         saved.purge()
         live?.web?.forget()
         live?.actions?.stop()
@@ -350,6 +353,9 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         life.launch { drawer.snapTo(0f) }
         visits.clear()
     }
+
+    /** Stores what is typed on any page right now. */
+    fun hold() { val live = live ?: return; visits.every().forEach { it.hold(live) } }
 
     fun end() {
         live = null
@@ -436,6 +442,9 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         motion?.cancel()
         motion = scope.launch { if (progress > 0f) cover.snapTo(1f - .3f * progress) else cover.animateTo(1f, Motion.settle()) }
     }
+
+    /** Every page that is open, whatever tab it stands in. */
+    fun every() = stacks.values.flatten()
 
     /** The same page is open further down, and still needs what it reads. */
     fun holds(key: String) = stacks.values.any { stack -> stack.any { it.key == key } }

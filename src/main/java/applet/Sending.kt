@@ -103,16 +103,6 @@ fun App.checkSent() { live?.account?.self?.let { reveal(Site.profile(it.handle),
 /** The reader no longer wants [draft]. */
 fun Live.discard(draft: Draft) = drafts.remove(draft)
 
-/** Puts [draft] away for later, on this phone. */
-fun App.shelve(draft: Draft) {
-    val live = live ?: return
-    val kept = live.drafts.keep(draft, Stage.KEPT)
-    scope.launch {
-        if (kept.await()) tell("Draft saved", "Open drafts") { unsent() }
-        else tell("Your draft couldn’t be saved on this phone", "Edit") { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
-    }
-}
-
 /** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
 fun App.addFiles(draft: Draft) {
     val live = live ?: return

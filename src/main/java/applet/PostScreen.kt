@@ -33,6 +33,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
 
     private var answer: Answer? = null
 
+    override fun hold(live: Live) { answer?.hold(live) }
     override fun close(live: Live) { for (place in places.values) live.feeds.forget(place.list); answer?.close(live) }
 
     /** X keeps the place of a post that is gone, under the same key. */

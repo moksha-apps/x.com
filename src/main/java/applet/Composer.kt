@@ -7,8 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -26,6 +24,7 @@ class ComposerScreen(val draft: Draft) : Screen {
     internal val scroll = ScrollState(0)
     private var asking by mutableStateOf(false)
     private var done = false
+    private var saving = false
     /** The words had the keyboard, so they get it back after something else was open. */
     internal var typing = true
 
@@ -35,10 +34,12 @@ class ComposerScreen(val draft: Draft) : Screen {
         return true
     }
 
-    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts, and nothing is stored if it waited there before. */
+    override fun hold(live: Live) { if (!done && draft.touched) live.drafts.keep(draft, Stage.OPEN) }
+
+    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts, and what is stored of it stays as it is. */
     override fun close(live: Live) {
         if (done) return
-        if (!draft.touched) { if (draft.stage == Stage.OPEN && draft.loose == null) live.drafts.keep(draft, Stage.KEPT) } else if (draft.empty) live.discard(draft)
+        if (!draft.touched) { if (draft.stage == Stage.OPEN) draft.stage = Stage.KEPT } else if (draft.empty) live.discard(draft)
     }
 
     @Composable
@@ -48,7 +49,7 @@ class ComposerScreen(val draft: Draft) : Screen {
             (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.feeds.post(it.id) }?.let(draft::fill)
         }
         // A draft that was only opened again is stored already, so nothing is written before the first change.
-        LaunchedEffect(live) { snapshotFlow { draft.json().toString() }.collectLatest { delay(400); if (!done && draft.touched) live.drafts.keep(draft, Stage.OPEN) } }
+        LaunchedEffect(live) { snapshotFlow { draft.content() }.collect { hold(live) } }
         // Closed right after a start, the page is gone before the keyboard it asked for comes up.
         val keys = LocalSoftwareKeyboardController.current
         DisposableEffect(keys) { onDispose { keys?.hide() } }
@@ -66,9 +67,32 @@ class ComposerScreen(val draft: Draft) : Screen {
         SheetTitle("Keep this for later?")
         Label("Drafts stay on this phone, separate for each account.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-            Wide("Save draft") { app.hide(); done = true; app.back(); app.shelve(draft); then() }
+            Wide("Save draft") { app.hide(); app.scope.launch { if (save(app, live)) then() } }
             Harm("Throw away") { app.hide(); app.scope.launch { if (drop(app, live)) then() } }
         }
+    }
+
+    /** The page stays until all of it is stored, and stays open when that fails. */
+    private suspend fun save(app: App, live: Live): Boolean {
+        if (saving || done) return false
+        saving = true
+        try {
+            var last: Content
+            do {
+                last = draft.content()
+                if (!live.drafts.keep(draft, Stage.KEPT).await()) {
+                    draft.stage = Stage.OPEN
+                    app.tell("Your draft couldn’t be saved on this phone. It’s still open here.")
+                    return false
+                }
+                // What was typed meanwhile is stored too.
+            } while (draft.content() != last)
+            if (app.visits.top !== this || app.sheet != null || app.question != null) return false
+            done = true
+            app.back()
+            app.tell("Draft saved", "Open drafts") { app.unsent() }
+            return true
+        } finally { saving = false }
     }
 
     /** The page stays until the draft is really gone. */

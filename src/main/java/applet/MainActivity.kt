@@ -168,7 +168,14 @@ class MainActivity : ComponentActivity() {
         if (account.phase == Phase.STUCK) account.retry() else if (account.phase == Phase.READY) scope.launch { account.prove() }
     }
 
+    override fun onPause() {
+        app.hold()
+        super.onPause()
+    }
+
     override fun onStop() {
+        // A keyboard can still hand over its last word after the pause.
+        app.hold()
         app.playback.stop()
         app.live?.account?.let { if (it.phase == Phase.READY) it.cover() }
         super.onStop()

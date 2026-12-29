@@ -23,8 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 
 /** The reply to one post, written on its own page. */
 @Stable
@@ -34,6 +32,9 @@ class Answer(private val post: Post) {
 
     /** Gives the words away, to be sent or to go on in the full composer. */
     fun take(): Draft = draft.also { draft = Draft(replyTo = post) }
+
+    /** The words so far are stored. */
+    fun hold(live: Live) { live.drafts.keep(draft, Stage.OPEN) }
 
     /** The page is left. Words stay among the drafts. */
     fun close(live: Live) { if (!draft.empty) live.drafts.keep(draft, Stage.KEPT) }
@@ -54,7 +55,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
         // Back closes the keyboard, and an empty field then has nothing left to do.
         if (keys > 0.dp) typed = true else if (typed) { typed = false; if (part.text.isBlank()) focus.clearFocus() }
     }
-    LaunchedEffect(draft) { snapshotFlow { part.text }.collectLatest { delay(400); live.drafts.keep(draft, Stage.OPEN) } }
+    LaunchedEffect(draft) { snapshotFlow { draft.content() }.collect { live.drafts.keep(draft, Stage.OPEN) } }
     val full = { focus.clearFocus(); val words = answer.take(); app.open(ComposerScreen(words)) }
     val edge = colors.divider
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.field).drawBehind { drawRect(edge, size = size.copy(height = 1.dp.toPx())) }
