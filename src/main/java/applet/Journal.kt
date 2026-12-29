@@ -40,12 +40,15 @@ class Journal(session: Session) {
 
     suspend fun close(owner: String, identity: Submission) { change(owner, identity.submissionId) { entry(identity, it)?.let { Changes.closed() } } }
 
-    /** What has no answer yet, oldest first. Null when none of it can be read, which says nothing about what is on it. */
+    /**
+     * What has no answer yet, oldest first. Null when it can't be read now, which says nothing about what is on it. A whole
+     * document that says nothing sensible counts as damaged and names nothing, so nothing new is sent while it lies there.
+     */
     suspend fun left(owner: String): Record? = lock.withLock {
         val stored = try { record.entries(ownerKey(owner)) } catch (_: ClientFailure) { return null }
         withContext(Dispatchers.Default) {
-            val damaged = mutableListOf<String?>()
-            val left = stored.mapNotNull { (id, value) ->
+            val damaged = stored.lost.mapTo(mutableListOf<String?>()) { null }
+            val left = stored.values.mapNotNull { (id, value) ->
                 left(id, value).also { if (it == null) damaged += (value as? JSONObject)?.word("target") }
             }
             Record(left.sortedBy { it.at }, damaged)

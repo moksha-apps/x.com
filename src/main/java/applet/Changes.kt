@@ -31,13 +31,18 @@ internal suspend fun Session.empty(collection: String, key: String, seen: Map<St
     return try { seen.forEach { (at, revision) -> put(collection, at, JSONObject(), revision, Json) }; pages(collection, key).all { it.value?.length() == 0 } } catch (_: ClientFailure) { false }
 }
 
+/** What a record of [Changes] says. An entry is [unsure] when a later document that nobody can read may have changed it. */
+internal class Entries(val values: Map<String, Any?>, val unsure: Set<String>, val lost: Set<String>)
+
 /**
  * A record of entries by name. A document with an entry that isn't [readable] is never written again, so that entry stays
  * as it is to the last byte. What changes from then on stands in a further document, and the last one that names an entry counts.
+ *
+ * A document that says nothing sensible as a whole may have been about any entry before it. It stops none of them, see [Entries].
  */
 internal class Changes(private val session: Session, private val collection: String, private val readable: (String, Any?) -> Boolean) {
-    /** What stands under each name. It fails when a whole document says nothing sensible, because that may be about any of them. */
-    suspend fun entries(key: String): Map<String, Any?> = documents(key).let { withContext(Dispatchers.Default) { merged(it) } }
+    /** What stands under each name. */
+    suspend fun entries(key: String): Entries = session.pages(collection, key).let { withContext(Dispatchers.Default) { merged(it) } }
 
     /** [edit] takes what stands under [id] and gives what is to stand there, or null when there is nothing to store. */
     suspend fun change(key: String, id: String, edit: (Any?) -> JSONObject?): Boolean {
@@ -47,27 +52,31 @@ internal class Changes(private val session: Session, private val collection: Str
     }
 
     private suspend fun once(key: String, id: String, edit: (Any?) -> JSONObject?): Boolean {
-        val stored = documents(key)
-        val now = withContext(Dispatchers.Default) { merged(stored)[id] }
+        val stored = session.pages(collection, key)
+        val now = withContext(Dispatchers.Default) { merged(stored).values[id] }
         val next = edit(now) ?: return false
         val last = stored.lastOrNull()
-        val whole = withContext(Dispatchers.Default) { last != null && last.value!!.let { value -> value.keys().asSequence().all { name -> value.opt(name).let { readable(name, it) || stored.size > 1 && ended(it) } } } }
+        val whole = withContext(Dispatchers.Default) { last?.value?.let { value -> value.keys().asSequence().all { name -> value.opt(name).let { readable(name, it) || stored.size > 1 && ended(it) } } } == true }
         val value = if (whole) last!!.value!! else JSONObject()
         val earlier = if (whole) stored.dropLast(1) else stored
-        if (ended(next) && earlier.none { it.value!!.has(id) }) value.remove(id) else value.put(id, next)
+        if (ended(next) && earlier.all { it.value?.has(id) == false }) value.remove(id) else value.put(id, next)
         session.put(collection, if (whole) last!!.key else if (stored.isEmpty()) key else "$key-${stored.size}", value, if (whole) last!!.revision else null, Json)
         return true
     }
 
-    private suspend fun documents(key: String) = session.pages(collection, key).onEach { if (it.value == null) throw ClientFailure(FailureCode.outOfSync) }
-
-    private fun merged(stored: List<Page>): Map<String, Any?> {
+    private fun merged(stored: List<Page>): Entries {
         val all = LinkedHashMap<String, Any?>()
-        for ((at, document) in stored.withIndex()) for (id in document.value!!.keys()) {
-            val value = document.value.opt(id)
-            if (at > 0 && ended(value)) all.remove(id) else all[id] = value
+        val unsure = HashSet<String>()
+        val lost = LinkedHashSet<String>()
+        for ((at, page) in stored.withIndex()) {
+            if (page.value == null) { lost += page.key; unsure += all.keys; continue }
+            for (id in page.value.keys()) {
+                val value = page.value.opt(id)
+                unsure -= id
+                if (at > 0 && ended(value)) all.remove(id) else all[id] = value
+            }
         }
-        return all
+        return Entries(all, unsure, lost)
     }
 
     private fun ended(value: Any?) = value is JSONObject && value.length() == 1 && value.opt("closed") == true

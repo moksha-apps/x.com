@@ -30,7 +30,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** The one to offer first, and the one of a single post. Nothing is offered while it is still being done. */
     val left get() = unfinished.values.filter { it.post.id !in running }.let { all -> all.firstOrNull { it.onX } ?: all.firstOrNull() }
     fun left(id: String) = unfinished[id].takeIf { id !in running }
-    /** Stored saves that can't be read, by the name each is stored under. They stay as they are. */
+    /** Stored saves that can't be read or that may be out of date, by the name each is stored under. They stay as they are. */
     var damaged by mutableStateOf(emptySet<String>())
         private set
     /** Where the save of the post [id] is stored. A damaged one keeps its name, so a new one takes another. */
@@ -250,11 +250,11 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     private suspend fun reload(owner: String) {
         val now = filings.entries(ownerKey(owner))
         if (owner != account.self?.id) return
-        val bad = mutableSetOf<String>()
+        val bad = (now.unsure + now.lost).toMutableSet()
         val good = LinkedHashMap<String, Choice>()
-        for ((name, value) in now) runCatching { choice(value as JSONObject) }.onFailure { bad += name }
+        for ((name, value) in now.values) if (name !in bad) runCatching { choice(value as JSONObject) }.onFailure { bad += name }
             .onSuccess { good[it.post.id] = if (read[name] == value.toString()) unfinished[it.post.id] ?: it else it }
-        read = now.mapValues { it.value.toString() }
+        read = now.values.mapValues { it.value.toString() }
         damaged = bad
         unfinished.keys.retainAll(good.keys)
         unfinished.putAll(good)
@@ -262,6 +262,9 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     private fun choice(json: JSONObject): Choice {
         val folders = json.getJSONArray("folders")
+        // Android turns a number into words and words into a number. What has another type than it is written with is damaged.
+        require(json.have<String>("note") && json.have<Boolean>("remove", "onX", "local") && Read.sound(json.getJSONObject("snapshot")) &&
+            listOf("seen", "at").all { json.isNull(it) || json.numbers(it) } && folders.every { it is String })
         return Choice(Library.open(json.getJSONObject("snapshot")), List(folders.length()) { folders.getString(it) }, json.getString("note"),
             if (json.isNull("seen")) null else json.getLong("seen"), json.getBoolean("remove"), json.getBoolean("onX"), if (json.isNull("at")) null else json.getLong("at"), json.optBoolean("local"))
     }

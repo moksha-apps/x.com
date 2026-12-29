@@ -103,7 +103,10 @@ class UnsentScreen(first: Int = 0) : Screen {
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
-            if (page == 0 && live.drafts.marred) item("broken") { Banner("Some draft storage couldn’t be read. It’s kept as it is.", Icons.Warning) }
+            if (page == 0 && live.drafts.marred) item("broken") {
+                val silent = live.drafts.silent && !unread
+                Banner("Some draft storage couldn’t be read. It’s kept as it is.", Icons.Warning, action = if (silent) "Try again" else "") { if (silent) app.scope.launch { app.resume(live) } }
+            }
             if (page == 0 && !unread && live.drafts.hinted) item("unsure") { Label(MISSED, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet) }
             items(here, { it.token }, { "draft" }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""

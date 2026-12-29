@@ -176,7 +176,7 @@ internal class ThreadSaves(
         var lost = if ("unreadable" in value) (value.opt("unreadable") as? JSONArray)?.length() ?: 1 else 0
         if (rows != null && rows !is JSONArray) lost++
         if (folder != null && folder !is String) lost++
-        val posts = rows.let { it as? JSONArray }.all().mapNotNull { row -> runCatching { Read.post(Library.open(row as JSONObject)) }.getOrNull().also { if (it == null) lost++ } }
+        val posts = rows.let { it as? JSONArray }.all().mapNotNull { row -> runCatching { require(Read.sound(row as JSONObject)); Read.post(Library.open(row)) }.getOrNull().also { if (it == null) lost++ } }
         return Opened(if (posts.isEmpty()) null else ThreadBatch(posts, folder as? String ?: ""), lost)
     }
 

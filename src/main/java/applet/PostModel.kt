@@ -239,6 +239,20 @@ object Read {
             parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"))
     }
 
+    /** Whether everything stored of a post has the type it is written with. [post] takes what comes near, and storing that again would change it. */
+    fun sound(json: JSONObject): Boolean {
+        fun part(name: String, fits: (JSONObject) -> Boolean) = json.opt(name).let { it == null || it is JSONObject && fits(it) }
+        fun rows(name: String, fits: (JSONObject) -> Boolean) = json.opt(name).let { it == null || it is JSONArray && it.every { row -> row is JSONObject && fits(row) } }
+        return json.word("id") != null && (json.opt("author") as? JSONObject)?.let(::known) == true && json.have<String>("text", "contextOf", "context") &&
+            json.numbers("at") && json.have<Boolean>("more", "sensitive") &&
+            rows("spans") { it.numbers("start", "end") && it.have<String>("kind", "to") } &&
+            rows("media") { it.numbers("width", "height", "ms") && it.have<String>("type", "image", "alt") } &&
+            part("counts") { it.numbers("like") } && part("card") { it.have<String>("title", "site", "url") }
+    }
+
+    /** The same for a person. */
+    fun known(json: JSONObject) = json.have<String>("id", "name", "handle", "avatar", "verified", "badge") && json.have<Boolean>("square", "locked", "following", "open")
+
     fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
         json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"), json.optBoolean("open"))
 
@@ -250,6 +264,11 @@ object Read {
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
 }
+
+/** Whether each of these is missing or of this type, and the same for whole numbers. */
+internal inline fun <reified T> JSONObject.have(vararg names: String) = names.all { name -> opt(name).let { it == null || it is T } }
+internal fun JSONObject.numbers(vararg names: String) = names.all { name -> opt(name).let { it == null || it is Int || it is Long } }
+internal fun JSONArray.every(fits: (Any?) -> Boolean) = (0 until length()).all { fits(opt(it)) }
 
 fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
 

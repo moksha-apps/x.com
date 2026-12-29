@@ -57,7 +57,7 @@ class Recents(private val session: Session, private val account: Account) {
             lost(name, rows.size - good.size)
             return good
         }
-        return Lists(each("words", before.words) { it as? String }, each("people", before.people) { Read.author(it as JSONObject) }, each("saved", before.saved) { it as? String }, each("shelf", before.shelf) { it as? String }, strays)
+        return Lists(each("words", before.words) { it as? String }, each("people", before.people) { one -> (one as JSONObject).takeIf { Read.known(it) && it.word("id") != null }?.let(Read::author) }, each("saved", before.saved) { it as? String }, each("shelf", before.shelf) { it as? String }, strays)
     }
 
     fun pin(text: String, want: Boolean, report: (String) -> Unit) {

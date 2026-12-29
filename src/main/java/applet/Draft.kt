@@ -144,6 +144,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** It is on its way off this phone. Nothing more of it is stored, so nothing brings it back. */
     var going by mutableStateOf(false)
         internal set
+    /** A newer copy of it was found and stands in the list instead, so nothing of this one is stored. */
+    internal var past = false
 
     internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
 
@@ -246,23 +248,11 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             val texts = json.opt("texts") as? JSONArray ?: return false
             return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled") && json.numbers("changed", "active", "at", "shots") &&
                 json.have<Boolean>("doubt", "sent") && texts.every { it is String } &&
-                listOf("replyTo", "quote").all { name -> json.opt(name).there().let { it == null || it is JSONObject && post(it) } } &&
+                listOf("replyTo", "quote").all { name -> json.opt(name).there().let { it == null || it is JSONObject && Read.sound(it) } } &&
                 (poll == null || poll is JSONObject && poll.opt("minutes") is Int && (poll.opt("choices") as? JSONArray)?.every { it is String } == true)
         }
 
-        private fun post(json: JSONObject): Boolean {
-            val author = json.opt("author") as? JSONObject ?: return false
-            fun rows(name: String, fits: (JSONObject) -> Boolean) = json.opt(name).let { it == null || it is JSONArray && it.every { row -> row is JSONObject && fits(row) } }
-            return json.opt("id") is String && json.have<String>("text", "contextOf", "context") && json.numbers("at") &&
-                author.have<String>("id", "name", "handle", "avatar", "verified", "badge") && author.have<Boolean>("square", "locked", "following", "open") &&
-                rows("spans") { it.numbers("start", "end") && it.have<String>("kind", "to") } &&
-                rows("media") { it.numbers("width", "height") && it.have<String>("type", "image", "alt") }
-        }
-
         private fun Any?.there() = takeIf { it != JSONObject.NULL }
-        private inline fun <reified T> JSONObject.have(vararg names: String) = names.all { name -> opt(name).let { it == null || it is T } }
-        private fun JSONObject.numbers(vararg names: String) = names.all { name -> opt(name).let { it == null || it is Int || it is Long } }
-        private fun JSONArray.every(fits: (Any?) -> Boolean) = (0 until length()).all { fits(opt(it)) }
 
         /** An older record does not say that its post is public, so nothing but its address is used. */
         private fun source(json: JSONObject): Post = Read.post(json).let { if (it.author.open) it else Read.post(address(it.id, it.at, it.author.handle)) }
@@ -313,7 +303,16 @@ internal class Records(private val session: Session, private val owner: String) 
     var clear = false
         private set
     /** Some place gave no answer. It may hold anything, so it is asked again at the next reading. */
-    private var silent = false
+    var silent = false
+        private set
+    /** The count of places gave no answer, so no new place is taken until it does. */
+    private var uncounted = false
+    /** The shared document gave no answer. It may still hold an old copy of any draft. */
+    private var hidden = false
+    /** Drafts of the shared document that a silent place may hold a newer copy of. They show, and stay as they are until it answers. */
+    private val doubted = HashMap<String, String>()
+    /** Those of them that turned out to be out of date. What was made of the older copy must not replace the newer one. */
+    val outdated = HashSet<String>()
     /** Records that are here and can't be read. They stay as they are. */
     var broken = 0
         private set
@@ -341,10 +340,11 @@ internal class Records(private val session: Session, private val owner: String) 
     /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
     suspend fun put(token: String, text: String?): Boolean = lock.withLock {
         try {
+            if (uncounted || token in doubted) loaded = false
             load()
-            if (token in reserved) return false
+            if (token in reserved || token in doubted || token in outdated) return false
             if (texts[token] == text) return true
-            val also = shared.any { it.optString("token") == token }
+            val also = hidden || shared.any { it.optString("token") == token }
             val old = places[token]
             if (text != null || old != null || also && locked) {
                 val place = old ?: free.firstOrNull() ?: size
@@ -399,14 +399,20 @@ internal class Records(private val session: Session, private val owner: String) 
         return true
     }
 
-    /** Finds the count of places. A damaged one is passed over for the next, and is never written again. */
+    /**
+     * Finds the count of places. A damaged one is passed over for the next, and is never written again. One that gives no
+     * answer is not taken for one that isn't there, so then only a later one that is there counts.
+     */
     private suspend fun counted(): JSONObject? {
         for (name in MARKS) {
             val key = "$owner-$name"
-            val stored = session.get(COLLECTION, key, Raw)
+            val asked = look(key)
+            if (asked.isFailure) { marred = true; silent = true; uncounted = true; continue }
+            val stored = asked.getOrThrow()
+            if (stored == null && uncounted) return null
             if (stored != null) revisions[key] = stored.revision
             val said = stored?.value?.let(::parsed)
-            if (stored == null || said != null && (said.opt("size") as? Int) in 0..MOST && said.opt("whole") is Boolean) { mark = key; return said }
+            if (stored == null || said != null && (said.opt("size") as? Int) in 0..MOST && said.opt("whole") is Boolean) { mark = key; uncounted = false; return said }
             marred = true
         }
         return null
@@ -414,13 +420,17 @@ internal class Records(private val session: Session, private val owner: String) 
 
     private suspend fun load() {
         if (loaded) return
-        texts.clear(); places.clear(); free.clear(); reserved.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false; sure = false; marred = false; mark = null
+        val shown = HashMap(doubted)
+        texts.clear(); places.clear(); free.clear(); reserved.clear(); doubted.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false; uncounted = false; hidden = false; sure = false; marred = false; mark = null
         val said = counted()
         top = said?.getInt("size")
         val found = stored(top ?: 0)
-        val raw = session.get(COLLECTION, owner, Raw)?.also { revisions[owner] = it.revision }?.value
+        val old = look(owner)
+        val raw = old.getOrNull()?.also { revisions[owner] = it.revision }?.value
         // Many long drafts take a while to go through, which no frame waits for. The lock is held until that is done.
         withContext(Dispatchers.Default) { sort(found, raw) }
+        shown.forEach { (token, text) -> if (token !in doubted && texts[token] != text) outdated += token }
+        if (old.isFailure) { hidden = true; locked = true; silent = true; marred = true }
         // Without a count nobody knows what an earlier version left, also where nothing is found. A draft past the count came from one.
         clear = if (said == null) !marred && found.isEmpty() && raw == null else said.opt("clear") == true
         whole = said != null && said.getBoolean("whole") && size <= top!!
@@ -463,8 +473,8 @@ internal class Records(private val session: Session, private val owner: String) 
             texts[token] = copies[0].toString()
             if (copies.any { it.toString() != texts[token] }) { reserved += token; broken += copies.size - 1 }
         }
-        // The place that gave no answer may hold a newer copy, or say that the draft is gone.
-        if (silent) shared.mapNotNullTo(reserved) { draft -> draft.getString("token").takeIf { it !in apart } }
+        // The place that gave no answer may hold a newer copy, or say that the draft is gone. Its words show all the same.
+        if (silent) for (draft in shared) draft.getString("token").let { token -> if (token !in apart) texts[token]?.let { doubted[token] = it } }
         for (token in reserved) if (texts.remove(token) != null) broken++
     }
 
@@ -540,6 +550,10 @@ class Drafts(private val session: Session, private val account: Account, private
     var marred by mutableStateOf(false)
         private set
 
+    /** Some of it only gave no answer, so it may help to [start] again. */
+    var silent by mutableStateOf(false)
+        private set
+
     /** One change on its way to the phone's storage. Without a [snapshot] the draft is taken away. */
     private class Change(val owner: String, val run: Int, val draft: Draft, var snapshot: Snapshot?) { val answer = CompletableDeferred<Boolean>() }
     /** Those that wait, in the order they were made. A newer snapshot takes the place of one of the same draft that nothing was stored of yet. */
@@ -552,7 +566,7 @@ class Drafts(private val session: Session, private val account: Account, private
     /** Reads what was left, and writes nothing. Gives back the one that was still open. */
     suspend fun start(): Draft? {
         val id = account.self?.id ?: return null
-        if (owner == id && !unread) return null
+        if (owner == id && !unread && !silent) return null
         owner = id
         val now = run
         val mine = records.getOrPut(id) { Records(session, ownerKey(id)) }
@@ -570,9 +584,12 @@ class Drafts(private val session: Session, private val account: Account, private
         unread = read == null
         broken = mine.broken
         marred = mine.marred
+        silent = mine.silent
         sure = read == null || mine.sure
         hinted = !sure && !mine.clear
         if (read == null) { tell("Couldn’t open the drafts on this phone"); return null }
+        // An older copy showed while its own place gave no answer. The newer one takes its place, unless the person has changed it since.
+        for (old in list.filter { it.token in mine.outdated && !it.touched }) { old.past = true; list.remove(old); mine.outdated -= old.token }
         val found = read.filter { one -> one.token !in deleted && list.none { it.token == one.token } }.sortedByDescending { it.changed }
         found.forEach {
             it.owner = id
@@ -595,7 +612,7 @@ class Drafts(private val session: Session, private val account: Account, private
      * One that the person has not changed is stored already, and only what is shown here follows [stage].
      */
     fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
-        if (draft.going) return CompletableDeferred(false)
+        if (draft.going || draft.past) return CompletableDeferred(false)
         if (!draft.touched) { draft.stage = stage; return CompletableDeferred(true) }
         if (stage == Stage.OPEN && draft.empty) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
@@ -611,6 +628,7 @@ class Drafts(private val session: Session, private val account: Account, private
 
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
     fun remove(draft: Draft): Deferred<Boolean> {
+        if (draft.past) return CompletableDeferred(false)
         draft.going = true
         return clear(draft).also { if (it.isCompleted) draft.going = false }
     }
@@ -651,7 +669,7 @@ class Drafts(private val session: Session, private val account: Account, private
     var resolved: (String) -> Unit = {}
 
     /** Another account is signed in. What the last one asked for is still stored under their own name. */
-    fun forget() { run++; owner = ""; unread = false; broken = 0; marred = false; sure = true; hinted = false; list.clear() }
+    fun forget() { run++; owner = ""; unread = false; broken = 0; marred = false; silent = false; sure = true; hinted = false; list.clear() }
 
     private fun store(draft: Draft, snapshot: Snapshot?): Deferred<Boolean> {
         if (draft.owner.isEmpty()) draft.owner = owner
