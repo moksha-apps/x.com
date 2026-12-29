@@ -77,22 +77,26 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val rest = (LocalConfiguration.current.screenHeightDp * .7f).dp
-        LaunchedEffect(below.isEmpty()) {
-            if (below.isEmpty()) made = 0 else { while (made < SCREENFUL) { withFrameNanos { }; made++ }; made = Int.MAX_VALUE }
+        // They wait until the page stands, since each one takes the better part of a frame.
+        LaunchedEffect(below.isEmpty(), ready) {
+            if (below.isEmpty()) made = 0 else if (ready) { while (made < SCREENFUL) { withFrameNanos { }; made++ }; made = Int.MAX_VALUE }
         }
         val growing = below.isNotEmpty() && made < SCREENFUL
         // The words of the post answer the tap. What stands below them is made in the next frame, which is the last one before the page moves.
         var settled by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { settled = true }
         Box(Modifier.fillMaxSize()) {
-            val near by remember(listing) { derivedStateOf { listing.rows.size - scroll.firstVisibleItemIndex < 15 } }
-            val front = facing(app) && live.account.open
-            LaunchedEffect(listing, front, near, listing.rows.size, listing.loading, listing.problem) {
-                if (front && near && listing.rows.isNotEmpty() && middle >= 0 && listing.more && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place) { app.faces(this@PostScreen) }
+            // Reading on follows the rows that stand here. Live ones that came during the move count from the moment they show.
+            val onward = ready && middle >= 0 && listing.more
+            LaunchedEffect(listing, onward) {
+                if (onward) snapshotFlow {
+                    val near = listing.rows.size - scroll.firstVisibleItemIndex < 15
+                    listing.rows.size to (near && app.faces(this@PostScreen) && live.account.open && listing.rows.isNotEmpty() && !listing.loading && listing.problem.isEmpty())
+                }.collect { (_, wanted) -> if (wanted) live.actions.more(listing, place) { app.faces(this@PostScreen) } }
             }
             // Without a connection the website never answers at all.
             Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }
-            AutoPlay(app, scroll) { key -> if (key == "main") main else listing.rows.find { it.key == key }?.post }
+            AutoPlay(app, scroll) { key -> if (key == "main") main else rows.find { it.key == key }?.post }
             LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top, bottom = bottom + 76.dp)) {
                 posts(app, live, listing, above, place)
                 // Its key never changes, so the posts above it arrive without moving what is being read.
