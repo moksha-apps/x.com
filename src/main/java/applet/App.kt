@@ -123,7 +123,10 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         this.live = live
         live.account.start()
         live.web.start()
-        life.launch { snapshotFlow { visits.top.place }.filterNotNull().collect { live.web.want(it) } }
+        life.launch {
+            // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
+            snapshotFlow { visits.top.place to visits.still }.collectLatest { (place, still) -> if (place != null) { if (!still) delay(400); live.web.want(place) } }
+         }
         life.launch {
             snapshotFlow { live.account.self?.id?.takeIf { live.account.shown }?.let { it to live.feeds.front() } }.collectLatest { now ->
                 val (id, front) = now ?: return@collectLatest
@@ -377,6 +380,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
         private set
     /** How far the new tab has come in. */
     val turn = Animatable(1f)
+    /** No page is on its way in or out. */
+    val still get() = leaving == null && turn.value == 1f && (stack.size < 2 || cover.value == 1f)
     /** The new tab stands to the right of the old one when this is 1, and to its left when it is -1. */
     var side = 1
         private set
