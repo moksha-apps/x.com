@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import computer.nirvana.moksha.client.SessionSignal
@@ -134,24 +135,25 @@ class MainActivity : ComponentActivity() {
         app = App(this, choices, appearance, scope)
         app.saved.open()
         paint(appearance.palette())
-        val screen = ComposeView(this).apply {
-            // Opening the session moves this view. Its pages must survive that.
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                val palette = appearance.palette()
-                val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
-                // Its own opaque background is the only one the graphics chip has to paint.
-                SideEffect { setBackgroundColor(palette.page.argb()) }
-                LaunchedEffect(palette, tall) { paint(palette, tall) }
-                val screen = LocalDensity.current
-                Themed(palette) { CompositionLocalProvider(LocalImages provides app.images, LocalDensity provides Density(screen.density, screen.fontScale * TEXT[appearance.text])) { Shell(app, ::recreate) } }
-            }
+        val screen = Glass(this, app.touches) {
+            val palette = appearance.palette()
+            val tall = app.visits.top.tall && app.live?.account?.phase == Phase.READY
+            val view = LocalView.current.parent as android.view.View
+            // Its own opaque background is the only one the graphics chip has to paint.
+            SideEffect { view.setBackgroundColor(palette.page.argb()) }
+            LaunchedEffect(palette, tall) { paint(palette, tall) }
+            val screen = LocalDensity.current
+            Themed(palette) { CompositionLocalProvider(LocalImages provides app.images, LocalDensity provides Density(screen.density, screen.fontScale * TEXT[appearance.text])) { Shell(app, ::recreate) } }
         }
+        // Opening the session moves this view. Its pages must survive that.
+        screen.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         root.addView(screen)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackProgressed(backEvent: BackEventCompat) = app.pull(backEvent.progress)
-            override fun handleOnBackCancelled() = app.pull(0f)
-            override fun handleOnBackPressed() { if (!app.back()) { if (app.apart) moveTaskToBack(true) else finish() } }
+            override fun handleOnBackStarted(backEvent: BackEventCompat) = app.touches.reach()
+            override fun handleOnBackProgressed(backEvent: BackEventCompat) = app.pull(if (app.touches.reaches(false)) backEvent.progress else 0f)
+            override fun handleOnBackCancelled() { app.touches.reaches(true); app.pull(0f) }
+            // What the swipe began on may be gone. It then closes nothing, and the next one counts.
+            override fun handleOnBackPressed() { if (!app.touches.reaches(true)) app.pull(0f) else if (!app.back()) { if (app.apart) moveTaskToBack(true) else finish() } }
         })
         // A session that ends takes this view out of the window, so the screen that offers to start again needs it back.
         fun ended() {

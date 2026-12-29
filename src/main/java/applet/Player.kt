@@ -144,7 +144,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         var drag by remember { mutableFloatStateOf(0f) }
         BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Night, alpha = (1f - abs(drag) / this.size.height * 1.4f).coerceIn(0f, 1f) * grown.value) }
             .draggable(rememberDraggableState { drag += it }, Orientation.Vertical, onDragStopped = { speed ->
-                if (abs(drag) > view.height * .12f || abs(speed) > 2_000f) { wide = false; app.back() }
+                if (app.touches.holds && top && (abs(drag) > view.height * .12f || abs(speed) > 2_000f)) { wide = false; app.back() }
                 else scope.launch { animate(drag, 0f, speed, Motion.settle()) { it, _ -> drag = it } }
             })
             .combinedClickable(remember { MutableInteractionSource() }, null, onClickLabel = if (controls) "Hide controls" else "Show controls",

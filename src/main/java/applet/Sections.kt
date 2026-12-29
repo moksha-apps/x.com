@@ -118,7 +118,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
     val place = section.place
     val listing = remember(live, live.account.self?.id, section) { live.feeds.follow(place.list) }
     val scope = rememberCoroutineScope()
-    val pull = remember(live, section) { Pull(scope, app::tick) { live.reload(place) }.also { section.pull = it } }
+    val pull = remember(live, section) { Pull(app, scope) { live.reload(place) }.also { section.pull = it } }
     var late by remember(section) { mutableStateOf(false) }
     var trying by remember(section) { mutableStateOf(false) }
     LaunchedEffect(listing.known) { if (listing.known) late = false }

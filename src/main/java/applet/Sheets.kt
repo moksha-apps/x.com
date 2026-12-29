@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
  * time. Once it is on its way out nothing but another sheet stops it.
  */
 @Stable
-class Lift(private val scope: CoroutineScope, private val close: () -> Unit) : NestedScrollConnection {
+class Lift(private val scope: CoroutineScope, private val holds: () -> Boolean, private val close: () -> Unit) : NestedScrollConnection {
     var open by mutableFloatStateOf(0f)
         private set
     var height = 1
@@ -57,7 +57,8 @@ class Lift(private val scope: CoroutineScope, private val close: () -> Unit) : N
 
     fun drop(speed: Float) {
         if (!up) return
-        if (speed > 900f || open < .6f && speed > -300f) close()
+        if (!holds()) glide(1f, Motion.settle())
+        else if (speed > 900f || open < .6f && speed > -300f) close()
         else glide(1f, Motion.settle(), -speed / height)
     }
 
@@ -90,7 +91,7 @@ class Lift(private val scope: CoroutineScope, private val close: () -> Unit) : N
 fun SheetHost(app: App) {
     var last by remember { mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
-    val lift = remember { Lift(scope) { app.hide() } }
+    val lift = remember { Lift(scope, { app.touches.holds }) { app.hide() } }
     val current = app.sheet
     LaunchedEffect(current) {
         if (current != null) { last = current; lift.rise() }

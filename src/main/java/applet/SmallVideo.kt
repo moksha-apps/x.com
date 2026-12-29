@@ -63,7 +63,7 @@ private fun SmallWindow(app: App, live: Live, held: Small) {
     Column((if (held.clip.post.open) Modifier else Modifier.mine()).graphicsLayer { translationX = aside.value; alpha = 1f - (abs(aside.value) / size.width).coerceAtMost(1f) * .7f }
         .draggable(rememberDraggableState { by -> scope.launch { aside.snapTo(aside.value + by) } }, Orientation.Horizontal, onDragStopped = { speed ->
             val width = 204.dp.value * view.resources.displayMetrics.density
-            if (abs(aside.value) > width * .4f || abs(speed) > 1_600f) {
+            if (app.touches.holds && (abs(aside.value) > width * .4f || abs(speed) > 1_600f)) {
                 val way = if (abs(speed) > 1_600f) sign(speed) else sign(aside.value)
                 aside.animateTo(way * width * 1.1f, Motion.settle(), speed)
                 app.closeSmall()

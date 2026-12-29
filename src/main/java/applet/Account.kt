@@ -73,7 +73,7 @@ class Account(private val app: App, private val session: Session, private val li
     private var count = 0L
     /** Goes up with every proof and every loss of one, so an answer that was asked for before either is not taken for a new one. */
     private var era = 0L
-    private fun note(proof: Long) { era++; if (proof == 0L && proven) since = SystemClock.elapsedRealtime(); proven = proof != 0L; current.value = proof }
+    private fun note(proof: Long) { era++; if (proof == 0L && proven) since = SystemClock.elapsedRealtime(); proven = proof != 0L; current.value = proof; app.touches.lost() }
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.choices.names

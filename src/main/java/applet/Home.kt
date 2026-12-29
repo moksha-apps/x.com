@@ -264,7 +264,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     private fun Page(app: App, live: Live, list: HomeList, listing: Listing, seen: Boolean, padding: PaddingValues) {
         val scope = rememberCoroutineScope()
         val pull = remember(live, listing) {
-            Pull(scope, app::tick) {
+            Pull(app, scope) {
                 val began = undone
                 // Only X's own two tabs read their list again when they are pressed.
                 val done = if (list in own) live.actions.refresh(listing, list.place) else live.reload(list.place)
@@ -407,7 +407,7 @@ class DrawerSwipe(private val app: App) : NestedScrollConnection {
 
 /** Pull down at the top of a list to run [refresh]. */
 @Stable
-class Pull(private val scope: CoroutineScope, private val tick: () -> Unit, private val refresh: suspend () -> Unit) : NestedScrollConnection {
+class Pull(private val app: App, private val scope: CoroutineScope, private val refresh: suspend () -> Unit) : NestedScrollConnection {
     var offset by mutableFloatStateOf(0f)
         private set
     private var running = false
@@ -428,7 +428,7 @@ class Pull(private val scope: CoroutineScope, private val tick: () -> Unit, priv
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (running || offset <= 0f) return Velocity.Zero
-        if (offset > THRESHOLD) run() else glide(0f)
+        if (offset > THRESHOLD && app.touches.holds) run() else glide(0f)
         return available
     }
 
@@ -448,7 +448,7 @@ class Pull(private val scope: CoroutineScope, private val tick: () -> Unit, priv
 
     private fun move(by: Float) {
         motion?.cancel()
-        if (offset <= THRESHOLD && offset + by > THRESHOLD) tick()
+        if (offset <= THRESHOLD && offset + by > THRESHOLD) app.tick()
         offset = (offset + by).coerceIn(0f, THRESHOLD * 2)
     }
 

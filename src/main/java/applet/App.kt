@@ -122,6 +122,8 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     val saved = SavedHome(context.applicationContext, life)
     val bars = Bars(life)
     internal val waits = Waits(this)
+    /** Every touch on the applet, see [Touches]. */
+    val touches = Touches(this)
     val playback = Playback(context.applicationContext) { live?.account?.here == true }
     /** The video that plays on over the other pages. */
     var small by mutableStateOf<Small?>(null)
@@ -139,9 +141,14 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         private set
     /** 0 is closed and 1 is open. */
     val drawer = Animatable(0f)
+    /** The menu is out or on its way out. A finger that moves it changes this only when it lets go. */
+    var menuOut by mutableStateOf(false)
+        private set
     /** The website layer is over the applet. */
     var away by mutableStateOf(false)
     lateinit var palette: Palette
+
+    init { touches.watch(life) }
 
     fun begin(session: Session): Live {
         val live = Live(this, session, life)
@@ -200,6 +207,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         sheet = null
         bars.show()
         visits.push(screen)
+        touches.check()
     }
 
     /** Puts [screen] where [old] stands, as long as [old] is still what the reader sees. */
@@ -239,7 +247,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     }
 
     /** Back closes the nearest layer first. False when nothing is left to close. */
-    fun back(): Boolean { pulled = 0f; return close().also { if (visits.leaving == null) visits.pull(0f) } }
+    fun back(): Boolean { pulled = 0f; return close().also { if (visits.leaving == null) visits.pull(0f); touches.check() } }
 
     /** Something private is open that waits for a proof. Nothing below it may answer for it. */
     private val held: Boolean get() {
@@ -267,19 +275,23 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Pages the reader left let go of what they read, unless the same page is open somewhere else too. */
     private fun release(left: List<Screen>) { val live = live ?: return; for (page in left) if (!visits.holds(page.key)) page.close(live) }
 
-    fun menu() { life.launch { drawer.animateTo(1f, Motion.rise()) } }
+    fun menu() { menuOut = true; life.launch { drawer.animateTo(1f, Motion.rise()) } }
     /** The drawer's drawn width in pixels, so it follows the finger. */
     var menuWidth = 1f
     fun dragMenu(by: Float) { life.launch { drawer.snapTo((drawer.value + by / menuWidth).coerceIn(0f, 1f)) } }
+    /** A finger that was cut off leaves the menu as it was. */
     fun settleMenu(speed: Float) {
-        life.launch { drawer.animateTo(if (speed > 500 || speed > -500 && drawer.value > .5f) 1f else 0f, Motion.rise()) }
+        if (touches.holds) menuOut = speed > 500 || speed > -500 && drawer.value > .5f
+        life.launch { drawer.animateTo(if (menuOut) 1f else 0f, Motion.rise()) }
     }
-    fun closeMenu() { life.launch { drawer.animateTo(0f, Motion.fall()) } }
+    fun closeMenu() { menuOut = false; life.launch { drawer.animateTo(0f, Motion.fall()) } }
+
+    fun dropMenu() { menuOut = false; life.launch { drawer.snapTo(0f) } }
 
     /** Set while a sheet shows a step of its own, which Back leaves first. */
     var inner: (() -> Unit)? = null
 
-    fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheet = content }
+    fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheet = content; touches.check() }
     fun hide() { inner = null; sheet = null }
     /** [no] is the other choice. Touching beside the box chooses nothing. */
     fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) = put(Question(title, text, yes, no, refuse, run = run))
@@ -288,7 +300,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Two answers of the same weight, each over the whole width. */
     fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) = put(Question(title, text, yes, no, refuse, true, run))
     fun answered() { question = null }
-    private fun put(next: Question) { hide(); question = next }
+    private fun put(next: Question) { hide(); question = next; touches.check() }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
@@ -397,7 +409,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         pulled = 0f
         question = null
         toast = null
-        life.launch { drawer.snapTo(0f) }
+        dropMenu()
         visits.clear()
     }
 

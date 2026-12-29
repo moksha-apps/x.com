@@ -1,0 +1,126 @@
+package applet
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.AbstractComposeView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * Ends a gesture when what it began on is no longer there: the same account, the same proof, the same page and nothing new
+ * over it. A finger that went down on one thing then never presses, holds or drags another. The rest of that touch is
+ * dropped, and the next one starts afresh.
+ *
+ * Only a list that is being scrolled on a public page goes on while the account is checked. Letting go of it does nothing.
+ */
+class Touches(private val app: App) : NestedScrollConnection {
+    /** All that a gesture relies on. */
+    private data class Ground(val scope: Any?, val proof: Long, val page: Screen, val sheet: Any?, val question: Any?, val menu: Boolean, val away: Boolean)
+
+    private var view: View? = null
+    private var send: ((MotionEvent) -> Boolean)? = null
+    private var began: Ground? = null
+    private var reach: Ground? = null
+    private val keys = HashMap<Int, Ground>()
+    private var down = 0L
+    private var sending = false
+    private var scrolls = false
+    /** The touch on the screen was ended before the finger left it. */
+    var cut = false
+        private set
+
+    /** Whether a gesture that lets go now may still do what it was for. */
+    val holds get() = !cut && began?.let { it == ground() } != false
+
+    private fun ground(): Ground {
+        val account = app.live?.account
+        return Ground(account?.scope, account?.proof?.value ?: 0L, app.visits.top, app.sheet, app.question, app.menuOut, app.away)
+    }
+
+    /** Whether the touch may go on. */
+    private fun stands(): Boolean {
+        val from = began ?: return true
+        val now = ground()
+        return from == now || scrolls && !now.page.personal && from.copy(proof = now.proof) == now
+    }
+
+    fun watch(scope: CoroutineScope) { scope.launch { snapshotFlow { ground() }.collect { check() } } }
+
+    /** Looks at once whether the touch may go on, so that no timer of a long press comes first. */
+    fun check() {
+        if (cut || sending || stands()) return
+        cut = true
+        // This can be asked for by the very press that is being answered.
+        view?.handler?.postAtFrontOfQueue(::cancel) ?: cancel()
+    }
+
+    /** The proof ended. Nothing of the touch may come after that, not even in the same moment. */
+    fun lost() {
+        if (cut || sending || stands()) return
+        cut = true
+        cancel()
+    }
+
+    private fun cancel() {
+        if (began == null) return
+        began = null
+        val now = SystemClock.uptimeMillis()
+        val end = MotionEvent.obtain(down, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        try { send?.invoke(end) } finally { end.recycle() }
+    }
+
+    fun touch(on: View, event: MotionEvent, send: (MotionEvent) -> Boolean): Boolean {
+        val last = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            view = on
+            this.send = send
+            began = ground()
+            down = event.downTime
+            cut = false
+            scrolls = false
+        } else {
+            if (!cut && !stands()) { cut = true; cancel() }
+            if (cut) return true
+        }
+        sending = true
+        val taken = try { send(event) } finally { sending = false }
+        if (last) began = null else if (!stands()) { cut = true; cancel() }
+        return taken
+    }
+
+    /** A key that went down for one thing does not press another when it is let go. */
+    fun key(event: KeyEvent, send: (KeyEvent) -> Boolean): Boolean {
+        if (event.isSystem) return send(event)
+        if (event.action == KeyEvent.ACTION_DOWN) { if (event.repeatCount == 0) keys[event.keyCode] = ground() }
+        else if (event.action == KeyEvent.ACTION_UP) keys.remove(event.keyCode)?.let { if (it != ground()) return true }
+        return send(event)
+    }
+
+    /** A Back swipe begins. */
+    fun reach() { reach = ground() }
+    /** Whether that swipe may still close something. Back without a swipe always may. */
+    fun reaches(done: Boolean): Boolean = (reach == null || reach == ground()).also { if (done) reach = null }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) scrolls = true
+        return Offset.Zero
+    }
+}
+
+/** The one view that everything of the applet is drawn in. Each touch and key passes [Touches] first. */
+@SuppressLint("ViewConstructor")
+class Glass(context: Context, private val touches: Touches, private val content: @Composable () -> Unit) : AbstractComposeView(context) {
+    @Composable
+    override fun Content() = content()
+    override fun dispatchTouchEvent(event: MotionEvent) = touches.touch(this, event) { super.dispatchTouchEvent(it) }
+    override fun dispatchKeyEvent(event: KeyEvent) = touches.key(event) { super.dispatchKeyEvent(it) }
+}

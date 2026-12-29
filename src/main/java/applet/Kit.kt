@@ -75,7 +75,7 @@ fun Linked(words: Words, size: Number, height: Float, modifier: Modifier = Modif
     val text: AnnotatedString = words.styled(link, underline, tail)
     BasicText(text, if (!links) modifier else modifier.pointerInput(words) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown()
             val layout = laid[0] ?: return@awaitEachGesture
             val line = layout.getLineForVerticalPosition(down.position.y)
             if (down.position.x > layout.getLineRight(line)) return@awaitEachGesture

@@ -165,7 +165,8 @@ private class PartMoves(private val draft: Draft, private val scope: CoroutineSc
 
     fun slide(part: Piece) = slides.getOrPut(part) { Animatable(0f) }
     fun shift(part: Piece) = if (held === part) lift else slide(part).value
-    fun take(part: Piece) { held = part; lift = 0f; tick() }
+    private var began = -1
+    fun take(part: Piece) { held = part; lift = 0f; began = draft.parts.indexOf(part); tick() }
 
     fun drag(by: Float) {
         val part = held ?: return
@@ -182,6 +183,13 @@ private class PartMoves(private val draft: Draft, private val scope: CoroutineSc
         val from = lift
         held = null
         scope.launch { slide(part).run { snapTo(from); animateTo(0f, Motion.settle()) } }
+    }
+
+    /** The finger was cut off, so the post goes back to where it was. */
+    fun stop() {
+        val part = held ?: return
+        while (true) { val at = draft.parts.indexOf(part); if (at < 0 || at == began || !move(part, if (at > began) -1 else 1)) break }
+        drop()
     }
 
     /** False when the post stays where it is. */
@@ -220,7 +228,7 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
         val name = self?.let { "Posting as ${it.handle}" } ?: "Your account"
         val drags = draft.thread
         Avatar(self?.avatar.orEmpty(), 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button) { focus.clearFocus(); app.accounts() }.pointerInput(drags) {
-            if (drags) detectDragGesturesAfterLongPress({ focus.clearFocus(); moves.take(part) }, { moves.drop() }, { moves.drop() }) { event, by -> event.consume(); moves.drag(by.y) }
+            if (drags) detectDragGesturesAfterLongPress({ focus.clearFocus(); moves.take(part) }, { moves.drop() }, { moves.stop() }) { event, by -> event.consume(); moves.drag(by.y) }
         }.semantics {
             contentDescription = if (draft.thread) "$name, post ${index + 1} of ${draft.parts.size}" else name
             if (drags) customActions = listOf(CustomAccessibilityAction("Move up") { moves.move(part, -1) }, CustomAccessibilityAction("Move down") { moves.move(part, 1) })

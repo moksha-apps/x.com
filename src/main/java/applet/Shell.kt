@@ -48,7 +48,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
     CompositionLocalProvider(LocalGuard provides guard) { Box(Modifier.fillMaxSize()) {
         // The menu can be open while somebody is being proven. It doesn't wait behind a page that has none.
         val none = app.ended || live != null && (live.account.phase == Phase.STARTING && !online || live.account.phase != Phase.STARTING && live.account.phase != Phase.READY)
-        LaunchedEffect(none) { if (none) app.drawer.snapTo(0f) }
+        LaunchedEffect(none) { if (none) app.dropMenu() }
         when {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
             live == null || live.account.phase == Phase.STARTING && online -> { Opening(app); Drawer(app, null) }
@@ -135,7 +135,7 @@ private fun Signed(app: App, live: Live, guard: Guard) {
             if (shuts) { left = visits.top.takeIf { writing() && behind.saveFocusedChild() }; focus.clearFocus() }
             else { if (left === visits.top) behind.restoreFocusedChild(); left = null }
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (dims) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.keys(guard).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(turned) { shut }.focusGroup()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (dims) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.keys(guard).nestedScroll(app.touches).nestedScroll(if (visits.top.steady) Still else app.bars).focusRequester(behind).unreachable(turned) { shut }.focusGroup()) {
             for (page in pages) key(page) {
                 val old = page === visits.fading
                 val upper = !old && page === pages.last() && (leaving != null || visits.stack.size > 1)

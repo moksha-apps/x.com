@@ -26,11 +26,12 @@ class Reorder(private val scroll: LazyListState, private val done: (List<String>
     var held by mutableStateOf<String?>(null)
         private set
     private var shift by mutableFloatStateOf(0f)
+    private var before = emptyList<String>()
 
     /** How far the held row is from the place it has now. */
     fun shift(key: String) = if (held == key) shift else 0f
 
-    fun lift(key: String) { held = key; shift = 0f }
+    fun lift(key: String) { held = key; shift = 0f; before = order }
 
     fun drag(by: Float): Float {
         val key = held ?: return 0f
@@ -55,6 +56,9 @@ class Reorder(private val scroll: LazyListState, private val done: (List<String>
 
     fun drop() { if (held == null) return; held = null; shift = 0f; done(order) }
 
+    /** The finger was cut off, so nothing was chosen. */
+    fun stop() { if (held == null) return; held = null; shift = 0f; order = before }
+
     fun move(key: String, by: Int) { order = order.moved(key, by); done(order) }
 
     suspend fun roll(by: Float) { if (by != 0f) scroll.scrollBy(by) }
@@ -72,7 +76,7 @@ fun Handle(moves: Reorder, key: String, name: String) {
     val touch = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     Box(Modifier.size(48.dp).pointerInput(moves, key) {
-        detectDragGestures({ touch.performHapticFeedback(HapticFeedbackType.LongPress); moves.lift(key) }, { moves.drop() }, { moves.drop() }) { change, by ->
+        detectDragGestures({ touch.performHapticFeedback(HapticFeedbackType.LongPress); moves.lift(key) }, { moves.drop() }, { moves.stop() }) { change, by ->
             change.consume()
             val roll = moves.drag(by.y)
             if (roll != 0f) scope.launch { moves.roll(roll) }

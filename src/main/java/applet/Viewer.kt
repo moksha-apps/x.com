@@ -84,6 +84,9 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
         }
     }
 
+    /** Closes this picture and nothing else, whatever has come over it or taken its place. */
+    private fun leave(app: App) { if (app.visits.top === this && app.sheet == null && app.question == null) app.back() }
+
     @Composable
     override fun Draw(app: App, live: Live) = Themed(night) {
         val scope = rememberCoroutineScope()
@@ -105,7 +108,7 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                 val own = at == pager.settledPage
                 Shown(app, frame, area, if (own) page else null, scope, if (at == index) start else null, grown, whole[at], { controls = !controls },
                     hold = { if (frame.image == null) app.show { PictureMenu(app, frame, post) { enlarge(app, at) } } }, play = { post?.let { app.play(it, at) } }) {
-                    app.back()
+                    if (app.touches.holds) leave(app)
                 }
             }
             Coming(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
@@ -116,7 +119,7 @@ class ViewerScreen(private val frames: List<Frame>, private val index: Int, priv
                     val at = pager.currentPage
                     val picture = frames[at]
                     Box(Modifier.fillMaxWidth().shade(up = true).statusBarsPadding().displayCutoutPadding().height(48.dp)) {
-                        Tap(Icons.Close, "Close", Modifier.align(Alignment.CenterStart), OnShade) { app.back() }
+                        Tap(Icons.Close, "Close", Modifier.align(Alignment.CenterStart), OnShade) { leave(app) }
                         if (frames.size > 1) Label("${at + 1} of ${frames.size}", Modifier.align(Alignment.Center), 14, OnShade, lines = 1)
                         if (picture.image == null) Tap(Icons.More, "Picture options", Modifier.align(Alignment.CenterEnd), OnShade) { app.show { PictureMenu(app, picture, post) { enlarge(app, at) } } }
                     }
@@ -170,12 +173,16 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
         })
     }.pointerInput(area, zoom) {
         awaitEachGesture {
-            awaitFirstDown(false)
+            // What a guard above took is not for this. The button of a video inside takes its press only later.
+            awaitFirstDown(pass = PointerEventPass.Initial)
+            var refused = false
             var moved = false
             var travel = Offset.Zero
             val speed = VelocityTracker()
             do {
                 val event = awaitPointerEvent()
+                refused = event.changes.any { it.isConsumed && (it.positionChanged() || moved) }
+                if (refused) break
                 val pan = event.calculatePan()
                 travel += pan
                 event.changes.firstOrNull()?.let { speed.addPosition(it.uptimeMillis, travel) }
@@ -197,7 +204,7 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
                 }
             } while (event.changes.any { it.pressed })
             if (moved && zoom.level == 1f) {
-                if (abs(zoom.shift.y) > area.height * .12f || abs(speed.calculateVelocity().y) > 2_000f) away() else scope.launch { zoom.glide(1f, Offset.Zero) }
+                if (!refused && (abs(zoom.shift.y) > area.height * .12f || abs(speed.calculateVelocity().y) > 2_000f)) away() else scope.launch { zoom.glide(1f, Offset.Zero) }
             }
         }
     }), Alignment.Center) {
