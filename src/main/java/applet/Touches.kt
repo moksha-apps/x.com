@@ -10,6 +10,7 @@ import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.AbstractComposeView
@@ -98,7 +99,7 @@ class Touches(private val app: App) : NestedScrollConnection {
             cut = false
             scrolls = false
             // Whatever is meant by it, it is no answer to what comes up at this moment, nor to what lies behind that.
-            if (app.unread) { cut = true; began = null; return true }
+            if (app.unread && !spare(event.x, event.y)) { cut = true; began = null; return true }
         } else {
             if (!cut && !stands()) { cut = true; cancel() }
             if (cut) return true
@@ -123,11 +124,26 @@ class Touches(private val app: App) : NestedScrollConnection {
         if (event.isSystem) return send(event)
         val code = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.repeatCount == 0) keys[code] = if (app.unread) null else ground()
-            if (app.unread || code in keys && keys[code] == null) return true
+            val shut = app.unread && !spare(code)
+            if (event.repeatCount == 0) keys[code] = if (shut) null else ground()
+            if (shut || code in keys && keys[code] == null) return true
         } else if (event.action == KeyEvent.ACTION_UP && code in keys && keys.remove(code) != ground()) return true
         return send(event)
     }
+
+    /** Where the button stands that asks X once more who is signed in. It is above everything and tells nothing of anybody. */
+    var again: Rect? = null
+    /** That button is what the keys press now. */
+    var chosen = false
+
+    /**
+     * Without a proof nobody can read what was opened, so that would wait for its answer forever if this button waited too.
+     * Everything else stays shut by itself: the pages, the sheet and the question each have their own seal.
+     */
+    private val adrift get() = again != null && app.live?.account?.open == false
+    private fun spare(x: Float, y: Float) = adrift && again?.contains(Offset(x, y)) == true
+    /** A key that presses the button, or one that leads to it. */
+    private fun spare(code: Int) = adrift && (chosen || code == KeyEvent.KEYCODE_TAB || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT)
 
     /** A Back swipe begins. */
     fun reach() { reach = ground() }

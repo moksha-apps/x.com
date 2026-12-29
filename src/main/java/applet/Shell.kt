@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -21,7 +22,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -59,7 +62,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",
                 (if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.") + if (live.account.known) " Your timeline shows as soon as X confirms it’s you." else "", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
-            else -> Told(live.account.late, online, app::reconnect) {
+            else -> Told(app, live.account.late, online) {
                 val account = live.account
                 Typing({ if (account.open) account.scope to account.proof.value else null }) { Signed(app, live, guard!!) }
             }
@@ -81,13 +84,14 @@ fun Shell(app: App, reconnect: () -> Unit) {
  * move down by the height of that line.
  */
 @Composable
-private fun Told(late: Boolean, online: Boolean, again: () -> Unit, content: @Composable () -> Unit) {
+private fun Told(app: App, late: Boolean, online: Boolean, content: @Composable () -> Unit) {
     val status = WindowInsets.statusBars
     Layout({
         Box { content() }
         if (late) Row(Modifier.fillMaxWidth().background(colors.page).statusBarsPadding().padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Label(if (online) "X is slow to confirm it’s you" else "You’re offline", Modifier.weight(1f), 14, colors.quiet)
-            Say("Try again", action = again)
+            DisposableEffect(app) { onDispose { app.touches.again = null; app.touches.chosen = false } }
+            Say("Try again", Modifier.onPlaced { app.touches.again = it.boundsInRoot() }.onFocusChanged { app.touches.chosen = it.hasFocus }) { app.reconnect() }
         }
     }, Modifier.fillMaxSize()) { parts, limits ->
         val line = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
