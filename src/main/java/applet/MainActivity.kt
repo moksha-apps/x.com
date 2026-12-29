@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
                 when (live.account.phase) {
                     // On X's own account pages the person may become somebody else or leave. Anywhere else what they see here waits for them.
                     Phase.READY -> if (!signal.visible) live.web.returned() else if (live.web.risky) live.account.cover() else live.account.lost()
+                    Phase.ASKED -> if (!signal.visible) live.web.returned() else live.account.lost()
                     // Whoever was held back or could not be reached may be somebody else by now.
                     Phase.STUCK, Phase.LOCKED -> if (!signal.visible) live.web.returned()
                     else -> if (!signal.visible) live.account.back()

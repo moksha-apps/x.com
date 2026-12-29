@@ -53,6 +53,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
             app.ended -> Blank("X was disconnected", "Nothing on this phone is lost.", Modifier.align(Alignment.CenterStart), "Reconnect", Art.HILLS, Icons.Reload, run = reconnect)
             live == null || live.account.phase == Phase.STARTING && online -> { Opening(app); Drawer(app, null) }
             live.account.phase == Phase.SIGN_IN -> SignIn(app, live.account.known)
+            live.account.phase == Phase.ASKED -> Removed(app, live.account)
             live.account.phase == Phase.LOCKED -> Held(app, live.account.self?.handle)
             // Without a connection nobody can be proven, so there is no use in waiting for it.
             live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",

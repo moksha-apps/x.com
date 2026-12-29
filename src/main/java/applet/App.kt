@@ -81,7 +81,7 @@ fun Overdue(app: App, waiting: Boolean, long: Long, vararg about: Any?, then: su
 }
 
 /** Something to be sure about before it happens. */
-class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val stays: Boolean = false, val run: () -> Unit) {
+class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val run: () -> Unit) {
     /** Saying yes takes something away. */
     val harm = !even && yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
 }
@@ -182,7 +182,6 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()
         live.chats.start()
-        live.account.removed(self.id).let { if (it != false) askAgain(self, it == null) }
         scope.launch {
             resume(live)
             // Without that record nobody knows whether a draft went out, so it stays unconfirmed.
@@ -257,8 +256,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         apart && !menuFirst -> false
         // Back was pressed a moment ago, and what it closes is still on its way out.
         question == null && sheet == null && drawer.targetValue == 0f && (visits.leaving != null || visits.fading != null) -> true
-        // One that needs an answer stays. Back then leaves the applet, and it is still here afterwards.
-        question != null -> if (question?.stays == true) false else { answered(); true }
+        question != null -> { answered(); true }
         sheet != null -> { inner?.let { inner = null; it() } ?: run { sheet = null }; true }
         drawer.targetValue > 0f -> { closeMenu(); true }
         visits.top.back() -> true
@@ -288,11 +286,9 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Something the reader has to know before going on. It has one answer. */
     fun notice(title: String, text: String, yes: String = "OK", run: () -> Unit = {}) = put(Question(title, text, yes, "", {}, even = true, run = run))
     /** Two answers of the same weight, each over the whole width. */
-    fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, stays: Boolean = false, run: () -> Unit) = put(Question(title, text, yes, no, refuse, true, stays, run))
-    fun answered() { question = after; after = null }
-    /** Waits behind a question that has to be answered first. */
-    private var after: Question? = null
-    private fun put(next: Question) { hide(); if (question?.stays == true) after = next else question = next }
+    fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) = put(Question(title, text, yes, no, refuse, true, run))
+    fun answered() { question = null }
+    private fun put(next: Question) { hide(); question = next }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
@@ -301,6 +297,9 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     fun reveal(place: Place, title: String, handoff: Handoff? = null) {
         sure(handoff?.missed) { show(place, title, handoff) }
     }
+
+    /** Opens X's own page for signing out, also while it is still asked whether the account is used here. That page proves the owner itself. */
+    fun leaveX() = show(Place("/logout"), "Sign out", null)
 
     private fun show(place: Place, title: String, handoff: Handoff?) {
         val live = live ?: return handoff?.missed?.invoke() ?: Unit
@@ -390,7 +389,6 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         hide()
         pulled = 0f
         question = null
-        after = null
         toast = null
         life.launch { drawer.snapTo(0f) }
         visits.clear()

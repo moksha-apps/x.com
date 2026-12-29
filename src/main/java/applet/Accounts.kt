@@ -183,18 +183,35 @@ private fun App.removeAccount() {
                     "The removal stopped because something changed or couldn’t be deleted. Still on this phone, at least in part: ${left.joinToString(", ")}." +
                         (if (left.size == steps.size) "" else " The rest is deleted.") + " You’re still signed in, so you can try again.")
                 live.account.remove(self.id)
-                reveal(Place("/logout"), "Sign out")
+                leaveX()
             }
         }
     }
 }
 
-/** This account was removed here before, or nobody can tell, and X has it signed in. Only the reader says what happens now. */
-fun App.askAgain(self: Self, unsure: Boolean) {
-    val account = live?.account ?: return
-    decide(if (unsure) "Keep using @${self.handle}?" else "You removed @${self.handle}",
-        (if (unsure) "The list of accounts you removed here can’t be read, so this may be one of them." else "What the applet kept for it was deleted then.") + " X has it signed in here now. ${Site.LEAVES}", "Sign out on X", "Keep using it",
-        refuse = { account.stay(self.id) }, stays = true) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
+/**
+ * The account was removed here before, or nobody can tell, and X has it signed in. Only the reader says what happens now, so
+ * this stands in place of every page until they use it again or X has signed it out. Coming back from X without that changes nothing.
+ */
+@Composable
+internal fun Removed(app: App, account: Account) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val person = account.asked
+    val unsure = person != null && account.removed(person.id) != true
+    var busy by remember { mutableStateOf(false) }
+    // It names somebody, so it waits for the proof like everything else.
+    if (person == null) Message("Checking your account", if (account.late) "X is slow to answer. This goes on by itself." else "", art = Art.SHUT)
+    else Message(if (unsure) "Keep using @${person.handle}?" else "You removed @${person.handle}",
+        (if (unsure) "The list of accounts you removed here can’t be read, so this may be one of them." else "What the applet kept for it was deleted then.") + " X has it signed in here now. ${Site.LEAVES}",
+        "Sign out on X", art = Art.SHUT, more = {
+            Pill("Keep using it", quiet = true, height = 46.dp) {
+                if (!busy) {
+                    busy = true
+                    app.scope.launch {
+                        try { if (!account.keep(person)) app.tell("X couldn’t confirm your account. Try again.") } finally { busy = false }
+                    }
+                }
+            }
+        }) { if (!busy) app.leaveX() }
 }
 
 /** Leaves the account on X's own page. What was kept here waits for the next sign-in. */

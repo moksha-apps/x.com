@@ -22,7 +22,8 @@ import org.json.JSONObject
 data class Self(val id: String, val handle: String, val name: String, val avatar: String, val following: Long,
                 val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null)
 
-enum class Phase { STARTING, SIGN_IN, READY, STUCK, LOCKED }
+/** In ASKED the person is proven, but was removed here before, or nobody can tell. Nothing of theirs is built or shown until they say what happens. */
+enum class Phase { STARTING, SIGN_IN, READY, ASKED, STUCK, LOCKED }
 
 /**
  * Who is signed in, and whether that is proven right now.
@@ -42,6 +43,15 @@ class Account(private val app: App, private val session: Session, private val li
     val here get() = phase == Phase.READY
     /** The person is proven at this very moment. Only then does anything of theirs show, see [Guard], or is done for them, see [App.sure]. */
     val open get() = here && !covered && proven
+    /** Somebody is on the screen, so the proof is taken again whenever it is lost. */
+    private val met get() = here || phase == Phase.ASKED
+    /** The reader has not said yet whether the account that was removed here is used again. It holds until they do, or leave X. */
+    private var undecided = false
+    /** Whose own things the applet was given. That happens once, see [App.welcome]. */
+    private var welcomed: String? = null
+    private fun welcome(person: Self) { if (welcomed != person.id) { welcomed = person.id; app.welcome(person) } }
+    /** Who that question is about. Null while nobody is proven. */
+    val asked get() = self?.takeIf { phase == Phase.ASKED && proven }
     private var proven by mutableStateOf(false)
     /** The proof has been missing for a while, so the reader hears of it. */
     var late by mutableStateOf(false)
@@ -85,6 +95,18 @@ class Account(private val app: App, private val session: Session, private val li
         gone.add(unnamed)
         fresh.remove(unnamed)
         names.edit { remove(unnamed) }
+        undecided = true
+        if (phase == Phase.READY) phase = Phase.ASKED
+    }
+
+    /** The reader goes on with [person], who was removed here before. False when that is no longer the one who is signed in. */
+    suspend fun keep(person: Self): Boolean {
+        if (!still(person.id) || phase != Phase.ASKED) return false
+        stay(person.id)
+        undecided = false
+        welcome(person)
+        phase = Phase.READY
+        return true
     }
 
     /** The reader signs in, adds, switches or manages accounts. That stores the names, and the one of whoever is proven next. */
@@ -107,7 +129,7 @@ class Account(private val app: App, private val session: Session, private val li
     /** The website itself is on the screen. */
     val away get() = app.away
     /** X could not be brought anywhere, so nobody can be proven. */
-    fun stuck() { if (phase == Phase.READY) { cover(); phase = Phase.STUCK } }
+    fun stuck() { if (met) { cover(); phase = Phase.STUCK } }
 
     fun start() {
         // This watch says nothing about the person. While it is open the host also reports moves the website makes.
@@ -141,7 +163,7 @@ class Account(private val app: App, private val session: Session, private val li
             }
         }
         patience()
-        life.launch { snapshotFlow { here && !proven && !(visiting && app.away) && !asleep }.collectLatest { waits -> late = false; if (waits) wait() } }
+        life.launch { snapshotFlow { met && !proven && !(visiting && app.away) && !asleep }.collectLatest { waits -> late = false; if (waits) wait() } }
     }
 
     /** Asks X's page again until it answers, while all that is private stays hidden. The reader is told after a while, and later decides. */
@@ -176,7 +198,7 @@ class Account(private val app: App, private val session: Session, private val li
     fun lost() {
         if (app.visits.top.personal || !moving && !app.playback.muted) app.playback.pause()
         note(0)
-        if (!visiting && !moving && phase == Phase.READY) life.launch { prove() }
+        if (!visiting && !moving && met) life.launch { prove() }
     }
 
     /** The applet leaves the screen, and with it the proof ends. */
@@ -185,7 +207,7 @@ class Account(private val app: App, private val session: Session, private val li
         asleep = false
         // While the applet was away the page could not prove anything, which says nothing about the connection.
         if (visiting) return
-        if (phase == Phase.STUCK) retry() else if (phase == Phase.READY) life.launch { prove() }
+        if (phase == Phase.STUCK) retry() else if (met) life.launch { prove() }
     }
 
     /** For work that goes on after a wait: whether [owner] is, by a proof that holds now, still the one signed in. */
@@ -215,12 +237,15 @@ class Account(private val app: App, private val session: Session, private val li
         val (before, handle) = self?.id to self?.handle
         if (before != null && before != found.id) forget()
         self = found
-        if (before != found.id) app.welcome(found)
-        phase = Phase.READY
+        if (before != found.id) {
+            undecided = removed(found.id) != false
+            if (!undecided) welcome(found)
+        }
+        phase = if (undecided) Phase.ASKED else Phase.READY
         covered = false
         note(++count)
         if (acting) { acting = false; store() }
-        if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
+        if (before != null && before != found.id && !undecided) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
         before == null || before == found.id
     }
 
@@ -260,7 +285,7 @@ class Account(private val app: App, private val session: Session, private val li
 
     fun retry() {
         // It stays covered until the proof is in.
-        phase = if (self == null) Phase.STARTING else Phase.READY
+        phase = if (self == null) Phase.STARTING else if (undecided) Phase.ASKED else Phase.READY
         if (phase == Phase.STARTING) patience()
         life.launch { prove() }
     }
@@ -273,6 +298,8 @@ class Account(private val app: App, private val session: Session, private val li
         // The lists were followed in the scope that just ended, also before anybody was known.
         if (self != null) app.forget() else { app.live?.feeds?.clear(); app.saved.purge() }
         unnamed = ""
+        undecided = false
+        welcomed = null
         self = null
     }
 

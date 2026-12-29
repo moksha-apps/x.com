@@ -200,7 +200,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Shown {
         if (cut) return Shown.NO
         // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
-        if (account.phase == Phase.READY && account.proof.value == 0L) lost()
+        if ((account.here || account.phase == Phase.ASKED) && account.proof.value == 0L) lost()
         if (place.path != trail.last() && !move(place.path)) return Shown.NO
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
@@ -278,7 +278,7 @@ class WebPage(private val session: Session, private val account: Account, privat
                 // Nothing is proven where the reader left X's page. It is asked again to leave there for as long as they are willing to wait. See [Account.stuck].
                 val neutral = try {
                     var left = move(LIGHT)
-                    while (!left && account.phase == Phase.READY && !account.away) { delay(500); left = move(LIGHT) }
+                    while (!left && (account.here || account.phase == Phase.ASKED) && !account.away) { delay(500); left = move(LIGHT) }
                     left
                 } finally { account.back() }
                 if (!neutral) { account.stuck(); return@alone false }
