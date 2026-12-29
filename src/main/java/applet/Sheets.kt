@@ -3,6 +3,8 @@ package applet
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -28,23 +30,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/** How far a sheet is up, from 0 to 1. A finger on the sheet, a list inside it and Back all move the same number. */
+/**
+ * How far a sheet is up, from 0 to 1. A finger on the sheet, a list inside it and Back all move the same number, one at a
+ * time. Once it is on its way out nothing but another sheet stops it.
+ */
 @Stable
 class Lift(private val scope: CoroutineScope, private val close: () -> Unit) : NestedScrollConnection {
-    val open = Animatable(0f)
+    var open by mutableFloatStateOf(0f)
+        private set
     var height = 1
+    private var up = false
+    private var motion: Job? = null
 
-    fun drag(by: Float) { scope.launch { open.snapTo((open.value - by / height).coerceIn(0f, 1f)) } }
+    fun rise() { up = true; glide(1f, Motion.rise()) }
+    /** [gone] runs when nothing of it is to be seen any more. */
+    fun fall(gone: () -> Unit) { up = false; glide(0f, Motion.fall(), then = gone) }
+    fun settle() { if (up) glide(1f, Motion.settle()) }
+
+    /** Puts it where a finger is. */
+    fun hold(at: Float) { if (up) { motion?.cancel(); open = at.coerceIn(0f, 1f) } }
+    fun drag(by: Float) = hold(open - by / height)
 
     fun drop(speed: Float) {
-        if (speed > 900f || open.value < .6f && speed > -300f) close()
-        else scope.launch { open.animateTo(1f, Motion.settle(), -speed / height) }
+        if (!up) return
+        if (speed > 900f || open < .6f && speed > -300f) close()
+        else glide(1f, Motion.settle(), -speed / height)
+    }
+
+    private fun glide(to: Float, how: AnimationSpec<Float>, speed: Float = 0f, then: () -> Unit = {}) {
+        motion?.cancel()
+        motion = scope.launch { animate(open, to, speed, how) { at, _ -> open = at }; then() }
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (available.y >= 0f || open.value >= 1f || source != NestedScrollSource.UserInput) return Offset.Zero
+        if (available.y >= 0f || open >= 1f || source != NestedScrollSource.UserInput) return Offset.Zero
         drag(available.y)
         return available.copy(x = 0f)
     }
@@ -56,7 +79,7 @@ class Lift(private val scope: CoroutineScope, private val close: () -> Unit) : N
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
-        if (open.value >= 1f) return Velocity.Zero
+        if (open >= 1f) return Velocity.Zero
         drop(available.y)
         return available
     }
@@ -70,20 +93,20 @@ fun SheetHost(app: App) {
     val lift = remember { Lift(scope) { app.hide() } }
     val current = app.sheet
     LaunchedEffect(current) {
-        if (current != null) { last = current; lift.open.animateTo(1f, Motion.rise()) }
-        else { lift.open.animateTo(0f, Motion.fall()); last = null }
+        if (current != null) { last = current; lift.rise() }
+        else if (last != null) lift.fall { last = null }
     }
-    LaunchedEffect(app.pulled) { if (app.sheet != null && app.pulled > 0f) lift.open.snapTo(1f - app.pulled * .25f) else if (app.sheet != null && last != null) lift.open.animateTo(1f, Motion.settle()) }
+    LaunchedEffect(Unit) { snapshotFlow { app.pulled }.drop(1).collect { if (it > 0f) lift.hold(1f - it * .25f) else lift.settle() } }
     val content = last ?: return
     val scrim = colors.scrim
     // On its way out it no longer answers.
-    Box(Modifier.fillMaxSize().stops { app.sheet == null }.mine()) {
-        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = lift.open.value) }.pointerInput(Unit) { detectTapGestures { app.hide() } })
+    Box(Modifier.fillMaxSize().sealed(false) { app.sheet == null }.mine()) {
+        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = lift.open) }.pointerInput(Unit) { detectTapGestures { app.hide() } })
         val sharp = colors.sharp
         val shape = (if (sharp) 8.dp else 20.dp).let { RoundedCornerShape(topStart = it, topEnd = it) }
         val edge = colors.line
         Column(Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 24.dp).imePadding().widthIn(max = 560.dp).fillMaxWidth()
-            .onSizeChanged { lift.height = it.height.coerceAtLeast(1) }.graphicsLayer { translationY = (1f - lift.open.value) * size.height }
+            .onSizeChanged { lift.height = it.height.coerceAtLeast(1) }.graphicsLayer { translationY = (1f - lift.open) * size.height }
             .clip(shape).background(colors.card).border(1.dp, edge, shape).pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { lift.drag(it) }, Orientation.Vertical, onDragStopped = { lift.drop(it) }).nestedScroll(lift)
             .semantics { paneTitle = "Options"; dismiss { app.hide(); true } }) {
@@ -91,9 +114,10 @@ fun SheetHost(app: App) {
             Spacer(Modifier.fillMaxWidth().height(18.dp).drawBehind {
                 drawRoundRect(grip, Offset((size.width - 36.dp.toPx()) / 2, 9.dp.toPx()), Size(36.dp.toPx(), 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), alpha = .55f)
             })
-            // One menu leading to another changes in place, so the sheet does not leave and come back.
+            // One menu leading to another changes in place, so the sheet does not leave and come back. The old one fades and
+            // answers no more.
             AnimatedContent(content, transitionSpec = { Motion.swap using SizeTransform(true) { _, _ -> Motion.quick() } }, label = "sheet") { inside ->
-                Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 14.dp), content = inside)
+                Column(Modifier.sealed(false) { app.sheet !== inside }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 14.dp), content = inside)
             }
         }
     }
@@ -114,7 +138,7 @@ fun AskHost(app: App) {
     val shape = corner(20.dp).let { if (colors.sharp) RoundedCornerShape(4.dp) else it }
     // An answer counts once, whatever is pressed while it fades.
     fun answer(then: () -> Unit) { if (app.question === question) { app.answered(); then() } }
-    Box(Modifier.fillMaxSize().stops { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
+    Box(Modifier.fillMaxSize().sealed(false) { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
         .systemBarsPadding().padding(24.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { alpha = open.value; scaleX = .95f + .05f * open.value; scaleY = scaleX }
             .shadow(12.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.line, shape).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = question.title }) {

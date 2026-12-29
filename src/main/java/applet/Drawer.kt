@@ -53,7 +53,8 @@ fun Drawer(app: App, self: Self?) {
     var made by remember { mutableStateOf(false) }
     LaunchedEffect(self != null) { if (self != null) { delay(1_500); made = true } }
     if (away && !made) return
-    Box(Modifier.fillMaxSize().mine().layout { inner, limits ->
+    // Closing, it no longer answers.
+    Box(Modifier.fillMaxSize().sealed(false) { open.targetValue == 0f }.mine().layout { inner, limits ->
         val placed = inner.measure(limits)
         layout(placed.width, placed.height) { if (!away) placed.place(0, 0) }
     }) {

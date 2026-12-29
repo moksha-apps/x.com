@@ -67,16 +67,16 @@ fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier =
 
 /**
  * Keeps touches, keys, the keyboard and TalkBack away from what is inside while [shut] says so. A field that was being
- * written in lets go of the keyboard, and takes it back once this opens again.
+ * written in lets go of the keyboard. With [again] it takes it back once this opens.
  */
-fun Modifier.sealed(shut: () -> Boolean): Modifier = composed {
+fun Modifier.sealed(again: Boolean = true, shut: () -> Boolean): Modifier = composed {
     val now by rememberUpdatedState(shut)
     val inside = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val held = remember { booleanArrayOf(false, false) }
-    val closed = shut()
+    val closed by remember { derivedStateOf { now() } }
     LaunchedEffect(closed) {
-        if (closed) { if (held[0]) { held[1] = inside.saveFocusedChild(); focus.clearFocus(true) } }
+        if (closed) { if (held[0]) { held[1] = again && inside.saveFocusedChild(); focus.clearFocus(true) } }
         else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
     }
     stops { now() }.onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }
