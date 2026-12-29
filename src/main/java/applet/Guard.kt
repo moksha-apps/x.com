@@ -10,24 +10,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusProperties
+import androidx.compose.ui.focus.FocusPropertiesModifierNode
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyInputModifierNode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -154,11 +162,24 @@ fun Modifier.passing(gone: () -> Boolean) = drawWithContent { if (gone()) transl
  * is hidden the button stands there without a mark, takes no touch or key, and TalkBack does not offer it.
  */
 @Composable
-fun Modifier.acts(): Modifier {
-    val guard = LocalGuard.current ?: return this
-    return pointerInput(guard) {
-        awaitPointerEventScope { while (true) { val event = awaitPointerEvent(PointerEventPass.Initial); if (!guard.open) event.changes.forEach { it.consume() } } }
-    }.onPreviewKeyEvent { !guard.open && !it.nativeKeyEvent.isSystem }.unreachable { !guard.open }
+fun Modifier.acts(): Modifier = LocalGuard.current?.let { this then Acts(it) } ?: this
+
+/** Every row has three of these, so all of it is one node that does nothing until something happens. */
+private data class Acts(val guard: Guard) : ModifierNodeElement<ActsNode>() {
+    override fun create() = ActsNode(guard)
+    override fun update(node: ActsNode) { node.guard = guard; node.hush.look() }
+    override fun InspectorInfo.inspectableProperties() { name = "acts" }
+}
+
+private class ActsNode(var guard: Guard) : DelegatingNode(), PointerInputModifierNode, KeyInputModifierNode, FocusPropertiesModifierNode {
+    val hush = delegate(HushNode({ !guard.open }, null))
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass == PointerEventPass.Initial && !guard.open) pointerEvent.changes.forEach { it.consume() }
+    }
+    override fun onCancelPointerInput() { }
+    override fun onPreKeyEvent(event: KeyEvent) = !guard.open && !event.nativeKeyEvent.isSystem
+    override fun onKeyEvent(event: KeyEvent) = false
+    override fun applyFocusProperties(focusProperties: FocusProperties) { focusProperties.onEnter = { if (!guard.open) cancelFocusChange() } }
 }
 
 /** Something that comes and goes. On its way out it no longer answers. */

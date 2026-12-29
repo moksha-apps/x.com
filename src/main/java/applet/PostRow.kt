@@ -1,7 +1,8 @@
 package applet
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -11,13 +12,21 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** The faces of a list stand here, and the text of a post that leads to the next one starts here. */
 internal val Edge = 16.dp
@@ -273,18 +282,42 @@ fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier
  * Grows a little past its size and back when the reader turns it [on]. A row that simply appears that way stands still, and so
  * does one whose mark was hidden: only a change between two marks that are [known] is one the reader made here.
  */
-@Composable
-fun Modifier.springs(on: Boolean, known: Boolean): Modifier {
-    val swell = remember { Animatable(1f) }
-    val was = remember { arrayOf(on.takeIf { known }) }
-    LaunchedEffect(on, known) {
-        val before = was[0]
-        was[0] = on.takeIf { known }
-        if (!known) swell.snapTo(1f)
-        if (!known || before == null || before == on) return@LaunchedEffect
-        if (on) { swell.snapTo(.6f); swell.animateTo(1f, Motion.bounce()) } else { swell.snapTo(.86f); swell.animateTo(1f, Motion.quick()) }
+fun Modifier.springs(on: Boolean, known: Boolean): Modifier = this then Springs(on.takeIf { known })
+
+/** [mark] is null while nobody may see it. Every row has three of these, so nothing runs before one changes. */
+private data class Springs(val mark: Boolean?) : ModifierNodeElement<SpringsNode>() {
+    override fun create() = SpringsNode(mark)
+    override fun update(node: SpringsNode) = node.turn(mark)
+    override fun InspectorInfo.inspectableProperties() { name = "springs" }
+}
+
+private class SpringsNode(private var mark: Boolean?) : Modifier.Node(), DrawModifierNode {
+    private var swell = 1f
+    private var moving: Job? = null
+
+    fun turn(next: Boolean?) {
+        val before = mark
+        if (next == before) return
+        mark = next
+        still()
+        if (next == null || before == null || !isAttached) return
+        moving = coroutineScope.launch {
+            val spec: AnimationSpec<Float> = if (next) Motion.bounce() else Motion.quick()
+            animate(if (next) .6f else .86f, 1f, animationSpec = spec) { value, _ -> swell = value; invalidateDraw() }
+        }
     }
-    return graphicsLayer { scaleX = swell.value; scaleY = swell.value }
+
+    private fun still() {
+        moving?.cancel()
+        moving = null
+        if (swell != 1f) { swell = 1f; if (isAttached) invalidateDraw() }
+    }
+
+    override fun onDetach() = still()
+    /** The icon is about to stand in another row, and what was on there is no change here. */
+    override fun onReset() { mark = null }
+
+    override fun ContentDrawScope.draw() { if (swell == 1f) drawContent() else scale(swell) { this@draw.drawContent() } }
 }
 
 /** Tap saves or removes. A long press chooses categories first. */
@@ -310,14 +343,15 @@ fun Heart(mark: Mark, modifier: Modifier = Modifier, size: Dp = 19.dp, rest: Col
     val liked = mark.liked && known
     val tint = if (liked) colors.like else rest
     val seen = remember(mark) { mark.burst }
-    val ring = remember(mark) { Animatable(1f) }
-    LaunchedEffect(mark.burst) { if (mark.burst != seen && known) { ring.snapTo(0f); ring.animateTo(1f, Motion.rise()) } }
+    val ring = remember(mark) { mutableFloatStateOf(1f) }
+    if (mark.burst != seen) LaunchedEffect(mark, mark.burst) { if (known) animate(0f, 1f, animationSpec = Motion.rise()) { value, _ -> ring.floatValue = value } }
     val burst = colors.like
     Row(modifier.acts().heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(role = Role.Button) { action(liked) }
         .semantics(mergeDescendants = true) { contentDescription = (if (liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else "" }.padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp, if (mark.likes > 0) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Icon(if (liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
-            if (ring.value < 1f) drawCircle(burst, this.size.width * (.3f + ring.value * .7f), alpha = 1f - ring.value, style = Stroke(this.size.width * .16f * (1f - ring.value)))
+            val grown = ring.floatValue
+            if (grown < 1f) drawCircle(burst, this.size.width * (.3f + grown * .7f), alpha = 1f - grown, style = Stroke(this.size.width * .16f * (1f - grown)))
         }.springs(liked, known), size)
         if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.clearAndSetSemantics { }, weight = if (liked) FontWeight.Bold else FontWeight.Medium)
     }

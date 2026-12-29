@@ -9,7 +9,7 @@ import android.net.http.HttpResponseCache
 import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
@@ -195,27 +195,36 @@ val LocalImages = staticCompositionLocalOf<Images> { error("No image loader") }
 fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field, before: Int = 0) {
     val images = LocalImages.current
     val address = remember(url, width) { Images.sized(url, width) }
-    val picture = remember(address) { mutableStateOf(images.ready(address)) }
-    val small = remember(address) { if (before > 0 && picture.value == null) images.ready(Images.sized(url, before)) else null }
-    val shown = remember(address) { androidx.compose.animation.core.Animatable(if (picture.value == null) 0f else 1f) }
+    val coming = remember(address) { Coming(images.ready(address), address.isNotEmpty()) }
+    val small = remember(address) { if (before > 0 && coming.picture == null) images.ready(Images.sized(url, before)) else null }
     val settled = LocalSettled.current
-    // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
-    val drawn = remember(address) { CompletableDeferred<Unit>() }
-    LaunchedEffect(address) {
-        if (picture.value == null && address.isNotEmpty()) {
+    // Most pictures are here already as a row comes back, and nothing runs for those.
+    coming.drawn?.let { drawn ->
+        LaunchedEffect(coming) {
+            // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
             drawn.await()
             snapshotFlow(settled).first { it }
-            picture.value = images.load(address, width)
-            shown.animateTo(1f, Motion.quick())
+            coming.picture = images.load(address, width)
+            animate(0f, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
         }
     }
     Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape)) {
-        if (!drawn.isCompleted) drawn.complete(Unit)
+        coming.drawn?.complete(Unit)
+        val shown = coming.shown
+        val picture = coming.picture
         // A picture that hides all of its bed is drawn without one.
-        if (!(shown.value == 1f && picture.value?.asAndroidBitmap()?.hasAlpha() == false)) drawRect(back)
-        small?.let { if (shown.value < 1f) fill(it, 1f) }
-        picture.value?.let { fill(it, shown.value) }
+        if (!(shown == 1f && picture?.asAndroidBitmap()?.hasAlpha() == false)) drawRect(back)
+        small?.let { if (shown < 1f) fill(it, 1f) }
+        picture?.let { fill(it, shown) }
     }
+}
+
+/** A picture on its way into its place, or [ready] from the start. [drawn] is there only while one is still to come, and ends as its place is first drawn. */
+@Stable
+private class Coming(ready: ImageBitmap?, any: Boolean) {
+    var picture by mutableStateOf(ready)
+    var shown by mutableFloatStateOf(if (ready == null) 0f else 1f)
+    val drawn = if (ready == null && any) CompletableDeferred<Unit>() else null
 }
 
 private fun DrawScope.fill(image: ImageBitmap, alpha: Float) {

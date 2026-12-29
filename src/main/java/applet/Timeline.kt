@@ -167,7 +167,8 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val settled = LocalSettled.current
     LaunchedEffect(scroll, settled) {
         var mine: Seat? = null
-        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page && settled(), app.live?.account?.here, app.small) }.collectLatest { (moving, _, top) ->
+        // Which row is first says nothing while the list moves, and asking would begin all of this anew with every row.
+        snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) -1 else scroll.firstVisibleItemIndex, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
             // Under another page or beside the tab that is read nothing plays. What plays there is not this list's to stop.
             if (top == false) { if (mine != null && app.playback.seat == mine) app.playback.stop(); mine = null; return@collectLatest }
             // The small window keeps what it plays.

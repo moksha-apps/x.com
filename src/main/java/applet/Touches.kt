@@ -43,18 +43,24 @@ class Touches(private val app: App) : NestedScrollConnection {
         private set
 
     /** Whether a gesture that lets go now may still do what it was for. */
-    val holds get() = !cut && began?.let { it == ground() } != false
+    val holds get() = !cut && began?.let(::same) != false
 
     private fun ground(): Ground {
         val account = app.live?.account
         return Ground(account?.scope, account?.proof?.value ?: 0L, app.visits.top, app.sheet, app.question, app.menuOut, app.away)
     }
 
+    /** Whether all of [from] is still so. Every move of a finger asks this twice, so it makes nothing anew. */
+    private fun same(from: Ground, proven: Boolean = true): Boolean {
+        val account = app.live?.account
+        return from.scope == account?.scope && (!proven || from.proof == (account?.proof?.value ?: 0L)) && from.page == app.visits.top &&
+            from.sheet == app.sheet && from.question == app.question && from.menu == app.menuOut && from.away == app.away
+    }
+
     /** Whether the touch may go on. */
     private fun stands(): Boolean {
         val from = began ?: return true
-        val now = ground()
-        return from == now || scrolls && !now.page.personal && from.copy(proof = now.proof) == now
+        return same(from, proven = !scrolls || app.visits.top.personal)
     }
 
     fun watch(scope: CoroutineScope) { scope.launch { snapshotFlow { ground() }.collect { check() } } }
