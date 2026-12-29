@@ -4,6 +4,7 @@ import { first, variable, type Area, type Call } from "../area.ts";
 import { articles, byText, covered, currentList, homeTabs } from "../dom.ts";
 import { replay } from "../network.ts";
 import { info, list, withdraw } from "../store.ts";
+import { timeline } from "../timeline.ts";
 
 /** The pages about one post, by the last part of their address. */
 const ABOUT: Record<string, string> = { quotes: "quotes", retweets: "reposts", hidden: "hidden" };
@@ -50,14 +51,17 @@ const turns: { at: number; list: string }[] = [];
 const pinned = new Map<string, string>();
 /** The tabs two numbers laid claim to. No request says anything about them until the reader comes to them again. */
 const disputed = new Set<string>();
-/** Answers nobody can say the tab of yet, with the name they came under. */
-let unnamed: { id: string; name: string; response: NetResponse }[] = [];
+/** Answers nobody can say the tab of yet, with the name they came under and their posts. Only the latest are kept whole. */
+let unnamed: { id: string; name: string; posts: Set<string>; response: NetResponse | null; at: number }[] = [];
 const UNNAMED_MAX = 4;
+const COMPARED_MAX = 24;
 
-function turn(list: string) {
-  if (!list || turns.at(-1)?.list === list) return;
+/** The reader came to [list], or [chose] it once more where X may still show it. */
+function turn(list: string, chose = false) {
+  if (!list || turns.at(-1)?.list === list && !(chose && disputed.has(list))) return;
+  // What left while two numbers laid claim to the tab says nothing about it any more.
+  if (disputed.delete(list)) for (const each of turns) if (each.list === list) each.list = "";
   turns.push({ at: Date.now(), list });
-  disputed.delete(list);
   if (turns.length > 20) turns.shift();
 }
 
@@ -76,7 +80,8 @@ export function pinnedList(id: string, response: NetResponse, name: string) {
   const known = pinned.get(id);
   if (!open || open === UNDRAWN) {
     if (known) return { key: known };
-    if (response.sentAt !== undefined) unnamed = [...unnamed, { id, name, response }].slice(-UNNAMED_MAX);
+    if (response.sentAt !== undefined) unnamed = [...unnamed, { id, name, posts: postsOf(response), response, at: response.sentAt }].slice(-COMPARED_MAX)
+      .map((each, index, all) => index < all.length - UNNAMED_MAX ? { ...each, response: null } : each);
     return null;
   }
   if (!open.startsWith(PIN)) return known ? { key: known } : null;
@@ -84,10 +89,17 @@ export function pinnedList(id: string, response: NetResponse, name: string) {
   return claims(id, open) ? { key: open } : null;
 }
 
+/** The posts that have a row of their own in an answer. One that is only quoted or mentioned has none. */
+function postsOf({ body }: NetResponse): Set<string> {
+  try { return new Set((timeline(JSON.parse(body).data)?.rows ?? []).flatMap(({ post }) => post && "id" in post ? [post.id] : [])); } catch { return new Set(); }
+}
+
 /** Whether number [id] is now the one of tab [open]. */
 function claims(id: string, open: string) {
   if (disputed.has(open)) return false;
   const known = pinned.get(id);
+  // A later request said the same already.
+  if (known === open) return true;
   // Two numbers for one tab, or two tabs for one number: one of the guesses is wrong, and nobody can say which. So what
   // was shown under either of the names goes too.
   const other = [...pinned].find(([, key]) => key === open)?.[0];
@@ -106,14 +118,14 @@ function recognize(doc: Document, open: string) {
   if (!unnamed.length || !open.startsWith(PIN)) return;
   const ids = [...articles(doc).keys()];
   if (ids.length < 2) return;
-  const fits = unnamed.filter(({ response }) => ids.every(id => response.body.includes(`"${id}"`)));
-  const found = fits[0];
+  const fits = unnamed.filter(({ posts }) => ids.every(id => posts.has(id)));
+  const found = fits.find(({ response }) => response);
   if (!found || fits.some(({ id }) => id !== found.id)) return;
   // Posts of the tab before can still stand there after another was chosen.
-  const since = turns.filter(({ at, list }) => at > found.response.sentAt! && list !== UNDRAWN);
+  const since = turns.filter(({ at, list }) => at > found.at && list !== UNDRAWN);
   if (since.some(({ list }) => list !== open)) return;
   unnamed = unnamed.filter(({ id }) => id !== found.id);
-  if (claims(found.id, open)) for (const { response, name } of fits) replay(response, name);
+  if (claims(found.id, open)) for (const { response, name } of fits) if (response) replay(response, name);
 }
 
 /** Home's topic tabs and timelines, reply order, articles and post pages. */
@@ -151,7 +163,7 @@ export const feed: Area = {
     if (!list.startsWith(PIN)) return null;
     const tab = homeTabs(doc).get(list);
     if (!tab) throw new Error("The tab is not on the page");
-    turn(list);
+    turn(list, true);
     return [{ op: "click", target: byText(doc, '[role="tab"]', tab) }];
   },
   look: ({ document }) => {
