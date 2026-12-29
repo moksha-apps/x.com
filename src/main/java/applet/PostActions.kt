@@ -11,7 +11,8 @@ fun audience(policy: String) = if (policy.isEmpty()) EVERYONE else Policies[poli
 private const val MENU = "Open this post’s menu, the three dots, and choose"
 
 fun App.repost(post: Post, on: Boolean) =
-    if (on) onSite(post, "Repost", "To repost, press the repost button below this post.")
+    if (live?.feeds?.mark(post)?.reposted == on) Unit
+    else if (on) onSite(post, "Repost", "To repost, press the repost button below this post.")
     else onSite(post, "Undo repost", "To take your repost back, press the repost button below this post.")
 
 fun App.uninterested(post: Post) = onSite(post, "Not interested", "$MENU “Not interested”. X can then ask why.")
@@ -26,7 +27,7 @@ fun App.pin(post: Post, on: Boolean) =
 fun App.audience(post: Post) = onSite(post, "Who can reply", "$MENU “Change who can reply”.")
 
 /** X lets nobody change a vote. */
-fun App.vote(post: Post) = onSite(post, "Vote", "Choose your answer in the poll here. X doesn’t let you change it later.")
+fun App.vote(post: Post) = if (live?.feeds?.mark(post)?.vote != 0) Unit else onSite(post, "Vote", "Choose your answer in the poll here. X doesn’t let you change it later.")
 
 fun App.delete(post: Post) = onSite(post, "Delete post", "$MENU “Delete”. X asks once more, and a deleted post can’t come back.")
 

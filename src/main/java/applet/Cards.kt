@@ -46,15 +46,16 @@ fun Translated(mark: Mark, translation: Translation) {
 @Composable
 fun PollBox(app: App, live: Live, post: Post, poll: Ballot, from: Place, modifier: Modifier) {
     val mark = live.feeds.mark(post)
+    val known = marked()
     val over = poll.final || poll.ends in 1..System.currentTimeMillis()
-    val counts = poll.choices.mapIndexed { index, choice -> choice.count + if (mark.vote == index + 1 && poll.chosen != mark.vote) 1 else 0 }
+    val counts = poll.choices.mapIndexed { index, choice -> choice.count + if (known && mark.vote == index + 1 && poll.chosen != mark.vote) 1 else 0 }
     val total = counts.sum()
     val open = !over && mark.vote == 0 && post.author.id != live.account.self?.id
     // The bars grow for a vote made here, and simply stand there otherwise.
     val growth = remember(post.id) { Animatable(if (open) 0f else 1f) }
     LaunchedEffect(open) { if (open) growth.snapTo(0f) else growth.animateTo(1f, Motion.page()) }
-    // Whether the reader voted shows in how it is drawn.
-    Column((if (open || over && mark.vote == 0) modifier else modifier.mine()).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    // While it runs, choices to press or results already tell whether the reader voted. Afterwards only their own mark does.
+    Column((if (over) modifier else modifier.mine()).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         poll.choices.forEachIndexed { index, choice ->
             if (open) Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(corner(24.dp)).background(colors.field).border(1.dp, colors.accent, corner(24.dp))
                 .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
@@ -62,7 +63,7 @@ fun PollBox(app: App, live: Live, post: Post, poll: Ballot, from: Place, modifie
             } else {
                 val share = if (total > 0) counts[index].toFloat() / total else 0f
                 val leads = total > 0 && counts[index] == counts.max()
-                val mine = mark.vote == index + 1
+                val mine = known && mark.vote == index + 1
                 val (track, bar) = colors.soft to if (mine) colors.key[1].copy(.5f) else if (leads) colors.accent.copy(.26f) else colors.line
                 Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(corner(6.dp)).drawBehind {
                     drawRect(track)

@@ -250,8 +250,8 @@ private fun Credits(app: App, live: Live, post: Post, from: Place, alt: String) 
         }
         Buttons(Modifier.padding(start = 2.dp)) {
             Act(Icons.Reply, "Reply", mark.replies, OnShade, size = 20.dp) { app.reply(post) }
-            Act(Icons.Repost, if (mark.reposted && marked) "Reposted" else "Repost", mark.reposts, if (mark.reposted && marked) colors.repost else OnShade, size = 20.dp, on = mark.reposted, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
-            Heart(mark, size = 20.dp, rest = OnShade) { app.like(post, from) }
+            Act(Icons.Repost, if (mark.reposted && marked) "Reposted" else "Repost", mark.reposts, if (mark.reposted && marked) colors.repost else OnShade, Modifier.acts(), 20.dp, on = mark.reposted && marked, known = marked, touched = "setReposted" in mark.busy) { app.reposting(post, from) }
+            Heart(mark, size = 20.dp, rest = OnShade) { app.like(post, from, it) }
             Save(app, live, post, mark, from, size = 20.dp, rest = OnShade)
             Act(Icons.Share, "Share", 0, OnShade, size = 20.dp) { app.sharing(post, from) }
         }

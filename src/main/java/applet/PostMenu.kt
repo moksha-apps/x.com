@@ -69,13 +69,14 @@ private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
 
 private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     val bond = live.feeds.bond(post.author)
+    val stood = bond.stand()
     val name = "@${post.author.handle}"
     fun row(label: String, glyph: Glyph, harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, harm = harm) { run() })
     // X offers this only where it chose the post itself.
     if (from.list.startsWith("home:")) row("Not interested in this ${if (post.ad) "ad" else "post"}", Icons.Bad) { app.uninterested(post) }
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
-        row(if (bond.follows) "Unfollow $name" else if (bond.requested) "Take back your follow request" else "Follow $name", if (bond.follows) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author) }
+        row(if (bond.follows) "Unfollow $name" else if (bond.requested) "Take back your follow request" else "Follow $name", if (bond.follows) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
     // X hides it from its own menu, where the reader sees what becomes of the reply.

@@ -238,11 +238,12 @@ fun Tag(text: String, modifier: Modifier) =
 fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier = Modifier) {
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val quiet = colors.quiet
-    val reposted = mark.reposted && marked()
+    val known = marked()
+    val reposted = mark.reposted && known
     Buttons(modifier) {
         Act(Icons.Reply, "Reply", mark.replies, quiet) { app.reply(post) }
-        Act(Icons.Repost, if (reposted) "Reposted" else "Repost", mark.reposts, if (reposted) colors.repost else quiet, on = mark.reposted, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
-        Heart(mark) { app.like(post, from) }
+        Act(Icons.Repost, if (reposted) "Reposted" else "Repost", mark.reposts, if (reposted) colors.repost else quiet, Modifier.acts(), on = reposted, known = known, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
+        Heart(mark) { app.like(post, from, it) }
         if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, quiet) { app.explain(post) }
         Save(app, live, post, mark, from)
         Act(Icons.Share, "Share", 0, quiet) { app.sharing(post, from) }
@@ -258,24 +259,29 @@ fun Buttons(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
         layout(space.maxWidth, placed.height) { placed.placeRelative(-left, 0) }
     }.padding(top = 2.dp).heightIn(min = 44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically, content)
 
-/** One button below a post. [hold] opens who did this to the post, and [on] says that the reader has. */
+/** One button below a post. [hold] opens who did this to the post, and [on] says that the reader has, as far as that is [known]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier = Modifier, size: Dp = 19.dp, on: Boolean = false, touched: Boolean = false, hold: (() -> Unit)? = null, action: () -> Unit) =
+fun Act(glyph: Glyph, name: String, count: Long, tint: Color, modifier: Modifier = Modifier, size: Dp = 19.dp, on: Boolean = false, known: Boolean = true, touched: Boolean = false, hold: (() -> Unit)? = null, action: () -> Unit) =
     Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.let { "Post activity" }, onLongClick = hold, onClick = action)
         .semantics(mergeDescendants = true) { contentDescription = if (count > 0) "$name, ${short(count)}" else name }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp, if (count > 0) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Icon(glyph, tint, Modifier.springs(on), size)
+        Icon(glyph, tint, Modifier.springs(on, known), size)
         if (count > 0) Count(count, tint, touched, Modifier.clearAndSetSemantics { }, weight = if (on) FontWeight.Bold else FontWeight.Medium)
     }
 
-/** Grows a little past its size and back when the reader turns it [on]. A row that simply appears that way stands still. */
+/**
+ * Grows a little past its size and back when the reader turns it [on]. A row that simply appears that way stands still, and so
+ * does one whose mark was hidden: only a change between two marks that are [known] is one the reader made here.
+ */
 @Composable
-fun Modifier.springs(on: Boolean): Modifier {
+fun Modifier.springs(on: Boolean, known: Boolean): Modifier {
     val swell = remember { Animatable(1f) }
-    val was = remember { booleanArrayOf(on) }
-    LaunchedEffect(on) {
-        if (was[0] == on) return@LaunchedEffect
-        was[0] = on
+    val was = remember { arrayOf(on.takeIf { known }) }
+    LaunchedEffect(on, known) {
+        val before = was[0]
+        was[0] = on.takeIf { known }
+        if (!known) swell.snapTo(1f)
+        if (!known || before == null || before == on) return@LaunchedEffect
         if (on) { swell.snapTo(.6f); swell.animateTo(1f, Motion.bounce()) } else { swell.snapTo(.86f); swell.animateTo(1f, Motion.quick()) }
     }
     return graphicsLayer { scaleX = swell.value; scaleY = swell.value }
@@ -285,33 +291,34 @@ fun Modifier.springs(on: Boolean): Modifier {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Modifier = Modifier, size: Dp = 19.dp, count: Boolean = false, rest: Color = colors.quiet) {
-    val held = live.library.contains(post.id)
-    val saved = held && marked()
+    val known = marked()
+    val saved = live.library.contains(post.id) && known
     val tint = if (saved) colors.accent else rest
     val shown = count && mark.saves > 0
-    Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = "Choose categories",
-        onLongClick = { app.file(post, from) }) { app.save(post, from) }
+    Row(modifier.acts().heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).combinedClickable(role = Role.Button, onLongClickLabel = "Choose categories",
+        onLongClick = { app.file(post, from) }) { app.save(post, from, saved) }
         .semantics(mergeDescendants = true) { contentDescription = if (saved) "Saved" else "Save" }.padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp, if (shown) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(held), size)
+        Icon(if (saved) Icons.BookmarkFill else Icons.Bookmark, tint, Modifier.springs(saved, known), size)
         if (shown) Count(mark.saves, colors.quiet, false)
     }
 }
 
 /** Like, with a short burst for a tap. */
 @Composable
-fun Heart(mark: Mark, modifier: Modifier = Modifier, size: Dp = 19.dp, rest: Color = colors.quiet, action: () -> Unit) {
-    val liked = mark.liked && marked()
+fun Heart(mark: Mark, modifier: Modifier = Modifier, size: Dp = 19.dp, rest: Color = colors.quiet, action: (Boolean) -> Unit) {
+    val known = marked()
+    val liked = mark.liked && known
     val tint = if (liked) colors.like else rest
     val seen = remember(mark) { mark.burst }
     val ring = remember(mark) { Animatable(1f) }
-    LaunchedEffect(mark.burst) { if (mark.burst != seen) { ring.snapTo(0f); ring.animateTo(1f, Motion.rise()) } }
+    LaunchedEffect(mark.burst) { if (mark.burst != seen && known) { ring.snapTo(0f); ring.animateTo(1f, Motion.rise()) } }
     val burst = colors.like
-    Row(modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(role = Role.Button, onClick = action)
+    Row(modifier.acts().heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(role = Role.Button) { action(liked) }
         .semantics(mergeDescendants = true) { contentDescription = (if (liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else "" }.padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp, if (mark.likes > 0) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Icon(if (liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
             if (ring.value < 1f) drawCircle(burst, this.size.width * (.3f + ring.value * .7f), alpha = 1f - ring.value, style = Stroke(this.size.width * .16f * (1f - ring.value)))
-        }.springs(mark.liked), size)
+        }.springs(liked, known), size)
         if (mark.likes > 0) Count(mark.likes, tint, mark.burst != seen || "setLiked" in mark.busy, Modifier.clearAndSetSemantics { }, weight = if (liked) FontWeight.Bold else FontWeight.Medium)
     }
 }

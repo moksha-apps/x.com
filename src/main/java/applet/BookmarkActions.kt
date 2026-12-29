@@ -97,9 +97,11 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         library.clear()
     }
 
-    fun toggle(post: Post, from: Place) = run(post.id) {
+    /** The button below a post, which showed whether the post is [saved]. Where the library says otherwise by now, nothing is done. */
+    fun press(post: Post, from: Place, saved: Boolean) = run(post.id) {
         library.open()
         val held = library.item(post.id)
+        if ((held != null) != saved) return@run
         val pending = unfinished[post.id]
         when {
             pending != null -> app.open(SavedScreen())

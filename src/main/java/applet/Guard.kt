@@ -149,6 +149,18 @@ fun Modifier.passing(gone: () -> Boolean) = drawWithContent { if (gone()) transl
     .layout { inner, limits -> val made = inner.measure(limits); layout(made.width, made.height) { made.place(if (gone()) FAR else 0, 0) } }
     .silent(false, gone)
 
+/**
+ * For a button that says or decides by what belongs to the reader: whether they saved, liked, reposted or voted. While that
+ * is hidden the button stands there without a mark, takes no touch or key, and TalkBack does not offer it.
+ */
+@Composable
+fun Modifier.acts(): Modifier {
+    val guard = LocalGuard.current ?: return this
+    return pointerInput(guard) {
+        awaitPointerEventScope { while (true) { val event = awaitPointerEvent(PointerEventPass.Initial); if (!guard.open) event.changes.forEach { it.consume() } } }
+    }.onPreviewKeyEvent { !guard.open && !it.nativeKeyEvent.isSystem }.unreachable { !guard.open }
+}
+
 /** Something that comes and goes. On its way out it no longer answers. */
 @Composable
 fun Coming(visible: Boolean, modifier: Modifier = Modifier, enter: EnterTransition = Motion.unfold, exit: ExitTransition = Motion.fold, content: @Composable () -> Unit) =

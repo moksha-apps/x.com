@@ -43,6 +43,9 @@ class Bond {
     /** Who follows whom, as far as X has said. Empty when it has not. */
     fun words() = when { back && follows -> "You follow each other"; back -> "Follows you"; follows -> "Following"; else -> "" }
 
+    /** How the reader stands to them, which is also what a press on the follow button is about. */
+    fun stand() = when { blocking -> Stand.BLOCKED; requested -> Stand.REQUESTED; follows -> Stand.FOLLOWS; else -> Stand.NONE }
+
     /** A post says a little about its author, which counts only until X says more. */
     fun guess(author: Author) { if (said == 0L) follows = author.following }
 
@@ -59,14 +62,17 @@ class Bond {
     }
 }
 
-/** What a tap on the follow button does. X's own page of the person has the button that does it. */
-fun App.follow(author: Author) {
-    val bond = live?.feeds?.bond(author) ?: return
+enum class Stand { NONE, REQUESTED, FOLLOWS, BLOCKED }
+
+/** What a tap on the follow button does, which showed how the reader [stood]. X's own page of the person has the button that does it. */
+fun App.follow(author: Author, stood: Stand) {
+    val live = live ?: return
+    if (!live.account.open || live.feeds.bond(author).stand() != stood) return
     val name = "@${author.handle}"
     when {
-        bond.blocking -> block(author, false)
-        bond.requested -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
-        bond.follows -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
+        stood == Stand.BLOCKED -> block(author, false)
+        stood == Stand.REQUESTED -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
+        stood == Stand.FOLLOWS -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
         author.locked -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
         else -> person(author, "Follow $name", "Press Follow on their page.")
     }
@@ -86,15 +92,16 @@ private fun App.person(author: Author, title: String, todo: String) = onSite(Sit
 @Composable
 fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Modifier = Modifier, height: Dp = 44.dp, wide: Boolean = false) {
     val bond = remember(author.id, live) { live.feeds.bond(author) }
+    val stood = bond.stand()
     val word = when {
-        bond.blocking -> "Blocked"
-        bond.requested -> "Requested"
-        bond.follows -> "Following"
+        stood == Stand.BLOCKED -> "Blocked"
+        stood == Stand.REQUESTED -> "Requested"
+        stood == Stand.FOLLOWS -> "Following"
         author.locked -> "Ask to follow"
         else -> "Follow"
     }
-    Pill(word, modifier.mine().semantics { contentDescription = "$word @${author.handle}" }, quiet = bond.blocking || bond.follows || bond.requested,
-        height = height, wide = wide, tint = if (bond.blocking) colors.danger else Color.Unspecified) { app.follow(author) }
+    Pill(word, modifier.mine().semantics { contentDescription = "$word @${author.handle}" }, quiet = stood != Stand.NONE,
+        height = height, wide = wide, tint = if (stood == Stand.BLOCKED) colors.danger else Color.Unspecified) { app.follow(author, stood) }
 }
 
 /** What stands at the end of a person's row in place of the follow button, where a page offers something else. */

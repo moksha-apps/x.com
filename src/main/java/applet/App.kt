@@ -352,14 +352,21 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** The short touch that goes with something the reader just did. */
     fun tick() { context.window?.decorView?.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK) }
 
-    fun like(post: Post, from: Place) {
+    /** [liked] is what the heart showed when it was pressed. If that is no longer so, the press meant something else. */
+    fun like(post: Post, from: Place, liked: Boolean) {
         val live = live ?: return
-        val liked = live.feeds.mark(post).liked
+        if (!live.account.open || live.feeds.mark(post).liked != liked) return
         if (!Effects.on("setLiked")) return onSite(post, if (liked) "Unlike" else "Like", if (liked) "To take your like back, press the heart below this post." else "To like this post, press the heart below it.")
         if (!liked) tick()
         live.actions.like(post, from)
     }
-    fun save(post: Post, from: Place) { val live = live ?: return; if (!live.library.contains(post.id)) tick(); live.bookmarks.toggle(post, from) }
+    /** [saved] is what the button showed. A press on Save never removes a copy, and one on Saved never makes one. */
+    fun save(post: Post, from: Place, saved: Boolean) {
+        val live = live ?: return
+        if (!live.account.open || live.library.contains(post.id) != saved) return
+        if (!saved) tick()
+        live.bookmarks.press(post, from, saved)
+    }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 
     fun share(post: Post) = share(Site.post(post.author.handle, post.id))
