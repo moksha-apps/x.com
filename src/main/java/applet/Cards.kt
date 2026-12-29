@@ -146,7 +146,7 @@ fun LinkLine(card: Card, open: () -> Unit) =
     }
 
 @Composable
-fun QuoteCard(app: App?, post: Post, modifier: Modifier) =
+fun QuoteCard(app: App?, post: Post, modifier: Modifier, pictures: Boolean = true) =
     Column(modifier.fillMaxWidth().boxed().then(if (app == null) Modifier else Modifier.clickable(onClickLabel = "Open quoted post") { app.post(post) })) {
         val media = post.media.firstOrNull()
         Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
@@ -160,7 +160,7 @@ fun QuoteCard(app: App?, post: Post, modifier: Modifier) =
             if (post.bare) Unread(Modifier)
             if (post.text.isNotEmpty()) Linked(post.words, 14.5, 21f, Modifier.padding(top = 5.dp), lines = 5)
         }
-        if (media != null) Glimpse(post, media, Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.4f, 2.4f)))
+        if (media != null && pictures) Glimpse(post, media, Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.4f, 2.4f)))
         val image = post.article?.image ?: post.card?.takeIf { it.large }?.image.orEmpty()
         if (media == null && image.isNotEmpty()) Wideshot(image, 2.5f)
         (post.article?.title ?: post.card?.title)?.takeIf { it.isNotEmpty() }?.let { Label(it, Modifier.padding(horizontal = 13.dp, vertical = 11.dp), 15, colors.strong, FontWeight.Bold, 2) }

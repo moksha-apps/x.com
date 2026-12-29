@@ -29,6 +29,8 @@ export interface Media {
   height: number;
   alt: string;
   downloadBlocked?: boolean;
+  /** X says that a copy may be kept. Without a word from X this is missing, which means no. */
+  downloadable?: boolean;
   video?: string;
   ms?: number;
   /** Every size X offers, the smallest first. `size` is the shorter side. */
@@ -256,6 +258,7 @@ function media(items: Json[]): Media[] {
       alt: string(item.ext_alt_text, 1000),
     };
     if (item.allow_download_status?.allow_download === false || item.is_downloadable === false) base.downloadBlocked = true;
+    else if (item.allow_download_status?.allow_download === true || item.is_downloadable === true) base.downloadable = true;
     if (base.type === "photo") return [base];
     const variants = list(item.video_info?.variants)
       .filter(variant => variant.content_type === "video/mp4" && https(variant.url).startsWith("https://video.twimg.com/"))

@@ -277,12 +277,14 @@ private fun AltSheet(alt: String) {
 @Composable
 private fun PictureMenu(app: App, frame: Frame, post: Post?, full: () -> Unit) {
     val photo = originalPhoto(frame.url)
-    val original = if (!frame.film && !frame.downloadBlocked && post?.anyone == true && post.author.open && !post.sensitive) photo else null
+    val original = if (!frame.film && !frame.downloadBlocked && post?.open == true && !post.sensitive) photo else null
     // Older phones let an app write to the shared pictures only with a permission this app does not ask for.
-    if (!frame.film && !frame.downloadBlocked && (post == null || original != null) && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
+    if (!frame.film && !frame.downloadBlocked && original != null && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
         app.hide()
         app.scope.launch { app.tell(if (app.images.keep(frame.url)) "Saved to Pictures" else "Couldn’t save the picture") }
     }
+    if (!frame.film && original == null) Label(if (post == null) "This picture isn’t part of a public post, so it can’t be saved or shared from here." else if (!post.open) "X doesn’t say that everyone may see this post, so its pictures can’t be saved or shared."
+        else if (post.sensitive) "Pictures marked as sensitive can’t be saved or shared from here." else "X doesn’t say that this picture may be saved, so it can’t be saved or shared.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 13.5, colors.quiet)
     if (!frame.film && photo != null) SheetRow("Load full size", Icons.Full) { app.hide(); full() }
     if (original != null) {
         SheetRow("Copy picture", Icons.Copy) { app.hide(); app.sharePhoto(original, copy = true) }

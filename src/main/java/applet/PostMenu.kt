@@ -122,7 +122,8 @@ fun ShareSheet(app: App, live: Live, post: Post, from: Place) {
     SheetRow("Send in Chat", Icons.Chat) { app.passOn(live, null, address) }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(address) }
     // A picture would outlive the author's own choice of who may read them.
-    if (!post.author.locked) { SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } } }
+    if (post.open) SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } }
+    else Label("X doesn’t say that everyone may see all of this post, so it can’t be saved as a picture.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13.5, colors.quiet)
     SheetRow("Share with another app", Icons.Expand) { app.hide(); app.share(Site.post(post.author.handle, post.id)) }
     SheetRow("Save to a category", Icons.Bookmark) { app.file(post, from) }
 }
@@ -151,12 +152,14 @@ private fun PostPicture(app: App, post: Post) {
         }
         if (post.text.isNotEmpty()) Label(post.text, Modifier.padding(top = 12.dp), 18, colors.text, height = 27f)
         val media = post.media.firstOrNull()
-        if (media != null && !post.sensitive) Box(Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(.75f, 2.4f)).boxed()) {
+        if (media != null && !post.sensitive && !media.downloadBlocked) Box(Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(.75f, 2.4f)).boxed()) {
             Picture(media.image, 900, Modifier.fillMaxSize())
         }
-        post.quote?.let { QuoteCard(null, it, Modifier.padding(top = 12.dp)) }
+        post.quote?.let { QuoteCard(null, it, Modifier.padding(top = 12.dp), it.media.firstOrNull()?.downloadBlocked != true) }
         if (post.at > 0) Label(moment(post.at), Modifier.padding(top = 12.dp), 12.5, colors.quiet)
     }
+    if (listOfNotNull(post, post.quote).any { !it.sensitive && it.media.firstOrNull()?.downloadBlocked == true })
+        Label("A photo or video is left out, because X doesn’t say that it may be saved.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), 13.5, colors.quiet)
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
         Pill("Share", Modifier.weight(1f), quiet = true, enabled = !busy, wide = true) { make { app.sharePicture(it); app.hide() } }
         Pill("Save picture", Modifier.weight(1f), enabled = !busy, wide = true) { make { app.keepPicture(it); app.hide() } }

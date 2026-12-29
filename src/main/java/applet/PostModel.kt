@@ -223,7 +223,7 @@ object Read {
             liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
-                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked"), it.optString("stream")) },
+                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked") || !it.optBoolean("downloadable"), it.optString("stream")) },
             quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
                 it.optDouble("ratio", 1.91).toFloat()) },
