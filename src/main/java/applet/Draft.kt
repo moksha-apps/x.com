@@ -507,6 +507,7 @@ internal class Records(private val session: Session, private val owner: String) 
     /** Tells the drafts in [found] and in the [older] shared document from what is gone, damaged or claimed twice. */
     private fun sort(found: List<Pair<Int, String?>>, older: String?) {
         val gone = HashSet<String>()
+        var nameless = false
         fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
         // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
         for ((place, raw) in found) {
@@ -520,7 +521,7 @@ internal class Records(private val session: Session, private val owner: String) 
                 gone += token!!
                 if (places.putIfAbsent(token, place) != null) reserved += token
             }
-            else if (stored == null || !readable(stored)) { broken++; token?.let(reserved::add) }
+            else if (stored == null || !readable(stored)) { broken++; if (token == null) nameless = true else reserved += token }
             else if (token!! in places) { broken++; reserved += token }
             else { texts[token] = raw; places[token] = place }
         }
@@ -537,8 +538,9 @@ internal class Records(private val session: Session, private val owner: String) 
             texts[token] = copies[0].toString()
             if (copies.any { it.toString() != texts[token] }) { reserved += token; broken += copies.size - 1 }
         }
-        // The place that gave no answer may hold a newer copy, or say that the draft is gone. Its words show all the same.
-        if (silent) for (draft in shared) draft.getString("token").let { token -> if (token !in apart) texts[token]?.let { doubted[token] = it } }
+        // A place that gave no answer, or whose text no longer says which draft it is, may hold a newer copy or say that the
+        // draft is gone. The words show all the same.
+        if (silent || nameless) for (draft in shared) draft.getString("token").let { token -> if (token !in apart) texts[token]?.let { doubted[token] = it } }
         for (token in reserved) if (texts.remove(token) != null) broken++
     }
 
