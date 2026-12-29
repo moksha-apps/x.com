@@ -13,11 +13,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * What sends, stores, opens X or turns on sound for them does.
  *
  * Most of the time it runs at once. While X's page moves or is asked again the press waits for the proof, with a small ring
- * on what was pressed. It is dropped when the reader moves on, and otherwise they hear that nothing was done.
+ * on what was pressed. It is dropped when the reader moves on, and otherwise they hear that nothing was done. [dropped]
+ * runs whenever [run] never will, and then it can't be tried again from here either.
  */
-fun App.sure(run: () -> Unit) {
-    val account = live?.account ?: return
-    if (account.open) run() else if (account.here && !away) waits.ask(account, run)
+fun App.sure(dropped: (() -> Unit)? = null, run: () -> Unit) {
+    val account = live?.account
+    if (account?.open == true) run() else if (account?.here == true && !away) waits.ask(account, dropped, run) else dropped?.invoke()
 }
 
 /** The one press that waits. A second one could not know what the first will change, so it is not taken as well. */
@@ -25,10 +26,11 @@ class Waits(private val app: App) {
     private var job: Job? = null
     private var pressed: PressNode? = null
 
-    fun ask(account: Account, run: () -> Unit) {
+    fun ask(account: Account, dropped: (() -> Unit)?, run: () -> Unit) {
         val at = SystemClock.uptimeMillis()
         if (job?.isActive == true) {
             val first = pressed
+            dropped?.invoke()
             account.scope.launch {
                 // A quick tap is only known as one a moment after it was answered. The same button once more asks for nothing new.
                 delay(SOON)
@@ -49,6 +51,8 @@ class Waits(private val app: App) {
                 @Suppress("DEPRECATION")
                 app.context.window?.decorView?.announceForAccessibility("Checking your account")
             }
+            var done = false
+            if (dropped != null) coroutineContext[Job]?.invokeOnCompletion { if (!done) dropped() }
             val known = try {
                 withTimeoutOrNull(LONG) { snapshotFlow { account.open || !account.here || moved() }.first { it } } != null
             } finally {
@@ -58,8 +62,8 @@ class Waits(private val app: App) {
                 job = null
             }
             if (moved()) return@launch
-            if (known && account.open) run()
-            else if (account.here) app.tell("X couldn’t confirm your account, so nothing was done.", "Try again") { app.sure(run) }
+            if (known && account.open) { done = true; run() }
+            else if (account.here) app.tell("X couldn’t confirm your account, so nothing was done.", "Try again".takeIf { dropped == null }) { app.sure(run = run) }
         }
     }
 

@@ -27,7 +27,7 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** The one save that this page waits for. Back takes it away, and the words can be changed again. */
     private var saving by mutableStateOf<Any?>(null)
     /** What is happening to the draft, for as long as nothing in it can be changed. */
-    internal val busy get() = if (draft.going) "Deleting" else if (saving != null) "Saving" else ""
+    internal val busy get() = if (draft.going) "Deleting" else if (draft.hold.isNotEmpty()) draft.hold else if (saving != null) "Saving" else ""
     /** The words had the keyboard, so they get it back after something else was open. */
     internal var typing by mutableStateOf(true)
     /** Its words have the cursor now. */
@@ -35,7 +35,7 @@ class ComposerScreen(val draft: Draft) : Screen {
 
     override fun back(): Boolean {
         if (done) return false
-        if (draft.going) return true
+        if (draft.going || draft.hold.isNotEmpty()) return true
         if (saving != null) { saving = null; return true }
         if (draft.empty && !draft.saved || !draft.touched || draft.fixed) return false
         asking = true
@@ -133,8 +133,8 @@ class ComposerScreen(val draft: Draft) : Screen {
     internal fun into(app: App, id: String, name: String) {
         if (app.stopped(draft) { over(app) }) return
         val bare = draft.parts.all { it.text.isBlank() }
-        app.lend(draft, { over(app) }) { missed, after ->
-            app.onSite(Site.community(id), name, if (bare) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, after)
+        app.lend(draft, { over(app) }) { missed, shown, after ->
+            app.onSite(Site.community(id), name, if (bare) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, shown, after)
         }
     }
 

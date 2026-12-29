@@ -299,18 +299,18 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
 
     /** Opens X itself for what the applet does not draw, and only for whoever is signed in at the press. */
     fun reveal(place: Place, title: String, handoff: Handoff? = null) {
-        sure { show(place, title, handoff) }
+        sure(handoff?.missed) { show(place, title, handoff) }
     }
 
     private fun show(place: Place, title: String, handoff: Handoff?) {
-        val live = live ?: return
+        val live = live ?: return handoff?.missed?.invoke() ?: Unit
         val owner = live.account.self?.id
         if (place == Site.accounts || place.path == "/logout") live.account.acted()
         sheet = null
         playback.stop()
         scope.launch {
             when (live.web.reveal(owner, place, title, palette, handoff)) {
-                Shown.YES -> { }
+                Shown.YES -> handoff?.shown?.invoke()
                 Shown.NO -> { handoff?.missed?.invoke(); tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X") }
                 Shown.GONE -> when {
                     handoff == null || handoff.loose -> { handoff?.missed?.invoke(); tell("X didn’t show this. It may be gone, or X is slow right now.") }

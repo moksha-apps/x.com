@@ -18,18 +18,19 @@ object Effects {
  * Opens X at [place], where the person makes the change with X's own button. [todo] says what to press there. Nothing
  * here says that the change was made: once X is closed the page is read again, and [after] can ask for more of that.
  */
-fun App.onSite(place: Place, title: String, todo: String, missed: () -> Unit = {}, after: () -> Unit = {}) = reveal(place, title, Handoff(todo, missed = missed, after = after))
+fun App.onSite(place: Place, title: String, todo: String, missed: () -> Unit = {}, shown: () -> Unit = {}, after: () -> Unit = {}) = reveal(place, title, Handoff(todo, missed = missed, shown = shown, after = after))
 
 /** The same for one post. */
 fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.author.handle, post.id), title, todo)
 
 /**
  * What the person does on X's own page, and what to do here once that page is closed. [todo] shows only at the very
- * place it is about. Otherwise [instead] runs, or [guide] takes over. [missed] runs when X never came up at all.
+ * place it is about. Otherwise [instead] runs, or [guide] takes over. [missed] runs when X never came up at all,
+ * and [shown] as soon as it did.
  */
-class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val after: () -> Unit) {
+class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val after: () -> Unit) {
     /** The same visit for a page that is not proven to be the right one: it says what to check and not what to press. */
     fun guide(place: Place, title: String) = Handoff(
         if (place.list.startsWith("post:")) "X may not show the right post here. Check it before you press anything." else "X may have opened another page. Look for “$title” here yourself.",
-        about = about, loose = true, missed = missed, after = after)
+        about = about, loose = true, missed = missed, shown = shown, after = after)
 }

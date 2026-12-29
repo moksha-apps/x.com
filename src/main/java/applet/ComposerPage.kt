@@ -61,7 +61,7 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
         Banner(date("EEEEdMMMMjmm", at), Icons.Clock, Modifier.clickable(role = Role.Button, onClickLabel = "Remove the time") { draft.at = 0L }, bold = true)
     }
     if (draft.sent) Banner("X confirmed this was posted.", Icons.Info, action = "Delete") { screen.remove(app, live) }
-    else if (!draft.free) Banner("This may already be on X. Check before you post it again.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
+    else if (draft.doubt && draft.hold.isEmpty()) Banner("This may already be on X. Check before you post it again.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
     if (draft.lost > 0) Lost(app, screen)
     val offers = suggestions(live, screen)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {

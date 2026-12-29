@@ -134,8 +134,25 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var doubt by mutableStateOf(false)
     /** X itself confirmed that it went out. */
     var sent by mutableStateOf(false)
+    /** What is being done with it on its way to X. Until that has ended it can't be changed, sent again or answered for. */
+    var hold by mutableStateOf("")
+        private set
+    /** The last time that it was given to X. An answer that belongs to an earlier time says nothing about it. */
+    internal var turn: Any? = null
+        private set
+    /** Which words X was given, or 0. The person may have changed them since. */
+    internal var lent = 0
+    private val words get() = listOf(parts.map { it.text.trim() }, poll?.choices?.toList()).hashCode().let { if (it == 0) 1 else it }
+    /** What it says now is not what X was given. */
+    val newer get() = doubt && lent != 0 && lent != words
+    /** Starts something that has to end with [release], and gives back the name of this time. */
+    internal fun take(doing: String): Any = Any().also { hold = doing; turn = it }
+    /** False when something else has begun since. */
+    internal fun release(mine: Any): Boolean = (turn === mine && hold.isNotEmpty()).also { if (it) hold = "" }
+    /** These very words are on their way to X. */
+    internal fun lend() { own(); doubt = true; lent = words }
     /** Nothing here leads to sending it while X may have it already, or has it. */
-    val free get() = !doubt && !sent && !going && !fixed && stage != Stage.SENDING && stage != Stage.UNSURE
+    val free get() = hold.isEmpty() && !doubt && !sent && !going && !fixed && stage != Stage.SENDING && stage != Stage.UNSURE
     /** The last change to it could not be stored, which is said once. */
     var failing by mutableStateOf(false)
     /** What was last given to be stored is stored. */
@@ -227,12 +244,13 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         it.doubt = doubt
         it.sent = sent
         it.attempt = attempt
+        it.lent = lent
         it.loose = loose
         it.stage = if (stage == Stage.UNSURE) stage else Stage.KEPT
     }
 
     /** All of it as it is at this moment. Later changes to the draft don't reach it, so it can wait to be stored. */
-    internal fun snapshot() = Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo, quote, source)
+    internal fun snapshot() = Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo, quote, source, lent)
 
     fun json(): JSONObject = snapshot().json()
 
@@ -254,6 +272,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             attempt = json.optString("attempt")
             doubt = json.optBoolean("doubt")
             sent = json.optBoolean("sent")
+            lent = json.optInt("lent")
             lost = json.optInt("shots").coerceAtLeast(0)
             stage = Stage.valueOf(json.getString("stage"))
             poll = json.optJSONObject("poll")?.let { poll -> Poll(poll.getJSONArray("choices").let { list -> List(list.length()) { list.getString(it) } }, poll.getInt("minutes")) }
@@ -282,7 +301,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         private fun sound(json: JSONObject): Boolean {
             val poll = json.opt("poll").there()
             val texts = json.opt("texts") as? JSONArray ?: return false
-            return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled") && json.numbers("changed", "active", "at", "shots") &&
+            return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled") && json.numbers("changed", "active", "at", "shots", "lent") &&
                 json.have<Boolean>("doubt", "sent") && texts.every { it is String } &&
                 listOf("replyTo", "quote").all { name -> json.opt(name).there().let { it == null || it is JSONObject && Read.sound(it) } } &&
                 (poll == null || poll is JSONObject && poll.opt("minutes") is Int && (poll.opt("choices") as? JSONArray)?.every { it is String } == true)
@@ -302,14 +321,14 @@ internal data class Content(val texts: List<String>, val at: Long, val audience:
 /** A draft as it was at one moment. Nothing in it changes any more. */
 @Immutable
 internal class Snapshot(val token: String, val content: Content, val stage: Stage, val attempt: String, val doubt: Boolean, val sent: Boolean, private val unsent: String,
-                        private val scheduled: String, private val changed: Long, private val active: Int, private val replyTo: Post?, private val quote: Post?, private val source: String?) {
+                        private val scheduled: String, private val changed: Long, private val active: Int, private val replyTo: Post?, private val quote: Post?, private val source: String?, private val lent: Int) {
     /**
      * What is stored. Something in [source] that this version doesn't know stays in it. Pictures are left out. They were
      * only lent, and X forgets them when the applet closes. How many there were stays. [base] is the version that the
      * person kept before this one, where this one only follows what they type.
      */
     fun json(base: String? = null): JSONObject = (source?.let(::JSONObject) ?: JSONObject()).put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", content.at)
-        .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("unsent", unsent).put("scheduled", scheduled)
+        .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("lent", lent.takeIf { it != 0 }).put("unsent", unsent).put("scheduled", scheduled)
         .put("texts", JSONArray(content.texts)).put("shots", content.lost + content.shots).put("replyTo", replyTo?.let(Draft::record)).put("quote", quote?.let(Draft::record))
         .put("poll", content.choices?.let { JSONObject().put("choices", JSONArray(it)).put("minutes", content.minutes) })
         .put("base", base?.let(::JSONObject))
@@ -698,7 +717,7 @@ class Drafts(private val session: Session, private val account: Account, private
 
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
     fun remove(draft: Draft): Deferred<Boolean> {
-        if (draft.past) return CompletableDeferred(false)
+        if (draft.past || draft.hold.isNotEmpty()) return CompletableDeferred(false)
         draft.going = true
         return clear(draft).also { if (it.isCompleted) draft.going = false }
     }
