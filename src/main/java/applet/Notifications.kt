@@ -26,11 +26,12 @@ class NotificationsScreen : Screen {
     override val key = "notifications"
     private val verifiedScroll = LazyListState()
     private var write: () -> Unit = {}
-    private val sections = listOf(
+    private val sections: List<Section> = listOf(
         Section("All", Site.notifications, "Quiet so far", "When someone likes, replies or follows, it shows here.", action = "Write a post", art = Art.STILL) { write() },
         Section("Mentions", Site.mentions, "No mentions yet", "When someone writes your name in a post or reply, it shows here.", art = Art.STILL),
-        Section("Verified", Site.notifications, "", scroll = verifiedScroll, draw = { app, live, padding -> VerifiedActivity(app, live, padding, verifiedScroll) }))
-    private val pager = PagerState { sections.size }
+        Section("Verified", Site.notifications, "", scroll = verifiedScroll, draw = { app, live, padding -> VerifiedActivity(app, live, padding, verifiedScroll, front()) }))
+    private val pager: PagerState = PagerState { sections.size }
+    private fun front(): Boolean = pager.settledPage == sections.lastIndex
     override val place get() = sections[pager.settledPage].place
 
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
@@ -158,19 +159,26 @@ private fun verifiedActivity(row: Entry): Boolean {
     return (0 until people.length()).any { verifiedBadge(people.optJSONObject(it)?.optString("verified").orEmpty()) }
 }
 
+/** How many times it asks for older activity before the reader is asked. */
+private const val LOOKS = 4
+
 /** Filter the authors X includes with each group. A group can also contain other people. */
 @Composable
-private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scroll: LazyListState) {
+private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scroll: LazyListState, front: Boolean) {
     val scope = rememberCoroutineScope()
     val listing = live.feeds.follow(Site.notifications.list)
     val rows = remember(listing.rows) { listing.rows.filter(::verifiedActivity) }
+    // While the end is in sight it goes on by itself. Each one found starts the count again.
+    var left by remember(rows.size) { mutableIntStateOf(LOOKS) }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
         posts(app, live, listing, rows, Site.notifications)
         item("more-verified") {
+            val goes = front && listing.known && listing.more && !listing.loading && listing.problem.isEmpty() && left > 0
+            LaunchedEffect(goes) { if (goes) { left--; live.actions.more(listing, Site.notifications) } }
             when {
                 listing.problem.isNotEmpty() -> Failed(app, Site.notifications, listing.problem) { scope.launch { live.reload(Site.notifications) } }
-                listing.loading || !listing.known -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)
-                listing.more -> Pill("Check older activity", Modifier.padding(16.dp), quiet = true) { live.actions.more(listing, Site.notifications) }
+                listing.loading || !listing.known || goes -> Bones(count = if (rows.isEmpty()) 8 else 2, pictures = false)
+                listing.more -> Pill("Check older activity", Modifier.padding(16.dp), quiet = true) { left = LOOKS }
                 rows.isEmpty() -> Blank("Nothing here yet", "Likes, mentions and replies from verified accounts show here.", art = Art.FLOWER)
             }
         }
