@@ -315,7 +315,8 @@ class HomeScreen(private val pins: Pins) : Screen {
         val shown = remember { Animatable(0f) }
         val visible = listing.waiting.isNotEmpty()
         LaunchedEffect(visible) { shown.animateTo(if (visible) 1f else 0f, Motion.rise()) }
-        if (shown.value == 0f && !visible) return
+        val gone by remember { derivedStateOf { shown.value == 0f } }
+        if (gone && !visible) return
         val scope = rememberCoroutineScope()
         val count = listing.waiting.count { it.post != null }
         // While it leaves it still says what it said.

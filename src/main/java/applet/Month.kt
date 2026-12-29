@@ -16,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.format.TextStyle
 import java.time.LocalDate
 import java.time.YearMonth
@@ -32,16 +34,18 @@ internal fun day(day: LocalDate, year: Boolean) = "${day.dayOfMonth} ${day.month
 /** The days of one month. Weeks start on Monday, and there are always six of them, so the page below stays where it is from month to month. */
 @Composable
 internal fun MonthDays(month: YearMonth, chosen: (LocalDate) -> Boolean, open: (LocalDate) -> Boolean, choose: (LocalDate) -> Unit) = Column(Modifier.layout { it, given ->
-    // Seven places of 48 dp need a little more than a narrow sheet leaves between its margins.
-    val wide = maxOf(given.maxWidth, (Daily * 7).roundToPx())
+    // It keeps the sheet's margins only where seven places of 48 dp still fit between them.
+    val wide = (given.maxWidth - 32.dp.roundToPx()).coerceAtLeast((Daily * 7).roundToPx()).coerceAtMost(given.maxWidth)
     val body = it.measure(given.copy(minWidth = wide, maxWidth = wide))
     layout(given.maxWidth, body.height) { body.place((given.maxWidth - wide) / 2, 0) }
 }) {
     val today = remember { LocalDate.now() }
+    // Large text makes the rows taller, so no day is cut.
+    val tall = maxOf(Daily, with(LocalDensity.current) { 14.5.sp.toDp() } * 1.5f + 6.dp)
     // The empty places before the first day keep every day under its name.
     val days = List(month.atDay(1).dayOfWeek.value - 1) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }
     Row(Modifier.clearAndSetSemantics { }) { for (name in "MTWTFSS") Label(name.toString(), Modifier.weight(1f).padding(vertical = 8.dp), 12, colors.quiet, align = TextAlign.Center, family = Mono) }
-    for (week in days.chunked(7).let { weeks -> List(6) { weeks.getOrNull(it).orEmpty() } }) Row(Modifier.height(Daily)) {
+    for (week in days.chunked(7).let { weeks -> List(6) { weeks.getOrNull(it).orEmpty() } }) Row(Modifier.height(tall)) {
         for (place in 0 until 7) {
             val day = week.getOrNull(place)
             if (day == null) { Spacer(Modifier.weight(1f)); continue }

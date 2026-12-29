@@ -237,20 +237,20 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
 
 /** A first and a last day. A tap on the month's name goes to its year, since a search may look back a long way. */
 @Composable
-private fun Calendar(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) {
+private fun Calendar(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) -> Unit) = Column {
     val today = remember { LocalDate.now() }
     var first by remember { mutableStateOf(from ?: to) }
     var last by remember { mutableStateOf(to ?: from) }
     var month by remember { mutableStateOf(YearMonth.from(last ?: today)) }
     var years by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Tap(Icons.Left, "Previous month", enabled = !years) { month = month.minusMonths(1) }
         Box(Modifier.heightIn(min = 44.dp).clip(corner(12.dp)).clickable(onClickLabel = "Choose a year", role = Role.Button) { years = !years }.padding(horizontal = 12.dp), Alignment.Center) {
             Label(month.words, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 16, colors.strong, FontWeight.Bold)
         }
         Tap(Icons.Right, "Next month", enabled = !years && month < YearMonth.from(today)) { month = month.plusMonths(1) }
     }
-    if (years) FlowRow(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+    if (years) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         for (year in today.year downTo 2006) Chip(year.toString(), year == month.year) { month = minOf(month.withYear(year), YearMonth.from(today)); years = false }
     } else {
         val (start, end) = first to last
@@ -260,5 +260,5 @@ private fun Calendar(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDa
         }
     }
     val (start, end) = first to last
-    Wide(if (start == null || end == null) "Choose a day" else "Use ${range(start, end)}", Modifier.padding(top = 10.dp, bottom = 8.dp), enabled = start != null) { if (start != null && end != null) done(start, end) }
+    Wide(if (start == null || end == null) "Choose a day" else "Use ${range(start, end)}", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), enabled = start != null) { if (start != null && end != null) done(start, end) }
 }
