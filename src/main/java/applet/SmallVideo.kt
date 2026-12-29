@@ -60,7 +60,7 @@ private fun SmallWindow(app: App, live: Live, held: Small) {
     val shape = corner(12.dp)
     fun full() = app.play(held.clip.post, held.clip.index, from = held.from)
     // A flick to either side sends it away.
-    Column((if (held.clip.post.open) Modifier else Modifier.mine()).graphicsLayer { translationX = aside.value; alpha = 1f - (abs(aside.value) / size.width).coerceAtMost(1f) * .7f }
+    Column((if (live.feeds.open(held.clip.post)) Modifier else Modifier.mine()).graphicsLayer { translationX = aside.value; alpha = 1f - (abs(aside.value) / size.width).coerceAtMost(1f) * .7f }
         .draggable(rememberDraggableState { by -> scope.launch { aside.snapTo(aside.value + by) } }, Orientation.Horizontal, onDragStopped = { speed ->
             val width = 204.dp.value * view.resources.displayMetrics.density
             if (app.touches.holds && (abs(aside.value) > width * .4f || abs(speed) > 1_600f)) {

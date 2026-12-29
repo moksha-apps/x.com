@@ -121,7 +121,7 @@ class Pins(private val store: Stored) {
 class HomeScreen(private val pins: Pins) : Screen {
     override val key = "home"
     /** Its frame may stay, but what X picked for the reader, and which list they read last, stand behind [Veil] and [mine]. */
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
     private val own = listOf(HomeList("For you", Site.forYou), HomeList("Following", Site.following))
     /** Every pinned topic or list keeps its place in its own list. */
     private val pinned = HashMap<String, HomeList>()

@@ -47,8 +47,8 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     if (post == null) return Gone(entry)
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val bond = remember(post.author.id, live) { live.feeds.bond(post.author) }
-    if (from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
-    RowFrame(entry, edge, (if (post.open) Modifier else Modifier.mine()).then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
+    if (from.list.substringBefore(':') in Hiding && (bond.muting == true || bond.blocking == true)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
+    RowFrame(entry, edge, (if (live.feeds.open(post)) Modifier else Modifier.mine()).then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
         Reason(app, post, pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:"))
         Byline(app, post) { app.options(post, from) }
         Column(Modifier.padding(start = start)) {
@@ -127,7 +127,7 @@ fun Byline(app: App?, post: Post, modifier: Modifier = Modifier, end: (@Composab
 fun Seals(author: Author, size: Dp = 16.dp) {
     val tint = when (author.verified) { "" -> null; "business" -> if (colors.sharp) colors.accent else Color(0xffe2b719); "government" -> if (colors.sharp) colors.accent else Color(0xff829aab); else -> colors.accent }
     if (tint != null) Box(Modifier.padding(start = 5.dp).size(size).background(tint, corner(size / 2)).semantics { contentDescription = "Verified account" }, Alignment.Center) { Icon(Icons.Check, if (colors.dark) colors.page else colors.onAction, size = size * .7f) }
-    if (author.locked) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), size - 1.dp, "Protected account")
+    if (author.id.isNotEmpty() && LocalFeeds.current?.bond(author)?.shut == true) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), size - 1.dp, "Protected account")
     if (author.badge.isNotEmpty()) Picture(author.badge, 48, Modifier.padding(start = 5.dp).size(size), corner(size / 8))
 }
 

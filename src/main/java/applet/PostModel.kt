@@ -25,21 +25,20 @@ fun Color.argb() = toArgb()
 
 @Immutable
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
-             val square: Boolean, val badge: String, val locked: Boolean, /** Null when X did not say. */ val following: Boolean?,
-             /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
-             val open: Boolean = false,
+             val square: Boolean, val badge: String, locked: Boolean, following: Boolean?, open: Boolean = false,
              /** What X left out of the name, picture and seals. One that it sent as empty is not in here. */
-             val gaps: Set<String> = emptySet()) {
+             val gaps: Set<String> = emptySet(),
+             /** What this one answer says of their privacy and of the reader. Whether that still holds, only their [Bond] knows. */
+             val word: Word = Word(shut = if (locked) true else if (open) false else null, follows = following)) {
     /**
      * X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] shows of them
-     * holds until it comes, each part by itself. Who may see them and how the reader stands to them never do: those are only
-     * what this answer says.
+     * holds until it comes, each part by itself. The [word] is only what this answer says.
      */
     fun over(old: Author?): Author {
         if (old == null || old.id != id || gaps.isEmpty()) return this
         fun <T> kept(part: String, from: Author.() -> T) = if (part in gaps && part !in old.gaps) old.from() else from()
         return Author(id, kept("name") { name }, handle, kept("avatar") { avatar }, kept("verified") { verified }, kept("square") { square }, kept("badge") { badge },
-            locked, following, open, gaps intersect old.gaps)
+            false, null, gaps = gaps intersect old.gaps, word = word)
     }
 }
 
@@ -120,8 +119,6 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val ai: Boolean = false,
            /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone) {
     val text get() = words.text
-    /** Anybody can read all of it, also what it quotes. Whatever X did not say counts as no. */
-    val open: Boolean get() = free && author.open && !author.locked && (quote == null || quote.bare || quote.open)
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
 }
@@ -267,9 +264,13 @@ object Read {
     /** The same for a person. */
     fun known(json: JSONObject) = json.have<String>("id", "name", "handle", "avatar", "verified", "badge") && json.have<Boolean>("square", "locked", "open") && (!json.has("following") || json.have<Boolean>("following"))
 
-    fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
-        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.flag("following"), json.optBoolean("open"),
-        json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty())
+    fun author(json: JSONObject) = author(json, Word(shut(json), json.flag("following"), json.flag("requested"), json.flag("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"), at = json.optLong("asked")))
+
+    private fun shut(json: JSONObject) = if (json.optBoolean("locked")) true else if (json.optBoolean("open")) false else null
+
+    private fun author(json: JSONObject, word: Word) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
+        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), false, null,
+        gaps = json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty(), word = word)
 
     /** Puts back what X left out of the profile [now] and had sent [before], if both are about the same person. A new page of X's knows nothing of the last one. */
     fun fill(now: JSONObject, before: JSONObject?) {
@@ -287,8 +288,11 @@ object Read {
     fun words(json: JSONObject?) = Words(json?.optString("text").orEmpty(),
         json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })
 
-    fun person(json: JSONObject) = Person(author(json.getJSONObject("author")), words(json.optJSONObject("bio")), json.optLong("at"),
-        json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"))
+    fun person(json: JSONObject): Person {
+        val author = json.getJSONObject("author")
+        val word = Word(shut(author), json.flag("follows"), json.flag("requested"), json.flag("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"), full = true, at = json.optLong("at"))
+        return Person(author(author, word), words(json.optJSONObject("bio")), json.optLong("at"))
+    }
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
 }

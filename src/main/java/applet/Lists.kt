@@ -117,7 +117,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
     override val key = "lists:${handle.lowercase()}"
     override val place = Site.lists(handle)
     // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
     private var section: Section? = null
     private val pager = PagerState { 1 }
     private var read = -1
@@ -177,7 +177,7 @@ class ListedScreen(handle: String) : Screen {
     override val key = "listed:${handle.lowercase()}"
     override val place = Site.listsOn(handle)
     // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
     private val section = Section("Lists", place, "You’re not on any lists", "When someone puts you on a public list, it shows up here.", art = Art.BANDS, covers = true)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
@@ -196,7 +196,7 @@ class MoreListsScreen : Screen {
     override val key = "lists more"
     override val place = Site.moreLists
     // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
     private val section = Section("Lists", place, "Nothing to suggest yet", "Follow more people, and X will find lists for you.", art = Art.BANDS, covers = true)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }

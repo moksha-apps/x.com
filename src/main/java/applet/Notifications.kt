@@ -34,7 +34,7 @@ class NotificationsScreen : Screen {
     private fun front(): Boolean = pager.settledPage == sections.lastIndex
     override val place get() = sections[pager.settledPage].place
     /** Its frame may stay. The rows are the reader's, so they wait for the proof. */
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
 
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
 

@@ -83,8 +83,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
     private val name = handle.lowercase()
     override val key = "profile:$name"
     /** Only a page X shows to anybody stays in sight. Who was blocked or muted, and the reader's own page, are the account's. */
-    private var shut by mutableStateOf(true)
-    override val personal get() = shut
+    override fun personal(feeds: Feeds?) = feeds?.own(name) != false || feeds?.owner(name)?.clear != true
     private val made = HashMap<Part, Section>()
     private var parts by mutableStateOf(listOf(Part.POSTS, Part.REPLIES, Part.MEDIA, Part.REPOSTS))
     private val pager = PagerState { parts.size }
@@ -141,7 +140,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val read = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
         val own = self?.handle.equals(handle, true)
-        val author = remember(live, live.account.self?.id) { live.feeds.met(handle) }.author ?: self?.takeIf { own }
+        val author = remember(live, live.account.self?.id) { live.feeds }.owner(name)?.author ?: self?.takeIf { own }
             ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
         // The handle can pass to somebody else, and what was read of the one before says nothing about them.
         val profile = read?.takeIf { it.person == null || it.person.author.id == author?.id }
@@ -151,8 +150,6 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             parts = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
         }
         val gone = profile != null && profile.person == null
-        // The newest answer has to say that anybody may see them. One that says nothing about it leaves that open, and they hide.
-        SideEffect { shut = own || gone || author?.open != true || author.locked || bond == null || !bond.clear || bond.blocking || bond.muting || bond.blocked }
         val waits = !gone && profile?.whole != true
         LaunchedEffect(waits) { if (!waits) late = false }
         Overdue(app, waits && !late && !trying, 20_000, live) { late = true }
@@ -178,10 +175,10 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             val instead: (@Composable () -> Unit)? = when {
                 gone && profile.state == "suspended" -> {{ Blank("X suspended this account", "Its posts can’t be opened.", art = Art.STILL) }}
                 gone -> {{ Blank("No account called @$handle", "It may have been renamed, or never existed.", action = "Search instead", art = Art.STILL) { app.search(handle) } }}
-                profile?.person?.blocked == true && bond?.blocking != true -> {{ Blank("This account blocked you", "You can see their public posts, but can’t reply or follow.", art = null) }}
+                bond?.blocked == true && bond.blocking != true -> {{ Blank("This account blocked you", "You can see their public posts, but can’t reply or follow.", art = null) }}
                 bond?.blocking == true && !unveiled -> {{ Blank("You blocked @$handle", "Tap Blocked to undo it. You can look at their posts without unblocking.", art = null, more = { Pill("Show posts", quiet = true, height = 46.dp) { unveiled = true } }) }}
-                profile != null && author?.locked == true && !own && bond?.follows == false ->
-                    if (bond.requested) {{ Blank("Waiting for $first", "You’ll get a notification if they say yes.", art = null) }}
+                bond?.shut == true && !own && bond.follows == false ->
+                    if (bond.requested == true) {{ Blank("Waiting for $first", "You’ll get a notification if they say yes.", art = null) }}
                     else {{ Blank("Their posts are protected", "Only people they approve can see them.", art = null) }}
                 own && profile?.person != null && profile.posts == 0L -> {{ Blank("You haven’t posted yet", "The first one is the hardest.", action = "Write a post") { app.compose() } }}
                 else -> null
@@ -222,7 +219,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 Label(author?.name ?: "@$handle", Modifier.weight(1f, false).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2, height = 29f)
                 if (author != null) Seals(author, 19.dp)
             }
-            if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
+            if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows == true) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
             if (profile?.person != null) Facts(app, live, profile, bond, own)
         }
     }
@@ -253,11 +250,11 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         when {
             own -> Pill("Edit profile", quiet = true, height = 44.dp) { app.editProfile() }
             profile?.person == null || bond == null -> Unit
-            bond.blocking -> FollowButton(app, live, author, place)
-            profile.person.blocked == true -> Unit
+            bond.blocking == true -> FollowButton(app, live, author, place)
+            bond.blocked == true -> Unit
             else -> {
                 if (following) Tap(Icons.Bell, "Alerts about @${author.handle}", tint = colors.accent) { app.alerts(author) }
-                if (!author.locked || following) Tap(Icons.Chat, "Message", tint = colors.accent) { app.message(author) }
+                if (bond.shut == false || following) Tap(Icons.Chat, "Message", tint = colors.accent) { app.message(author) }
                 FollowButton(app, live, author, place)
             }
         }
@@ -275,7 +272,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             if (profile.joined > 0) Fact(Icons.Calendar, "Joined ${date("yyyy", profile.joined)}") { app.about(handle) }
         }
         // X counts the reader in only when it is asked again, so a follow made here is added until then.
-        val extra = if (own || bond == null || person.follows == null) 0 else (if (bond.follows) 1 else 0) - (if (person.follows) 1 else 0)
+        val extra = if (own || bond == null || person.author.word.follows == null || bond.follows == null) 0 else (if (bond.follows == true) 1 else 0) - (if (person.author.word.follows) 1 else 0)
         FlowRow(Modifier, Arrangement.spacedBy(16.dp)) {
             Tally(profile.following, "following") { app.relations(person.author, "following") }
             val followers = if (profile.followers < 0) -1 else (profile.followers + extra).coerceAtLeast(0)
@@ -331,7 +328,7 @@ fun Grid(app: App, live: Live, listing: Listing, scroll: LazyListState, place: P
         items(rows, { "${it[0].post.id} ${it[0].index}" }, { "shots" }) { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 3.dp), Arrangement.spacedBy(3.dp)) {
                 // A wide picture is cut to a square, so it is loaded wider than it shows.
-                for (shot in row) Square(app, shot, width * 3 / 2)
+                for (shot in row) Square(app, live, shot, width * 3 / 2)
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -340,13 +337,13 @@ fun Grid(app: App, live: Live, listing: Listing, scroll: LazyListState, place: P
 }
 
 @Composable
-private fun RowScope.Square(app: App, shot: Shot, width: Int) {
+private fun RowScope.Square(app: App, live: Live, shot: Shot, width: Int) {
     val film = shot.media.type != "photo"
     val spot = remember { Spot() }
     val hidden = shot.post.sensitive
     val name = if (hidden) "Sensitive content" else shot.media.alt.ifEmpty { if (film) "Video" else "Photo" }
     // A post that not everybody may read goes with the proof, here as in a list.
-    Box(Modifier.weight(1f).aspectRatio(1f).then(if (shot.post.open) Modifier else Modifier.mine()).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
+    Box(Modifier.weight(1f).aspectRatio(1f).then(if (live.feeds.open(shot.post)) Modifier else Modifier.mine()).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
         if (hidden) Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Label("Sensitive content", size = 13, color = colors.quiet) }
         else Picture(shot.media.image, width, Modifier.fillMaxSize())
         if (film && shot.media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart).padding(5.dp))

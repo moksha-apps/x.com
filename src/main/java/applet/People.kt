@@ -13,66 +13,119 @@ import androidx.compose.ui.unit.dp
 
 // Another person, how the reader stands to them, and what the reader can do about it.
 
-/** Someone as X described them at [at]. Null is what X did not say. */
+/** Someone as X described them at [at]. What it said of their privacy and of the reader is in the [author]'s [Word], for their [Bond] alone. */
 @Immutable
-class Person(val author: Author, val bio: Words, val at: Long, val follows: Boolean?, val requested: Boolean?, val back: Boolean,
-             val muting: Boolean?, val blocking: Boolean?, val blocked: Boolean?) {
+class Person(val author: Author, val bio: Words, val at: Long) {
     /** The bio without line breaks, for a row of two lines. Every letter keeps its place, so the links still fit. */
     val brief = Words(Regex("\\s*\\n\\s*").replace(bio.text) { " " + "\u200B".repeat(it.value.length - 1) }, bio.spans)
 }
 
-/** How the reader stands to one person. Every button and row for that person shares it. */
+/**
+ * What one answer of X's says of somebody. Null is what it left out. It is evidence for their [Bond] and never a verdict by
+ * itself, because another answer may be newer.
+ */
+@Immutable
+class Word(val shut: Boolean? = null, val follows: Boolean? = null, val requested: Boolean? = null, val back: Boolean? = null,
+           val muting: Boolean? = null, val blocking: Boolean? = null, val blocked: Boolean? = null,
+           /** The answer describes how the reader stands to them, so what it leaves out is left out on purpose. */
+           val full: Boolean = false,
+           /** When X was asked for it, in ms. 0 when that is not known, as for what an earlier run stored. */
+           val at: Long = 0L)
+
+/**
+ * One thing that X says of a person. The answer to the latest question counts, in whatever order the answers are read, and
+ * of two to the same question the yes. When a later answer leaves it out, a value in [fades] no longer counts as known.
+ */
 @Stable
-class Bond {
-    var follows by mutableStateOf(false)
-        internal set
-    /** The person approves followers and has not answered yet. */
-    var requested by mutableStateOf(false)
-        internal set
-    /** This person follows the reader. */
-    var back by mutableStateOf(false)
+private class Fact(private vararg val fades: Boolean) {
+    private var told by mutableStateOf<Boolean?>(null)
+    private var faded by mutableStateOf(false)
+    var at = -1L
         private set
-    var muting by mutableStateOf(false)
-        internal set
-    var blocking by mutableStateOf(false)
-        internal set
-    var blocked by mutableStateOf(false)
-        private set
-    /**
-     * The newest answer leaves no doubt that nobody blocked or muted anybody. The words above keep what X said last, and
-     * this doesn't: a block that is no longer mentioned is not known to be gone. X may never mention a mute, so that counts
-     * as unknown only once X has spoken of it.
-     */
-    var clear by mutableStateOf(true)
-        private set
-    private var mutes = false
-    private var said = 0L
+    private var silent = -1L
+    val now: Boolean? get() = told.takeIf { !faded }
+    /** X has spoken of it at least once. */
+    val heard get() = told != null
 
-    /** Who follows whom, as far as X has said. Empty when it has not. */
-    fun words() = when { back && follows -> "You follow each other"; back -> "Follows you"; follows -> "Following"; else -> "" }
-
-    /** How the reader stands to them, which is also what a press on the follow button is about. */
-    fun stand() = when { blocking -> Stand.BLOCKED; requested -> Stand.REQUESTED; follows -> Stand.FOLLOWS; else -> Stand.NONE }
-
-    /** A post says a little about its author, which counts only until X says more. */
-    fun guess(author: Author) { if (said == 0L) author.following?.let { follows = it } }
-
-    /** X keeps old answers and shows them again, so only the newest counts. */
-    fun take(person: Person) {
-        if (person.at < said) return
-        said = person.at
-        back = person.back
-        blocked = person.blocked == true
-        mutes = mutes || person.muting != null
-        clear = person.blocking == false && person.blocked == false && (person.muting == false || person.muting == null && !mutes)
-        person.follows?.let { follows = it }
-        person.requested?.let { requested = it }
-        person.muting?.let { muting = it }
-        person.blocking?.let { blocking = it }
+    fun take(said: Boolean?, asked: Long, full: Boolean) {
+        if (said == null) { if (full && asked > silent) silent = asked } else if (asked > at || asked == at && said) { told = said; at = asked }
+        faded = told?.let { it in fades && silent > at } == true
     }
 }
 
-enum class Stand { NONE, REQUESTED, FOLLOWS, BLOCKED }
+/**
+ * All that is known of one account: its name and handle now, who may read it, and how the reader stands to it. There is one
+ * for each ID, and whatever covers, labels, lists, plays or hands over asks it at that moment. Null is not known, which is
+ * never the same as no.
+ */
+@Stable
+class Bond(val id: String) {
+    /** The person as X described them last. Null while only their handle is known. */
+    var author by mutableStateOf<Author?>(null)
+        private set
+    /** Their handle now, in small letters. */
+    var handle by mutableStateOf("")
+        private set
+    private var named = -1L
+    private var bound = -1L
+    // A no can go out of date without a word, and a yes holds until X takes it back.
+    private val shutting = Fact(false)
+    private val mutes = Fact(false)
+    private val blocks = Fact(false)
+    private val bars = Fact(false)
+    private val following = Fact()
+    private val asking = Fact()
+    private val returns = Fact(true, false)
+
+    /** Only the people they approve can read them. */
+    val shut get() = shutting.now
+    val follows get() = following.now
+    /** The person approves followers and has not answered yet. */
+    val requested get() = asking.now?.let { it && !(following.now == true && following.at >= asking.at) }
+    /** This person follows the reader. */
+    val back get() = returns.now
+    val muting get() = mutes.now
+    val blocking get() = blocks.now
+    val blocked get() = bars.now
+    /** Anybody can read them, and nobody blocked or muted anybody. X may never mention a mute, so that is in doubt only once it has. */
+    val clear get() = shut == false && blocking == false && blocked == false && (muting == false || !mutes.heard)
+    /** X has said that one of them keeps the other away. */
+    val apart get() = blocking == true || blocked == true || muting == true
+    /** X has said lately that neither blocks the other. */
+    val free get() = blocking == false && blocked == false
+
+    /** Who follows whom, as far as X has said. Empty when it has not. */
+    fun words() = when { back == true && follows == true -> "You follow each other"; back == true -> "Follows you"; follows == true -> "Following"; else -> "" }
+
+    /** How the reader stands to them, which is also what a press on the follow button is about. */
+    fun stand() = when { blocking == true -> Stand.BLOCKED; requested == true -> Stand.REQUESTED; follows == true -> Stand.FOLLOWS; follows == false -> Stand.NONE; else -> Stand.UNKNOWN }
+
+    internal fun bind(handle: String, at: Long) { if (at >= bound) { this.handle = handle.lowercase(); bound = at } }
+
+    /** Takes what X answered when it was asked at [at]. */
+    internal fun take(author: Author, at: Long) {
+        bind(author.handle, at)
+        val held = this.author
+        if (held == null || at >= named) { this.author = author.over(held); named = at } else this.author = held.over(author)
+        take(author.word, at)
+    }
+
+    internal fun take(word: Word, at: Long) {
+        // Every answer that names somebody says who may read them, unless X left that out. Only some say how the reader stands to them.
+        shutting.take(word.shut, at, true)
+        following.take(word.follows, at, false)
+        asking.take(word.requested, at, false)
+        returns.take(word.back, at, word.full)
+        mutes.take(word.muting, at, word.full)
+        blocks.take(word.blocking, at, word.full)
+        bars.take(word.blocked, at, word.full)
+    }
+
+    /** Somebody who is only drawn here, of whom X has not been asked. */
+    internal fun draw(author: Author) { if (this.author == null) { this.author = author; if (handle.isEmpty()) handle = author.handle.lowercase() } }
+}
+
+enum class Stand { /** X has not said whether the reader follows them. */ UNKNOWN, NONE, REQUESTED, FOLLOWS, BLOCKED }
 
 /** What a tap on the follow button does, which showed how the reader [stood]. X's own page of the person has the button that does it. */
 fun App.follow(author: Author, stood: Stand) {
@@ -83,7 +136,8 @@ fun App.follow(author: Author, stood: Stand) {
         stood == Stand.BLOCKED -> block(author, false)
         stood == Stand.REQUESTED -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
         stood == Stand.FOLLOWS -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
-        author.locked -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
+        stood == Stand.UNKNOWN -> person(author, "Follow $name", "The button on their page shows whether you follow $name.")
+        live.feeds.bond(author).shut == true -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
         else -> person(author, "Follow $name", "Press Follow on their page.")
     }
 }
@@ -112,7 +166,8 @@ fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Mo
         stood == Stand.BLOCKED -> "Blocked"
         stood == Stand.REQUESTED -> "Requested"
         stood == Stand.FOLLOWS -> "Following"
-        author.locked -> "Ask to follow"
+        stood == Stand.UNKNOWN -> "See on X"
+        bond.shut == true -> "Ask to follow"
         else -> "Follow"
     }
     Pill(word, modifier.mine().semantics { contentDescription = "$word @${author.handle}" }, quiet = stood != Stand.NONE,
@@ -126,6 +181,7 @@ val LocalEnd = staticCompositionLocalOf<(@Composable (Author) -> Unit)?> { null 
 @Composable
 fun PersonRow(app: App, live: Live, person: Person, from: Place) {
     val author = person.author
+    val bond = remember(author.id, live) { live.feeds.bond(author) }
     val face = remember { Spot() }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open profile") { app.person(author.handle, face.bounds) }) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
@@ -135,7 +191,7 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
                     Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
                     Seals(author)
                 }
-                Label("@${author.handle}" + if (person.back && marked()) (if (live.feeds.bond(author).follows) " · You follow each other" else " · Follows you") else "", size = 13, color = colors.quiet, lines = 1)
+                Label(joined("@${author.handle}", if (marked() && bond.back == true) bond.words() else ""), size = 13, color = colors.quiet, lines = 1)
                 if (person.bio.text.isNotEmpty()) Linked(person.brief, 13.5, 19f, Modifier.padding(top = 3.dp), 2)
                 if (stacked) PersonEnd(app, live, author, from)
             }
@@ -159,7 +215,7 @@ fun PersonLine(author: Author, note: String = "", end: (@Composable () -> Unit)?
         Avatar(author.avatar, 40.dp, square = author.square)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1); Seals(author) }
-            Label(joined("@${author.handle}", note.ifEmpty { if (author.following == true) "Following" else "" }), size = 13, color = colors.quiet, lines = 1)
+            Label(joined("@${author.handle}", note), size = 13, color = colors.quiet, lines = 1)
         }
         end?.invoke()
     }

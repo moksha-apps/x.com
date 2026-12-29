@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 @Stable
 class PlayerScreen(first: Clip, private val from: Place?, private var start: Rect?) : Screen {
     override val key = "play:${first.id}"
-    override val personal get() = !clip.post.open
+    override fun personal(feeds: Feeds?) = feeds?.open(clip.post) != true
     override val bare = true
     override val tall = true
     override val clear = true
@@ -262,7 +262,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             Switched("Play the next video", "", app.appearance.follows) { app.appearance.follow(it); playback.repeat(loops(app, live)) }
                         }
                         // Older phones let an app write to the shared videos only with a permission this app does not ask for.
-                        if (clip.saves && Build.VERSION.SDK_INT >= 29) SheetRow("Save video", Icons.Download, detail = "When the author allows it") {
+                        if (clip.saves(live.feeds) && Build.VERSION.SDK_INT >= 29) SheetRow("Save video", Icons.Download, detail = "When the author allows it") {
                             val file = media(live).let { it.films.maxByOrNull { film -> film.size }?.url ?: it.video }
                             app.hide()
                             app.tell("Saving the video…")

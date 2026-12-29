@@ -20,7 +20,7 @@ import org.json.JSONObject
 
 @Immutable
 data class Self(val id: String, val handle: String, val name: String, val avatar: String, val following: Long,
-                val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null)
+                val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null, /** When X was asked for [protectedPosts], or 0. */ val asked: Long = 0L)
 
 /** In ASKED the person is proven, but was removed here before, or nobody can tell. Nothing of theirs is built or shown until they say what happens. */
 enum class Phase { STARTING, SIGN_IN, READY, ASKED, STUCK, LOCKED }
@@ -204,7 +204,7 @@ class Account(private val app: App, private val session: Session, private val li
 
     /** X's page moved or was loaded again, which ends the proof. What is private hides at once, and a private video stops with it. */
     fun lost() {
-        if (app.visits.top.personal || !moving && !app.playback.muted) app.playback.pause()
+        if (app.visits.top.personal(app.live?.feeds) || !moving && !app.playback.muted) app.playback.pause()
         note(0)
         if (!visiting && !moving && met) life.launch { prove() }
     }
@@ -245,6 +245,7 @@ class Account(private val app: App, private val session: Session, private val li
         val (before, handle) = self?.id to self?.handle
         if (before != null && before != found.id) forget()
         self = found
+        app.live?.feeds?.meet(found)
         if (before != found.id) {
             undecided = removed(found.id) != false
             if (!undecided) welcome(found)
@@ -266,7 +267,7 @@ class Account(private val app: App, private val session: Session, private val li
                 session.observe(Query(PRIMARY, "self", emptyMap(), "account", emptyList(), "private"), Bounds(0, 1)) { self(JSONObject(it)) }.use { watch ->
                     watch.states.collect { state ->
                         when (state) {
-                            is FeedState.Rows -> state.items.singleOrNull()?.value?.let { if (!first.complete(it) && it.id == self?.id) self = it }
+                            is FeedState.Rows -> state.items.singleOrNull()?.value?.let { if (!first.complete(it) && it.id == self?.id) { self = it; app.live?.feeds?.meet(it) } }
                             is FeedState.Failed, FeedState.Closed -> first.complete(null)
                             FeedState.Loading -> Unit
                         }
@@ -288,7 +289,7 @@ class Account(private val app: App, private val session: Session, private val li
         val before = self?.takeIf { it.id == id }
         fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }
         return Self(id, value.optString("handle"), name.ifEmpty { value.optString("handle") }, value.optString("avatar").ifEmpty { before?.avatar.orEmpty() },
-            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"), value.opt("protectedPosts") as? Boolean)
+            count("following", before?.following), count("followers", before?.followers), value.optInt("notifications"), value.optInt("messages"), value.opt("protectedPosts") as? Boolean, value.optLong("asked"))
     }
 
     fun retry() {

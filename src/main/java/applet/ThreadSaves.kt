@@ -133,7 +133,7 @@ internal class ThreadSaves(
                 write(batch)
                 if (batch != null) {
                     saveInOrder(posts, { guard() }, { post ->
-                        library.collect(Library.snapshot(post), batch.folder, ::guard)
+                        library.collect(Library.snapshot(post, app.live?.feeds?.keeps(post) == true), batch.folder, ::guard)
                     }, { rest ->
                         write(if (rest.isEmpty()) null else ThreadBatch(rest, batch.folder))
                     }, screen::confirmed)

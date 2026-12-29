@@ -60,6 +60,12 @@ class Listing(val key: String) {
     internal var disputed = 0L
     internal var held by mutableStateOf(0)
     internal var newer = 0
+    /** The ID of the person X read it for, if it is one person's. */
+    internal var owner = ""
+    /** Counts how often its rows were taken away because the handle changed hands, so an answer still being read does not bring them back. */
+    internal var turn = 0
+    /** What the website said of it last. */
+    internal var meta: JSONObject? = null
 }
 
 /** One record the website keeps, such as a profile header. Null until it has been read. */
@@ -70,12 +76,11 @@ class Info(val key: String) {
     var failed by mutableStateOf(false)
 }
 
-/** Whom X shows at one handle, as it described them last at [at]. */
+/** Who has one handle, as the newest answer that spoke of it said. The ID is empty when that answer found nobody there. */
 @Stable
-class Met {
-    var author by mutableStateOf<Author?>(null)
-        internal set
-    internal var at = 0L
+private class Claim {
+    var id by mutableStateOf("")
+    var at by mutableStateOf(-1L)
 }
 
 /** Reads the website's lists into memory. A list is followed for as long as the applet runs, or until [forget]. */
@@ -86,9 +91,7 @@ class Feeds(private val session: Session, private val account: Account) {
     private val marks = HashMap<String, Mark>()
     private val posts = HashMap<String, Post>()
     private val bonds = HashMap<String, Bond>()
-    private val people = HashMap<String, Met>()
-    /** The handle each person had last, by their ID. */
-    private val handles = HashMap<String, String>()
+    private val claims = HashMap<String, Claim>()
     private val reading = Semaphore(2)
 
     /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
@@ -103,52 +106,114 @@ class Feeds(private val session: Session, private val account: Account) {
     /** A post read since the applet started, whichever list it came from. */
     fun post(id: String): Post? = posts[id]
 
-    /** What every button for this person shows. */
-    fun bond(author: Author): Bond = bonds.getOrPut(author.id) { Bond().apply { guess(author) } }
+    /** All that is known of this person now. Everything that asks about them shares it. */
+    fun bond(author: Author): Bond = (if (author.id.isEmpty()) Bond("") else bonds.getOrPut(author.id) { Bond(author.id) }).apply { draw(author) }
+
+    /** Who has this handle now. Null when X has not said, or when whoever had it left. */
+    fun owner(handle: String): Bond? {
+        val name = handle.lowercase()
+        return bonds[claim(name).id]?.takeIf { it.handle == name }
+    }
+
+    private fun claim(name: String) = claims.getOrPut(name) { Claim() }
+
+    /** Whether this is the handle of the reader, as far as X has proven who that is. */
+    fun own(handle: String) = account.self?.handle.equals(handle, true)
 
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
-    fun person(handle: String): Author? = people[handle.lowercase()]?.author
-
-    /** The same for a page that has to follow what X says of them next. */
-    fun met(handle: String): Met = people.getOrPut(handle.lowercase()) { Met() }
+    fun person(handle: String): Author? = owner(handle)?.author
 
     /** People seen since the applet started whose posts X shows to anybody. */
-    fun known(): List<Author> = people.values.mapNotNull { it.author }.filter { it.open && !it.locked }
+    fun known(): List<Author> = bonds.values.filter { it.shut == false && !it.apart && owner(it.handle) === it }.mapNotNull { it.author }
 
-    /** X's answers can be read late or twice, so who may see somebody is what the newest of them says and not the last one read. */
-    private fun meet(author: Author, at: Long) {
-        val met = met(author.handle)
-        val held = met.author
-        if (held != null && at < met.at) {
-            met.author = held.over(author)
-            return
-        }
-        val handle = author.handle.lowercase()
-        // Somebody who took another handle has left the old one, and whoever has it now is somebody else.
-        handles.put(author.id, handle)?.takeIf { it != handle }?.let { left -> people[left]?.takeIf { it.author?.id == author.id }?.author = null }
-        if (held != null && held.id != author.id) moved(handle, held.id, author.id)
-        met.author = author.over(held)
-        met.at = at
-        bonds[author.id]?.guess(author)
+    /** Anybody can read all of the [post], also what it quotes, by what is known of its authors now. Whatever X did not say counts as no. */
+    fun public(post: Post): Boolean = post.free && bonds[post.author.id]?.shut == false && post.quote.let { it == null || it.bare || public(it) }
+
+    /**
+     * The [post] may show to whoever holds the phone. It is public, and nothing between the reader and its authors speaks
+     * against it. A post that came as a public one vouches for itself. Any other needs X's word that neither blocks the other.
+     */
+    fun open(post: Post): Boolean {
+        val bond = bonds[post.author.id] ?: return false
+        return post.free && bond.shut == false && !bond.apart && (post.author.word.shut == false || bond.free) && post.quote.let { it == null || it.bare || open(it) }
     }
 
-    /** The [handle] is somebody else's now, so what was read of its last owner no longer belongs there. */
-    private fun moved(handle: String, from: String, to: String) {
-        for (part in listOf("profile", "about", "known", "tabs")) infos["$part:$handle"]?.let { if (it.value?.optJSONObject("author")?.optString("id") != to) it.value = null }
+    /** Whether anything speaks against taking the post with this [id] into a thread that is saved. */
+    fun closed(id: String) = posts[id]?.let(::public) != true
+
+    /** Whether the words of the [post] may be stored. One that X has not told of since the applet started has only itself to say so. */
+    fun keeps(post: Post): Boolean = post.author.word.shut == false && bonds[post.author.id].let { it == null || it.shut == false }
+
+    /** Takes what a post says of its author and of whom it quotes. Nothing may draw a post before that. */
+    fun meet(post: Post) { meet(post.author, post.asked); post.quote?.let(::meet) }
+
+    /** Takes what one answer says of somebody, by when X was [asked] for it unless the answer itself knows. */
+    fun meet(author: Author, asked: Long = 0L) {
+        val at = if (author.word.at > 0) author.word.at else asked
+        if (author.id.isEmpty()) return
+        val bond = bonds.getOrPut(author.id) { Bond(author.id) }
+        settle(author.handle, bond.handle) {
+            if (author.handle.isNotEmpty()) claim(author.handle.lowercase(), author.id, at)
+            bond.take(author, at)
+        }
+    }
+
+    /** What X says of who may read the reader is kept where it is for anybody else. */
+    internal fun meet(self: Self) { if (self.asked > 0) bonds.getOrPut(self.id) { Bond(self.id) }.take(Word(shut = self.protectedPosts, at = self.asked), self.asked) }
+
+    /** The reader, with what is known now of who may read them. */
+    fun self(): Self? = account.self?.let { it.copy(protectedPosts = bonds[it.id]?.shut) }
+
+    /** Takes what a record or a row says of the people it names. */
+    private fun hear(json: JSONObject) {
+        for (name in listOf("author", "owner")) json.optJSONObject(name)?.takeIf { it.has("asked") }?.let { meet(Read.author(it)) }
+        json.optJSONArray("people")?.let { list -> for (at in 0 until list.length()) list.optJSONObject(at)?.takeIf { it.has("asked") }?.let { meet(Read.author(it)) } }
+    }
+
+    /** X said at [at] that the person with this ID has the [handle], or with no ID that nobody has. */
+    private fun bind(handle: String, id: String, at: Long) = settle(handle, bonds[id]?.handle.orEmpty()) {
+        claim(handle.lowercase(), id, at)
+        if (id.isNotEmpty()) bonds.getOrPut(id) { Bond(id) }.bind(handle, at)
+    }
+
+    private fun claim(name: String, id: String, at: Long) = claim(name).let { if (at >= it.at) { it.id = id; it.at = at } }
+
+    /** Does what may give these handles to somebody else. What was read of the last owner then no longer belongs there. */
+    private fun settle(vararg handles: String, change: () -> Unit) {
+        val before = handles.filter { it.isNotEmpty() }.map { it.lowercase() }.distinct().map { it to owner(it)?.id }
+        change()
+        for ((handle, id) in before) if (owner(handle)?.id != id) moved(handle)
+    }
+
+    /** The [handle] is somebody else's now, or nobody's. Only what X read of its owner now stays. */
+    private fun moved(handle: String) {
+        for (part in FACTS) infos["$part:$handle"]?.let { info -> if (info.value?.let { fits(handle, it) } == false) info.value = null }
         for (part in OWNED) {
             val listing = listings["$part:$handle"] ?: continue
-            val people = listing.rows.mapNotNull { it.post?.author?.id }
-            if (from !in people && to in people) continue
-            empty(listing)
-            listing.known = false
-            listing.run = ""
+            if (listing.owner.isNotEmpty() && listing.owner == owner(handle)?.id) continue
+            vacate(listing)
+            // The website may have said whose list it is before anything else told of the change.
+            val meta = listing.meta ?: continue
+            if (meta.optString("owner").let { it.isNotEmpty() && it == owner(handle)?.id }) account.scope.launch { update(listing, meta) }
         }
     }
 
-    private fun meet(person: Person) {
-        meet(person.author, person.at)
-        bond(person.author).take(person)
+    private fun vacate(listing: Listing) {
+        empty(listing)
+        listing.known = false
+        listing.run = ""
+        listing.owner = ""
+        listing.turn++
     }
+
+    /** Whether something the website keeps under this [handle] is about whoever has it now. */
+    private fun fits(handle: String, value: JSONObject): Boolean {
+        val id = value.optJSONObject("author")?.optString("id") ?: value.optString("owner")
+        return if (id.isEmpty()) claim(handle).let { it.id.isEmpty() && (it.at < 0 || value.has("state")) } else id == owner(handle)?.id
+    }
+
+    /** The handle in the name of one person's list or record. Null for any other. */
+    private fun named(key: String, parts: List<String>) = key.substringAfterLast(':').takeIf { it.isNotEmpty() && key.substringBeforeLast(':', "") in parts && key !in COMMON }
 
     fun follow(key: String): Listing = listings.getOrPut(key) {
         Listing(key).also { listing -> if (key.startsWith("home:")) home.add(listing); watches[key] = account.scope.launch { watch(listing) } }
@@ -187,14 +252,13 @@ class Feeds(private val session: Session, private val account: Account) {
         kept = listing.key
         val now = listing.read?.let { Front(listing.key, it, listing.site.take(SavedHome.MOST)) } ?: listing.saved ?: return null
         return Front(now.list, now.at, now.rows.filter { row ->
-            val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
-            SavedHome.lasting(row) && people.none { it.muting || it.blocking }
+            row.post?.let { SavedHome.lasting(row) && open(it) } == true
         })
     }
 
     /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
     fun start(saved: Lately) {
-        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); bond(post.author) }
+        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); meet(post) }
         kept = saved.list
         follow(saved.list).let { it.rows = saved.rows; it.saved = Front(saved.list, saved.at, saved.rows) }
     }
@@ -211,8 +275,7 @@ class Feeds(private val session: Session, private val account: Account) {
         marks.clear()
         bonds.clear()
         sizes.clear()
-        people.clear()
-        handles.clear()
+        claims.clear()
         posts.clear()
         kept = ""
     }
@@ -262,11 +325,19 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
-        if (info.key.startsWith("profile:") && it.has("author")) {
-            Read.fill(it, info.value)
-            meet(Read.person(it))
+        val handle = named(info.key, FACTS)
+        if (info.key.startsWith("profile:")) {
+            if (it.has("author")) {
+                Read.fill(it, info.value)
+                meet(Read.person(it).author)
+            } else if (it.has("state") && handle != null) bind(handle, "", it.optLong("at"))
         }
-        info.value = it
+        else {
+            hear(it)
+            if (handle != null) it.optString("owner").takeIf { id -> id.isNotEmpty() }?.let { id -> bind(handle, id, it.optLong("ownerAt")) }
+        }
+        // An answer of X's can come late, when somebody else has the handle.
+        if (handle == null || fits(handle, it)) info.value = it
         info.failed = false
     }
 
@@ -311,6 +382,17 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun update(listing: Listing, meta: JSONObject) {
+        val handle = named(listing.key, OWNED)
+        if (handle != null) {
+            listing.meta = meta
+            val id = meta.optString("owner")
+            if (id.isNotEmpty()) bind(handle, id, meta.optLong("ownerAt"))
+            // A list that nobody vouches for is taken only while X has said nothing at all of who has the handle.
+            if (if (id.isEmpty()) claim(handle).at >= 0 else owner(handle)?.id != id) return
+            if (listing.owner != id && listing.known) vacate(listing)
+            listing.owner = id
+        }
+        val turn = listing.turn
         val disputed = meta.optLong("disputed")
         if (disputed > listing.disputed) { listing.disputed = disputed; empty(listing) }
         val run = meta.getString("run")
@@ -334,7 +416,7 @@ class Feeds(private val session: Session, private val account: Account) {
             settle(listing, meta, fresh || newer > seen)
             if (batches > 0 && held == 0 || newer > seen) {
                 // [front] notices what the reader does with a post only when that has a place already.
-                for (post in listing.site.take(SavedHome.MOST).flatMap { listOfNotNull(it.post, it.post?.quote) }) { mark(post); bond(post.author) }
+                for (post in listing.site.take(SavedHome.MOST).flatMap { listOfNotNull(it.post, it.post?.quote) }) mark(post)
                 // Its other rows stay as old as they are, however often a new one joins them.
                 if (batches > 0 && held == 0) { listing.read = Moment(); listing.saved = null }
             }
@@ -342,6 +424,7 @@ class Feeds(private val session: Session, private val account: Account) {
         }
         var below = emptyList<Entry>()
         for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
+            if (listing.turn != turn) return
             val next = swap(below, old, rows)
             val shown = if (fresh) null else swap(listing.rows, old, rows)
             val waits = if (fresh) null else swap(listing.waiting, old, rows)
@@ -350,6 +433,7 @@ class Feeds(private val session: Session, private val account: Account) {
             below = next ?: if (shown == null && waits == null) below + rows else below
         }
         val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
+        if (listing.turn != turn) return
         val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
             // Notifications have no button for new ones, so they join at the top at once. A new start that meets none of the rows held replaces them.
@@ -432,9 +516,8 @@ class Feeds(private val session: Session, private val account: Account) {
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
-            meet(post.author, post.asked)
         }
-        for (row in rows) row.person?.let(::meet)
+        for (row in rows) { row.post?.let(::meet); row.person?.let { meet(it.author) }; row.data?.let(::hear) }
         rows
     }
 
@@ -462,7 +545,11 @@ class Feeds(private val session: Session, private val account: Account) {
         /** How long a watch must have run to count as a sound one, in milliseconds. */
         const val LASTED = 10_000L
         /** The lists of one person, which are named by their handle. */
-        val OWNED = listOf("posts", "replies", "media", "reposts", "verified", "known", "followers", "following", "affiliates")
+        val OWNED = listOf("posts", "replies", "media", "reposts", "verified", "known", "followers", "following", "affiliates", "lists", "lists:on")
+        /** What the website keeps of one person, also by their handle. */
+        val FACTS = listOf("profile", "about", "known", "tabs")
+        /** Lists of lists that belong to nobody. */
+        val COMMON = setOf("lists:on", "lists:discover")
         val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted")
     }
 

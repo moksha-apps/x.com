@@ -8,6 +8,7 @@ import { forgetSelf, publishSelf } from "./self.ts";
 import { missing, onMissing, release as deliver, replaces } from "./owner.ts";
 import { forgetArticles } from "./article.ts";
 import { connect, forgetLists } from "./store.ts";
+import { forgetHolders } from "./holders.ts";
 
 export const feeds = {
   /** Whether someone is signed in, without saying who. */
@@ -41,6 +42,7 @@ export function start(page: PageRuntime) {
     if (current && replaces(current.id)) {
       forgetSelf();
       forgetLists();
+      forgetHolders();
       forgetArticles();
       for (const area of areas) area.forget?.();
       // The applet has to prove the new person before anything more is told.

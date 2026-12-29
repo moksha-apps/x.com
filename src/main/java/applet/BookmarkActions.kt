@@ -107,7 +107,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             pending != null -> app.open(SavedScreen())
             held != null -> removeCopy(held)
             preferences.ask -> choose(post, from)
-            else -> settle(Choice(Library.snapshot(post), preferences.initial(library), "", null, local = true), from)
+            else -> settle(Choice(Library.snapshot(post, keeps(post)), preferences.initial(library), "", null, local = true), from)
         }
     }
 
@@ -162,9 +162,12 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         } catch (_: ClientFailure) { interrupted(choice, from) }
     }
 
+    /** Whether the words of the [post] may be kept with its address. */
+    fun keeps(post: Post) = app.live?.feeds?.keeps(post) == true
+
     /** The open page shows [post] with more of its author's own thread below it. */
     private fun Live.leads(post: Post, from: Place) = threads?.idle == true && app.visits.top.let { it.key == "post:${post.id}" && it.place == from } &&
-        authorThread(post.id, feeds.follow(from.list).rows, { false }).posts.let { it.size > 1 && it.first().id == post.id }
+        authorThread(post.id, feeds.follow(from.list).rows, feeds::closed).posts.let { it.size > 1 && it.first().id == post.id }
 
     private fun interrupted(choice: Choice, from: Place) =
         app.tell("This post wasn’t saved yet", "Look again") { choose(choice.post, from) }

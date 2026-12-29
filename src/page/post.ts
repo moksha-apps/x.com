@@ -1,3 +1,5 @@
+import { asked, learn } from "./holders.ts";
+
 /** Reads one post out of X's replies into the small record the screens draw. */
 type Json = Record<string, any>;
 
@@ -20,6 +22,14 @@ export interface Author {
   /** X says that anybody can read this person's posts. False when it does not say. */
   open: boolean;
   following: boolean | null;
+  /** The rest of how the reader stands to them, as far as this answer says. */
+  requested?: boolean;
+  back?: boolean;
+  muting?: boolean;
+  blocking?: boolean;
+  blocked?: boolean;
+  /** When X was asked for this answer. */
+  asked?: number;
   /** What X did not send of the name, picture and seals. An empty one that it did send is not in here. */
   gaps?: string[];
 }
@@ -140,6 +150,12 @@ export function author(result: any): Author | null {
   const type = result.verification?.verified_type ?? result.legacy?.verified_type;
   const verified = type === "Business" ? "business" : type === "Government" ? "government"
     : (result.verification?.is_blue_verified ?? result.is_blue_verified) === true ? "blue" : "";
+  learn(result.rest_id, handle);
+  const stands = result.relationship_perspectives ?? {};
+  const said = {
+    requested: result.follow_request_sent, back: stands.followed_by, muting: stands.muting, blocking: stands.blocking, blocked: stands.blocked_by,
+    asked: asked() || undefined,
+  };
   const gaps = missed({
     name: result.core.name, avatar: result.avatar === null ? "" : result.avatar?.image_url,
     verified: type ?? result.verification?.is_blue_verified ?? result.is_blue_verified,
@@ -155,7 +171,8 @@ export function author(result: any): Author | null {
     badge: https(result.identity_profile_labels_highlighted_label?.label?.badge?.url),
     locked: result.privacy?.protected === true,
     open: result.privacy?.protected === false,
-    following: flag(result.relationship_perspectives?.following),
+    following: flag(stands.following),
+    ...Object.fromEntries(Object.entries(said).filter(([, value]) => typeof value === "boolean" || typeof value === "number")),
     ...(gaps.length ? { gaps } : {}),
   };
 }

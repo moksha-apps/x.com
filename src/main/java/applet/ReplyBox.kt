@@ -70,7 +70,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             Coming(wide) {
                 FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(8.dp)) {
                     Row { Label("Replying to ", size = 13.5, color = colors.quiet); Label("@${post.author.handle}", size = 13.5, color = colors.link, weight = FontWeight.Medium, lines = 1) }
-                    Label(draft.destination(live.account.self), size = 13.5, color = colors.quiet)
+                    Label(draft.destination(live.feeds.self()), size = 13.5, color = colors.quiet)
                 }
             }
             val accent = colors.accent

@@ -21,7 +21,7 @@ import org.json.JSONObject
 class ExploreScreen : Screen {
     override val key = "explore"
     /** Its frame may stay. X picks the rows for the reader, so those wait for the proof. */
-    override val personal get() = false
+    override fun personal(feeds: Feeds?) = false
     private val sections = listOf(section("For you", Site.explore), section("Trending", Site.explore("trending")),
         section("News", Site.explore("news")), section("Sport", Site.explore("sports")))
     private val pager = PagerState { sections.size }

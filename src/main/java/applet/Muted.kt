@@ -47,7 +47,8 @@ class PeopleSetting(private val blocked: Boolean) : Screen {
         TopBar(app, if (blocked) "Blocked accounts" else "Muted accounts", edge = !blocked)
         val end: @Composable (Author) -> Unit = { author ->
             val bond = remember(author.id, live) { live.feeds.bond(author) }
-            val on = if (blocked) bond.blocking else bond.muting
+            // X put them in this list, which says so until it says otherwise.
+            val on = (if (blocked) bond.blocking else bond.muting) != false
             val word = if (blocked) (if (on) "Unblock" else "Block") else if (on) "Unmute" else "Mute"
             Pill(word, Modifier.padding(start = 12.dp).semantics { contentDescription = "$word @${author.handle}" }, quiet = true) {
                 if (blocked) app.block(author, !on) else app.mute(author, !on)

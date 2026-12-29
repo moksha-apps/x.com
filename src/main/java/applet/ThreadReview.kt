@@ -20,7 +20,7 @@ internal fun App.reviewThread(live: Live, from: Place, post: Post) {
         return
     }
     val listing = live.feeds.follow(from.list)
-    val thread = authorThread(post.id, listing.rows) { false }
+    val thread = authorThread(post.id, listing.rows, live.feeds::closed)
     if (thread.posts.none { it.id == post.id && it.author.id == post.author.id }) {
         tell("No eligible thread loaded. Check the post and try again.")
         return

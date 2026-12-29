@@ -5,7 +5,7 @@ private val validHandle = Regex("[a-zA-Z0-9_]{1,15}")
 
 internal data class AuthorThread(val posts: List<Post>, val gap: Boolean, val fork: Boolean)
 
-internal fun Post.canCollect() = anyone && author.open && !author.locked && !sensitive && !ad && !threadExcluded &&
+internal fun Post.canCollect() = anyone && author.word.shut == false && !sensitive && !ad && !threadExcluded &&
     !bare && quote == null && !quoteGone && repostedBy.isEmpty() && context.isEmpty() &&
     numericId.matches(id) && numericId.matches(author.id) && validHandle.matches(author.handle)
 

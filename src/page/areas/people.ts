@@ -4,6 +4,7 @@ import { focal } from "../dom.ts";
 import { author, bio, flag, https, missed, number, string } from "../post.ts";
 import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
+import { asked, holder, learn } from "../holders.ts";
 import { info } from "../store.ts";
 import { composing } from "./writing.ts";
 
@@ -20,7 +21,7 @@ const PAGES = /^(home|explore|notifications|messages|settings|search|compose|i|j
 
 const listOf = (part: string) => (response: NetResponse) => {
   const handle = variable(response, "screenName").toLowerCase();
-  return handle ? { key: `${part}:${handle}` } : null;
+  return handle ? { key: `${part}:${handle}`, person: handle } : null;
 };
 
 const connect = (search: string) => (/is_creator_only=true/.test(search) ? "connect:creators" : "connect:people");
@@ -35,7 +36,7 @@ function person(content: Json) {
 function relation(result: Json) {
   const now = result.relationship_perspectives ?? {};
   return {
-    at: Date.now(), follows: flag(now.following), requested: flag(result.follow_request_sent), back: flag(now.followed_by),
+    at: asked() || Date.now(), follows: flag(now.following), requested: flag(result.follow_request_sent), back: flag(now.followed_by),
     muting: flag(now.muting), blocking: flag(now.blocking), blocked: flag(now.blocked_by),
   };
 }
@@ -44,8 +45,6 @@ function relation(result: Json) {
 const HELD_MAX = 40;
 /** The last record of each person by ID, for what X leaves out of its next answer about them. */
 const held = new Map<string, Json>();
-/** Whom X showed at each handle when it last answered for one. */
-const handles = new Map<string, string>();
 
 function hold<T>(map: Map<string, T>, key: string, value: T) {
   map.delete(key);
@@ -62,10 +61,11 @@ function fill(now: Json, before?: Json) {
 
 function profile(data: Json, response: NetResponse) {
   const result = data.user_result_by_screen_name?.result;
-  const asked = (variable(response, "screenName") || /^\/(\w{1,15})(?:\/|$)/.exec(location.pathname)?.[1] || "").toLowerCase();
+  const sought = (variable(response, "screenName") || /^\/(\w{1,15})(?:\/|$)/.exec(location.pathname)?.[1] || "").toLowerCase();
   if (result?.__typename === "UserUnavailable" || !result) {
-    handles.delete(asked);
-    if (asked) info(`profile:${asked}`, { state: result?.unavailable_reason === "Suspended" ? "suspended" : "missing" });
+    if (!sought) return;
+    learn("", sought);
+    info(`profile:${sought}`, { state: result?.unavailable_reason === "Suspended" ? "suspended" : "missing", at: asked() });
     return;
   }
   const by = author(result);
@@ -95,7 +95,6 @@ function profile(data: Json, response: NetResponse) {
   fill(record.author, before?.author);
   fill(record, before);
   hold(held, by.id, record);
-  hold(handles, by.handle.toLowerCase(), by.id);
   info(`profile:${by.handle.toLowerCase()}`, record);
 }
 
@@ -151,7 +150,7 @@ function opened(doc: Document, address: string): number {
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
   const person = want.searchParams.get("person");
-  const shows = handles.get(handle.toLowerCase());
+  const shows = holder(handle)?.id;
   if (person && shows && shows !== person) return 0;
   // X can answer a settings page with another one, and what the reader is told to press is not there.
   if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !shows) return 1;
@@ -159,6 +158,9 @@ function opened(doc: Document, address: string): number {
   // Another post can link to this one or quote it, so only the page's own article for it counts.
   return focal(doc, id!) ? 2 : 1;
 }
+
+/** The page names somebody by their handle alone, so whoever has it goes with what is read there. */
+const whose = (handle: string) => { const now = holder(handle); return { owner: now?.id ?? "", ownerAt: now?.from ?? 0 }; };
 
 function look(page: PageRuntime) {
   const doc = page.document;
@@ -169,13 +171,13 @@ function look(page: PageRuntime) {
   if (/^(verified|known|followers|following|affiliates)$/.test(PARTS[part] ?? "")) {
     const tabs = [...doc.querySelectorAll<HTMLAnchorElement>(`${own}[role="tab"]`)]
       .map(tab => PARTS[tab.pathname.split("/")[2] ?? ""]).filter(Boolean);
-    if (tabs.length) info(`tabs:${handle.toLowerCase()}`, { tabs });
+    if (tabs.length) info(`tabs:${handle.toLowerCase()}`, { ...whose(handle), tabs });
     return;
   }
   const links = [...doc.querySelectorAll(own)].filter(link => link.getAttribute("href")?.endsWith("/followers_you_follow"));
   const text = links.map(link => link.textContent?.trim() ?? "").find(words => words.startsWith("Followed by")) ?? "";
   const faces = links.flatMap(link => [...link.querySelectorAll("img")]).map(face => https(face.getAttribute("src"))).filter(Boolean).slice(0, 3);
-  if (text) info(`known:${handle.toLowerCase()}`, { text: text.slice(0, 200), faces });
+  if (text) info(`known:${handle.toLowerCase()}`, { ...whose(handle), text: text.slice(0, 200), faces });
 }
 
 /** Profiles, relationships and suggestions. */
@@ -207,5 +209,5 @@ export const people: Area = {
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
-  forget: () => { held.clear(); handles.clear(); },
+  forget: () => held.clear(),
 };

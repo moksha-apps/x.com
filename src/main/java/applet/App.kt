@@ -41,7 +41,7 @@ interface Screen {
      * It belongs to the account, so it is out of sight from the moment the proof ends, also while the applet moves X's page.
      * A page has to say so if it shows only what anybody can read. Its marks of the reader then stand behind [mine].
      */
-    val personal: Boolean get() = true
+    fun personal(feeds: Feeds?): Boolean = true
     /** Its name while it is hidden for want of a proof, where that name is the same for everybody. */
     val heading: String get() = ""
     /** A picture reaches under the clock, so the page draws there itself and the clock is white. */
@@ -259,7 +259,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Something private is open that waits for a proof. Nothing below it may answer for it. */
     private val held: Boolean get() {
         val account = live?.account ?: return false
-        return account.phase == Phase.READY && !menuFirst && !account.open && (question != null || sheet != null || visits.top.personal)
+        return account.phase == Phase.READY && !menuFirst && !account.open && (question != null || sheet != null || visits.top.personal(live?.feeds))
     }
     /** The menu is what Back closes next. It tells nothing about anybody while it waits for a proof. */
     private val menuFirst get() = question == null && sheet == null && drawer.targetValue > 0f

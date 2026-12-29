@@ -7,6 +7,7 @@ import { timeline } from "./timeline.ts";
 import { clearNotifications, setBadges, setSelf } from "./self.ts";
 import { settle } from "./evidence.ts";
 import { bind } from "./owner.ts";
+import { during } from "./holders.ts";
 
 const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
 
@@ -37,7 +38,9 @@ function apiPath(address: string): string {
   return origin === "https://x.com" || origin === "https://api.x.com" ? pathname : "";
 }
 
-function read(response: NetResponse, name: string) {
+const read = (response: NetResponse, name: string) => during(response.sentAt ?? Date.now(), () => sort(response, name));
+
+function sort(response: NetResponse, name: string) {
   const found = (lists[name] ?? all("lists")[name])?.(response);
   const targets = Array.isArray(found) ? found : found ? [found] : [];
   const value = values[name] ?? all("values")[name];
@@ -47,12 +50,12 @@ function read(response: NetResponse, name: string) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
   if (value && data?.data) value(data.data, response);
-  for (const { key, focus, part, fresh, next, whole } of targets) {
+  for (const { key, focus, part, fresh, next, whole, person } of targets) {
     const batch = data?.data ? timeline(part ? part(data.data) : data.data, focus) : null;
     if (batch && next) batch.append = true;
     for (const { post } of batch?.rows ?? []) for (const each of [post, post?.quote]) if (each && "id" in each) each.asked = response.sentAt ?? Date.now();
-    if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh);
-    else reject(key, response.status === 429 ? "limit" : response.status === 200 && !data?.errors ? "changed" : "failed");
+    if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh, person);
+    else reject(key, response.status === 429 ? "limit" : response.status === 200 && !data?.errors ? "changed" : "failed", person);
   }
 }
 
@@ -72,12 +75,12 @@ export function startNetwork(page: PageRuntime) {
   page.net.tap([POSTED], take, { requestBody: true });
   for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
     if (response.status !== 200 || !apiPath(response.url).endsWith(part)) return;
-    bind(response, () => { try { use(JSON.parse(response.body)); } catch { unread(part); } });
+    bind(response, () => { try { during(response.sentAt ?? Date.now(), () => use(JSON.parse(response.body))); } catch { unread(part); } });
   });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet",
     "/CreateRetweet", "/retweetButtonUnretweetMutation", "/DeleteRetweet",
-    ...areas.flatMap(area => area.writes ?? [])], settle, { requestBody: true });
+    ...areas.flatMap(area => area.writes ?? [])], response => during(response.sentAt ?? Date.now(), () => settle(response)), { requestBody: true });
 }
 
 const needing = new Set<string>();

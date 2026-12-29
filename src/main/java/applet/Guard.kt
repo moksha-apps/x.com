@@ -58,6 +58,8 @@ class Guard(private val account: Account) {
 }
 
 /** Missing only where nobody is known yet, and then nothing of theirs is drawn either. */
+/** What is known of everybody, for the parts that draw a person and get no more than the person. */
+val LocalFeeds = staticCompositionLocalOf<Feeds?> { null }
 val LocalGuard = staticCompositionLocalOf<Guard?> { null }
 
 /** Whether the reader's own marks may show here. */

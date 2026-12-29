@@ -69,7 +69,7 @@ class Touches(private val app: App) : NestedScrollConnection {
     /** Whether the touch may go on. */
     private fun stands(): Boolean {
         val from = began ?: return true
-        return same(from, proven = !scrolls || app.visits.top.personal)
+        return same(from, proven = !scrolls || app.visits.top.personal(app.live?.feeds))
     }
 
     fun watch(scope: CoroutineScope) { scope.launch { snapshotFlow { ground() }.collect { check() } } }

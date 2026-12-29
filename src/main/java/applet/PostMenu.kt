@@ -79,13 +79,13 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
         // Someone blocked can only be unblocked, which has a row of its own.
-        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; else -> "Follow $name" },
+        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; Stand.UNKNOWN -> "Follow $name on X"; else -> "Follow $name" },
             if (stood == Stand.FOLLOWS) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
     // X hides it from its own menu, where the reader sees what becomes of the reply.
     if (post.replyTo.isNotEmpty() && post.replyTo.equals(live.account.self?.handle, true)) row("Hide this reply", Icons.Hidden) { app.reveal(Site.post(post.author.handle, post.id), "Hide this reply") }
-    val muting = bond.muting
+    val muting = bond.muting == true
     val blocking = stood == Stand.BLOCKED
     row(if (muting) "Unmute $name" else "Mute $name", if (muting) Icons.SoundOn else Icons.SoundOff) { app.mute(post.author, !muting) }
     row(if (blocking) "Unblock $name" else "Block $name", Icons.Block) { app.block(post.author, !blocking) }
@@ -106,7 +106,7 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
     row(if (quieted) "Unmute this conversation" else "Mute this conversation", if (quieted) Icons.BellFill else Icons.BellOff) { app.quietConversation(post, !quieted) }
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
-    if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect()) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
+    if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect() && live.feeds.public(post)) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
     row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !saved) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
@@ -130,7 +130,7 @@ fun ShareSheet(app: App, live: Live, post: Post, from: Place) {
     SheetRow("Send in Chat", Icons.Chat) { app.passOn(live, null, address) }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(address) }
     // A picture would outlive the author's own choice of who may read them.
-    if (post.open) SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } }
+    if (live.feeds.public(post)) SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } }
     else Label("X doesn’t say that everyone may see all of this post, so it can’t be saved as a picture.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13.5, colors.quiet)
     SheetRow("Share with another app", Icons.Expand) { app.hide(); app.share(Site.post(post.author.handle, post.id)) }
     SheetRow("Save to a category", Icons.Bookmark) { app.file(post, from) }
@@ -139,6 +139,8 @@ fun ShareSheet(app: App, live: Live, post: Post, from: Place) {
 /** The post as it would look in a picture, with what to do with it. */
 @Composable
 private fun PostPicture(app: App, post: Post) {
+    // X can say while this is open that not everybody may read it any more.
+    if (app.live?.feeds?.public(post) != true) return Label("X no longer says that everyone may see this post.", Modifier.padding(16.dp), 14, colors.quiet)
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }

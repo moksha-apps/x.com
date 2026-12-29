@@ -26,7 +26,7 @@ import org.json.JSONObject
 @Stable
 class ArticleScreen(private val post: Post) : Screen {
     override val key = "article:${post.id}"
-    override val personal get() = !post.open
+    override fun personal(feeds: Feeds?) = feeds?.open(post) != true
     override val place = Site.post(post.author.handle, post.id)
     override val bare = true
     private val scroll = LazyListState()
@@ -46,7 +46,7 @@ class ArticleScreen(private val post: Post) : Screen {
         val shown = remember(live, live.account.self?.id) { live.feeds.info("embeds:${post.id}") }
         val posts by produceState(emptyMap<String, Post>(), shown.value) {
             val found = shown.value?.optJSONArray("posts") ?: return@produceState
-            value = withContext(Dispatchers.Default) { found.items(Read::post).associateBy { it.id } }
+            value = withContext(Dispatchers.Default) { found.items(Read::post) }.onEach(live.feeds::meet).associateBy { it.id }
         }
         // Without a connection the website never answers at all.
         Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }
@@ -87,7 +87,7 @@ class ArticleScreen(private val post: Post) : Screen {
         val author = post.author
         val bond = live.feeds.bond(author)
         // Read once, so the button stays to say what came of it.
-        val stranger = remember(author.id) { !bond.blocking && !bond.blocked && !bond.follows && !bond.requested }
+        val stranger = remember(author.id) { bond.free && bond.follows == false && bond.requested != true }
         val follow: @Composable (Modifier) -> Unit = { modifier ->
             if (stranger && live.account.open && !owner.isNullOrBlank() && owner != author.id && post.article?.canFollow == true &&
                 author.id.matches(Regex("[1-9][0-9]{0,19}")) && author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) FollowButton(app, live, author, place, modifier)

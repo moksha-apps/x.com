@@ -344,17 +344,16 @@ class Library(private val session: Session, private val account: Account) {
         /** An older copy can hold the words of a post without saying that it is public. Only its address is kept then. */
         fun open(snapshot: JSONObject): JSONObject {
             val post = Read.post(snapshot)
-            return if (post.author.open) snapshot else snapshot(Read.post(Draft.address(post.id, post.at, post.author.handle)))
+            return if (post.author.word.shut == false) snapshot else snapshot(Read.post(Draft.address(post.id, post.at, post.author.handle)))
         }
 
         /**
          * What is kept of a post: who wrote it, how it starts and where it is, with the addresses of its pictures and never the
          * pictures or a video themselves. Nothing but its address is kept of one that is not known to be public.
          */
-        fun snapshot(post: Post): JSONObject {
-            val open = post.author.open
+        fun snapshot(post: Post, open: Boolean = post.author.word.shut == false): JSONObject {
             val text = if (open) post.text.bytes(3_200) else ""
-            val author = JSONObject().put("handle", post.author.handle).put("name", if (open) post.author.name.points(60) else "").put("locked", post.author.locked).put("open", open)
+            val author = JSONObject().put("handle", post.author.handle).put("name", if (open) post.author.name.points(60) else "").put("locked", (post.author.word.shut == true)).put("open", open)
             if (open) author.put("avatar", address(post.author.avatar)).put("verified", post.author.verified).put("square", post.author.square)
             return JSONObject().put("kind", "post").put("id", post.id).put("at", post.at).put("capturedAt", System.currentTimeMillis())
                 .put("author", author).put("text", text).put("more", post.more || text != post.text)

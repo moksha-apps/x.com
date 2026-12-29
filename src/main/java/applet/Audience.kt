@@ -34,7 +34,7 @@ internal fun Draft.seen(self: Self?): String = when {
  */
 @Composable
 internal fun SeenSheet(app: App, live: Live, draft: Draft, choose: (id: String, name: String) -> Unit) {
-    val self = live.account.self
+    val self = live.feeds.self()
     if (draft.replyTo != null) {
         SheetTitle("Who can see this?")
         Option(draft.seen(self), true, detail = if (self?.protectedPosts == true) "Your posts are protected" else "") { app.hide() }

@@ -114,7 +114,7 @@ class SavedHome(private val context: Context, private val life: CoroutineScope) 
             return entry.kind == "post" && open(post) && post.repostedBy.isEmpty() && post.context.isEmpty() && post.poll == null && (post.quote == null || open(post.quote) && post.quote.poll == null)
         }
 
-        private fun open(post: Post) = post.anyone && post.author.open && !post.author.locked && !post.ad && !post.sensitive &&
+        private fun open(post: Post) = post.anyone && post.author.word.shut == false && !post.ad && !post.sensitive &&
             listOfNotNull(post.author.avatar, post.author.badge, post.card?.image, post.article?.image).plus(post.media.map { it.image }).all { it.isEmpty() || PICTURE.matches(it) }
 
         private val PICTURE = Regex("https://(pbs|abs)\\.twimg\\.com/[^\\s#@]{1,600}")
@@ -219,7 +219,7 @@ private object Shape {
     }
 
     private fun post(post: Post): JSONObject = words(post.words).put("id", post.id).put("anyone", post.anyone).put("at", post.at).put("more", post.more).put("replyTo", post.replyTo).put("ai", post.ai)
-        .put("author", post.author.run { JSONObject().put("id", id).put("name", name).put("handle", handle).put("avatar", avatar).put("verified", verified).put("square", square).put("badge", badge).put("open", open) })
+        .put("author", post.author.run { JSONObject().put("id", id).put("name", name).put("handle", handle).put("avatar", avatar).put("verified", verified).put("square", square).put("badge", badge).put("open", word.shut == false) })
         .put("counts", post.counts.run { JSONObject().put("reply", reply).put("repost", repost).put("like", like).put("quote", quote).put("bookmark", bookmark).put("view", view) })
         .put("media", list(post.media) { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt).put("ms", it.ms) })
         .put("quote", post.quote?.let(::post) ?: if (post.quoteGone) JSONObject().put("gone", true) else null)

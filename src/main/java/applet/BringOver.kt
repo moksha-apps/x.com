@@ -132,7 +132,7 @@ class Transfer(private val app: App, private val live: Live) {
                 if (post.id in live.bookmarks.unfinished) { done += post.id; skipped++; continue }
                 val problem = said {
                     if (live.library.item(post.id) != null) known++
-                    else { live.library.keep(Library.snapshot(post), listOf(folder).filter { live.library.name(it) != null }, "", null); added++ }
+                    else { live.library.keep(Library.snapshot(post, live.feeds.keeps(post)), listOf(folder).filter { live.library.name(it) != null }, "", null); added++ }
                 }
                 if (problem.isNotEmpty()) return "A post couldn’t be saved"
                 done += post.id

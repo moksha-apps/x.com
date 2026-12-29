@@ -61,7 +61,7 @@ fun Post.frames() = media.mapIndexed { index, it ->
 class ViewerScreen(private val frames: List<Frame>, private val index: Int, private val post: Post?, private val from: Place?, private var start: Rect?) : Screen {
     override val key = "view:${post?.id ?: frames[0].url}"
     /** A picture from a chat has no post, and one of a protected post is not for everybody. */
-    override val personal get() = post?.open != true
+    override fun personal(feeds: Feeds?) = post?.let { feeds?.open(it) } != true
     override val bare = true
     override val tall = true
     override val clear = true
@@ -288,13 +288,14 @@ private fun AltSheet(alt: String) {
 @Composable
 private fun PictureMenu(app: App, frame: Frame, post: Post?, full: () -> Unit) {
     val photo = originalPhoto(frame.url)
-    val original = if (!frame.film && !frame.downloadBlocked && post?.open == true && !post.sensitive) photo else null
+    val open = post != null && app.live?.feeds?.public(post) == true
+    val original = if (!frame.film && !frame.downloadBlocked && open && !post.sensitive) photo else null
     // Older phones let an app write to the shared pictures only with a permission this app does not ask for.
     if (!frame.film && !frame.downloadBlocked && original != null && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
         app.hide()
         app.scope.launch { app.tell(if (app.images.keep(frame.url)) "Saved to Pictures" else "Couldn’t save the picture") }
     }
-    if (!frame.film && original == null) Label(if (post == null) "This picture isn’t part of a public post, so it can’t be saved or shared from here." else if (!post.open) "X doesn’t say that everyone may see this post, so its pictures can’t be saved or shared."
+    if (!frame.film && original == null) Label(if (post == null) "This picture isn’t part of a public post, so it can’t be saved or shared from here." else if (!open) "X doesn’t say that everyone may see this post, so its pictures can’t be saved or shared."
         else if (post.sensitive) "Pictures marked as sensitive can’t be saved or shared from here." else "X doesn’t say that this picture may be saved, so it can’t be saved or shared.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 13.5, colors.quiet)
     if (!frame.film && photo != null) SheetRow("Load full size", Icons.Full) { app.hide(); full() }
     if (original != null) {

@@ -1,4 +1,5 @@
 import type { PageRuntime } from "@moksha/page";
+import { asked } from "./holders.ts";
 import { viewer } from "./identity.ts";
 
 /** The signed-in person's own profile line and unread counts, for the drawer and the bars. */
@@ -7,7 +8,8 @@ const profile = { name: "", avatar: "", following: -1, followers: -1 };
 const badges = { notifications: 0, messages: 0 };
 let page: PageRuntime | null = null;
 let last = "";
-let privacy: { owner: string; protectedPosts: boolean } | undefined;
+/** Who may read them, as the answer to the latest question said. Undefined when that answer left it out. */
+let privacy: { owner: string; protectedPosts?: boolean; asked: number } | undefined;
 
 export function forgetSelf() {
   Object.assign(profile, { name: "", avatar: "", following: -1, followers: -1 });
@@ -30,7 +32,7 @@ export function publishSelf(runtime: PageRuntime | null = page) {
   const following = boot?.__INITIAL_DATA__?.viewerFollowingCount;
   if (profile.following < 0 && typeof following === "number") profile.following = following;
   if (privacy?.owner !== current.id) privacy = undefined;
-  const value = { ...current, ...profile, ...badges, protectedPosts: privacy?.protectedPosts };
+  const value = { ...current, ...profile, ...badges, protectedPosts: privacy?.protectedPosts, asked: privacy?.asked };
   const encoded = JSON.stringify(value);
   if (encoded === last) return;
   last = encoded;
@@ -42,7 +44,9 @@ export function setSelf(result: any) {
   if (!result || !page) return;
   const current = viewer(page.document);
   if (!current || result.rest_id !== current.id) return;
-  if (typeof result.privacy?.protected === "boolean") privacy = { owner: current.id, protectedPosts: result.privacy.protected };
+  const shut = result.privacy?.protected;
+  const now = asked() || Date.now();
+  if (privacy?.owner !== current.id || now >= privacy.asked) privacy = { owner: current.id, protectedPosts: typeof shut === "boolean" ? shut : undefined, asked: now };
   // An answer can leave the name or the picture out, which takes neither of them away.
   profile.name = String(result.core?.name ?? profile.name).slice(0, 80);
   profile.avatar = String(result.avatar?.image_url ?? profile.avatar);

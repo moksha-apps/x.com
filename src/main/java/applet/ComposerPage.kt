@@ -236,7 +236,7 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    if (index == 0) SeenLine(draft.seen(self)) {
+                    if (index == 0) SeenLine(draft.seen(live.feeds.self())) {
                         focus.clearFocus()
                         if (!app.stopped(draft) { screen.over(app) }) app.show { SeenSheet(app, live, draft) { id, name -> screen.into(app, id, name) } }
                     }
@@ -299,14 +299,14 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     // These come from what this phone has already seen. X is asked only when the reader presses the row for it, and only about this name or topic.
     val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
         val start = word.drop(1)
-        val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && it.author.open && !it.ad }.map { it.author }
+        val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && live.feeds.public(it) && !it.ad }.map { it.author }
         (near + live.feeds.known().asSequence()).filter { Named.matches(it.handle) }.distinctBy { it.handle.lowercase() }
             .filter { author -> author.handle.startsWith(start, true) || author.name.split(' ').any { it.startsWith(start, true) } }
             .sortedByDescending { it.handle.startsWith(start, true) }.take(6).toList()
     }
     val topics = if (!word.startsWith("#")) emptyList() else remember(rows, word) {
         topicSuggestions(word, rows.asSequence().take(100).mapNotNull { it.post }
-            .filter { it.anyone && it.author.open && !it.ad && !it.sensitive }
+            .filter { it.anyone && live.feeds.public(it) && !it.ad && !it.sensitive }
             .flatMap { it.words.spans })
     }
     var asked by remember(live, live.account.self?.id) { mutableStateOf("") }

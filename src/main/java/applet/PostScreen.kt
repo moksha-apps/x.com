@@ -23,7 +23,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
     override val key = "post:$id"
     /** The post as X last gave it. Only one that anybody can read keeps its page in sight. */
     private var shown by mutableStateOf(seed)
-    override val personal get() = shown?.open != true
+    override fun personal(feeds: Feeds?) = shown?.let { feeds?.open(it) } != true
     private val places = Order.entries.associateWith { Site.post(handle, id, it) }
     private var order by mutableStateOf(Order.RELEVANT)
     override val place get() = places.getValue(order)
@@ -130,7 +130,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
     val line = colors.line
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     // Someone who was followed already gets no button, and one that was just pressed stays.
-    val offered = remember(post.author.id, live) { post.author.id != live.account.self?.id && !live.feeds.bond(post.author).follows }
+    val offered = remember(post.author.id, live) { post.author.id != live.account.self?.id && live.feeds.bond(post.author).follows != true }
     Column(Modifier.fillMaxWidth().drawBehind {
         if (joined) drawRect(line, Offset((Edge + Face / 2 - 1.dp).toPx(), 0f), Size(2.dp.toPx(), 8.dp.toPx()))
     }.padding(top = 10.dp)) {

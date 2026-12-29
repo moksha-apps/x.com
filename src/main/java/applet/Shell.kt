@@ -48,7 +48,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
     val online by connected(app.context)
     val guard = remember(live) { live?.let { Guard(it.account) } }
     guard?.Follow()
-    CompositionLocalProvider(LocalGuard provides guard) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalGuard provides guard, LocalFeeds provides live?.feeds) { Box(Modifier.fillMaxSize()) {
         // The menu can be open while somebody is being proven. It doesn't wait behind a page that has none.
         val none = app.ended || live != null && (live.account.phase == Phase.STARTING && !online || live.account.phase != Phase.STARTING && live.account.phase != Phase.READY)
         LaunchedEffect(none) { if (none) app.dropMenu() }
@@ -170,8 +170,8 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                     // Only the page in front answers, from the moment it is in front. Nothing on another can be pressed, however much of it still shows.
                     .sealed(false) { page !== visits.top }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
-                    Box(Modifier.fillMaxSize().behind(guard, page.personal)) { CompositionLocalProvider(LocalPage provides page, LocalSettled provides remember(page) { { visits.top === page && !app.away } }) { page.Draw(app, live) } }
-                    if (page === visits.top && page.personal) Hold(app, page, guard)
+                    Box(Modifier.fillMaxSize().behind(guard, page.personal(live.feeds))) { CompositionLocalProvider(LocalPage provides page, LocalSettled provides remember(page) { { visits.top === page && !app.away } }) { page.Draw(app, live) } }
+                    if (page === visits.top && page.personal(live.feeds)) Hold(app, page, guard)
                 }
             }
         }

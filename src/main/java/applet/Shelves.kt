@@ -167,7 +167,7 @@ private fun SavedRow(app: App, live: Live, item: Saved, list: Shelved, folder: F
     }
 }
 
-private fun excerpt(post: Post) = post.text.ifEmpty { if (post.author.locked) "Protected post. Open it to read it on X." else if (post.media.isNotEmpty()) "No text" else "Open the post to see it." }
+private fun excerpt(post: Post) = post.text.ifEmpty { if ((post.author.word.shut == true)) "Protected post. Open it to read it on X." else if (post.media.isNotEmpty()) "No text" else "Open the post to see it." }
 
 /** Who wrote it, its text and pictures, the categories it is in, and the note. */
 @Composable

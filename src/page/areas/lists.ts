@@ -29,7 +29,7 @@ const offered = new Map<string, NonNullable<ReturnType<typeof memberships>>>();
 
 const ofPerson = (part: string) => (response: Parameters<typeof first>[0]) => {
   const handle = variable(response, "screenName");
-  return handle ? { key: `lists:${part}${handle.toLowerCase()}`, fresh: first(response) } : null;
+  return handle ? { key: `lists:${part}${handle.toLowerCase()}`, fresh: first(response), person: handle } : null;
 };
 const ofList = (part: string) => (response: Parameters<typeof first>[0]) => {
   const id = variable(response, "listId");
@@ -40,7 +40,7 @@ export const lists: Area = {
   lists: {
     listsManagementQuery: response => {
       const self = viewer(document);
-      return self ? { key: `lists:${self.handle.toLowerCase()}`, fresh: first(response) } : null;
+      return self ? { key: `lists:${self.handle.toLowerCase()}`, fresh: first(response), person: self.handle } : null;
     },
     userListsQuery: ofPerson(""),
     listsMembershipsQuery: ofPerson("on:"),

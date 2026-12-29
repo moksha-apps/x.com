@@ -307,8 +307,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         }
 
         /** As much of a public post as the composer shows. Of any other one only its address, and X is asked for it again. */
-        internal fun record(post: Post): JSONObject {
-            if (!post.author.open) return address(post.id, post.at, post.author.handle)
+        internal fun record(post: Post, open: Boolean = post.author.word.shut == false): JSONObject {
+            if (!open) return address(post.id, post.at, post.author.handle)
             val text = post.text.bytes(4_000)
             return JSONObject().put("id", post.id).put("author", record(post.author)).put("at", post.at).put("text", text)
                 .put("contextOf", post.contextOf).put("context", post.context)
@@ -331,7 +331,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         private fun Any?.there() = takeIf { it != JSONObject.NULL }
 
         /** An older record does not say that its post is public, so nothing but its address is used. */
-        private fun source(json: JSONObject): Post = Read.post(json).let { if (it.author.open) it else Read.post(address(it.id, it.at, it.author.handle)) }
+        private fun source(json: JSONObject): Post = Read.post(json).let { if (it.author.word.shut == false) it else Read.post(address(it.id, it.at, it.author.handle)) }
     }
 }
 

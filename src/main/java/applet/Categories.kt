@@ -128,7 +128,7 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
     val done = {
         // Categories that are gone by now are left out.
         val folders = library.folders.map { it.id }.filter { it in chosen }
-        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post), folders, note.trim(), held?.revision, local = true), from, stored = close)
+        bookmarks.file(Choice(held?.snapshot ?: Library.snapshot(post, bookmarks.keeps(post)), folders, note.trim(), held?.revision, local = true), from, stored = close)
     }
     Swap(step, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { shown ->
         Column(Modifier.fillMaxWidth()) {
