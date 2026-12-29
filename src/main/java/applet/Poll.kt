@@ -43,7 +43,7 @@ internal fun span(minutes: Int): String {
     return listOfNotNull(part(minutes / 1_440, "day"), part(minutes / 60 % 24, "hour"), part(minutes % 60, "minute")).joinToString(" ")
 }
 
-/** The length that was asked for stays in the draft. The end X can offer is confirmed before posting. */
+/** The length that was asked for stays in the draft. It is set again on X. */
 @Composable
 internal fun LengthSheet(poll: Poll, close: () -> Unit) {
     var days by remember { mutableStateOf("${poll.minutes / 1_440}") }
@@ -60,6 +60,6 @@ internal fun LengthSheet(poll: Poll, close: () -> Unit) {
         number("Hours", hours, false) { hours = it }
         number("Minutes", rest, true) { rest = it }
     }
-    Label("Between 5 minutes and 7 days. X ends polls on a quarter of an hour, and you see the exact time before posting.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, if (fits) colors.quiet else colors.danger)
+    Label("Between 5 minutes and 7 days.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, if (fits) colors.quiet else colors.danger)
     Wide("Set", Modifier.padding(horizontal = 16.dp), enabled = fits) { poll.minutes = minutes; close() }
 }

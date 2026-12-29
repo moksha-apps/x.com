@@ -1,11 +1,8 @@
-import type { Command, NetResponse } from "@moksha/page";
-import { first, pick, variable, type Area, type Call, type Json } from "../area.ts";
-import { covered } from "../dom.ts";
-import { begin, settled } from "../evidence.ts";
+import type { NetResponse } from "@moksha/page";
+import { first, variable, type Area, type Json } from "../area.ts";
 import { author, https, string } from "../post.ts";
 import { info } from "../store.ts";
 import { pinnedList } from "./feed.ts";
-import { answerButton, SLOW } from "./people.ts";
 
 // X's communities: the reader's own, the ones X offers by topic or by name, and one community with its posts and people.
 
@@ -43,69 +40,6 @@ function about(data: Json) {
 }
 
 const topic = ({ topic_id, topic_name }: Json) => ({ id: string(topic_id, 20), name: string(topic_name, 60) });
-
-const number = (id: string) => { if (!/^\d{1,20}$/.test(id)) throw new Error("No such community"); };
-
-/** The one of X's buttons on a community's own page whose words or label are [says]. X draws them twice, and shows one. */
-function button(doc: Document, id: string, says: RegExp): HTMLButtonElement | null {
-  if (doc.location.pathname !== `/i/communities/${id}`) return null;
-  const found = [...doc.querySelectorAll<HTMLButtonElement>("main button")]
-    .filter(button => !button.closest("article") && says.test(button.getAttribute("aria-label") ?? button.textContent?.trim() ?? "") && button.getClientRects().length);
-  return found.find(button => !covered(button)) ?? found[0] ?? null;
-}
-
-const JOIN = /^Join$/;
-const JOINED = /^Joined /;
-
-const at = (doc: Document, button: Element) => ({ css: "main button", nth: [...doc.querySelectorAll("main button")].indexOf(button) });
-
-interface Change extends Call { id: string; on: boolean }
-
-/** X first shows the rules, or asks whether the reader really wants to leave. */
-const setCommunityJoined: Command<Change> = ({ document }, args) => {
-  number(args.id);
-  const [from, to] = args.on ? [JOIN, JOINED] : [JOINED, JOIN];
-  if (button(document, args.id, to)) return { satisfied: true };
-  const press = button(document, args.id, from);
-  if (!press) throw new Error("The button is not on the page");
-  scrollTo(0, 0);
-  return {
-    steps: [{ op: "click", target: at(document, press) }, { op: "click", target: answerButton(args.on ? "Agree and join" : "Leave"), timeoutMs: SLOW }],
-    guard: (element: Element | null, completed: number) => {
-      if (!element) return false;
-      if (completed === 0) return element === button(document, args.id, from);
-      begin({
-        ...pick(args), by: args.on ? "/communityJoinButtonJoinMutation" : "/communityJoinButtonLeaveMutation", names: sent => sent.communityId === args.id,
-        proof: data => (args.on ? data?.community_join : data?.community_leave)?.__typename === "Community",
-      });
-      return true;
-    },
-    until: () => settled(args.submissionId),
-    deadlineMs: 14_000,
-  };
-};
-
-const setCommunityPinned: Command<Change> = ({ document }, args) => {
-  number(args.id);
-  const [from, to] = args.on ? [/^Pin$/, /^Unpin$/] : [/^Unpin$/, /^Pin$/];
-  if (button(document, args.id, to)) return { satisfied: true };
-  const press = button(document, args.id, from);
-  if (!press) throw new Error("The button is not on the page");
-  scrollTo(0, 0);
-  return {
-    steps: [{ op: "click", target: at(document, press) }],
-    guard: (element: Element | null) => {
-      if (!element || element !== button(document, args.id, from)) return false;
-      begin({
-        ...pick(args), by: args.on ? "/pinCommunityButtonPinMutation" : "/pinCommunityButtonUnpinMutation", names: sent => sent.communityId === args.id,
-        proof: data => (args.on ? data?.pin_timeline?.__typename === "PinTimelineSuccessResult" : data?.unpin_timeline?.__typename === "UnpinTimelineSuccessResult"),
-      });
-      return true;
-    },
-    until: () => settled(args.submissionId),
-    deadlineMs: 14_000,
-  };
-};
 
 const ofCommunity = (part: string) => (response: NetResponse) => {
   const id = variable(response, "communityId");
@@ -169,11 +103,4 @@ export const communities: Area = {
     if (id && part === "search") return `community:words:${id}:${words}`;
     return id && part in PARTS ? `community:${PARTS[part]}${id}` : "";
   },
-  views: {
-    /** 1 when X offers to join at once, 2 when the reader is a member. */
-    communityjoin: (doc, id) => (button(doc, id, JOINED) ? 2 : button(doc, id, JOIN) ? 1 : 0),
-    communitypin: (doc, id) => (button(doc, id, /^Unpin$/) ? 2 : button(doc, id, /^Pin$/) ? 1 : 0),
-  },
-  writes: ["/communityJoinButtonJoinMutation", "/communityJoinButtonLeaveMutation", "/pinCommunityButtonPinMutation", "/pinCommunityButtonUnpinMutation"],
-  commands: { setCommunityJoined, setCommunityPinned },
 };

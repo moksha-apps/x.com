@@ -22,13 +22,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * Home from the last time, while nobody knows yet who is signed in. It can be read and scrolled, and a like waits for the
- * proof. Everything else needs the account. The rows are laid out as in [PostRow], so nothing moves when that takes over.
+ * Home from the last time, while nobody knows yet who is signed in. It can be read and scrolled, and
+ * everything else needs the account. The rows are laid out as in [PostRow], so nothing moves when that takes over.
  */
 @Composable
 fun Early(app: App, saved: Lately) {
     val stuck = app.live?.account?.phase == Phase.STUCK
-    LaunchedEffect(stuck) { if (stuck) saved.liked.ifEmpty { null }?.let { posts -> posts.forEach(saved::like); app.tell(if (posts.size == 1) "Like wasn’t sent" else "Likes weren’t sent") } }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     val online by connected(app.context)
     Box(Modifier.fillMaxSize()) {
@@ -46,7 +45,7 @@ fun Early(app: App, saved: Lately) {
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), app.visits.home.reading(saved.list), PaddingValues(bottom = bottom)) {
-                itemsIndexed(saved.rows, { _, row -> row.key }) { _, row -> EarlyRow(app, saved, row, stuck) }
+                itemsIndexed(saved.rows, { _, row -> row.key }) { _, row -> EarlyRow(app, saved, row) }
                 item("foot") { if (stuck) Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { Pill("Open original page", quiet = true) { app.signIn() } } else Bones(count = 2) }
             }
         }
@@ -55,7 +54,7 @@ fun Early(app: App, saved: Lately) {
 }
 
 @Composable
-private fun EarlyRow(app: App, saved: Lately, entry: Entry, stuck: Boolean) {
+private fun EarlyRow(app: App, saved: Lately, entry: Entry) {
     val post = entry.post ?: return
     val mark = saved.mark(post)
     val words = post.translation?.words ?: post.words
@@ -68,7 +67,7 @@ private fun EarlyRow(app: App, saved: Lately, entry: Entry, stuck: Boolean) {
         Buttons(Modifier.padding(start = start)) {
             Act(Icons.Reply, "Reply", post.counts.reply, colors.quiet, Modifier.still()) { }
             Act(Icons.Repost, "Repost", mark.reposts, colors.quiet, Modifier.still()) { }
-            Heart(mark, if (stuck) Modifier.still() else Modifier) { saved.like(post) }
+            Heart(mark, Modifier.still()) { }
             if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, colors.quiet, Modifier.still()) { }
             Act(Icons.Bookmark, "Save", 0, colors.quiet, Modifier.still()) { }
             Act(Icons.Share, "Share", 0, colors.quiet, Modifier.still()) { }

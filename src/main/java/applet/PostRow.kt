@@ -38,16 +38,13 @@ fun PostRow(app: App, live: Live, entry: Entry, from: Place, edge: Boolean = tru
     if (post == null) return Gone(entry)
     val mark = remember(post.id, live) { live.feeds.mark(post) }
     val bond = remember(post.author.id, live) { live.feeds.bond(post.author) }
-    if (mark.deleted || from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
-    AnimatedContent(mark.hidden, transitionSpec = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }, label = "hidden") { hidden ->
-        if (hidden) return@AnimatedContent Dismissed(app, post, from)
-        RowFrame(entry, edge, Modifier.then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
-            Reason(app, post, pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:"))
-            Byline(app, post) { app.options(post, from) }
-            Column(Modifier.padding(start = start)) {
-                Body(app, live, entry, post, from)
-                ActionBar(app, live, post, from)
-            }
+    if (from.list.substringBefore(':') in Hiding && (bond.muting || bond.blocking)) return Spacer(Modifier.height(1.dp)) // A row of no height would come back above the screen.
+    RowFrame(entry, edge, Modifier.then(if (entry.key.startsWith(OWN)) Modifier.background(colors.soft) else Modifier).combinedClickable(onLongClick = { app.options(post, from) }) { app.post(post) }) { start ->
+        Reason(app, post, pinned = mark.kept && post.repostedBy.isEmpty() && from.list.startsWith("posts:"))
+        Byline(app, post) { app.options(post, from) }
+        Column(Modifier.padding(start = start)) {
+            Body(app, live, entry, post, from)
+            ActionBar(app, live, post, from)
         }
     }
 }
@@ -77,30 +74,6 @@ private fun Reason(app: App, post: Post, pinned: Boolean) {
         Icon(if (pinned || post.repostedBy.isEmpty() && post.contextOf == "pin") Icons.Pin else if (community != null) Icons.Communities else if (post.repostedBy.isNotEmpty()) Icons.Repost else Icons.Person, colors.quiet, size = 15.dp)
         Label(words, size = 13, color = colors.quiet, weight = FontWeight.Medium, lines = 1, height = 17f)
     }
-}
-
-/** Stands where a post was that the reader is not interested in. */
-@Composable
-private fun Dismissed(app: App, post: Post, from: Place) = Column(Modifier.background(colors.soft)) {
-    val mark = app.live?.feeds?.mark(post)
-    val told = mark?.reason.orEmpty()
-    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Label(if (post.ad) "Fewer ads like this" else "Fewer posts like this", Modifier.weight(1f).padding(vertical = 12.dp), 15, colors.strong, FontWeight.Bold)
-        // Once more is said, X's own way back takes back only that answer.
-        if (told.isEmpty()) Say("Undo") { app.uninterested(post, false, from) }
-    }
-    if (!post.ad && mark != null) AnimatedContent(told, transitionSpec = { Motion.swap }, label = "told") { said ->
-        if (said.isNotEmpty()) Label("Told X: $said", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), 14, colors.quiet)
-        else Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-            Label("Tell X more, if you like:", size = 14, color = colors.quiet)
-            FlowRow(Modifier, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(4.dp)) {
-                val person = "Fewer from ${post.author.name.substringBefore(' ')}"
-                Chip(person, false) { app.tellMore(post, "person", person, from) }
-                Chip("Not relevant to me", false) { app.tellMore(post, "topic", "Not relevant to me", from) }
-            }
-        }
-    }
-    Divider()
 }
 
 @Composable

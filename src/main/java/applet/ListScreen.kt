@@ -82,17 +82,19 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
     @Composable
     private fun Menu(app: App, about: Roster, roll: Roll, own: Boolean) {
         SheetTitle(about.name)
-        if (own || roll.follows) SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinList(id, about.name, !roll.pinned) }
+        if (own || roll.follows) SheetRow(if (roll.pinned) "Unpin from Home" else "Pin to Home", Icons.Pin) { app.hide(); app.pinList(about.name, !roll.pinned) }
         SheetRow("People on it", Icons.Person) { app.open(people(about, own)) }
-        if (own) SheetRow("Edit", Icons.Edit) { app.open(ListForm(about)) }
+        if (own) SheetRow("Edit", Icons.Edit) { edit(app, about.name, "Change its name, description or picture here, then press Done.") }
         if (about.shareable) SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
-        // X deletes a list from its form, which is where the question is asked.
-        if (own) SheetRow("Delete list", Icons.Trash, colors.danger) { app.open(ListForm(about, deleting = true)) }
+        if (own) SheetRow("Delete list", Icons.Trash, colors.danger) { edit(app, about.name, "To delete “${about.name.points(40)}”, press Delete list at the bottom of this page.") }
         else if (about.owner != null) {
             SheetRow("Open @${about.owner.handle}", Icons.Forward) { app.person(about.owner.handle) }
             SheetRow("Report list", Icons.Flag, colors.danger) { app.reveal(place, "Report list") }
         }
     }
+
+    /** X's own form for this list, where it is changed and deleted. */
+    private fun edit(app: App, name: String, todo: String) = app.onSite(Site.list(id, "/info", ""), name, todo) { app.live?.let { it.rolls[id].changes++; it.rolls.changes++ } }
 
     private fun people(about: Roster, own: Boolean) = if (own) RosterScreen(id, about.name, about.members) else RosterPeople(about, 0)
 
@@ -116,10 +118,9 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
                     val followers = (about.followers + extra).coerceAtLeast(0)
                     if (!about.hidden) Tally(followers, if (followers == 1L) "follower" else "followers") { app.open(RosterPeople(about, 1)) }
                 }
-                if (own) Pill("Edit list", quiet = true, height = 44.dp) { app.open(ListForm(about)) }
+                if (own) Pill("Edit list", quiet = true, height = 44.dp) { edit(app, about.name, "Change its name, description or picture here, then press Done.") }
                 else Pill(if (roll.follows) "Following" else "Follow", quiet = roll.follows, height = 44.dp) {
-                    if (roll.follows) app.ask("Unfollow this list?", "It leaves your lists, and its tab leaves Home if you pinned it.", "Unfollow") { app.followList(id, about.name, false) }
-                    else app.followList(id, about.name, true)
+                    app.followList(id, about.name, !roll.follows)
                 }
             }
         }
@@ -152,19 +153,17 @@ class RosterPeople(private val about: Roster, opened: Int) : Screen {
     }
 }
 
-/** The people on the reader's own List, whom X suggests for it, and a search for anyone else. A List that was just [made] starts with the suggestions. */
+/** The people on the reader's own List, whom X suggests for it, and a search for anyone else. */
 @Stable
-class RosterScreen(private val id: String, private val name: String, private val members: Long = 0, private val made: Boolean = false) : Screen {
+class RosterScreen(private val id: String, private val name: String, private val members: Long = 0) : Screen {
     override val key = "roster:$id"
     private val on = Section("People", Site.list(id, "/members", "members"), "Nobody’s on it yet", "Search for people, or look at the suggestions.", people = true)
-    private val offered = Section("Suggested", Site.list(id, "/members/suggested", "suggested"), "Nobody to suggest yet", "Search for the people you want on this list.", people = true, art = Art.FLOWER,
-        head = if (made) {{ Eyebrow("Suggested") }} else null)
-    private val sections = if (made) listOf(offered) else listOf(on, offered)
+    private val offered = Section("Suggested", Site.list(id, "/members/suggested", "suggested"), "Nobody to suggest yet", "Search for the people you want on this list.", people = true, art = Art.FLOWER)
+    private val sections = listOf(on, offered)
     private val pager = PagerState { sections.size }
     private var typed by mutableStateOf("")
     private var found by mutableStateOf<Section?>(null)
     private var read = -1
-    override val rises = made
     override val place get() = (found ?: sections[pager.settledPage]).place
 
     override suspend fun top(app: App) { app.live?.let { (found ?: sections[pager.currentPage]).top(app, it) } }
@@ -181,27 +180,24 @@ class RosterScreen(private val id: String, private val name: String, private val
             found = if (words.isEmpty()) null else Section(words, Site.search(words, "user", "people"), "Nobody called “$words”", "Try another name.", people = true, art = Art.FLOWER)
             old?.let { live.feeds.forget(it.place.list) }
         }
-        TopBar(app, if (made) "Add people" else name, close = made) { if (made) SaveButton("Done", false, true) { typed = ""; app.back() } }
+        TopBar(app, name)
         SearchField(typed, "Search people", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), WORDS_MAX) { typed = it }
         val listing = remember(live) { live.feeds.follow(on.place.list) }
         val roll = remember(live) { live.rolls[id] }
         val showing = found == null && sections[pager.settledPage] === on
-        // A person removed on this very tab stays, so they can be put back.
         LaunchedEffect(showing) {
             if (read < 0) read = roll.changes
             if (showing && read != roll.changes) { read = roll.changes; app.scope.launch { live.reload(on.place) } }
         }
         val held = remember(listing.rows) { listing.rows.mapNotNullTo(HashSet()) { it.person?.author?.id } }
-        val count = live.rolls.members.entries.sumOf { (both, now) -> if (!both.startsWith("$id/")) 0L else (if (now) 1L else 0L) - (if (both.substringAfter('/') in held) 1L else 0L) }
-        val total = if (listing.known && !listing.more) held.size + count else members + count
+        val total = if (listing.known && !listing.more) held.size.toLong() else members
         CompositionLocalProvider(LocalEnd provides { person ->
-            val member = live.rolls.members["$id/${person.id}"] ?: (person.id in held)
+            val member = person.id in held
             val label = if (!member) "Add" else if (showing) "Remove" else "Added"
             Pill(label, Modifier.semantics { contentDescription = if (label == "Added") "${person.name}, added. Tap to remove" else "$label ${person.name}" }, quiet = member, height = 44.dp) { app.enlist(id, name, person, !member) }
         }) {
             val search = found
             if (search != null) key(search.label) { Sections(app, live, remember { PagerState { 1 } }) { listOf(search) } }
-            else if (made) Sections(app, live, pager) { sections }
             else Sections(app, live, pager, names = listOf(if (total == 1L) "1 person" else if (total > 0) "${short(total)} people" else "People", offered.label)) { sections }
         }
     }

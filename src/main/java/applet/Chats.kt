@@ -154,7 +154,6 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         private set
     var results by mutableStateOf<Results?>(null)
     var people by mutableStateOf<Results?>(null)
-    var gifs by mutableStateOf<Gifs?>(null)
     private val talks = LinkedHashMap<String, Talk>(16, .75f, true)
     private var follow: Job? = null
 
@@ -170,7 +169,6 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { feeds.watch("chat:page") { lock = it.optString("lock") } }
             launch { feeds.watch("chat:inbox", { inbox.failed = true; requests.failed = true }, ::take) }
             launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people")) } }
-            launch { feeds.watch("chat:gifs") { value -> gifs = Gifs(value.optString("words"), value.optJSONArray("gifs").items { it.optString("source") to it.optDouble("ratio", 1.0).toFloat() }) } }
             // They are read one after another, since each is joined with those before it.
             val told = Channel<JSONObject>(Channel.UNLIMITED)
             launch { feeds.watch("chat:talk") { told.trySend(it) } }
@@ -265,7 +263,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
 
     private fun clear() {
         for (box in listOf(inbox, requests)) { box.rows = emptyList(); box.suggested = emptyList(); box.known = false }
-        results = null; people = null; gifs = null
+        results = null; people = null
         talks.values.forEach(Talk::forget)
         shots.clear()
     }
@@ -282,19 +280,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     // What the reader does
 
     /** Moves X's page without changing anything there. */
-    suspend fun view(place: Place, what: String, id: String = "", text: String = "", files: List<String> = emptyList(), count: Int = 0): Boolean =
-        web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", args(place, what, id, text, files).put("count", count)) } == true
-
-    /** One write. It is [Outcome.FAILED] only when X's button was surely not pressed. */
-    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, kinds: List<String> = emptyList(), token: String = UUID.randomUUID().toString(), visit: Int = 0): Outcome =
-        web.at(place) {
-            if (kinds.isNotEmpty() && visit != web.visits || !ready()) return@at Outcome.FAILED
-            val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", kinds.size).put("kinds", JSONArray(kinds)))
-            if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") { actions.review("chat $token"); Outcome.FAILED } else result
-        } ?: Outcome.FAILED
-
-    private fun args(place: Place, what: String, id: String, text: String, files: List<String> = emptyList()) =
-        JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text).put("files", JSONArray(files))
+    suspend fun view(place: Place, what: String, id: String = "", text: String = ""): Boolean =
+        web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text)) } == true
 
     /** X draws Chat a moment after it has moved there. */
     suspend fun ready(): Boolean {

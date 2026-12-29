@@ -223,3 +223,13 @@ internal fun SaveChatText(app: App, talk: Talk) {
         }
     }
 }
+
+/** Puts the words of a message X refused back into an empty field. One that may have arrived stays out. */
+fun Talk.rewrite(parcel: Parcel): Boolean {
+    if (parcel.state != Going.FAILED || parcel !in parcels) return false
+    if (field.text.isNotEmpty() || edits != null || answers != null || shots.isNotEmpty()) return false
+    field = TextFieldValue(parcel.text, TextRange(parcel.text.length))
+    answers = parcel.answers
+    parcels -= parcel
+    return true
+}

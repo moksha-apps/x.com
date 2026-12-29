@@ -21,7 +21,7 @@ class Clip(val post: Post, val index: Int) {
         val here = rows.indexOfFirst { it.post?.id == post.id }
         if (here < 0) return null
         return rows.drop(here + 1).firstNotNullOfOrNull { row ->
-            row.post?.takeIf { !it.sensitive && !it.ad && live.feeds.mark(it).let { mark -> !mark.hidden && !mark.deleted } }
+            row.post?.takeIf { !it.sensitive && !it.ad }
                 ?.let { post -> post.media.indexOfFirst { it.plays }.takeIf { it >= 0 }?.let { Clip(post, it) } }
         }
     }

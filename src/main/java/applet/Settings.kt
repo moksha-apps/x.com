@@ -91,7 +91,7 @@ private val tree = listOf(
     Setting("Chat", Icons.Chat, about = "direct messages requests calls read receipts relay") { it.open(chatSettings()) },
     page("Explore", "/settings/explore", "/settings/sports", glyph = Icons.Search, about = "trends location places sport teams"),
     page("Spaces", "/settings/spaces", glyph = Icons.Mic, about = "live audio listening"),
-    Setting("Accessibility and display", Icons.Reach, about = "text size font theme dark light mode color reduce motion animation video autoplay picture descriptions alt contrast data saver") { it.open(AccessibilityScreen()) },
+    Setting("Accessibility and display", Icons.Reach, about = "text size font theme dark light mode color reduce motion animation video autoplay contrast data saver") { it.open(AccessibilityScreen()) },
     page("Languages", "/settings/languages", glyph = Icons.Globe, about = "translate translations read"),
     Setting("Saved settings", Icons.Bookmark, head = "This applet", about = "saved categories category folder library bookmarks import export backup copy notes delete") { it.open(SavedSettingsScreen()) },
     Setting("Storage on this phone", Icons.Storage, about = "cache clear pictures space drafts") { it.open(StorageScreen()) },
@@ -137,6 +137,10 @@ class SettingsScreen : Screen {
                     }
                     Icon(Icons.Right, colors.quiet, size = 18.dp)
                 }
+                Divider()
+            }
+            if (live.actions.unsure.isNotEmpty()) {
+                Line("Not confirmed by X", glyph = Icons.Warning, value = "${live.actions.unsure.count { !it.away }}".takeIf { it != "0" }.orEmpty()) { app.open(UnconfirmedScreen()) }
                 Divider()
             }
             for (row in tree) {

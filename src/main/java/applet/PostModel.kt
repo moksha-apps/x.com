@@ -139,11 +139,6 @@ class Mark {
     private val heard = HashSet<Long>()
     /** The newest that X said while something was [busy]. */
     private var held: Post? = null
-    /** The reader is not interested, so a note stands in its place. */
-    var hidden by mutableStateOf(false)
-    /** What the reader told X about it afterwards, in the words of the note. */
-    var reason by mutableStateOf("")
-    var deleted by mutableStateOf(false)
     var quieted by mutableStateOf(false)
     var kept by mutableStateOf(false)
     /** Who can reply, in X's words. Empty when X uses a name this version does not know. */
@@ -165,7 +160,7 @@ class Mark {
 
     /** Whether X said while this was [busy] that it is on. */
     fun told(command: String): Boolean? = held?.takeIf { newer(command, it) }?.let {
-        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; "setReposted" -> it.reposted; else -> null }
+        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; else -> null }
     }
 
     /** Before X is asked for a change, the count starts from what X said in the meantime. The button stays as the reader left it. */
@@ -176,7 +171,6 @@ class Mark {
         when (command) {
             "setLiked" -> likes = from(counts.like, liked)
             "setSaved" -> saves = from(counts.bookmark, saved)
-            "setReposted" -> reposts = from(counts.repost + counts.quote, reposted)
         }
     }
 
@@ -194,12 +188,13 @@ class Mark {
         replies = post.counts.reply
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
-        if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
-        if (free("setConversationMuted")) quieted = post.quieted
-        if (free("setPinned")) kept = post.kept
-        if (free("setAudience")) audience = audience(post.audience)
+        post.reposted?.let { reposted = it }
+        reposts = post.counts.repost + post.counts.quote
+        quieted = post.quieted
+        kept = post.kept
+        audience = audience(post.audience)
         // Nobody can take a vote back, so an older answer does not either.
-        if ("votePoll" !in busy) post.poll?.let { if (it.chosen > 0) vote = it.chosen }
+        post.poll?.let { if (it.chosen > 0) vote = it.chosen }
         heard += post.asked
     }
 }

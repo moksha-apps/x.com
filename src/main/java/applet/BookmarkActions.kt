@@ -95,6 +95,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             app.tell("Finish the pending save first", "Saved") { app.open(SavedScreen()) }
             return
         }
+        if (!Effects.on("setSaved")) return app.onSite(post, "Bookmarks on X", if (on) "To bookmark it on X too, press the bookmark under this post." else "To take it out of your bookmarks on X, press the bookmark under this post. Your copy here stays.")
         actions.save(post, on, from) {
             if (it == Outcome.DONE) app.tell(if (on) "Bookmarked on X" else "Removed from X bookmarks", "Undo") {
                 website(post, !on, from)
@@ -123,11 +124,12 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             val label = said.ifEmpty { if (choice.at != null) "Back in saved" else if (names.isNotEmpty()) "Saved to $names" else if (fresh) "Saved" else "In no category now" }
             val live = app.live
             val post = live?.feeds?.post(choice.post.id)
+            // Someone who wants both presses X's own bookmark for X's half.
+            val both = fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved
             if (fresh && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
+            else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { website(post!!, true, from) }
             else if (said.isNotEmpty() || choice.at != null) app.tell(label, null, Icons.BookmarkFill)
             else app.tell(label, if (names.isEmpty()) "Add to category" else "Change", Icons.BookmarkFill) { choose(choice.post, from) }
-            // X keeps its own copy only for someone who asked for both, and says itself when that did not work.
-            if (fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved) actions.save(post, true, from) {}
         } catch (error: LibraryError) {
             if (error.code !in setOf("REVISION_CONFLICT", "FOLDER_NOT_FOUND")) return interrupted(choice, from)
             app.tell("This post changed here in the meantime", "Look again") { choose(choice.post, from) }
@@ -136,7 +138,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     /** The open page shows [post] with more of its author's own thread below it. */
     private fun Live.leads(post: Post, from: Place) = threads?.idle == true && app.visits.top.let { it.key == "post:${post.id}" && it.place == from } &&
-        authorThread(post.id, feeds.follow(from.list).rows, feeds::unavailable).posts.let { it.size > 1 && it.first().id == post.id }
+        authorThread(post.id, feeds.follow(from.list).rows, { false }).posts.let { it.size > 1 && it.first().id == post.id }
 
     private fun interrupted(choice: Choice, from: Place) =
         app.tell("This post wasn’t saved yet", "Look again") { choose(choice.post, from) }
@@ -154,7 +156,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
                 val held = library.item(choice.post.id)
                 if (held == null) { store(choice, gone = true); app.tell("Removed") }
                 else if (held.revision != choice.seen) { store(choice, gone = true); app.tell("This post changed here, so its categories and note were kept.") }
-                else { store(choice, gone = true); removeCopy(held) }
+                else removeCopy(held, asks = true) { store(choice, gone = true) }
             }
         }
     }
@@ -165,10 +167,14 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     private fun unremoved(choice: Choice) =
         app.tell("This post wasn’t removed yet. Your copy is still here.", "Look again") { finishRemoval(choice) }
 
-    /** Only what cannot be seen at a glance, a note or categories, is asked about first. */
-    fun removeCopy(held: Saved) {
+    /**
+     * Only what cannot be seen at a glance, a note or categories, is asked about first. A removal an earlier run was
+     * asked for [asks] again, because that wish is old. [after] runs once the copy is gone.
+     */
+    fun removeCopy(held: Saved, asks: Boolean = false, after: suspend () -> Unit = {}) {
         fun remove() = run(held.post.id) {
             library.remove(held.post.id, held.revision)
+            after()
             app.tell("Removed from saved", "Undo", Icons.Bookmark) {
                 val folders = held.folders.filter { library.name(it) != null }
                 file(Choice(held.snapshot, folders, held.note, null, at = held.at, local = true), Site.bookmarks)
@@ -177,7 +183,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         val count = held.folders.size
         val place = if (count == 0) "" else "in ${if (count == 1) library.name(held.folders[0]) ?: "1 category" else "$count categories"}"
         val text = when {
-            count == 0 && held.note.isEmpty() -> return remove()
+            count == 0 && held.note.isEmpty() -> if (asks) "Your copy on this phone goes. X keeps its own bookmarks." else return remove()
             held.note.isEmpty() -> "It’s $place."
             count == 0 -> "It has a note. The note goes too."
             else -> "It’s $place and has a note. Both go too."

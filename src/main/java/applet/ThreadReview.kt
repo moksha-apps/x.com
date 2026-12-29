@@ -20,7 +20,7 @@ internal fun App.reviewThread(live: Live, from: Place, post: Post) {
         return
     }
     val listing = live.feeds.follow(from.list)
-    val thread = authorThread(post.id, listing.rows, live.feeds::unavailable)
+    val thread = authorThread(post.id, listing.rows) { false }
     if (thread.posts.none { it.id == post.id && it.author.id == post.author.id }) {
         tell("No eligible thread loaded. Check the post and try again.")
         return
@@ -141,7 +141,7 @@ internal class ThreadReview(
             else Wide("Save ${posts(selected.size)}", enabled = selected.size in 1..100 && (folder.isEmpty() || name != null)) {
                 val chosen = posts.filter { it.id in selected }
                 if (pending == null && source != null) {
-                    val latest = authorThread(focus, source.rows, live.feeds::unavailable).posts.associateBy { it.id }
+                    val latest = authorThread(focus, source.rows) { false }.posts.associateBy { it.id }
                     if (chosen.any { old -> latest[old.id]?.let { now -> now.author.id == old.author.id && now.text == old.text } != true }) {
                         problem = "The thread changed. Go back and review it again."
                         return@Wide

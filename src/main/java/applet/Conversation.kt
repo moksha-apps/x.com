@@ -75,9 +75,6 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
     // The messages come one frame after the screen, so that a tap is answered at once.
     private var drawn by mutableStateOf(false)
 
-    // X's page lets go of the files as well when it leaves the conversation.
-    override fun close(live: Live) = live.chats.talk(place.path).shots.clear()
-
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         val chats = live.chats
@@ -99,14 +96,11 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         if (drawn && app.visits.top === this@TalkScreen && live.account.shown) Follow(app, live, talk, newest)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
-                // X's own row takes over from the bubble that was sent, at the same place, so neither fades.
-                items(talk.parcels.asReversed(), { it.token }, { "parcel" }) { parcel -> Sent(app, talk, parcel, Modifier.animateItem(null, Motion.settle(), null)) }
                 items(rows, { it.key }, { it.kind }) { item ->
-                    // One of the applet's own is drawn once, as the bubble above until X has sent it.
-                    if (item.key !in talk.gone && talk.parcels.none { it.token == item.token }) Column(Modifier.animateItem(if (item.mine) null else Motion.quick(), Motion.settle(), Motion.press())) {
+                    Column(Modifier.animateItem(if (item.mine) null else Motion.quick(), Motion.settle(), Motion.press())) {
                         when (item.kind) {
                             "message" -> Column(if (item.key == initialKey) Modifier.background(colors.unread) else Modifier) {
-                                Message(app, chats, talk, item, item.key == last && talk.parcels.isEmpty(), group)
+                                Message(app, chats, talk, item, item.key == last, group)
                             }
                             "head" -> Head(app, talk, item)
                             else -> Label(item.words.text, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp), 13, colors.quiet, align = TextAlign.Center)
@@ -134,7 +128,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         val chats = live.chats
         val low by remember { derivedStateOf { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < 40 } }
         val near by remember(talk) { derivedStateOf { scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 12 } } }
-        DisposableEffect(newest, talk.parcels.size) { if (low && anchor == null) scroll.requestScrollToItem(0); onDispose { } }
+        DisposableEffect(newest) { if (low && anchor == null) scroll.requestScrollToItem(0); onDispose { } }
         LaunchedEffect(talk, talk.known) {
             if (!talk.known) return@LaunchedEffect
             anchor?.let { (key, offset) ->
@@ -250,24 +244,6 @@ internal fun <T : Any> kept(now: T?): T? {
     @Suppress("UNCHECKED_CAST") return last[0] as T?
 }
 
-/** A message of the reader that X has not shown yet. It rises from the field once. */
-@Composable
-private fun Sent(app: App, talk: Talk, parcel: Parcel, modifier: Modifier) {
-    val rise = remember(parcel) { Animatable(if (parcel.risen) 1f else 0f) }
-    LaunchedEffect(parcel) { parcel.risen = true; rise.animateTo(1f, Motion.settle()) }
-    Side(true, modifier.graphicsLayer { translationY = (1f - rise.value) * 28.dp.toPx(); alpha = rise.value }) {
-        Bubble(true, if (parcel.state == Going.SENDING) Modifier else Modifier.clickable(onClickLabel = "What to do with it", role = Role.Button) { app.show { ParcelSheet(app, talk, parcel) } }) {
-            parcel.answers?.let { Quoted(if (it.mine) "You" else it.from, it.words.text.ifEmpty { "Attachment" }, true) }
-            for (shot in parcel.shots) Held(shot, Modifier.padding(6.dp).width(240.dp).aspectRatio(shot.ratio.coerceIn(.6f, 2f)).clip(corner(12.dp)))
-            if (parcel.text.isNotEmpty()) Said(remember(parcel) { Words(parcel.text, emptyList()) }, true, null)
-        }
-        val bad = parcel.state != Going.SENDING
-        Label(when (parcel.state) { Going.SENDING -> "Sending"; Going.FAILED -> "Not sent. Tap to try again."; Going.UNSURE -> "Not confirmed by X. Tap to check." },
-            Modifier.then(if (bad) Modifier.clickable(role = Role.Button) { app.show { ParcelSheet(app, talk, parcel) } } else Modifier).padding(top = 3.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            12.5, if (bad) colors.danger else colors.quiet, if (bad) FontWeight.Bold else FontWeight.Normal)
-    }
-}
-
 @Composable
 private fun Side(mine: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.5.dp), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -359,75 +335,33 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
         Column(Modifier.animateContentSize(Motion.quick()).padding(horizontal = 10.dp).padding(bottom = 6.dp)) {
             for (row in (if (all) emojis else emojis.take(5)).chunked(6)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (emoji in row) Box(Modifier.size(48.dp).clip(corner(24.dp)).background(if (emoji in mine) colors.unread else Color.Transparent).then(if (emoji in mine) Modifier.border(1.dp, colors.accent, corner(24.dp)) else Modifier)
-                    .clickable(role = Role.Button) { app.hide(); app.tick(); app.react(talk, item, emoji) }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
+                    .clickable(role = Role.Button) { app.hide(); app.onChat(talk, "Hold the message to ${if (emoji in mine) "take back" else "react with"} $emoji.") }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
                 if (!all) Tap(Icons.Plus, "More reactions", Modifier.size(48.dp)) { all = true }
             }
         }
         Divider()
     }
     val text = talk.edited[item.key] ?: item.words.text
-    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); talk.endEdit(); talk.answers = item }
+    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); app.onChat(talk, "Hold the message and press Reply.") }
     if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, null, text) } }
-    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
-    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); talk.edit(item) }
+    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.onChat(talk, "Hold the message and press Pin.") }
+    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); app.onChat(talk, "Hold the message and press Edit.") }
     if (text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(text) }
     SheetRow("Details", Icons.Info) { app.messageDetails(talk, key) }
     SheetRow("Select", Icons.Check) { app.hide(); app.open(MessageSelection(talk, key)) }
-    SheetRow("Delete", Icons.Trash, colors.danger) { app.show { DeleteSheet(app, talk, key) } }
-}
-
-@Composable
-private fun DeleteSheet(app: App, talk: Talk, key: String) {
-    val item = currentMessage(app, talk, key) ?: return Label("This message is no longer here.", Modifier.padding(24.dp), 15, colors.quiet)
-    SheetTitle("Delete message")
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        if (item.mine) {
-            Harm("Delete for everyone") { app.hide(); app.reveal(talk.place, talk.name) }
-            Label("X does this on its own page. Hold the message there.", Modifier.padding(bottom = 4.dp), 13, colors.quiet, align = TextAlign.Center)
-        }
-        Wide("Delete for me", quiet = true) { app.hide(); app.delete(talk, item) }
-        Say("Cancel") { app.hide() }
-    }
-}
-
-@Composable
-private fun ParcelSheet(app: App, talk: Talk, parcel: Parcel) {
-    SheetTitle(if (parcel.state == Going.FAILED) "This message wasn’t sent" else "X hasn’t confirmed this message")
-    if (parcel.state == Going.FAILED && parcel.shots.isNotEmpty()) SheetRow("Write again", Icons.Edit) {
-        app.hide()
-        app.tell(if (talk.rewrite(parcel)) "Add the ${if (parcel.shots.size == 1) "photo or GIF" else "photos"} again" else "Finish the message you’re writing first")
-    } else if (parcel.state == Going.FAILED) SheetRow("Try again", Icons.Reload) {
-        app.hide()
-        if (parcel.state == Going.FAILED && parcel in talk.parcels && app.live?.canRead(talk) == true) app.deliver(talk, parcel)
-    }
-    // It may have arrived, so it is not offered again.
-    else SheetRow("Check on X", Icons.Globe, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
-    if (parcel.state == Going.FAILED && parcel.shots.isEmpty()) SheetRow("Write again", Icons.Edit) {
-        app.hide()
-        if (!talk.rewrite(parcel)) app.tell("Finish the message you’re writing first")
-    }
-    if (parcel.text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(parcel.text) }
-    SheetRow("Remove", Icons.Trash, colors.danger) { app.hide(); talk.parcels -= parcel }
-}
-
-/** A photo, video or GIF the reader has chosen. */
-@Composable
-private fun Held(shot: Upload, modifier: Modifier) = Box(modifier.background(colors.field).semantics { contentDescription = shot.kind }, Alignment.Center) {
-    shot.picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        ?: if (shot.url.isNotEmpty()) Picture(shot.url, 500, Modifier.fillMaxSize()) else Icon(Icons.Play, colors.quiet)
+    SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); app.onChat(talk, "Hold the message and press Delete.") }
 }
 
 /** What can go with a message. X keeps the rest on its own page. */
 @Composable
 private fun AddSheet(app: App, talk: Talk) {
     SheetTitle("Add")
-    SheetRow("Photo or video", Icons.Photo) { app.hide(); app.attach(talk) }
-    SheetRow("GIF", Icons.Gif) { app.hide(); app.open(GifScreen(talk)) }
-    SheetRow("File", Icons.Attach, end = { Out() }) { app.hide(); app.reveal(talk.place, talk.name) }
+    for ((label, glyph) in listOf("Photo or video" to Icons.Photo, "GIF" to Icons.Gif, "File" to Icons.Attach))
+        SheetRow(label, glyph, end = { Out() }) { app.hide(); app.onChat(talk, "Add it with the button next to X’s own message field.") }
     SaveChatText(app, talk)
 }
 
-/** The field at the foot of the page, with what is being answered or edited above it. */
+/** The field at the foot of the page. What is typed goes out from X's own field. */
 @Composable
 private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
     if (!talk.open && talk.known) {
@@ -435,58 +369,26 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
         Line("You can’t write here", detail = "X’s own page says why", glyph = Icons.Lock, out = true) { app.reveal(talk.place, talk.name) }
         return@Column
     }
-    val focus = remember { FocusRequester() }
-    val (answers, edits) = talk.answers to talk.edits
-    LaunchedEffect(answers, edits) { if (answers != null || edits != null) { delay(250); runCatching { focus.requestFocus() } } }
     // What was written stays out of sight until it is proven again who is signed in. Typing goes on meanwhile.
     val proof by app.live!!.account.proof.collectAsState()
-    val written = answers != null || edits != null || talk.shots.isNotEmpty() || talk.field.text.isNotEmpty()
-    val hidden = proof == 0L && written
+    val hidden = proof == 0L && talk.field.text.isNotEmpty()
     Column(Modifier.drawWithContent { if (!hidden) drawContent() }.unreachable(hidden)) {
-        AnimatedVisibility(answers != null || edits != null, enter = Motion.unfold, exit = Motion.fold) {
-            val (editing, title, text) = kept(when {
-                edits != null -> Triple(true, "Editing", edits.words.text)
-                answers != null -> Triple(false, if (answers.mine) "You" else answers.from, answers.words.text.ifEmpty { "Attachment" })
-                else -> null
-            }) ?: return@AnimatedVisibility
-            Row(Modifier.fillMaxWidth().background(colors.soft).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Icon(if (editing) Icons.Edit else Icons.Respond, colors.accent, size = 18.dp)
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Label(title, size = 13, color = colors.strong, weight = FontWeight.Bold, lines = 1)
-                    Label(text, size = 13.5, color = colors.quiet, lines = 1)
-                }
-                Tap(Icons.Close, if (editing) "Stop editing" else "Don’t reply", tint = colors.quiet, size = 18.dp) { if (talk.edits != null) talk.endEdit() else talk.answers = null }
-            }
-        }
         Divider()
-        AnimatedVisibility(talk.shots.isNotEmpty(), enter = Motion.unfold, exit = Motion.fold) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp), Arrangement.spacedBy(8.dp)) {
-                for (shot in kept(talk.shots.toList().ifEmpty { null }).orEmpty()) Box {
-                    Held(shot, Modifier.height(88.dp).aspectRatio(shot.ratio.coerceIn(.6f, 1.8f)).clip(corner(12.dp)))
-                    if (shot.state == "ready") Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { if (!hidden) app.detach(talk, shot) }, Alignment.Center) {
-                        Icon(Icons.Close, Color.White, Modifier.background(Color.Black.copy(.7f), CircleShape).padding(7.dp), 14.dp, "Remove")
-                    }
-                    else Box(Modifier.matchParentSize().background(Color.Black.copy(.3f), corner(12.dp)), Alignment.Center) { Ring() }
-                }
-            }
-        }
         Row(Modifier.padding(horizontal = 5.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-            if (edits == null) Tap(Icons.Plus, "Add a photo, GIF or file", tint = colors.accent) { app.show { AddSheet(app, talk) } } else Spacer(Modifier.width(11.dp))
+            Tap(Icons.Plus, "Add a photo, GIF or file", tint = colors.accent) { app.show { AddSheet(app, talk) } }
             val shape = corner(12.dp)
-            BasicTextField(talk.field, { if (it.text.length <= TEXT_MAX) talk.field = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Message" }, textStyle = style(15, colors.text, height = 21f),
+            BasicTextField(talk.field, { if (it.text.length <= TEXT_MAX) talk.field = it }, Modifier.weight(1f).semantics { contentDescription = "Message" }, textStyle = style(15, colors.text, height = 21f),
                 maxLines = 6, cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
                 Box(Modifier.heightIn(min = 46.dp).background(colors.page, shape).border(1.dp, colors.line, shape).padding(horizontal = 13.dp, vertical = 12.dp), Alignment.CenterStart) {
                     if (talk.field.text.isEmpty()) Label("Message", Modifier.clearAndSetSemantics { }, 15, colors.quiet, lines = 1)
                     inner()
                 }
             }
-            val full = talk.field.text.isNotBlank() || talk.shots.isNotEmpty()
-            val ready = full && talk.shots.all { it.state == "ready" }
-            AnimatedContent(if (edits != null) Icons.Check else if (full) Icons.Send else Icons.Mic, transitionSpec = {
+            AnimatedContent(if (talk.field.text.isNotBlank()) Icons.Send else Icons.Mic, transitionSpec = {
                 (fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .6f)) togetherWith (fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f))
             }, label = "send") { glyph ->
                 if (glyph === Icons.Mic) Tap(glyph, "Record a voice message on X", tint = colors.accent) { app.reveal(talk.place, talk.name) }
-                else Tap(glyph, if (glyph === Icons.Check) "Save" else "Send", tint = if (ready) colors.accent else colors.quiet, enabled = ready) { if (!hidden) app.send(talk) }
+                else Tap(glyph, "Send on X", tint = colors.accent) { if (!hidden) app.send(talk) }
             }
         }
     }

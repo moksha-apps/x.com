@@ -55,14 +55,12 @@ class PeopleSetting(private val blocked: Boolean) : Screen {
     }
 }
 
-/** The muted words, which can be taken off here and added with [MuteWordScreen]. */
+/** The muted words. X's own pages add one, change it or take it off. */
 @Stable
 class MutedWordsScreen : Screen {
     override val key = "settings:words"
     override val place = Site.mutedWords
     private val scroll = LazyListState()
-    /** Words taken off here that X still lists. */
-    private val gone = mutableStateMapOf<String, Unit>()
 
     override suspend fun top(app: App) = scroll.animateScrollToItem(0)
     override fun close(live: Live) = live.feeds.drop("words")
@@ -73,29 +71,27 @@ class MutedWordsScreen : Screen {
         val scope = rememberCoroutineScope()
         var late by remember { mutableStateOf(false) }
         LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
-        // A word was added on the page above this one.
-        LaunchedEffect(app.visits.top === this@MutedWordsScreen) { if (app.visits.top === this@MutedWordsScreen && live.feeds.changed.remove(WORDS)) live.web.again(place) }
-        val words = remember(info.value) { info.value?.optJSONArray("all").items { it } }.filter { it.optString("id") !in gone }
+        val words = remember(info.value) { info.value?.optJSONArray("all").items { it } }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, "Muted words")
             AnimatedContent(when { info.value == null -> if (late) 0 else 1; words.isEmpty() -> 2; else -> 3 }, transitionSpec = { Motion.swap }, label = "words") { stage ->
                 when (stage) {
                     0 -> Failed(app, place) { late = false; scope.launch { live.web.again(place) } }
                     1 -> Waiting(false)
-                    2 -> Blank("No muted words", "Posts and alerts with a muted word stay out of your way.", action = "Mute a word", art = Art.STILL) { app.open(MuteWordScreen()) }
+                    2 -> Blank("No muted words", "Posts and alerts with a muted word stay out of your way.", action = "Mute a word", art = Art.STILL) { add(app, live) }
                     else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 84.dp)) {
                         items(words, { it.optString("id") }) { word -> Word(app, live, word, Modifier.animateItem()) }
                     }
                 }
             }
         }
-        if (words.isNotEmpty()) Fab(app, Icons.Plus, "Mute a word") { app.open(MuteWordScreen()) }
+        if (words.isNotEmpty()) Fab(app, Icons.Plus, "Mute a word") { add(app, live) }
     }
 
     @Composable
     private fun Word(app: App, live: Live, word: JSONObject, modifier: Modifier) = Column(modifier) {
         val name = word.optString("word")
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClickLabel = "Change on x.com") { app.reveal(runCatching { Site.mutedWord(word.optString("id")) }.getOrDefault(place), "Muted word") }
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClickLabel = "Change on x.com") { remove(app, live, word.optString("id"), name) }
             .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium)
@@ -106,19 +102,14 @@ class MutedWordsScreen : Screen {
         Divider()
     }
 
+    private fun add(app: App, live: Live) = app.onSite(Site.newMutedWord, "Mute a word", "Type the word here and press Save.") { again(app, live) }
+
     private fun remove(app: App, live: Live, id: String, name: String) {
-        gone[id] = Unit
-        app.scope.launch {
-            val result = live.web.at(place) {
-                if (live.actions.seen("word $id") == 0) Outcome.FAILED else live.actions.submit("unmuteWord", "word $id", JSONObject().put("id", id))
-            } ?: Outcome.FAILED
-            when (result) {
-                Outcome.DONE -> app.tell("“${name.points(40)}” is no longer muted")
-                Outcome.UNSURE -> { live.web.again(place); gone.remove(id); app.tell("Not confirmed by X") }
-                else -> { gone.remove(id); app.tell("Couldn’t unmute “${name.points(40)}”", "Open x.com") { app.reveal(place, "Muted words") } }
-            }
-        }
+        val own = runCatching { Site.mutedWord(id) }.getOrNull()
+        app.onSite(own ?: place, "Muted word", "To stop muting “${name.points(40)}”, press ${if (own == null) "the button next to it" else "Unmute word"}.") { again(app, live) }
     }
+
+    private fun again(app: App, live: Live) { app.scope.launch { live.web.again(place) } }
 
     private fun where(word: JSONObject) = when {
         word.optBoolean("home") && word.optBoolean("alerts") -> "Home and notifications"
@@ -134,77 +125,6 @@ class MutedWordsScreen : Screen {
             left < 3_600_000 -> "Less than an hour left"
             left < 86_400_000 -> (left / 3_600_000).let { if (it == 1L) "1 hour left" else "$it hours left" }
             else -> ((left + 43_200_000) / 86_400_000).let { if (it == 1L) "1 day left" else "$it days left" }
-        }
-    }
-}
-
-private const val WORDS = "words"
-
-/** How long a word stays muted, with X's words for it. */
-private enum class Lasting(val label: String, val words: String) {
-    ALWAYS("Until I remove it", "Forever"), DAY("24 hours", "24 hours from now"), WEEK("7 days", "7 days from now"), MONTH("30 days", "30 days from now")
-}
-
-/** Mutes a word through X's own form, which waits on the hidden website. */
-@Stable
-class MuteWordScreen : Screen {
-    override val key = "settings:new word"
-    override val place = Site.newMutedWord
-    override val bare = true
-    override val rises = true
-    private var word by mutableStateOf("")
-    private var home by mutableStateOf(true)
-    private var alerts by mutableStateOf(true)
-    private var strangers by mutableStateOf(false)
-    private var span by mutableStateOf(Lasting.ALWAYS)
-    private var saving by mutableStateOf(false)
-
-    override fun back() = saving
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TopBar(app, "Mute a word", close = true) {
-            if (saving) Box(Modifier.size(64.dp, 44.dp), Alignment.Center) { Ring(size = 22.dp) }
-            else Pill("Save", Modifier.padding(end = 8.dp), enabled = word.isNotBlank() && (home || alerts), height = 44.dp) { save(app, live) }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            Field(word, "Word, phrase, @name or #tag", Modifier.padding(16.dp), 140, name = "Word to mute", enabled = !saving) { word = it }
-            Divider()
-            Switched("In Home", "", home) { if (!saving) home = it }
-            Switched("In notifications", "", alerts) { if (!saving) alerts = it }
-            AnimatedVisibility(alerts, enter = Motion.unfold, exit = Motion.fold) {
-                Column(Modifier.selectableGroup()) {
-                    Eyebrow("Notifications from")
-                    Option("Anyone", !strangers) { if (!saving) strangers = false }
-                    Option("People you don’t follow", strangers) { if (!saving) strangers = true }
-                }
-            }
-            Eyebrow("For how long")
-            Column(Modifier.selectableGroup()) { for (each in Lasting.entries) { Option(each.label, span == each) { if (!saving) span = each } } }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-
-    private fun save(app: App, live: Live) {
-        val said = word.trim()
-        saving = true
-        app.scope.launch {
-            val picks = JSONArray()
-            fun pick(label: String, on: Boolean) { picks.put(JSONObject().put("label", label).put("on", on)) }
-            pick("Home timeline", home)
-            pick("Notifications", alerts)
-            if (alerts) pick(if (strangers) "From people you don.t follow" else "From anyone", true)
-            pick(span.words, true)
-            // X leaves its form by itself once it is saved.
-            val result = live.web.at(place) {
-                if (live.actions.seen("wordform new") == 0) Outcome.FAILED
-                else live.actions.submit("muteWord", "mute word ${UUID.randomUUID()}", JSONObject().put("word", said).put("picks", picks)).also { live.web.lost() }
-            } ?: Outcome.FAILED
-            saving = false
-            if (result == Outcome.FAILED) return@launch app.tell("Couldn’t mute this word", "Open x.com") { app.reveal(place, "Mute a word") }
-            live.feeds.changed += WORDS
-            app.tell(if (result == Outcome.UNSURE) "Not confirmed by X. Check the list." else "“${said.points(40)}” is muted")
-            if (app.visits.top === this@MuteWordScreen) app.back()
         }
     }
 }

@@ -49,10 +49,6 @@ class UnsentScreen(first: Int = 0) : Screen {
 
     private var editing by mutableStateOf(false)
     private var ticked by mutableStateOf(emptySet<String>())
-    /** The draft whose answered or quoted post is being read. */
-    private var opening by mutableStateOf("")
-    /** What X is deleting. It stays in sight until X no longer has it. */
-    private var deleting by mutableStateOf(emptySet<String>())
     private val scrolls = List(2) { LazyListState() }
 
     override fun back(): Boolean { val was = editing; stop(); return was }
@@ -71,8 +67,8 @@ class UnsentScreen(first: Int = 0) : Screen {
             info to remember(said) { said?.optJSONArray("posts").items(::Unsent) }
         }
         val here = live.drafts.list.filter { it.stage != Stage.OPEN }
-        // One that is on its way can neither be opened nor deleted.
-        val all = (if (pager.currentPage == 0) here.filter { it.stage != Stage.SENDING }.map { it.token } else emptyList()) + lists[pager.currentPage].second.map { it.id } - deleting
+        // X's own ones are deleted on X, so only those on this phone can be chosen.
+        val all = if (pager.currentPage == 0) here.map { it.token } else emptyList()
         LaunchedEffect(Unit) { snapshotFlow { pager.currentPage }.drop(1).collect { stop() } }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             AnimatedContent(editing, transitionSpec = { Motion.swap }, label = "bar") { choosing ->
@@ -108,13 +104,10 @@ class UnsentScreen(first: Int = 0) : Screen {
             items(here, { it.token }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {
-                    Stage.SENDING -> if (draft.attempt.startsWith("keep ")) "Saving" else "Sending"
-                    Stage.UNSURE -> "Not confirmed by X. Check your profile before you send it again."
                     Stage.FAILED -> "Not sent. ${on(draft.changed)}"
-                    else -> on(draft.changed)
+                    else -> if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "Not confirmed by X. Check your profile before you post it again." else on(draft.changed)
                 }
-                Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), Modifier.animateItem(), draft.stage != Stage.SENDING) {
-                    draft.notice = false
+                Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), Modifier.animateItem()) {
                     app.back()
                     app.open(ComposerScreen(draft))
                 }
@@ -127,8 +120,8 @@ class UnsentScreen(first: Int = 0) : Screen {
                     post.quote.isNotEmpty() -> "Quote · Kept by X"
                     else -> "Kept by X"
                 }
-                Row(app, live, post.id, post.text, note, post.handle, Modifier.animateItem(), post.id !in deleting, if (post.at > 0) if (failed) Icons.Warning else Icons.Clock else null) {
-                    if (post.at > 0) app.show { Timed(app, live, post) } else open(app, live, post)
+                Row(app, live, post.id, post.text, note, post.handle, Modifier.animateItem(), false, if (post.at > 0) if (failed) Icons.Warning else Icons.Clock else null) {
+                    if (post.at > 0) app.show { Timed(app, live, post) } else app.onSite(Site.compose(unsent = post.id), "Draft", "Finish this draft here.") { app.scope.launch { live.web.again(place) } }
                 }
             }
             if (said == null) item("wait") {
@@ -144,69 +137,38 @@ class UnsentScreen(first: Int = 0) : Screen {
     @Composable
     private fun Timed(app: App, live: Live, post: Unsent) {
         SheetTitle(date("EEEEdMMMMjmm", post.at))
-        SheetRow("Post now", Icons.Send, detail = "Opens on x.com") { app.hide(); app.reveal(Site.compose("", "", "", post.id), "Scheduled post") }
-        SheetRow("Edit", Icons.Edit) { app.hide(); open(app, live, post) }
-        SheetRow("Change the time", Icons.Clock) { app.hide(); open(app, live, post, "time") }
-        SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); ask(app, live, setOf(post.id)) }
+        fun on(todo: String) = app.onSite(Site.compose(scheduled = post.id), "Scheduled post", todo) { app.scope.launch { live.web.again(Site.scheduled) } }
+        SheetRow("Post now", Icons.Send, detail = "On x.com") { on("Take the time off this post, then press Post.") }
+        SheetRow("Edit", Icons.Edit, detail = "On x.com") { on("Change the words here, then press Schedule.") }
+        SheetRow("Change the time", Icons.Clock, detail = "On x.com") { on("Press the date to choose another time.") }
+        SheetRow("Delete", Icons.Trash, colors.danger, detail = "On x.com") { remove(app, live, true) }
     }
 
-    /** Words, a reply or a quote come back here. X's own composer opens the ones with pictures or a poll. */
-    private fun open(app: App, live: Live, post: Unsent, first: String = "") {
-        if (opening.isNotEmpty()) return
-        opening = post.id
-        val words = { reply: Post?, quote: Post? -> Draft(reply, quote, if (post.at > 0) "" else post.id, if (post.at > 0) post.id else "").apply { parts[0] = Piece(post.text); at = post.at } }
-        app.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val reply = if (post.plain && post.reply.isNotEmpty()) live.other(post.reply, words(null, null)) else null
-            val quote = if (post.plain && post.quote.isNotEmpty()) live.other(post.quote, words(null, null)) else null
-            opening = ""
-            if (app.visits.top !== this@UnsentScreen) return@launch
-            val whole = post.plain && (post.reply.isEmpty() || reply != null) && (post.quote.isEmpty() || quote != null)
-            if (!whole) return@launch app.reveal(words(null, null).place, if (post.at > 0) "Scheduled post" else "Draft")
-            app.back()
-            app.open(ComposerScreen(words(reply, quote), first))
-        }
-    }
-
+    /** Only the drafts on this phone. */
     private fun ask(app: App, live: Live, which: Set<String>) {
-        val page = pager.currentPage
-        val local = live.drafts.list.filter { it.token in which && it.stage != Stage.SENDING }
-        val theirs = which - live.drafts.list.map { it.token }.toSet()
-        val what = if (page == 0) "draft" else "scheduled post"
-        val text = when {
-            page == 1 -> "${if (which.size == 1) "It" else "They"} won’t go out, and this can’t be undone."
-            theirs.isEmpty() -> "${if (which.size == 1) "It’s" else "They’re"} only on this phone, so this can’t be undone."
-            else -> "This can’t be undone."
-        }
-        app.ask(if (which.size == 1) "Delete this $what?" else "Delete ${which.size} ${what}s?", text, "Delete") {
+        val one = which.size == 1
+        app.ask(if (one) "Delete this draft?" else "Delete ${which.size} drafts?", "${if (one) "It’s" else "They’re"} only on this phone, so this can’t be undone.", "Delete") {
             stop()
-            local.forEach(live::discard)
-            if (theirs.isNotEmpty()) delete(app, live, theirs, page == 1)
+            live.drafts.list.filter { it.token in which }.forEach(live::discard)
         }
     }
 
-    private fun delete(app: App, live: Live, theirs: Set<String>, scheduled: Boolean) {
-        val from = if (scheduled) Site.scheduled else Site.unsent
-        deleting += theirs
-        app.scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val args = JSONObject().put("ids", JSONArray(theirs)).put("scheduled", scheduled)
-            val outcome = live.actions.write("deleteUnsent", "discard ${UUID.randomUUID()}", args, from)
-            // X says anew what is left.
-            live.web.again(from)
-            deleting -= theirs
-            if (outcome == Outcome.FAILED) app.tell("X didn’t delete ${if (theirs.size == 1) "this" else "these"}") else if (outcome == Outcome.UNSURE) app.tell("Not confirmed by X. This is what it has now.")
-        }
+    /** X deletes its own from its own list. */
+    private fun remove(app: App, live: Live, timed: Boolean) {
+        val from = if (timed) Site.scheduled else Site.unsent
+        app.onSite(from, if (timed) "Scheduled posts" else "Drafts", "Find it in this list and delete it here.") { app.scope.launch { live.web.again(from) } }
     }
 
     @Composable
-    private fun Row(app: App, live: Live, id: String, text: String, note: String, to: String, modifier: Modifier, enabled: Boolean, glyph: Glyph? = null, open: () -> Unit) {
+    private fun Row(app: App, live: Live, id: String, text: String, note: String, to: String, modifier: Modifier, mine: Boolean = true, glyph: Glyph? = null, open: () -> Unit) {
         val on = id in ticked
         val fill by animateColorAsState(if (on) colors.unread else colors.page, Motion.quick(), label = "chosen")
         val tick = { editing = true; ticked = if (on) ticked - id else ticked + id }
         Column(modifier.drawBehind { drawRect(fill) }) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (editing) Modifier.toggleable(on, enabled = enabled, role = Role.Checkbox) { tick() }
-                else Modifier.combinedClickable(enabled = enabled, onClickLabel = "Open", onLongClickLabel = "Select", onLongClick = tick, onClick = open)).padding(start = 16.dp, end = 4.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(if (editing) Modifier.toggleable(on, enabled = mine, role = Role.Checkbox) { tick() }
+                else Modifier.combinedClickable(onClickLabel = "Open", onLongClickLabel = if (mine) "Select" else null, onLongClick = if (mine) tick else null, onClick = open)).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (editing) Box(Modifier.padding(end = 12.dp)) { Tick(on) }
+                if (editing && mine) Box(Modifier.padding(end = 12.dp)) { Tick(on) }
                 else if (glyph != null) Icon(glyph, colors.accent, Modifier.padding(end = 12.dp), 20.dp)
                 Column(Modifier.weight(1f).padding(vertical = 11.dp), Arrangement.spacedBy(2.dp)) {
                     if (to.isNotEmpty()) Label("Replying to @$to", size = 13, color = colors.quiet, lines = 1)
@@ -214,8 +176,8 @@ class UnsentScreen(first: Int = 0) : Screen {
                     Label(note, size = 13.5, color = colors.quiet)
                 }
                 when {
-                    opening == id || id in deleting -> Box(Modifier.size(46.dp), Alignment.Center) { Ring(size = 20.dp) }
-                    editing || !enabled -> Spacer(Modifier.width(12.dp))
+                    editing -> Spacer(Modifier.width(12.dp))
+                    !mine -> Tap(Icons.Trash, "Delete on X", tint = colors.quiet, size = 20.dp) { remove(app, live, pager.currentPage == 1) }
                     else -> Tap(Icons.Trash, "Delete", tint = colors.quiet, size = 20.dp) { ask(app, live, setOf(id)) }
                 }
             }

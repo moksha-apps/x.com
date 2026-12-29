@@ -20,13 +20,6 @@ fun audienceLine(who: String) = when (who) {
     else -> "${who.replace("&", "and")} can reply"
 }
 
-@Composable
-fun AudienceSheet(app: App, now: String, choose: (String) -> Unit) {
-    SheetTitle("Who can reply?")
-    for (who in Audiences) Option(who.replace("&", "and"), now == who) { app.hide(); choose(who) }
-    Label("Anyone you mention can always reply.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 13, colors.quiet)
-}
-
 /** Who sees the post, in as few words as it takes. It never says more than X has said about the account. */
 internal fun Draft.seen(self: Self?): String = when {
     community.isNotEmpty() -> replyTo?.context.orEmpty().ifBlank { "Community" }
@@ -38,17 +31,15 @@ internal fun Draft.seen(self: Self?): String = when {
 
 /**
  * Everyone, or one of the reader's communities. A post for a community is finished on its own page on X, because only
- * that page says for certain where the post goes. With pictures in the draft the communities are not read, since X would
- * let go of the pictures.
+ * that page says for certain where the post goes.
  */
 @Composable
 internal fun SeenSheet(app: App, live: Live, draft: Draft, choose: (id: String, name: String) -> Unit) {
     val self = live.account.self
     val info = remember(live) { live.feeds.info("communities") }
-    val free = draft.parts.all { it.shots.isEmpty() }
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(live) {
-        if (!free || info.value?.optJSONArray("all") != null) return@LaunchedEffect
+        if (info.value?.optJSONArray("all") != null) return@LaunchedEffect
         val handle = self?.handle ?: return@LaunchedEffect
         live.web.at(Site.communities(handle)) { withTimeoutOrNull(8_000) { while (info.value?.optJSONArray("all") == null) delay(60) } }
         late = info.value?.optJSONArray("all") == null
@@ -56,8 +47,7 @@ internal fun SeenSheet(app: App, live: Live, draft: Draft, choose: (id: String, 
     val mine = info.value?.optJSONArray("all").items { it }
     SheetTitle("Who can see this?")
     Option(draft.seen(self), true, detail = if (self?.protectedPosts == true) "Your posts are protected" else "") { app.hide() }
-    if (!free) Label("Your communities are listed here before you add pictures.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
-    else if (info.value?.optJSONArray("all") == null && !late) Bones(Modifier.padding(top = 4.dp), 2, pictures = false)
+    if (info.value?.optJSONArray("all") == null && !late) Bones(Modifier.padding(top = 4.dp), 2, pictures = false)
     else if (late) Label("X didn’t list your communities. Try again in a moment.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
     for (one in mine) Option(one.optString("name"), false, detail = members(one)) { app.hide(); choose(one.optString("id"), one.optString("name")) }
 }

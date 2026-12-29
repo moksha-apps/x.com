@@ -23,42 +23,11 @@ import org.json.JSONObject
 
 // X's communities: posts from the reader's own, posts by topic, a search, and joining or leaving one.
 
-/** [left] runs once X has confirmed that the reader is out. */
-fun App.joinCommunity(id: String, name: String, on: Boolean, left: () -> Unit = {}) {
-    val live = live ?: return
-    val roll = live.rolls[id]
-    // X pins a community by itself once it is joined.
-    val show = { now: Boolean -> roll.follows = now; roll.pinned = now }
-    live.actions.wish("community join $id", on, roll::busy, show, { next ->
-        live.actions.web.at(Site.community(id)) {
-            when (live.actions.seen("communityjoin $id")) {
-                0 -> null
-                if (next) 2 else 1 -> Outcome.DONE
-                else -> live.actions.submit("setCommunityJoined", "community join $id", JSONObject().put("id", id).put("on", next))
-            }
-        } ?: Outcome.FAILED
-    }, { if (it == Outcome.DONE) { live.rolls.joins++; if (!on) { tell("You left $name"); left() } } }) { result, held ->
-        show(held)
-        unproven(result, "Couldn’t ${if (held) "leave" else "join"} $name", Site.community(id), name)
-    }
-}
+fun App.joinCommunity(id: String, name: String, on: Boolean) = onSite(Site.community(id), name,
+    if (on) "To join, press Join on this page." else "To leave, press Joined on this page. X asks once more.") { live?.let { it.rolls.joins++ } }
 
-fun App.pinCommunity(id: String, name: String, on: Boolean) {
-    val live = live ?: return
-    val roll = live.rolls[id]
-    live.actions.wish("community pin $id", on, roll::busy, { roll.pinned = it }, { next ->
-        live.actions.web.at(Site.community(id)) {
-            when (live.actions.seen("communitypin $id")) {
-                0 -> null
-                if (next) 2 else 1 -> Outcome.DONE
-                else -> live.actions.submit("setCommunityPinned", "community pin $id", JSONObject().put("id", id).put("on", next))
-            }
-        } ?: Outcome.FAILED
-    }, { if (it == Outcome.DONE) tell(if (on) "$name is on your Home timeline" else "$name is off your Home timeline") }) { result, held ->
-        roll.pinned = held
-        unproven(result, "Couldn’t ${if (held) "unpin" else "pin"} $name", Site.community(id), name)
-    }
-}
+fun App.pinCommunity(id: String, name: String, on: Boolean) = onSite(Site.community(id), name,
+    "To ${if (on) "pin this community to" else "take this community off"} Home, open the menu on this page, the three dots, and choose “${if (on) "Pin" else "Unpin"}”.") { live?.let { it.rolls.joins++ } }
 
 fun members(count: Long) = "${grouped(count.toInt())} ${if (count == 1L) "member" else "members"}"
 
@@ -75,7 +44,7 @@ fun CommunityRow(app: App, data: JSONObject, joining: Boolean = false, mine: Boo
                 Label(joined(members(data.optLong("members")), if (mine) "" else data.optString("topic")), Modifier.padding(top = 1.dp), 13.5, colors.quiet, lines = 2)
             }
             // Joining means agreeing to rules that only the community's own page has.
-            if (joining && roll != null) if (data.optBoolean("member") || roll.follows) Label("Joined", size = 14, color = colors.quiet) else Pill("Join", Modifier.semantics { contentDescription = "Join $name" }, height = 44.dp) { app.community(id, join = true) }
+            if (joining && roll != null) if (data.optBoolean("member") || roll.follows) Label("Joined", size = 14, color = colors.quiet) else Pill("Join", Modifier.semantics { contentDescription = "Join $name" }, height = 44.dp) { app.community(id) }
         }
         Divider()
     }

@@ -116,16 +116,12 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var bereft = false
     /** The applet ended while this was on its way. */
     var cut = false
+    /** It was sent once without a clear answer. That stays true until the reader removes it, whatever is changed in it. */
+    var doubt by mutableStateOf(false)
+    /** X itself confirmed that it went out. */
+    var sent by mutableStateOf(false)
     /** It could not be stored the last time, which is said once. */
     var failing = false
-    /** How much of the way to X is done, from 0 to 1. */
-    var step by mutableFloatStateOf(0f)
-    /** It did not go out, and the reader has not been told on Home that they know. */
-    var notice by mutableStateOf(false)
-    /** Why it did not go out. */
-    var why by mutableStateOf("")
-    /** Whom it was for when it was last sent. */
-    var aimed = ""
 
     internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
 
@@ -169,7 +165,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     fun fill(post: Post) { if (replyTo?.id == post.id) replyTo = post; if (quote?.id == post.id) quote = post }
 
     /** Pictures are left out. They were only lent, and X forgets them when the applet closes. */
-    fun json(): JSONObject = JSONObject().put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", at).put("audience", audience).put("attempt", attempt)
+    fun json(): JSONObject = JSONObject().put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", at).put("audience", audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent)
         .put("unsent", unsent).put("scheduled", scheduled).put("texts", JSONArray(parts.map { it.text })).put("shots", parts.sumOf { it.shots.size })
         .put("replyTo", replyTo?.let(::record)).put("quote", quote?.let(::record))
         .put("poll", poll?.let { JSONObject().put("choices", JSONArray(it.choices.toList())).put("minutes", it.minutes) })
@@ -188,6 +184,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             audience = json.optString("audience", EVERYONE)
             changed = json.optLong("changed")
             attempt = json.optString("attempt")
+            doubt = json.optBoolean("doubt")
+            sent = json.optBoolean("sent")
             bereft = json.optInt("shots") > 0
             stage = Stage.valueOf(json.getString("stage"))
             poll = json.optJSONObject("poll")?.let { poll -> Poll(poll.getJSONArray("choices").let { list -> List(list.length()) { list.getString(it) } }, poll.getInt("minutes")) }
@@ -298,6 +296,7 @@ class Drafts(private val session: Session, private val account: Account, private
             // The applet ended while X was answering, so nobody knows whether it went out.
             // One that was only on its way to X's drafts can be saved twice without harm.
             if (it.stage == Stage.SENDING) { if (it.attempt.startsWith("keep ")) it.stage = Stage.KEPT else { it.cut = true; it.stage = Stage.UNSURE } }
+            if (it.stage == Stage.UNSURE) it.doubt = true
         }
         list.addAll(found)
         val open = found.firstOrNull { it.stage == Stage.OPEN }
@@ -321,14 +320,10 @@ class Drafts(private val session: Session, private val account: Account, private
     suspend fun ended(attempt: String, outcome: Outcome): Boolean {
         if (records[owner]?.loaded != true) return false
         val draft = list.firstOrNull { it.attempt == attempt && it.stage != Stage.OPEN } ?: return true
-        if (outcome == Outcome.DONE) {
-            if (!remove(draft).await()) return false
-            if (attempt.startsWith("send ")) tell("Your post was sent")
-        } else if (draft.stage == Stage.UNSURE) {
-            if (outcome == Outcome.FAILED && !draft.thread) draft.stage = Stage.FAILED
-            return store(draft, draft.json().toString()).await()
-        }
-        return true
+        // Nothing is removed while the applet starts. The reader sees how it ended and removes it.
+        if (outcome == Outcome.DONE) { draft.stage = Stage.KEPT; draft.doubt = false; draft.sent = attempt.startsWith("send ") }
+        else if (outcome == Outcome.FAILED && draft.stage == Stage.UNSURE && !draft.thread) { draft.stage = Stage.FAILED; draft.doubt = false }
+        return store(draft, draft.json().toString()).await()
     }
 
     /** A write goes on record before it starts. So a draft that was cut off without one in [recorded] never went out. */

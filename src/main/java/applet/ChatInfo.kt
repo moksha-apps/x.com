@@ -41,7 +41,7 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
             val mute = talk.settings["mute"]
             val known = talk.settings.isNotEmpty()
             if (mute != null || !known) {
-                Line("Mute", value = when (mute) { null -> "…"; true -> "On"; false -> "Off" }, open = if (mute == null) null else { { app.show { MuteSheet(app, talk) } } })
+                Line("Mute", value = when (mute) { null -> "…"; true -> "On"; false -> "Off" }, open = if (mute == null) null else { { app.set(talk, "mute", !mute) } })
                 Divider()
             }
             Line("Disappearing messages", out = true, open = onX)
@@ -61,26 +61,6 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
     }
 }
 
-/** X's page has one switch for this, so no hours are offered. */
-@Composable
-private fun MuteSheet(app: App, talk: Talk) {
-    val on = talk.settings["mute"] == true
-    SheetTitle("Mute this chat")
-    Option("Off", !on) { app.hide(); if (on) app.set(talk, "mute", false) }
-    Option("Until I turn it back on", on) { app.hide(); if (!on) app.set(talk, "mute", true) }
-}
-
-/** Changes one of X's settings of a chat. It is right to ask for one that holds already. */
-internal fun App.set(talk: Talk, id: String, on: Boolean) {
-    val live = live ?: return
-    val place = Place("${talk.path}/info")
-    val before = talk.settings[id]
-    val what = if (id == "mute") (if (on) "mute" else "unmute") + " this chat" else "change this"
-    live.actions.wish("chat ${talk.path} $id", on, {}, { talk.settings[id] = it }, { live.chats.write(place, "set", id, on = it) }, done = {
-        if (it == Outcome.DONE && id == "mute") tell(if (on) "Chat muted" else "Chat unmuted", glyph = if (on) Icons.BellOff else Icons.Bell)
-    }) { result, held ->
-        // What nobody had read yet is unknown again.
-        if (before == null) talk.settings.remove(id) else talk.settings[id] = held
-        if (result == Outcome.FAILED) tell("Couldn’t $what") else tell("Not confirmed by X", "Check on X") { reveal(place, talk.name) }
-    }
-}
+/** X's own switches of a chat, on the page of its details. */
+internal fun App.set(talk: Talk, id: String, on: Boolean) = onSite(Place("${talk.path}/info"), talk.name.ifEmpty { "Chat" },
+    if (id == "mute") "Turn the switch for muting ${if (on) "on" else "off"} on this page." else "Turn the switch for blocking screenshots ${if (on) "on" else "off"} on this page.")

@@ -19,62 +19,12 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** What Home has to say between its tabs and the posts: a post on its way, one that did not go out, or a lost connection. */
-private sealed interface Notice {
-    data class Sending(val draft: Draft) : Notice
-    data class Stopped(val draft: Draft) : Notice
-    data object Offline : Notice
-}
-
+/** What Home says between its tabs and the posts while the connection is lost. */
 @Composable
-fun HomeStrip(app: App, live: Live, read: Moment?) {
-    val drafts = live.drafts.list
+fun HomeStrip(app: App, read: Moment?) {
     val online by connected(app.context)
-    val notice = drafts.firstOrNull { it.stage == Stage.SENDING && it.attempt.startsWith("send ") }?.let(Notice::Sending)
-        ?: drafts.firstOrNull { it.notice && it.stage != Stage.OPEN }?.let(Notice::Stopped)
-        ?: Notice.Offline.takeIf { !online }
-    // Leaving, it still shows what it said.
-    var last by remember { mutableStateOf(notice) }
-    if (notice != null) last = notice
-    AnimatedVisibility(notice != null, enter = expandVertically(Motion.quick(), Alignment.Top) + fadeIn(Motion.quick()), exit = shrinkVertically(Motion.quick(), Alignment.Top) + fadeOut(Motion.quick())) {
-        Column {
-            when (val now = last) {
-                is Notice.Sending -> Sending(now.draft)
-                is Notice.Stopped -> Stopped(app, now.draft)
-                Notice.Offline -> Banner(offline(read), Icons.Offline)
-                null -> {}
-            }
-            Divider()
-        }
-    }
-}
-
-@Composable
-private fun Sending(draft: Draft) {
-    val step by animateFloatAsState(draft.step, Motion.settle(), label = "step")
-    Row(Modifier.fillMaxWidth().background(colors.field).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 9.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Icon(Icons.Upload, colors.accent, size = 18.dp)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Label(if (draft.replyTo != null) "Sending your reply" else "Sending your post", size = 14, color = colors.strong, weight = FontWeight.Bold)
-            Bar({ step })
-        }
-    }
-}
-
-@Composable
-private fun Stopped(app: App, draft: Draft) {
-    val unsure = draft.stage == Stage.UNSURE
-    val text = when {
-        unsure -> "X didn’t say whether your post went out. It’s kept as a draft."
-        draft.why.isNotEmpty() -> "Your post didn’t send. ${draft.why.trimEnd('.')}. It’s saved as a draft."
-        else -> "Your post didn’t send. It’s saved as a draft."
-    }
-    Row(Modifier.fillMaxWidth().background(colors.field).heightIn(min = 54.dp).padding(start = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-        Icon(Icons.Warning, colors.danger, size = 19.dp)
-        Label(text, Modifier.weight(1f).padding(vertical = 8.dp), 13.5, colors.calm)
-        Say(if (unsure) "Check" else "Try again") { if (unsure) app.checkSent() else app.retry(draft) }
-        Tap(Icons.Close, "Dismiss", Modifier.offset(x = (-6).dp), colors.quiet, 18.dp) { draft.notice = false }
+    AnimatedVisibility(!online, enter = expandVertically(Motion.quick(), Alignment.Top) + fadeIn(Motion.quick()), exit = shrinkVertically(Motion.quick(), Alignment.Top) + fadeOut(Motion.quick())) {
+        Column { Banner(offline(read), Icons.Offline); Divider() }
     }
 }
 

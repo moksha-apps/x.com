@@ -82,20 +82,10 @@ class Feeds(private val session: Session, private val account: Account) {
     val waiting: Boolean get() = home.any { it.waiting.isNotEmpty() }
     private val home = androidx.compose.runtime.mutableStateListOf<Listing>()
 
-    /** Polls with a vote that X never confirmed. */
-    private val unsure = HashSet<String>()
-    /** X has shown the choice in such a poll after all. */
-    var voted: (String) -> Unit = {}
-
-    fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { if (post.id in unsure) vote = -1; take(post) } }
-
-    /** A vote may be in, so the poll of post [id] stays shut until X shows the choice. */
-    fun shut(id: String) { unsure += id; marks[id]?.vote = -1 }
+    fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { take(post) } }
 
     /** A post read since the applet started, whichever list it came from. */
     fun post(id: String): Post? = posts[id]
-
-    internal fun unavailable(id: String) = marks[id]?.let { it.hidden || it.deleted } == true
 
     /** What every button for this person shows. */
     fun bond(author: Author): Bond = bonds.getOrPut(author.id) { Bond().apply { guess(author) } }
@@ -143,8 +133,7 @@ class Feeds(private val session: Session, private val account: Account) {
         val now = listing.read?.let { Front(listing.key, it, listing.site.take(SavedHome.MOST)) } ?: listing.saved ?: return null
         return Front(now.list, now.at, now.rows.filter { row ->
             val people = listOfNotNull(row.post?.author, row.post?.quote?.author).mapNotNull { bonds[it.id] }
-            val seen = listOfNotNull(row.post, row.post?.quote).mapNotNull { marks[it.id] }
-            SavedHome.lasting(row) && people.none { it.muting || it.blocking } && seen.none { it.hidden || it.deleted }
+            SavedHome.lasting(row) && people.none { it.muting || it.blocking }
         })
     }
 
@@ -168,7 +157,6 @@ class Feeds(private val session: Session, private val account: Account) {
         bonds.clear()
         people.clear()
         posts.clear()
-        unsure.clear()
         kept = ""
     }
 
@@ -180,23 +168,6 @@ class Feeds(private val session: Session, private val account: Account) {
             val at = listing.rows.indexOfFirst { it.post?.id == post.id } + 1
             if (at > 0) listing.rows = join(listing.rows.take(at) + Entry(OWN + reply.id, "post", reply, false, false, ""), listing.rows.drop(at))
         }
-    }
-
-    /** X no longer has this post. */
-    fun remove(id: String) {
-        for (listing in listings.values) {
-            if (listing.rows.any { it.post?.id == id }) listing.rows = listing.rows.filter { it.post?.id != id }
-            if (listing.waiting.any { it.post?.id == id }) listing.waiting = listing.waiting.filter { it.post?.id != id }
-            listing.site = listing.site.filter { it.post?.id != id }
-            listing.past = listing.past.filter { it.post?.id != id }
-            listing.saved = listing.saved?.run { Front(list, at, rows.filter { it.post?.id != id }) }
-        }
-        posts.remove(id)
-    }
-
-    /** A profile has room for one pinned post, so the author's others are not it. */
-    fun pinned(post: Post) {
-        for (other in posts.values) if (other.author.id == post.author.id && other.id != post.id) marks[other.id]?.kept = false
     }
 
     /** Shows a Home list as the website has it now. */
@@ -379,7 +350,6 @@ class Feeds(private val session: Session, private val account: Account) {
         for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
             posts[post.id] = post
             mark(post).take(post)
-            if ((post.poll?.chosen ?: 0) > 0 && unsure.remove(post.id)) voted(post.id)
             meet(post.author)
         }
         for (row in rows) row.person?.let(::meet)

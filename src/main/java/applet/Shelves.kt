@@ -139,7 +139,7 @@ fun ShelfList(app: App, live: Live, list: Shelved, folder: Folder? = null, top: 
 private fun Live.copy(item: Saved) = feeds.post(item.post.id)?.takeIf { !it.bare } ?: item.post
 
 /** Opens the post itself, or the copy when X no longer has it. */
-fun App.openSaved(live: Live, item: Saved) = open(if (live.feeds.unavailable(item.post.id)) SavedCopyScreen(item.post.id) else PostScreen(item.post.id, item.post.author.handle, null))
+fun App.openSaved(live: Live, item: Saved) = open(PostScreen(item.post.id, item.post.author.handle, null))
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

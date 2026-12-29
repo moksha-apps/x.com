@@ -203,7 +203,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                     Tap(Icons.Lists, "Timelines") { app.timelines() }
                 }
                 Tabs(app, scope)
-                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live, live.feeds.follow(current.place.list).read) }
+                Box(Modifier.onSizeChanged { strip = it.height }) { if (live.account.shown) HomeStrip(app, live.feeds.follow(current.place.list).read) }
             }
             Waiting(app, live, status + with(LocalDensity.current) { strip.toDp() })
             Undo(app, live, bottom)
@@ -235,16 +235,6 @@ class HomeScreen(private val pins: Pins) : Screen {
                 Chip("Manage", false, glyph = Icons.Filters) { app.timelines() }
             }
             Divider()
-        } else if (list !in own) {
-            val offer = remember(live.feeds.info("offers").value, list.label) { offered(live, list.label) } ?: return
-            if (offer.kind == "list") Column {
-                Row(Modifier.fillMaxWidth().background(colors.field).padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Lists, colors.quiet, size = 18.dp)
-                    Label("List", Modifier.weight(1f), 13.5, colors.quiet)
-                    Say("Open list") { app.list(offer.id) }
-                }
-                Divider()
-            }
         }
     }
 
@@ -455,12 +445,6 @@ class Pull(private val scope: CoroutineScope, private val tick: () -> Unit, priv
     }
 
     private companion object { const val THRESHOLD = 150f }
-}
-
-/** The list, topic or community behind a tab, once X has said what it offers. */
-private fun offered(live: Live, label: String): Offer? {
-    val rows = live.feeds.info("offers").value?.optJSONArray("pinned") ?: return null
-    return (0 until rows.length()).map { Offer(rows.getJSONObject(it)) }.find { it.tab == label }
 }
 
 /** "09:41" for today, and the day for anything older. */

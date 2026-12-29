@@ -156,7 +156,7 @@ private fun FilterSheet(app: App, live: Live) {
     for ((id, label) in filters) Option(label, label == now) { app.narrow(chats, id, label) }
     SheetRow("Mark all as read", Icons.Check) {
         app.hide()
-        app.scope.launch { when (chats.write(Site.chat, "read", "")) { Outcome.DONE -> app.tell("All marked as read", glyph = Icons.Check); Outcome.FAILED -> app.tell("Couldn’t mark them as read"); else -> app.tell("Not confirmed by X") } }
+        app.onSite(Site.chat, "Chat", "Open the menu at the top of the list to mark everything as read.")
     }
 }
 
@@ -176,5 +176,5 @@ private fun ThreadSheet(app: App, box: Inbox, thread: Thread) {
     SheetRow(if (thread.pinned) "Unpin" else "Pin to the top", Icons.Pin) { app.hide(); app.pin(box, thread) }
     SheetRow(if (muted) "Unmute" else "Mute", if (muted) Icons.Bell else Icons.BellOff) { app.hide(); talk.introduce(thread.name, thread.avatar); app.set(talk, "mute", !muted) }
     SheetRow("Archive", Icons.Archive, end = { Out() }) { app.hide(); app.reveal(Place("${thread.path}/info"), thread.name) }
-    SheetRow("Delete chat", Icons.Trash, colors.danger) { app.delete(box, thread) }
+    SheetRow("Delete chat", Icons.Trash, colors.danger) { app.hide(); app.delete(box, thread) }
 }

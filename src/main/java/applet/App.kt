@@ -69,7 +69,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val journal = Journal(session)
     val recents = Recents(session, account)
     val drafts = Drafts(session, account, life) { app.tell(it) }
-    val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }) { app.reveal(Site.post(it.author.handle, it.id), "Post") }
+    val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }, { app.reveal(Site.post(it.author.handle, it.id), "Post") }) { app.open(UnconfirmedScreen()) }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions)
     val transfer = Transfer(app, this)
@@ -78,7 +78,6 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val chats = Chats(account, web, feeds, actions)
     init {
         web.actions = actions
-        feeds.voted = { id -> account.scope.launch { actions.review("votePoll $id") } }
     }
 }
 
@@ -138,8 +137,6 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live.actions.recall()
         saved.claim(self.id)?.let { held ->
             live.feeds.start(held)
-            val from = if (held.list == Site.following.list) Site.following else Site.forYou
-            for (post in held.liked) live.actions.liked(post, from)
         }
         reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()
@@ -226,11 +223,11 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
     /** Opens X itself for what the applet does not draw. */
-    fun reveal(place: Place, title: String, ready: (suspend () -> Unit)? = null) {
+    fun reveal(place: Place, title: String, handoff: Handoff? = null) {
         val live = live ?: return
         sheet = null
         playback.stop()
-        scope.launch { if (!live.web.reveal(place, title, palette, ready)) tell("Couldn’t open X") }
+        scope.launch { if (!live.web.reveal(place, title, palette, handoff)) tell("Couldn’t open X") }
     }
 
     /** Signing in happens on X, in the page that already asks for it. */
@@ -259,8 +256,13 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** The short touch that goes with something the reader just did. */
     fun tick() { context.window?.decorView?.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK) }
 
-    fun like(post: Post, from: Place) { val live = live ?: return; if (!live.feeds.mark(post).liked) tick(); live.actions.like(post, from) }
-    fun repost(post: Post, from: Place) { val live = live ?: return; if (!live.feeds.mark(post).reposted) tick(); live.actions.repost(post, from) }
+    fun like(post: Post, from: Place) {
+        val live = live ?: return
+        val liked = live.feeds.mark(post).liked
+        if (!Effects.on("setLiked")) return onSite(post, if (liked) "Unlike" else "Like", if (liked) "To take your like back, press the heart below this post." else "To like this post, press the heart below it.")
+        if (!liked) tick()
+        live.actions.like(post, from)
+    }
     fun save(post: Post, from: Place) { val live = live ?: return; if (!live.library.contains(post.id)) tick(); live.bookmarks.toggle(post, from) }
     fun file(post: Post, from: Place) { live?.bookmarks?.choose(post, from) }
 

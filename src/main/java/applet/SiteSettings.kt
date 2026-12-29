@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -93,8 +94,6 @@ class SitePage(private val title: String, private vararg val parts: String, priv
     override val key = "settings:${parts[0]}"
     override val place = Place(parts[0])
     private val scroll = ScrollState(0)
-    /** What the reader chose and X has not shown yet, by the name of the control. */
-    private val wished = mutableStateMapOf<String, Boolean>()
     private val missed = mutableStateListOf<String>()
     private var tries by mutableIntStateOf(0)
 
@@ -140,24 +139,15 @@ class SitePage(private val title: String, private vararg val parts: String, priv
     private fun Part(app: App, live: Live, path: String, value: JSONObject) {
         val rows = remember(value) { value.optJSONArray("rows").items { it }.map(::SiteChoice) }
         val links = remember(value) { value.optJSONArray("links").items { it } }
-        LaunchedEffect(value) { for (row in rows) if (wished[row.id] == row.on) wished.remove(row.id) }
         var head = ""
         for (row in rows) {
             if (row.head != head) { head = row.head; if (head.isNotEmpty() && !head.equals(title, true)) Eyebrow(head) }
             val called = wording(row.words)
             val label = called?.label ?: row.words
-            // Choosing one of a group takes the mark from the others at once.
-            val on = wished[row.id] ?: (row.on && (!row.radio || rows.none { it.radio && it.head == row.head && it.id != row.id && wished[it.id] == true }))
             Column(Modifier.graphicsLayer { alpha = if (row.shut) .5f else 1f }) {
-                if (row.radio) Option(label, on, detail = called?.detail.orEmpty()) { if (!on && !row.shut) change(app, live, path, row, label, true) }
-                else Switched(label, called?.detail.orEmpty(), on) { next ->
-                    val ask = called?.ask
-                    when {
-                        row.shut -> app.tell("X doesn’t let you change this now")
-                        next && ask != null -> app.ask(ask.title, ask.text, ask.yes) { change(app, live, path, row, label, true, ask.answer) }
-                        else -> change(app, live, path, row, label, next)
-                    }
-                }
+                val press = { if (row.shut) app.tell("X doesn’t let you change this now") else change(app, live, path, label) }
+                if (row.radio) Option(label, row.on, detail = called?.detail.orEmpty()) { if (!row.on) press() }
+                else Switched(label, called?.detail.orEmpty(), row.on) { press() }
             }
         }
         for (link in links) {
@@ -170,21 +160,8 @@ class SitePage(private val title: String, private vararg val parts: String, priv
         }
     }
 
-    private fun change(app: App, live: Live, path: String, row: SiteChoice, label: String, on: Boolean, answer: String = "") {
-        val target = "choice $path ${row.id}"
-        live.actions.wish("setChoice $target", on, {}, { wished[row.id] = it }, { next ->
-            live.web.at(Place(path)) {
-                if (live.actions.seen(target) == 0) Outcome.FAILED
-                else live.actions.submit("setChoice", target, JSONObject().put("id", row.id).put("on", next).apply { if (answer.isNotEmpty() && next) put("answer", answer) })
-            } ?: Outcome.FAILED
-        }) { result, _ ->
-            // X's page says what holds now.
-            if (result == Outcome.UNSURE) live.web.again(Place(path))
-            wished.remove(row.id)
-            if (result == Outcome.FAILED) app.tell("Couldn’t change “$label”")
-            else app.tell("Not confirmed by X", "Check on X") { app.reveal(Place(path), title) }
-        }
-    }
+    /** X's own page has the switch, and its answer is read again once that page is closed. */
+    private fun change(app: App, live: Live, path: String, label: String) = app.onSite(Place(path), title, "Change “$label” on this page.") { app.scope.launch { live.web.again(Place(path)) } }
 }
 
 /** Rows shaped like the settings that are on their way. */

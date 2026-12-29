@@ -19,7 +19,7 @@ fun App.passOn(live: Live, first: Thread?, words: String) {
 private fun Thread.contact() = Contact(key, name, "", avatar, path)
 private val Contact.mark get() = path.ifEmpty { id }
 
-/** Recent conversations, or whoever X finds. A message goes along with what is passed on. */
+/** Recent conversations, or whoever X finds. What is passed on is copied, and X opens at that conversation. */
 @Composable
 private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     val chats = live.chats
@@ -27,7 +27,8 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     var note by remember { mutableStateOf("") }
     var again by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    val chosen = remember { mutableStateListOf<Contact>().apply { first?.let(::add) } }
+    // X sends from the field of one conversation, so there is one at a time.
+    var chosen by remember { mutableStateOf(first) }
     val asked = typed.trim()
     SheetTitle("Send to")
     if (chats.lock.isNotEmpty()) return Locked(app, chats.lock, sheet = true)
@@ -44,12 +45,12 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     val recent = chats.inbox.rows.filter { it.key !in chats.inbox.gone && it.path.isNotBlank() && it.name.contains(asked, true) }.map { it.contact() }
     val found = chats.people?.takeIf { asked.isNotEmpty() && it.words == asked }?.people
     // Who is ticked stays in sight, whatever is searched for next.
-    val rows = (chosen + recent.take(SHOWN) + found.orEmpty()).distinctBy { it.mark }.take(SHOWN + chosen.size)
+    val rows = (listOfNotNull(chosen) + recent.take(SHOWN) + found.orEmpty()).distinctBy { it.mark }.take(SHOWN + 1)
     for (person in rows) {
-        val on = chosen.any { it.mark == person.mark }
+        val on = chosen?.mark == person.mark
         key(person.mark) {
-            Ticked(person.name, on, detail = person.detail, enabled = on || chosen.size < SENDS, start = { Avatar(person.avatar, 44.dp) }) {
-                if (it) chosen += person else chosen.removeAll { each -> each.mark == person.mark }
+            Ticked(person.name, on, detail = person.detail, start = { Avatar(person.avatar, 44.dp) }) {
+                chosen = if (it) person else null
             }
         }
     }
@@ -61,43 +62,19 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     Divider()
     Label("Add a message", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), 13, colors.text, FontWeight.Bold)
     Field(note, "Optional", Modifier.padding(horizontal = 16.dp), max = NOTE_MAX, lines = 4, name = "Add a message") { note = it }
-    Wide(chosen.sendLabel(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), enabled = chosen.isNotEmpty(), glyph = Icons.Send) {
-        val to = chosen.toList()
+    Wide("Copy and open chat on X", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), enabled = chosen != null, glyph = Icons.Send) {
+        val to = chosen ?: return@Wide
         app.hide()
-        app.deliver(live, to, forwarded(note.trim(), words))
+        app.pass(live, to, forwarded(note.trim(), words))
     }
 }
 
-private fun List<Contact>.sendLabel() = when (size) { 0 -> "Send"; 1 -> "Send to ${first().name.substringBefore(' ')}"; else -> "Send to $size chats" }
-
-/** Sends to one chat after another. Nothing is said to be sent before X has said so. */
-private fun App.deliver(live: Live, to: List<Contact>, text: String) {
-    val owner = live.account.self?.id ?: return
-    live.account.scope.launch {
-        val done = mutableListOf<Contact>()
-        val lost = mutableListOf<Contact>()
-        val unsure = mutableListOf<Contact>()
-        for (person in to) {
-            if (!live.account.shown || live.account.self?.id != owner) { lost += person; continue }
-            val place = chatTarget(owner, person)
-            if (place == null) { lost += person; continue }
-            live.chats.view(place, "latest")
-            when (live.chats.write(place, "send", "", text)) {
-                Outcome.DONE -> done += person
-                Outcome.FAILED -> lost += person
-                else -> unsure += person
-            }
-        }
-        fun names(all: List<Contact>) = if (all.size == 1) all.first().name else "${all.size} chats"
-        when {
-            unsure.isNotEmpty() -> tell("X hasn’t confirmed the message to ${names(unsure)}", "Check in Chat") { talk(unsure.first()) }
-            lost.isNotEmpty() -> tell("Not sent to ${names(lost)}", "Try again") { deliver(live, lost, text) }
-            done.size == 1 -> tell("Sent to ${done.first().name}", "Open chat") { talk(done.first()) }
-            else -> tell("Sent to ${names(done)}")
-        }
-    }
+private fun App.pass(live: Live, to: Contact, text: String) {
+    val owner = live.account.self?.id?.takeIf { live.account.shown } ?: return
+    val place = chatTarget(owner, to) ?: return tell("X doesn’t say which chat this is. Open it in Chat first.")
+    copyWords(text)
+    onSite(place, to.name, "What you’re sending is copied. Paste it into the field at the bottom, then send it.")
 }
 
 private const val SHOWN = 6
-private const val SENDS = 10
 private const val NOTE_MAX = 1000

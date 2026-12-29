@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.withLock
 
 /** A page of X that loads fast and holds no list. */
 private const val LIGHT = "/settings"
+/** How long X gets to answer for a page it was brought back to. */
+private const val ANSWER = 1_500L
 
 /**
  * The hidden website, which can be in one place at a time.
@@ -124,20 +126,21 @@ class WebPage(private val session: Session, private val account: Account, privat
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
 
-    /** Shows the real website at [place] until the reader closes it. [ready] can bring the page further first. */
-    suspend fun reveal(place: Place, title: String, palette: Palette, ready: (suspend () -> Unit)? = null): Boolean = alone {
+    /** Shows the real website at [place] until the reader closes it. With a [handoff] they change something there. */
+    suspend fun reveal(place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean = alone {
         if (place.path != trail.last() && !move(place.path)) return false
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
             account.moving = true
             try { recover(place.path) } finally { account.moving = false }
         }
-        if (ready != null && account.prove()) ready()
         visits++
+        handed = handoff?.let { Handed(account.self?.id, place, it) }
         account.visiting = true
-        val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, Site.note(place), palette.page.argb(), palette.accent.argb())) }
+        val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, handoff?.todo ?: Site.note(place), palette.page.argb(), palette.accent.argb())) }
             catch (_: ClientFailure) { false }
         account.visiting = shown
+        if (!shown) handed = null
         shown
     }
 
@@ -148,13 +151,22 @@ class WebPage(private val session: Session, private val account: Account, privat
         trail.addLast("")
     }
 
-    /** The reader may have gone anywhere on the website, so its place is taken as unknown. */
+    private class Handed(val owner: String?, val place: Place, val handoff: Handoff)
+    private var handed: Handed? = null
+
+    /**
+     * The reader may have gone anywhere on the website, so its place is taken as unknown. After a change they made there
+     * the page goes past that place once more, since only X's own answer says how it stands now.
+     */
     fun returned() {
+        val back = handed.also { handed = null }
         life.launch {
             alone {
                 lost()
+                if (back != null && move(LIGHT) && go(back.place)) delay(ANSWER)
                 go(wanted.value)
             }
+            if (back != null && account.shown && back.owner != null && back.owner == account.self?.id) back.handoff.after()
         }
     }
 }

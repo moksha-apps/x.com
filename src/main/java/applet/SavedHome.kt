@@ -33,12 +33,6 @@ class Front(val list: String, val at: Moment, val rows: List<Entry>)
 class Lately(val owner: String, val list: String, val at: Moment, val rows: List<Entry>) {
     private val marks = rows.mapNotNull { it.post }.associate { post -> post.id to Mark().apply { take(post) } }
     fun mark(post: Post) = marks.getValue(post.id)
-
-    /** Nobody knows yet whether the reader liked the post before, so every heart starts empty. A second tap takes the like back. */
-    fun like(post: Post) = with(mark(post)) { liked = !liked; likes = (likes + if (liked) 1 else -1).coerceAtLeast(0); if (liked) burst++ }
-
-    /** The posts that were liked before anybody could tell X. */
-    val liked get() = rows.mapNotNull { it.post }.distinctBy { it.id }.filter { mark(it).liked }
 }
 
 /**

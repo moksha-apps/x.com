@@ -2,6 +2,7 @@ package applet
 
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.Codec
@@ -30,12 +31,12 @@ private const val ABSENT = 3
  * never sent again: the reader is told and can check on X. It stays on record until X's own page shows how it ended or
  * the reader decides what happens to it.
  *
- * Each part of the applet adds its own actions as extensions in its own file, over [write], [submit], [view] and [revision].
+ * Each part of the applet adds its own actions as extensions in its own file, over [submit], [view] and [revision].
  * [submit] and [view] act on the page the website shows now, so call them inside [WebPage.at].
  */
 class Actions(val session: Session, private val account: Account, val web: WebPage, val feeds: Feeds,
               private val journal: Journal, val tell: (String, String?, () -> Unit) -> Unit,
-              private val check: (Post) -> Unit) {
+              private val check: (Post) -> Unit, private val look: () -> Unit) {
     private val scope get() = account.scope
     private class Wish(var on: Boolean, var job: Job?) { val done = mutableListOf<Pair<Boolean, (Outcome) -> Unit>>() }
     private val wishes = HashMap<String, Wish>()
@@ -48,28 +49,6 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
-    /** Sends a like from before the account was proven. The heart is full at once, and the website gets the time to read [from] first. */
-    fun liked(post: Post, from: Place) {
-        val mark = feeds.mark(post)
-        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list) }) { on ->
-            if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
-        }
-    }
-
-    fun repost(post: Post, from: Place) {
-        val mark = feeds.mark(post)
-        val wanted = !mark.reposted
-        toggle(post, "setReposted", "retweet", wanted, from, "repost", retry = { repost(post, from) }, done = { result ->
-            if (result == Outcome.DONE && mark.reposted == wanted) {
-                tell(if (wanted) "Reposted" + account.self?.handle?.let { " as @$it" }.orEmpty() else "Repost removed", "Undo") {
-                    if (mark.reposted == wanted && "setReposted" !in mark.busy) repost(post, from)
-                }
-            }
-        }) { on ->
-            if (mark.reposted != on) { mark.reposted = on; mark.reposts = (mark.reposts + if (on) 1 else -1).coerceAtLeast(0) }
-        }
-    }
-
     /** Whether X has this post saved now, read from its own button. Null when that could not be read. */
     suspend fun saved(post: Post, from: Place): Boolean? = shown(post, "bookmark", from)?.also { feeds.mark(post).said(it) }
 
@@ -78,7 +57,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val own = Site.post(post.author.handle, post.id)
         for (place in listOf(from, own).distinct()) {
             val state = web.at(place) { find(button, post.id, last = place == own) } ?: 0
-            if (state > 0) { review("$button ${post.id}"); return state == 2 }
+            if (state > 0) return state == 2
         }
         return null
     }
@@ -195,22 +174,19 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Brings a post onto the website's page. Call it inside [WebPage.at], and say when it is the [last] place to look. */
     suspend fun bring(id: String, last: Boolean = false) = find("like", id, last) > 0
 
-    /** One write that is not a button of a post, with the website brought to [place] first. */
-    suspend fun write(command: String, target: String, args: JSONObject, place: Place): Outcome =
-        web.at(place) { submit(command, target, args) } ?: Outcome.FAILED
-
     /**
      * Sends one write once. Its identity is stored first, so a restart can still learn how it ended. [confirmed] keeps
      * what follows from X's answer, and the write stays on record until that is true.
      *
-     * A [target] that is used again names a setting, which cannot be made twice. Whatever makes something new needs a target
-     * of its own each time, so that asking again never takes an unanswered one off the record.
+     * Whatever is not in [Effects] never gets as far as the page. An unanswered write to the same [target] holds back the
+     * next one until the person has looked at it.
      */
     suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
+        if (!Effects.on(command)) return Outcome.FAILED
         val owner = account.self?.id ?: return Outcome.FAILED
         recalled?.join()
-        // The reader asks for the same thing again, so the earlier one is no longer waited for. What cannot be taken back is not asked twice.
-        held[target]?.let { if (command in ONCE) return Outcome.UNSURE; if (!clear(owner, it)) return Outcome.FAILED }
+        // Nobody knows how the earlier one ended. Asking again is no answer to that, so the person settles it first.
+        if (held[target] != null) return Outcome.UNSURE
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
@@ -219,25 +195,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         if (outcome == Outcome.UNSURE) {
             held[target] = identity
             journal.told(owner, identity)
-            trim(owner)
+            unsure.add(Left(identity, view = false, told = true))
         } else if (outcome == Outcome.FAILED || confirmed()) clear(owner, identity)
         return outcome
     }
 
-    /**
-     * Keeps the record short, oldest first, both here and in Moksha, which takes no more writes once it holds too many.
-     * The reader was told of each. A setting is read from X before it is pressed again, and something new has a target
-     * that is never used again, so letting go of an old one cannot send it twice.
-     */
-    private suspend fun trim(owner: String) {
-        for (old in held.values.filter { it.command !in ONCE }.dropLast(HELD_MAX)) {
-            if (!clear(owner, old)) return
-        }
-    }
-
     private suspend fun perform(identity: Submission, args: JSONObject): String {
-        // Of all that is done in Chat, only deleting a conversation leaves its page.
-        val leaves = identity.command in LEAVING || args.optString("do") == "row" && args.optString("text") == "Delete conversation"
+        val leaves = identity.command in LEAVING
         if (leaves) account.leaving(30_000)
         return try { session.perform(identity, args, Json).await().status } catch (_: ClientFailure) { "uncertain" }
             finally { if (leaves) account.leaving(2_000) }
@@ -246,7 +210,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** X can move its page before its answer is read, which leaves the write uncertain. The page still knows how it ended. */
     private suspend fun ended(identity: Submission): Outcome {
         repeat(30) {
-            when (revision("compose", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE; "2" -> return Outcome.FAILED }
+            when (revision("position", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE; "2" -> return Outcome.FAILED }
             delay(100)
         }
         return Outcome.UNSURE
@@ -257,13 +221,6 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         "confirmed" -> Outcome.DONE
         "cancelled", "rejected", null -> Outcome.FAILED
         else -> Outcome.UNSURE
-    }
-
-    /** It is known by now how the write to [target] ended, or the reader has decided about it. */
-    suspend fun review(target: String) {
-        val owner = account.self?.id ?: return
-        recalled?.join()
-        held[target]?.let { clear(owner, it) }
     }
 
     /** Clears a finished write, which would otherwise hold back the next one for its target. While X moves its page, the account has to be proven again first. */
@@ -384,13 +341,26 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         } finally { listing.asked = false }
     }
 
+    /** Changes whose end nobody knows, for [UnconfirmedScreen]. Those the person has put away are still on the list. */
+    val unsure = mutableStateListOf<Left>()
+
+    /** The person has looked at this one. It is kept as not confirmed, and only stops holding back the next. */
+    suspend fun putAway(left: Left): Boolean {
+        val owner = account.self?.id ?: return false
+        if (!reviewed(left.identity) || !journal.away(owner, left.identity)) return false
+        if (held[left.identity.target]?.submissionId == left.identity.submissionId) held.remove(left.identity.target)
+        val at = unsure.indexOfFirst { it.identity.submissionId == left.identity.submissionId }
+        if (at >= 0) unsure[at] = Left(left.identity, view = false, told = true, away = true)
+        return true
+    }
+
     private var recalled: Deferred<List<Left>?>? = null
 
     /** Reads what earlier runs left without an answer. New writes wait for it. */
     fun recall() {
         val owner = account.self?.id ?: return
         recalled = scope.async {
-            journal.left(owner)?.filter { !it.identity.target.endsWith(run) }?.onEach { if (!it.view) held[it.identity.target] = it.identity }
+            journal.left(owner)?.filter { !it.identity.target.endsWith(run) }?.onEach { if (it.away) unsure.add(it) else if (!it.view) held[it.identity.target] = it.identity }?.filter { !it.away }
         }
     }
 
@@ -408,15 +378,16 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             if (left.view) { clear(owner, identity); continue }
             // It was dealt with in the meantime.
             if (held[identity.target] !== identity) continue
-            val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { continue }
+            // What cannot be looked up is no more known than what X never answered.
+            val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { Outcome.UNSURE }
             val applied = ended(identity.target, outcome)
             if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) }
             else {
-                if (identity.command == "votePoll") feeds.shut(identity.target.substringAfter(' '))
+                if (unsure.none { it.identity.submissionId == identity.submissionId }) unsure.add(left)
                 if (!left.told) { unknown = true; journal.told(owner, identity) }
             }
         }
-        if (unknown) tell("Your last action was not confirmed by X", null) {}
+        if (unknown) tell("Something you did wasn’t confirmed by X", "Look") { look() }
         return recorded.mapTo(HashSet()) { it.identity.target }
     }
 
@@ -425,13 +396,11 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         wishes.clear()
         recalled = null
         held.clear()
+        unsure.clear()
     }
 
     private companion object {
-        const val HELD_MAX = 40
-        /** What X lets nobody take back. Without an answer it is left to the reader to look at on X. */
-        val ONCE = setOf("votePoll")
-        /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
-        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport", "muteWord")
+        /** What makes X go to another address by itself: its composer closes once a post is sent. */
+        val LEAVING = setOf("sendPost", "selectTab")
     }
 }

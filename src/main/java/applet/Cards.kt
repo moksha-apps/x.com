@@ -56,7 +56,7 @@ fun PollBox(app: App, live: Live, post: Post, poll: Ballot, from: Place, modifie
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         poll.choices.forEachIndexed { index, choice ->
             if (open) Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(corner(24.dp)).background(colors.field).border(1.dp, colors.accent, corner(24.dp))
-                .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post, index + 1, from) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
+                .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Portrait(choice); Label(choice.label, size = 15, color = colors.link, weight = FontWeight.Bold, lines = 2) }
             } else {
                 val share = if (total > 0) counts[index].toFloat() / total else 0f

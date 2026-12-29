@@ -44,7 +44,7 @@ class Community(json: JSONObject) {
 
 /** One community: its posts, pictures and rules. */
 @Stable
-class CommunityScreen(private val id: String, private var join: Boolean = false) : Screen {
+class CommunityScreen(private val id: String) : Screen {
     override val key = "community:$id"
     private val fold = Fold()
     private var sections = emptyList<Section>()
@@ -82,7 +82,6 @@ class CommunityScreen(private val id: String, private var join: Boolean = false)
         val about = known(live)
         val roll = remember(live) { live.rolls[id] }
         remember(about) { about?.let { roll.take(it.at, it.member, it.pinned) } }
-        LaunchedEffect(about != null) { if (join && about != null) { join = false; if (!roll.follows) enter(app, about) } }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopBar(app, about?.name ?: "Community") {
                 if (about != null) {
@@ -116,22 +115,10 @@ class CommunityScreen(private val id: String, private var join: Boolean = false)
                 }
             }
             if (!roll.follows) {
-                if (about.joinable || about.member) Pill("Join", height = 44.dp) { enter(app, about) }
+                if (about.joinable || about.member) Pill("Join", height = 44.dp) { app.joinCommunity(id, about.name, true) }
                 // X takes the reader's answer to the moderators in its own form.
                 else if (about.asks) Pill("Ask to join", height = 44.dp) { app.reveal(own, about.name) }
             }
-        }
-    }
-
-    private fun enter(app: App, about: Community) {
-        if (about.asks) return app.reveal(own, about.name)
-        if (!about.joinable && !about.member) return
-        app.show {
-            SheetTitle("Join ${about.name}?")
-            val rules = about.rules.size
-            Label("Your posts there are public." + if (rules == 0) "" else " By joining you agree to its ${if (rules == 1) "rule" else "$rules rules"}.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 15, colors.text)
-            Wide("Join", Modifier.padding(horizontal = 16.dp)) { app.hide(); app.joinCommunity(id, about.name, true) }
-            if (rules > 0) Box(Modifier.fillMaxWidth(), Alignment.Center) { Say("Read the rules") { app.hide(); app.scope.launch { pager.turn(3) } } }
         }
     }
 
@@ -144,10 +131,8 @@ class CommunityScreen(private val id: String, private var join: Boolean = false)
         }
         SheetRow("Share", Icons.Share) { app.hide(); app.share(own) }
         if (roll.follows) SheetRow("Leave", Icons.SignOut, colors.danger) {
-            if (about.member && !about.leavable) app.reveal(own, about.name)
-            else app.ask("Leave ${about.name}?", "You can’t post there any more. What you already posted stays.", "Leave") {
-                app.joinCommunity(id, about.name, false) { if (app.visits.top === this@CommunityScreen) app.back() }
-            }
+            app.hide()
+            app.joinCommunity(id, about.name, false)
         }
         SheetRow("Report", Icons.Flag, colors.danger) { app.reveal(own, "Report community") }
     }

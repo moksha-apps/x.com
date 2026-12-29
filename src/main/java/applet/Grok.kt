@@ -25,6 +25,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 
+/** Opens Grok with [question] copied. The reader pastes it and sends it, so nothing is asked by itself. */
+fun App.askGrok(question: String) { copyWords(question); onSite(Site.grok, "Grok", "Your question is copied. Paste it here and send it.") }
+
 /**
  * Where a question for Grok starts. X's own page answers it, since only that page knows what the account may ask and
  * how much is left. The words stay in the field, so nothing typed is lost if X does not take them.
@@ -40,7 +43,7 @@ class GrokScreen : Screen {
 
     private fun ask(app: App, question: String) {
         val asked = question.trim()
-        if (asked.isNotEmpty()) app.reveal(Site.grok(asked), "Grok")
+        if (asked.isNotEmpty()) app.askGrok(asked)
     }
 
     @Composable
@@ -77,7 +80,7 @@ class GrokScreen : Screen {
 
     @Composable
     private fun Idea(text: String, action: () -> Unit) =
-        Box(Modifier.fillMaxWidth().clip(corner(24.dp)).border(1.dp, colors.strong.copy(alpha = .55f), corner(24.dp)).clickable(role = Role.Button, onClickLabel = "Ask on X", onClick = action).heightIn(min = 46.dp).padding(horizontal = 20.dp, vertical = 10.dp), Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().clip(corner(24.dp)).border(1.dp, colors.strong.copy(alpha = .55f), corner(24.dp)).clickable(role = Role.Button, onClickLabel = "Copy and open Grok on X", onClick = action).heightIn(min = 46.dp).padding(horizontal = 20.dp, vertical = 10.dp), Alignment.CenterStart) {
             Label(text, size = 15, color = colors.strong, weight = FontWeight.Bold)
         }
 
@@ -102,10 +105,10 @@ class GrokScreen : Screen {
                     }
                 }
             }
-            if (words.isNotBlank()) Tap(Icons.Send, "Ask on X", tint = colors.accent, action = send)
+            if (words.isNotBlank()) Tap(Icons.Send, "Copy and open Grok on X", tint = colors.accent, action = send)
         }
     }
 
-    /** What still fits in an address. */
+    /** The longest question the field takes. */
     private companion object { const val MAX = 1_000 }
 }

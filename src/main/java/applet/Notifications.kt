@@ -115,7 +115,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
                     said(to)?.let { post ->
                         val mark = remember { app.live?.feeds?.mark(post) }
                         val quiet = mark?.quieted == true
-                        SheetRow(if (quiet) "Unmute this conversation" else "Mute this conversation", if (quiet) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.quietConversation(post, !quiet, place) }
+                        SheetRow(if (quiet) "Unmute this conversation" else "Mute this conversation", if (quiet) Icons.SoundOn else Icons.SoundOff) { app.hide(); app.quietConversation(post, !quiet) }
                     }
                     SheetRow("Notification settings", Icons.Settings) { app.hide(); app.open(alertSettings()) }
                 }

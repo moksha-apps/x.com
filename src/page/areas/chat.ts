@@ -1,6 +1,6 @@
 import type { Command, PageRuntime, Step } from "@moksha/page";
 import { readBatch } from "@moksha/page";
-import { aim, type Area, type Call, type Json } from "../area.ts";
+import { aim, type Area, type Call } from "../area.ts";
 import { viewer } from "../identity.ts";
 import { https, string } from "../post.ts";
 import { images } from "../network.ts";
@@ -18,8 +18,6 @@ const SLOW = 8_000;
 const id = (name: string) => `[data-testid="${name}"]`;
 const ITEM = "[data-dm-item-key]";
 const ROW = '[data-testid^="dm-conversation-item-"]';
-const MENU = '[role="menuitem"], [role="menuitemradio"]';
-
 let root: ShadowRoot | null = null;
 let page: PageRuntime;
 let loading = false;
@@ -35,9 +33,6 @@ const words = (element: Element | null | undefined, max = 300) => string(element
 const picture = (from: Element | null | undefined) => https(from?.querySelector<HTMLImageElement>('img[src*="profile_images"]')?.src);
 /** The conversation X drew [element] for. A menu or a window that X opened for a row of the inbox belongs to that row. */
 const thread = (element: Element | null) => source(element, props => string((props.previewWithMetadata ?? props).conversationId?.id, 90) || null);
-/** The message X drew [element] for, also when it is part of the menu or the window that X opened for it. */
-const owner = (element: Element | null) => source(element, props => string(props["data-dm-message-row"], 90) || null);
-
 interface Keyed { k: string }
 
 /**
@@ -127,15 +122,6 @@ function readPeople() {
   if (field) info("chat:people", { asked: field.value, people: all('[data-testid^="new-dm-user-suggestion-"]').slice(0, 40).map(element => person(element, "new-dm-user-suggestion-")) });
 }
 
-function readGifs() {
-  const field = one<HTMLInputElement>(GIFS);
-  if (field) info("chat:gifs", { words: field.value, gifs: all<HTMLImageElement>(GIF).slice(0, 40).flatMap(picture => {
-    const source = https(picture.getAttribute("src"));
-    const [wide = 1, high = 1] = picture.parentElement!.style.aspectRatio.split("/").map(Number);
-    return source ? [{ source, ratio: wide / high || 1 }] : [];
-  }) });
-}
-
 // One conversation
 
 interface Link { start: number; end: number; kind: string; to: string }
@@ -147,9 +133,6 @@ interface Item extends Keyed {
 }
 let items: Item[] = [];
 let path = "";
-/** Which of the applet's own messages became which of X's. */
-const tokens = new Map<string, string>();
-let expects: (() => void) | null = null;
 
 /** What a message says, with its links. X draws some emoji as pictures. */
 function said(element: Element | null): { text: string; spans: Link[] } {
@@ -196,7 +179,7 @@ function item(element: HTMLElement): Item {
   const hidden = (name: string) => words(one(`[id$="-${name}"][hidden]`, message), 80);
   const body = one(`[data-testid^="message-text-"] [data-message-text]`, message);
   return {
-    k, t: "message", ...said(body), token: tokens.get(k) ?? "",
+    k, t: "message", ...said(body),
     id: message.dataset.dmMessageRow, mine: !!one('[data-message-content-column="sent"]', message), from: hidden("sender"), at: hidden("time"), kind: hidden("kind"),
     avatar: picture(message.querySelector('[style*="grid-area: avatar"]')), state: message.dataset.sendStatus ?? "", line: words(one(id("message-status-line"), message), 120),
     quote: quote ? { name: words(one(id("message-quote-header"), quote), 80), text: words(one(id("message-quote-chip"), quote) ?? quote, 200) } : null,
@@ -241,7 +224,6 @@ function here(): boolean {
     load(false);
     items = [];
     shown.clear();
-    expects = null;
   }
   return true;
 }
@@ -249,7 +231,6 @@ let since = 0;
 
 function readTalk() {
   if (!here()) return;
-  expects?.();
   // X draws the head above the oldest row it has, even while it still asks for older ones. With someone the reader never
   // wrote to it asks forever, so a head that stays alone is taken as it is.
   const rows = drawn(ITEM);
@@ -349,7 +330,7 @@ function read() {
   lock();
   readInbox();
   readPeople();
-  readGifs();
+
   readTalk();
   readInfo();
 }
@@ -374,46 +355,19 @@ function look(from: PageRuntime) {
 
 // What the reader does
 
-interface Move extends Call { do: string; at: string; id: string; text: string; files: string[]; kinds: string[]; count: number; on: boolean }
-/**
- * [of] is asked before each step whether what it touches belongs to the message or conversation that was chosen, and [fits]
- * right before the last one, which is the one that counts.
- */
-interface Way { steps: Step[]; ok: () => boolean; of?: (element: Element) => boolean; fits?: () => boolean; ms?: number }
+interface Move extends Call { do: string; at: string; id: string; text: string; }
+/** Every move here only reads or shows. Writing, answering and changing a conversation happen on X itself. */
+interface Way { steps: Step[]; ok: () => boolean }
 
 const at = (css: string, more: { nth?: number; text?: string } = {}) => ({ css, pierce: true, ...more, ...(more.text === undefined ? {} : { exact: true }) });
 const press = (css: string, more: { nth?: number; text?: string } = {}): Step => ({ op: "click", target: at(css, more), gesture: "mouse", timeoutMs: SLOW, force: true });
-const hold = (css: string): Step => ({ op: "longPress", target: at(css), ms: 600, timeoutMs: SLOW, force: true });
 const type = (css: string, value: string): Step => ({ op: "fill", target: at(css), value, timeoutMs: SLOW });
 const message = (key: string) => {
   if (!/^[\w-]{1,80}$/.test(key)) throw new Error("No such message");
   return `[data-dm-message-row="${key}"]`;
 };
 const FIELD = id("dm-composer-textarea");
-const SEND = id("dm-composer-send-button");
 const ATTACHED = '[data-dm-message-focus-target$=":attachment"]';
-const REPLYING = id("dm-composer-reply-bar");
-const EDITING = id("dm-composer-edit-mode");
-const GIFS = `${id("dm-gif-picker")} input`;
-const GIF = `${id("dm-gif-picker")} button > img`;
-/** Each file X has ready to send has a button that takes it out again. */
-const HELD = `${id("dm-composer-attachment-preview")} button[aria-label^="Remove"]:not(a[href] ~ button)`;
-/** X takes the link to a post out of the words and holds it as a card. */
-const CARDS = `${id("dm-composer-attachment-preview")} a[href] ~ button[aria-label^="Remove"]`;
-
-/** Closes a menu that an earlier move could not finish with. */
-const shut = (): Step[] => (one(MENU) ? [{ op: "press", key: "Escape", target: at(MENU) }] : []);
-
-/** X shows a message's menu only for one the pointer is on. */
-const option = (key: string, text: string): Step[] => [
-  ...shut(),
-  { op: "hover", target: at(`${message(key)} [data-message-content]`), timeoutMs: SLOW, force: true },
-  press(id(`message-overflow-button-${key}`)), press(MENU, { text }),
-];
-
-const row0 = (key: string) => one(message(key));
-const text = (key: string) => said(one(`${message(key)} [data-testid^="message-text-"] [data-message-text]`)).text;
-const plain = (value: string) => value.replace(/\s+/g, " ").trim();
 
 /** X moves its list only after a wheel, or it goes back to the newest message by itself. */
 function roll(list: HTMLElement | null, by: number) {
@@ -435,123 +389,16 @@ function rolling(css: string, by: () => number, ok: () => boolean): Way {
   };
 }
 
-/** X's bar above the field names this message. */
-const answering = (key: string) => source(one(REPLYING), props => (props.replyingTo ? Object.values(props.replyingTo).includes(key) : null)) === true;
-
-/** What X keeps under [name] inside [from], a few steps deep. The names on the way there change with every version of X. */
-function within(from: unknown[], name: string): Json | null {
-  const seen = new Set<unknown>();
-  let level = from;
-  for (let depth = 0; depth < 7; depth++) {
-    const next: unknown[] = [];
-    for (const value of level) {
-      if (!value || typeof value !== "object" || value instanceof Node || seen.has(value) || seen.size > 4_000) continue;
-      seen.add(value);
-      const found = (value as Json)[name];
-      if (found && typeof found === "object") return found;
-      next.push(...Object.values(value));
-    }
-    level = next;
-  }
-  return null;
-}
-
-/** X's bar above the field is for changing this very message. */
-const editing = (key: string) => source(one(EDITING), props => {
-  const data = within([props.children].flat().map(child => child?.props?.owner), "editData");
-  return data && Object.values(data).includes(key);
-}) === true;
-
-const end = (link: string) => link.split(/[?#]/)[0]!.replace(/\/$/, "").split("/").pop();
-/** These words without the links that X holds as cards. */
-function unlinked(words: string) {
-  const cards = all(CARDS).map(button => end(one<HTMLAnchorElement>("a[href]", button.parentElement!)!.href));
-  return plain(words.split(/(\s+)/).filter(word => !/^https?:/.test(word) || !cards.includes(end(word))).join(""));
-}
-
-/** Presses X's button for sending, if the field still holds just these words and files. */
-const sends = (move: Move, before: Step[], fits: () => boolean, ok: () => boolean): Way => ({
-  // The field and its button belong to no message.
-  of: element => [move.id, null].includes(owner(element)),
-  steps: [...before, ...(move.text || one<HTMLTextAreaElement>(FIELD)?.value ? [type(FIELD, move.text)] : []), press(SEND)],
-  fits: () => unlinked(one<HTMLTextAreaElement>(FIELD)?.value ?? "") === unlinked(move.text) && all(HELD).length === move.count && fits(),
-  ok, ms: move.count ? 60_000 : 25_000,
-});
-
-/** Words without their links. X turns some of them into cards and writes others in its own way. */
-const bare = (words: string) => plain(words.replace(/\S+:\/\/\S+|\b[\w-]+(\.[\w-]+)+(\/\S*)?/g, ""));
-
-/** Where a link leads, without what X leaves out or writes in its own way. */
-function leads(link: string): string {
-  try {
-    const { hostname, pathname, search } = new URL(/^\w+:\/\//.test(link) ? link : `https://${link}`);
-    const status = /\/status\/(\d+)/.exec(pathname)?.[1];
-    return status ?? hostname.replace(/^(www|mobile)\./, "").replace(/^twitter\.com$/, "x.com") + pathname.replace(/\/$/, "") + search;
-  } catch { return link; }
-}
-
-/** The message leads just where these words do. X makes no link of some words that look like one, and those stay in the text. */
-function linked(message: HTMLElement, asked: string) {
-  const { text, spans } = said(one('[data-testid^="message-text-"] [data-message-text]', message));
-  const parts = all(ATTACHED, message).map((part, at) => attachment(part, "", at)).flatMap(part => (part.t === "link" || part.t === "post" ? [part.to ?? ""] : []));
-  const held = [...spans.filter(({ start }) => !/[@#$]/.test(text[start]!)).map(({ to }) => to), ...parts].map(leads);
-  const wanted = asked.split(/\s+/).map(word => word.replace(/[.,!?;:)]+$/, "")).filter(word => word !== bare(word));
-  return held.every(link => wanted.some(word => leads(word) === link)) && wanted.every(word => held.includes(leads(word)) || text.includes(word));
-}
-
-/** The files of a message are of these kinds. X draws a GIF in more than one way. */
-function holds(message: HTMLElement, kinds: string[]) {
-  const files = all(ATTACHED, message).map((part, at) => attachment(part, "", at)).filter(part => part.t === "picture");
-  return files.length === kinds.length && files.every((file, at) => kinds[at] === "gif" || file.video === (kinds[at] === "video"));
-}
-
-/** Whether this message of the reader can be what [move] sent: the same words, links and kinds of files, and the same message answered. */
-function same(message: HTMLElement, move: Move) {
-  const answers = source(one(id("message-reply-quote"), message), props => string(props.replyPreview?.id, 90) || null);
-  return !!one('[data-message-content-column="sent"]', message)
-    && (move.do === "reply" ? answers === move.id : !one(id("message-reply-quote"), message))
-    && bare(text(message.dataset.dmMessageRow!)) === bare(move.text) && linked(message, move.text) && holds(message, move.kinds);
-}
-
-/** The new message is the only one that was not there before and can be what was sent. Between two of them nobody can tell. */
-function fresh(move: Move, before: Step[], fits: () => boolean): Way {
-  const known = new Set([...items.map(({ k }) => k), ...all("[data-dm-message-row]").map(element => element.dataset.dmMessageRow!)]);
-  const token = aim(move.target).name;
-  let made = "";
-  expects = () => {
-    if (made || !pressed.has(token)) return;
-    const fit = all("[data-dm-message-row]").filter(element => !known.has(element.dataset.dmMessageRow!) && !tokens.has(element.dataset.dmMessageRow!) && same(element, move));
-    made = fit.length === 1 ? fit[0]!.dataset.dmMessageRow! : "";
-    if (made) tokens.set(made, token);
-  };
-  return sends(move, before, fits, () => { expects?.(); return !!made && row0(made)?.dataset.sendStatus === "sent"; });
-}
-
-/** Takes out the files X still holds. The next one moves up each time. */
-const empty = (css = HELD): Step[] => all(css).map(() => press(css, { nth: 0 }));
-const leave = (move: Move): Step[] => [...empty(CARDS), ...(move.count ? [] : empty()), ...(one(REPLYING) ? [press('button[aria-label="Cancel reply"]')] : []), ...(one(EDITING) ? [press(id("dm-composer-discard-edit-button"))] : [])];
-
 const ways: Record<string, (move: Move) => Way> = {
   filter: move => ({
     steps: [press(id("dm-inbox-dropdown-trigger")), press(id(`dm-inbox-dropdown-${move.id}`))],
     ok: () => words(one(id("dm-inbox-dropdown-trigger"))) === move.text,
   }),
-  read: () => ({ steps: [press(id("dm-inbox-dropdown-trigger")), press(id("dm-inbox-dropdown-mark-all-read"))], ok: () => !one('[data-inbox-row-dot="unread"]') }),
   find: move => ({ steps: [type(id("dm-search-input"), move.text)], ok: () => one<HTMLInputElement>(id("dm-search-input"))?.value === move.text }),
   found: () => ({ steps: one(id("dm-search-close")) ? [press(id("dm-search-close"))] : [], ok: () => !one<HTMLInputElement>(id("dm-search-input"))?.value }),
   more: () => {
     const held = rows.length;
     return rolling(id("dm-conversation-scroller"), () => 700, () => rows.length > held);
-  },
-  /** One entry of the menu X opens for a conversation in the inbox. */
-  row: move => {
-    if (!/^[\w:-]{1,80}$/.test(move.id)) throw new Error("No such conversation");
-    const css = id(`dm-conversation-item-${move.id}`);
-    const steps = [...shut(), hold(`${css} a[href]`), press(MENU, { text: move.text })];
-    const of = (element: Element) => thread(element) === move.id;
-    if (move.text === "Delete conversation") return { of, steps: [...steps, press('[role="dialog"] button', { text: "Confirm" })], ok: () => !!one(id("dm-inbox-panel")) && !one(css) };
-    const dot = () => !!one(`${css} [data-inbox-row-dot="unread"]`);
-    return { of, steps, ok: () => (/^Mark as/.test(move.text) ? dot() === move.on : !one(MENU)) };
   },
   people: move => ({
     steps: [...(one(id("new-dm-search-input")) ? [] : [press(id("dm-new-chat-button"))]), type(id("new-dm-search-input"), move.text)],
@@ -561,11 +408,6 @@ const ways: Record<string, (move: Move) => Way> = {
   nobody: () => {
     const open = one(id("dm-new-chat-modal"));
     return { steps: open ? [press(`${id("dm-new-chat-modal")} button[aria-label="Close"]`)] : [], ok: () => !one(id("dm-new-chat-modal")) };
-  },
-  set: move => {
-    const { nth, on } = knob(move.id);
-    if (nth < 0) throw new Error("No such setting");
-    return { steps: on === move.on ? [] : [press('[role="switch"]', { nth })], ok: () => knob(move.id).on === move.on };
   },
   older: () => {
     const first = items[0]?.k;
@@ -587,39 +429,6 @@ const ways: Record<string, (move: Move) => Way> = {
       return drawn;
     });
   },
-  send: move => fresh(move, leave(move), () => !one(REPLYING) && !one(EDITING)),
-  reply: move => fresh(move, [...leave(move), ...option(move.id, "Reply")], () => answering(move.id)),
-  // X puts the old words into the field itself, so the new ones wait for that.
-  edit: move => sends(move, [...leave(move), ...option(move.id, "Edit"), { op: "wait", for: { target: at(EDITING), state: "attached" }, timeoutMs: SLOW }], () => editing(move.id),
-    () => !one(EDITING) && plain(text(move.id)) === plain(move.text) && row0(move.id)?.dataset.sendStatus === "sent"),
-  react: move => {
-    const mine = () => all(`${message(move.id)} [data-reaction-slide-key]`).some(slide => slide.dataset.reactionSlideKey === move.text && /including yours/.test(one("button", slide)?.getAttribute("aria-label") ?? ""));
-    const steps: Step[] = move.on
-      ? [{ op: "hover", target: at(`${message(move.id)} [data-message-content]`), timeoutMs: SLOW, force: true }, press(id(`message-reaction-button-${move.id}`)), press('[role="dialog"] button', { text: move.text })]
-      : [press(`${message(move.id)} [data-reaction-slide-key="${CSS.escape(move.text)}"] button`)];
-    return { of: element => owner(element) === move.id, steps: mine() === move.on ? [] : steps, ok: () => mine() === move.on };
-  },
-  delete: move => ({ of: element => owner(element) === move.id, steps: [...option(move.id, "Delete for me"), press(MENU, { text: "Just me" })], ok: () => !!one(id("dm-message-scroller")) && !row0(move.id) }),
-  /** X may still hold something the reader has left behind, which goes before the first one comes. */
-  attach: move => {
-    load(true);
-    return { steps: [...(move.count ? [] : empty()), { op: "attachFiles", target: at(id("dm-composer-file-input")), files: move.files }], ok: () => all(HELD).length === move.count + move.files.length, ms: 45_000 };
-  },
-  detach: move => {
-    const held = all(HELD).length;
-    return { steps: [press(HELD, { nth: Number(move.id) })], ok: () => all(HELD).length < held };
-  },
-  gifs: move => {
-    load(true);
-    return { steps: [...(one(GIFS) ? [] : [press(id("dm-composer-attachment-button")), press(MENU, { text: "GIF" })]), type(GIFS, move.text)],
-    ok: () => one<HTMLInputElement>(GIFS)?.value === move.text };
-  },
-  gif: move => ({
-    steps: [...(move.count ? [] : empty()), press(`${id("dm-gif-picker")} button:has(> img[src="${CSS.escape(move.text)}"])`)],
-    ok: () => all(HELD).length === move.count + 1, ms: 45_000,
-  }),
-  /** Closes the search for GIFs. */
-  nogifs: () => ({ steps: one(GIFS) ? [{ op: "press", key: "Escape", target: at(GIFS) }] : [], ok: () => !one(GIFS) }),
 };
 
 /** The moves that are done, by the name each has of its own. Newest last. */
@@ -631,35 +440,20 @@ function finish(token: string) {
   return true;
 }
 
-/** Moves that began here, and those whose last step was reached. One that began and was not pressed changed nothing. */
-const begun = new Set<string>();
-const pressed = new Set<string>();
-
 const chatMove: Command<Move> = ({ document }, move) => {
   if (!root?.isConnected || !viewer(document)) throw new Error("Chat is not open");
   if (move.at !== location.pathname || (!!talking() && !here())) throw new Error("Another part of Chat is open");
   const token = aim(move.target).name;
-  begun.add(token);
-  const { steps, ok, of, fits, ms } = ways[move.do]!(move);
+  const { steps, ok } = ways[move.do]!(move);
   if (!steps.length && ok()) { finish(token); return { satisfied: true }; }
-  const guard = (element: Element | null, completed: number) => {
-    if (move.at !== location.pathname || (!!talking() && !here()) || !element) return false;
-    // Escape closes a menu that is left from another one.
-    if (of && steps[completed]!.op !== "press" && !of(element)) return false;
-    if (completed < steps.length - 1) return true;
-    if (fits && !fits()) return false;
-    pressed.add(token);
-    return true;
-  };
-  return { steps, guard, until: () => ok() && finish(token), deadlineMs: ms ?? 12_000 };
+  const guard = (element: Element | null) => !!element && move.at === location.pathname && (!talking() || here());
+  return { steps, guard, until: () => ok() && finish(token), deadlineMs: 12_000 };
 };
 
 export const chat: Area = {
   look,
   views: {
     chat: (_, token) => Number(done.has(token)),
-    /** This move surely did nothing, so it may be made again. */
-    chatIdle: (_, token) => Number(begun.has(token) && !pressed.has(token)),
     /** The page shows what its address names, and can be used. */
     chatReady: () => Number(!!root?.isConnected && (talking() ? here() && (!!one(FIELD) || !!one(ITEM)) : !!one(id("dm-inbox-panel")) || !!one(id("dm-message-requests")))),
   },

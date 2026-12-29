@@ -165,35 +165,3 @@ fun ContactRow(person: Contact, face: Dp = 44.dp, open: () -> Unit) = Column {
     }
     Divider()
 }
-
-/** X's own search for GIFs. The chosen one waits in the message, as a photo does. */
-@Stable
-class GifScreen(private val talk: Talk) : Screen {
-    override val key = "gifs:${talk.path}"
-    override val place = talk.place
-    override val rises get() = true
-    override val bare get() = true
-    private var typed by mutableStateOf("")
-
-    private var chosen = false
-
-    override fun close(live: Live) {
-        live.chats.gifs = null
-        if (!chosen) live.chats.scope.launch { live.chats.view(place, "nogifs") }
-    }
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        val chats = live.chats
-        var failed by remember { mutableStateOf(false) }
-        var again by remember { mutableIntStateOf(0) }
-        LaunchedEffect(chats, again) {
-            failed = false
-            snapshotFlow { typed.trim() }.conflate().collect { asked ->
-                if (asked.isNotEmpty()) delay(250)
-                if (asked == typed.trim()) failed = !chats.view(place, "gifs", text = asked) && asked == typed.trim()
-            }
-        }
-        GifPage(typed, chats.gifs?.all.orEmpty(), { typed = it }, { app.back() }, if (failed) { { again++ } } else null) { source, ratio -> if (!chosen) { chosen = true; app.attach(talk, source, ratio); app.back() } }
-    }
-}

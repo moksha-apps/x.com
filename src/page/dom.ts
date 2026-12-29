@@ -1,4 +1,3 @@
-import type { Step } from "@moksha/page";
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
@@ -53,14 +52,6 @@ export function covered(element: Element): boolean {
   const hit = element.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
   return !!hit && !element.contains(hit);
 }
-
-/** The scroll that has to come before a click on [button], if any: it goes to the middle of the screen, clear of X's bars. */
-export const approach = (button: Element): Step[] =>
-  covered(button) ? [{ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } }] : [];
-
-/** The button that stands after the rows once a batch has failed. X asks again only when it is pressed. */
-export const retryButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>
-  button.textContent?.trim() === "Retry" && !button.closest("article") && !button.closest("li")?.querySelector("article"));
 
 /** The button over the top of Home's list that lets in the posts X has read since. */
 export const waitingButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>

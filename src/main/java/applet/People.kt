@@ -10,8 +10,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import org.json.JSONObject
 
 // Another person, how the reader stands to them, and what the reader can do about it.
 
@@ -40,17 +38,15 @@ class Bond {
         internal set
     var blocked by mutableStateOf(false)
         private set
-    private var known = false
-    private var pending = 0
-    private var changed = 0L
+    private var said = 0L
 
     /** A post says a little about its author, which counts only until X says more. */
-    fun guess(author: Author) { if (!known && pending == 0) follows = author.following }
+    fun guess(author: Author) { if (said == 0L) follows = author.following }
 
-    /** X keeps old answers and shows them again, so only one from after the last change here counts. */
+    /** X keeps old answers and shows them again, so only the newest counts. */
     fun take(person: Person) {
-        if (pending > 0 || person.at < changed) return
-        known = true
+        if (person.at < said) return
+        said = person.at
         back = person.back
         blocked = person.blocked
         person.follows?.let { follows = it }
@@ -58,101 +54,30 @@ class Bond {
         person.muting?.let { muting = it }
         person.blocking?.let { blocking = it }
     }
-
-    internal fun busy(now: Boolean) {
-        known = true
-        pending += if (now) 1 else -1
-        changed = System.currentTimeMillis()
-    }
 }
 
-/** What a tap on the follow button does. Everything but following is asked about first, as X does. */
-fun App.follow(author: Author, from: Place) {
+/** What a tap on the follow button does. X's own page of the person has the button that does it. */
+fun App.follow(author: Author) {
     val bond = live?.feeds?.bond(author) ?: return
+    val name = "@${author.handle}"
     when {
         bond.blocking -> block(author, false)
-        bond.requested -> ask("Take back your request?", "@${author.handle} will no longer see it.", "Take back") { follow(author, false, from) }
-        bond.follows -> ask("Unfollow @${author.handle}?", "Their posts leave your Following timeline. You can still visit their profile" + if (author.locked) ", but not see their posts." else ".", "Unfollow") { follow(author, false, from) }
-        else -> { tick(); follow(author, true, from) }
+        bond.requested -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
+        bond.follows -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
+        author.locked -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
+        else -> person(author, "Follow $name", "Press Follow on their page.")
     }
 }
 
-private fun App.follow(author: Author, on: Boolean, from: Place) = change(author, "setFollowing", on, if (on) "follow" else "unfollow", { bond, now ->
-    // Someone who approves followers gets a request first.
-    bond.requested = now && author.locked && !bond.follows
-    bond.follows = now && !bond.requested
-}, { result ->
-    if (on && result == Outcome.DONE && live?.feeds?.bond(author)?.follows == true) tell("Following @${author.handle}", "Get alerts") { reveal(Site.profile(author.handle), "Alerts about @${author.handle}") }
-}) { next ->
-    // The same button is in lists and on the profile. The page the reader is on is tried first.
-    for (place in listOf(from, Site.profile(author.handle, list = "posts")).distinct()) {
-        val result = web.at(place) {
-            when (seen("follow ${author.id}/${author.handle}")) {
-                0 -> null
-                if (next) 2 else 1 -> Outcome.DONE
-                else -> submit("setFollowing", "follow ${author.id}", named(author, next))
-            }
-        }
-        if (result != null) return@change result
-    }
-    Outcome.FAILED
-}
+fun App.mute(author: Author, on: Boolean) = person(author, "${if (on) "Mute" else "Unmute"} @${author.handle}",
+    if (on) "Open the menu on their page, the three dots, and choose Mute. They aren’t told." else "Open the menu on their page, the three dots, and choose Unmute.")
 
-/** What was done is said once X has taken it. */
-fun App.mute(author: Author, on: Boolean): Unit = change(author, "setMuted", on, if (on) "mute" else "unmute", { bond, now -> bond.muting = now }, { result ->
-    if (result == Outcome.DONE) tell(if (on) "@${author.handle} muted. They aren’t told." else "@${author.handle} unmuted", "Undo") { mute(author, !on) }
-}) { fromMenu("setMuted", author, it) }
+fun App.block(author: Author, on: Boolean) = person(author, "${if (on) "Block" else "Unblock"} @${author.handle}",
+    if (on) "Open the menu on their page, the three dots, and choose Block. They can’t reply, follow or message you after that." else "Press Blocked on their page. They can follow, reply to and message you again after that.")
 
-fun App.block(author: Author, on: Boolean) {
-    val name = "@${author.handle}"
-    fun go() = change(author, "setBlocked", on, if (on) "block" else "unblock", { bond, now ->
-        bond.blocking = now
-        if (now) { bond.follows = false; bond.requested = false }
-    }) { fromMenu("setBlocked", author, it) }
-    if (on) ask("Block $name?", "They can see your public posts but can’t reply, follow or message you. You won’t see theirs.", "Block") { go() }
-    else ask("Unblock $name?", if (author.locked) "They can follow, reply to and message you again. They approve their followers, so you would have to ask to follow them." else "They can follow, reply to and message you again.", "Unblock") { go() }
-}
+fun App.report(author: Author) = person(author, "Report @${author.handle}", "Open the menu on their page, the three dots, and choose Report.")
 
-private fun App.change(author: Author, command: String, on: Boolean, word: String, show: (Bond, Boolean) -> Unit, done: (Outcome) -> Unit = {}, press: suspend Actions.(Boolean) -> Outcome) {
-    val live = live ?: return
-    val bond = live.feeds.bond(author)
-    live.actions.wish("$command ${author.id}", on, bond::busy, { show(bond, it) }, { live.actions.press(it) }, done) { result, held ->
-        if (result == Outcome.FAILED) { show(bond, held); tell("Couldn’t $word @${author.handle}") }
-        else {
-            // X's own button says whether it took. It has none for muting, so the last known state stands.
-            val button = when (command) { "setFollowing" -> "follow"; "setBlocked" -> "block"; else -> "" }
-            val place = Site.profile(author.handle, list = "posts")
-            val now = if (button.isEmpty()) 0 else live.actions.web.at(place) { live.actions.seen("$button ${author.id}/${author.handle}") } ?: 0
-            show(bond, if (now > 0) now == 2 else held)
-            tell("Not confirmed by X", "Check on X") { reveal(Site.profile(author.handle), "@${author.handle}") }
-        }
-    }
-}
-
-/** X opens its report form only from its own menu. When that does not work, the reader is on the profile, next to that menu. */
-fun App.report(author: Author) {
-    val actions = live?.actions ?: return
-    reveal(Site.profile(author.handle), "Report") {
-        if (actions.seen("menu ${author.id}/${author.handle}") > 0) actions.view("openReport", "report ${author.id}", named(author, true))
-    }
-}
-
-/** Mute and Block are in the menu of the person's profile. */
-private suspend fun Actions.fromMenu(command: String, author: Author, on: Boolean): Outcome =
-    web.at(Site.profile(author.handle, list = "posts")) {
-        if (seen("menu ${author.id}/${author.handle}") == 0) null else submit(command, "$command ${author.id}", named(author, on))
-    } ?: Outcome.FAILED
-
-private fun named(author: Author, on: Boolean) = JSONObject().put("id", author.id).put("handle", author.handle).put("on", on)
-
-/** What an area's `views` says about the page now. The website draws a moment after it has moved, so 0 is asked again. */
-internal suspend fun Actions.seen(target: String): Int {
-    repeat(20) {
-        revision("loadMore", target).toIntOrNull()?.let { if (it > 0) return it }
-        delay(120)
-    }
-    return 0
-}
+private fun App.person(author: Author, title: String, todo: String) = onSite(Site.profile(author.handle, list = "posts"), title, todo)
 
 /** Follow, or how the reader already stands to this person. The same everywhere. */
 @Composable
@@ -166,7 +91,7 @@ fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Mo
         else -> "Follow"
     }
     Pill(word, modifier.semantics { contentDescription = "$word @${author.handle}" }, quiet = bond.blocking || bond.follows || bond.requested,
-        height = height, wide = wide, tint = if (bond.blocking) colors.danger else Color.Unspecified) { app.follow(author, from) }
+        height = height, wide = wide, tint = if (bond.blocking) colors.danger else Color.Unspecified) { app.follow(author) }
 }
 
 /** What stands at the end of a person's row in place of the follow button, where a page offers something else. */

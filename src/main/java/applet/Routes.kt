@@ -26,7 +26,7 @@ fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
     open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
 /** [ratio] is how much wider than high the picture is. */
 fun App.picture(url: String, label: String, ratio: Float) = open(ViewerScreen(listOf(Frame(url, label, ratio)), 0, null, null, null))
-fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }
+fun App.editProfile() = onSite(Place("/settings/profile"), "Edit profile", "Change your profile here, then press Save.")
 
 // Discover
 fun App.search(words: String) = open(SearchScreen(words))
@@ -66,23 +66,14 @@ fun App.unsent() = open(UnsentScreen())
 fun App.timelines() = open(TimelinesScreen())
 fun App.article(post: Post) = open(ArticleScreen(post))
 fun App.note(note: Note) = open(NoteScreen(note))
-/** X asks the reader to link their account to Grok before it answers, so its own button is pressed and the rest stays there. */
-fun App.explain(post: Post) = show { GrokSheet { explainOnX(post) } }
-
-private fun App.explainOnX(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
-    val actions = live?.actions ?: return@reveal
-    repeat(12) {
-        if (actions.view("showExplain", "grok ${post.id}", JSONObject().put("id", post.id))) return@reveal
-        delay(200)
-    }
-}
+/** X asks the reader to link their account to Grok before it answers, so its own button on the post is the one to press. */
+fun App.explain(post: Post) = show { GrokSheet { onSite(post, "Grok", "To ask Grok about this post, press Grok’s button on it.") } }
 
 // Places
 fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
 fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
-/** With [join] it asks at once whether the reader wants in. */
-fun App.community(id: String, join: Boolean = false) { site { Site.community(id) }?.let { open(CommunityScreen(id, join)) } }
+fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
 fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
 /** The reader's Lists, to put this person on them or take them off. */
 fun App.enlist(author: Author) = open(EnlistScreen(author))
