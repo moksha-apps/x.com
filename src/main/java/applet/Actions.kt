@@ -198,7 +198,9 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
         if (!Effects.on(command)) return Outcome.FAILED
         val owner = account.self?.id ?: return Outcome.FAILED
-        recalled?.join()
+        // Until every earlier write is named and looked up, this one may be the same thing sent twice.
+        val earlier = recalled?.await()
+        if (earlier == null || null in earlier.damaged || !recovered || account.self?.id != owner) return Outcome.FAILED
         // Nobody knows how the earlier one ended. Asking again is no answer to that, so the person settles it first.
         if (held[target] != null || target in reserved) return Outcome.UNSURE
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
@@ -378,10 +380,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     private val reserved = HashSet<String>()
 
     private var recalled: Deferred<Record?>? = null
+    /** [recover] has gone through all of them for this account. */
+    private var recovered = false
 
     /** Reads what earlier runs left without an answer. New writes wait for it. */
     fun recall() {
         val owner = account.self?.id ?: return
+        recovered = false
         recalled = scope.async {
             val record = journal.left(owner)
             unread = record == null
@@ -416,6 +421,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                 if (!left.told) { unknown = true; journal.told(owner, identity) }
             }
         }
+        if (account.self?.id != owner) return null
+        recovered = true
         if (unknown) tell("Something you did wasn’t confirmed by X", "Look") { look() }
         if (null in recorded.damaged) return null
         return recorded.left.mapTo(HashSet()) { it.identity.target }.apply { addAll(reserved) }
@@ -425,6 +432,7 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         wishes.values.forEach { it.job?.cancel() }
         wishes.clear()
         recalled = null
+        recovered = false
         held.clear()
         reserved.clear()
         unsure.clear()
