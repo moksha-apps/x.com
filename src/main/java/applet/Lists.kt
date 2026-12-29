@@ -34,14 +34,15 @@ class Roll {
     private var said = 0L
     /** How many people are on it, in words, as far as a page of it or a row said so. */
     var people by mutableStateOf("")
-        internal set
+        private set
 
-    /** What X said at [at]. X keeps old answers and shows them again, so only the newest counts. */
-    fun take(at: Long, follows: Boolean, pinned: Boolean? = null): Roll {
+    /** What X said at [at]. X keeps old answers and shows them again, so only the newest counts. Without a number the last one stays. */
+    fun take(at: Long, follows: Boolean, pinned: Boolean? = null, people: String = ""): Roll {
         if (at < said) return this
         said = at
         this.follows = follows
         if (pinned != null) this.pinned = pinned
+        if (people.isNotEmpty()) this.people = people
         return this
     }
 }
@@ -88,7 +89,7 @@ fun ListRow(app: App, live: Live, data: JSONObject) {
     val name = data.optString("name")
     val roll = remember(id, live) { live.rolls[id] }
     val people = data.optString("members").replace(" Members", " people").replace(" members", " people").replace("1 Member", "1 person")
-    remember(data) { roll.take(data.optLong("at"), data.optBoolean("following"), data.optBoolean("pinned")); if (people.isNotEmpty()) roll.people = people }
+    remember(data) { roll.take(data.optLong("at"), data.optBoolean("following"), data.optBoolean("pinned"), people) }
     val own = data.owned(live)
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open list") { app.list(id) }.padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(data.optString("cover"), 48.dp)

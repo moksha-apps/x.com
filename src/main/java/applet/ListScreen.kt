@@ -62,7 +62,7 @@ class ListScreen(private val id: String, private val made: Boolean = false) : Sc
         val about = remember(info.value) { info.value?.let(::Roster) ?: about }
         LaunchedEffect(about) { this@ListScreen.about = about }
         val roll = remember(live) { live.rolls[id] }
-        remember(about) { about?.let { roll.take(it.at, it.follows); if (it.members > 0) roll.people = if (it.members == 1L) "1 person" else "${short(it.members)} people" } }
+        remember(about) { about?.let { roll.take(it.at, it.follows, people = when { it.members <= 0 -> ""; it.members == 1L -> "1 person"; else -> "${short(it.members)} people" }) } }
         val own = about?.owner != null && about.owner.id == live.account.self?.id
         val top = app.visits.top === this
         LaunchedEffect(roll.changes, top) {
