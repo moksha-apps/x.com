@@ -23,7 +23,10 @@ import kotlinx.coroutines.launch
 /** The website answers about 35 posts at a time and takes a few seconds, so more are asked for well before the end. */
 private const val AHEAD = 20
 
-/** Whether the tab that something is drawn in is the one the reader has settled on. The tabs beside it are drawn as well, but they ask for nothing and play nothing. */
+/**
+ * Whether the page and the tab that something is drawn in are the ones the reader has settled on. The page below and the tabs
+ * beside are drawn as well, but they ask for nothing and play nothing.
+ */
 val LocalSettled = staticCompositionLocalOf { { true } }
 
 /** Where a video stands: the row [key] of one list. The same post may be in two lists at once, and only one of them shows its video. */
@@ -167,8 +170,9 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val settled = LocalSettled.current
     LaunchedEffect(scroll, settled) {
         var mine: Seat? = null
-        // Which row is first says nothing while the list moves, and asking would begin all of this anew with every row.
-        snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) -1 else scroll.firstVisibleItemIndex, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
+        // Which rows are there says nothing while the list moves, and asking would begin all of this anew with every row. At
+        // rest others can take their place without the list moving at all.
+        try { snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) null else scroll.layoutInfo.visibleItemsInfo.map { it.key }, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
             // Under another page or beside the tab that is read nothing plays. What plays there is not this list's to stop.
             if (top == false) { if (mine != null && app.playback.seat == mine) app.playback.stop(); mine = null; return@collectLatest }
             // The small window keeps what it plays.
@@ -182,6 +186,9 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
             }.filter { it.second < layout.viewportSize.height / 2 }.minByOrNull { it.second }?.first
             mine = film?.first
             if (film != null) app.playback.want(film.second, seat = film.first) else app.playback.stop()
+        } } finally {
+            // The list is gone, and so is the place that this played in. The small window has none.
+            if (mine != null && app.small == null && app.playback.seat == mine) app.playback.stop()
         }
     }
 }

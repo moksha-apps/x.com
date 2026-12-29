@@ -81,10 +81,12 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = T
     HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> Tabbed(pager, page) { sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) } }
 }
 
-/** The tab [page], which knows whether the reader has settled on it. */
+/** The tab [page], which knows whether the reader has settled on it and on the page that it is in. */
 @Composable
-fun Tabbed(pager: PagerState, page: Int, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalSettled provides remember(pager, page) { { pager.settledPage == page } }, content = content)
+fun Tabbed(pager: PagerState, page: Int, content: @Composable () -> Unit) {
+    val around = LocalSettled.current
+    CompositionLocalProvider(LocalSettled provides remember(pager, page, around) { { pager.settledPage == page && around() } }, content = content)
+}
 
 /**
  * The same under a [bar] that folds away as the reader moves down, while the tabs stay. With [picked] the rows are the

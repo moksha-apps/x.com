@@ -31,6 +31,7 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -44,7 +45,9 @@ class Images(context: Context, private val scope: CoroutineScope) {
     /** Where pictures lie on the phone. */
     val folders = listOf(kept, shared)
     private val resolver = context.contentResolver
-    private val loading = HashMap<String, Deferred<ImageBitmap?>>()
+    /** One picture on its way, for as many places as [wait] for it. */
+    private class Load(val work: Deferred<ImageBitmap?>) { var waits = 0; @Volatile var begun = false }
+    private val loading = HashMap<String, Load>()
     private val fetching = Semaphore(6)
     private val decoding = Semaphore(2)
 
@@ -61,13 +64,19 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
     suspend fun load(url: String, width: Int): ImageBitmap? {
         memory.get(url)?.let { return it }
-        // Rows leave the screen while their pictures arrive. The picture is kept, since the row often comes back.
-        val work = loading.getOrPut(url) {
-            scope.async {
-                try { read(url, width)?.also { memory.put(url, it) } } finally { loading.remove(url) }
-            }
+        val load = loading.getOrPut(url) {
+            lateinit var load: Load
+            load = Load(scope.async(start = CoroutineStart.LAZY) {
+                try { read(url, width) { load.begun = true }?.also { memory.put(url, it) } } finally { if (loading[url] === load) loading.remove(url) }
+            })
+            load
         }
-        return work.await()
+        load.waits++
+        // Rows leave the screen while their pictures arrive. One that has begun is kept, since the row often comes back. One
+        // that still stands in line makes room when nobody waits for it any more.
+        try { return load.work.await() } finally {
+            if (--load.waits == 0 && !load.begun && load.work.isActive) { if (loading[url] === load) loading.remove(url); load.work.cancel() }
+        }
     }
 
     /** The provider can only serve this directory of temporary files. */
@@ -144,8 +153,8 @@ class Images(context: Context, private val scope: CoroutineScope) {
         Unit
     }
 
-    private suspend fun read(url: String, width: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-        val bytes = fetching.withPermit { fetch(url) } ?: return@withContext null
+    private suspend fun read(url: String, width: Int, begins: () -> Unit): ImageBitmap? = withContext(Dispatchers.IO) {
+        val bytes = fetching.withPermit { begins(); fetch(url) } ?: return@withContext null
         decoding.withPermit { runCatching { decode(bytes, width).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
     }
 
@@ -191,6 +200,7 @@ val LocalImages = staticCompositionLocalOf<Images> { error("No image loader") }
 
 /** Draws a picture cropped to fill its place, [width] pixels wide. Only drawing runs again when it arrives.
  * Until then it shows the same picture at [before] pixels, when a list already loaded that. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field, before: Int = 0) {
     val images = LocalImages.current
@@ -202,10 +212,15 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
     coming.drawn?.let { drawn ->
         LaunchedEffect(coming) {
             // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
+            // The same goes for one that another page has covered since. It goes on from where it was once it is seen again.
             drawn.await()
-            snapshotFlow(settled).first { it }
-            coming.picture = images.load(address, width)
-            animate(0f, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
+            snapshotFlow(settled).mapLatest { seen ->
+                if (seen) {
+                    if (coming.picture == null) coming.picture = images.load(address, width)
+                    animate(coming.shown, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
+                }
+                seen
+            }.first { it }
         }
     }
     Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape)) {
