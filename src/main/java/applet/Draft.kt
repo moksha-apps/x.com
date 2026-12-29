@@ -249,12 +249,19 @@ internal class Records(private val session: Session, private val owner: String) 
     private var locked = false
     /** Drafts that a damaged record or a second, different copy also claims. Nobody can say which one counts, so none is changed. */
     private val reserved = HashSet<String>()
-    /** The place after the last one in use. A place in between that is empty or can't be read is never used again. */
+    /** The next new place. It lies after every one that was found and every one that was ever set aside, see [reserve]. */
     private var size = 0
+    /** How many places were set aside so far, as stored. Null when that isn't stored or can't be read. */
+    private var top: Int? = null
+    /** Every draft since the first one here was stored after its place had been set aside. */
+    private var whole = false
     /** Some place gave no answer. It may hold anything, so it is asked again at the next reading. */
     private var silent = false
     /** Records that are here and can't be read. They stay as they are. */
     var broken = 0
+        private set
+    /** Whether these are certainly all. An earlier version set no places aside, so one of its drafts may lie past a gap. */
+    var sure = false
         private set
     var loaded = false
         private set
@@ -265,11 +272,11 @@ internal class Records(private val session: Session, private val owner: String) 
     suspend fun count(): Tally? = lock.withLock {
         loaded = false
         try { load() } catch (_: ClientFailure) { return null }
-        if (silent) null else Tally(texts.keys.toSet(), broken, revisions.toMap())
+        if (silent) null else Tally(texts.keys.toSet(), broken, sure, revisions.toMap())
     }
 
-    /** The drafts by name, how many more can't be read, and the revision of every document they were read from. */
-    data class Tally(val tokens: Set<String>, val broken: Int, val revisions: Map<String, String>)
+    /** The drafts by name, how many more can't be read, whether that is certainly all, and the revision of every document here. */
+    data class Tally(val tokens: Set<String>, val broken: Int, val sure: Boolean, val revisions: Map<String, String>)
 
     /** Stores [text] for the draft [token], or takes the draft away. Calls are answered in turn, and true means it is stored. */
     suspend fun put(token: String, text: String?): Boolean = lock.withLock {
@@ -285,6 +292,7 @@ internal class Records(private val session: Session, private val owner: String) 
                 val note = text == null && also && locked
                 val value = text ?: if (note) JSONObject().put(GONE, token).toString() else "{}"
                 // Nothing is known to be in a new place. Should there be something after all, it is not written over but read.
+                if (place == size) reserve(place + 1)
                 write("$owner-$place", value)
                 if (place == size) size++
                 free.remove(place)
@@ -310,20 +318,34 @@ internal class Records(private val session: Session, private val owner: String) 
             loaded = false
             load()
             if (silent || revisions != seen) return false
-            for (key in seen.keys) write(key, "{}")
+            for (key in seen.keys) if (key != "$owner-$TOP") write(key, "{}")
             loaded = false
             load()
             texts.isEmpty() && broken == 0
         } catch (_: ClientFailure) { loaded = false; false }
     }
 
+    /**
+     * Stores that places up to [next] are in use before one of them is. So a later reading knows how far to look, whatever
+     * lies in between. The number never goes down, also not when all drafts are removed.
+     */
+    private suspend fun reserve(next: Int) {
+        if (next <= (top ?: 0)) return
+        write("$owner-$TOP", JSONObject().put("size", next).put("whole", whole).toString())
+        top = next
+    }
+
     private suspend fun load() {
         if (loaded) return
-        texts.clear(); places.clear(); free.clear(); reserved.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false
+        texts.clear(); places.clear(); free.clear(); reserved.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false; sure = false
         val gone = HashSet<String>()
         fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
         // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
-        for ((place, raw) in stored()) {
+        val mark = session.get(COLLECTION, "$owner-$TOP", Raw)?.also { revisions["$owner-$TOP"] = it.revision }?.value
+        val said = mark?.let(::parsed)
+        top = (said?.opt("size") as? Int)?.takeIf { it in 0..MOST && said.opt("whole") is Boolean }
+        val found = stored(top ?: 0)
+        for ((place, raw) in found) {
             size = place + 1
             if (raw == null) { broken++; silent = true; continue }
             val stored = parsed(raw)
@@ -339,9 +361,9 @@ internal class Records(private val session: Session, private val owner: String) 
             else { texts[token] = stored.toString(); places[token] = place }
         }
         val raw = session.get(COLLECTION, owner, Raw)?.also { revisions[owner] = it.revision }?.value
-        val whole = raw?.let(::parsed)
-        val old = whole?.optJSONArray("drafts")
-        if (raw != null && old == null && whole?.length() != 0) { broken++; locked = true }
+        val together = raw?.let(::parsed)
+        val old = together?.optJSONArray("drafts")
+        if (raw != null && old == null && together?.length() != 0) { broken++; locked = true }
         val rows = List(old?.length() ?: 0) { old!!.optJSONObject(it) }
         shared = rows.filterNotNull().filter(::readable)
         if (shared.size < rows.size) { broken += rows.size - shared.size; locked = true }
@@ -355,15 +377,20 @@ internal class Records(private val session: Session, private val owner: String) 
         // The place that gave no answer may hold a newer copy, or say that the draft is gone.
         if (silent) shared.mapNotNullTo(reserved) { draft -> draft.getString("token").takeIf { it !in apart } }
         for (token in reserved) if (texts.remove(token) != null) broken++
+        // Where nothing at all was ever stored, the first draft starts the count. A draft past the count came from an earlier version.
+        whole = if (mark == null) found.isEmpty() && raw == null else top != null && said!!.getBoolean("whole") && size <= top!!
+        size = maxOf(size, top ?: 0)
+        sure = whole && !silent
         loaded = true
     }
 
     /**
      * What stands in each place, by its number. Null stands for one that gives no answer. Moksha can't name the places in
-     * use, so all are asked in groups until a whole group is empty. One gap does not hide what comes after it.
+     * use, so all are asked in groups, past the [top] ones set aside and until a whole group is known to be empty.
      */
-    private suspend fun stored(): List<Pair<Int, String?>> {
+    private suspend fun stored(top: Int): List<Pair<Int, String?>> {
         val found = mutableListOf<Pair<Int, String?>>()
+        var doubtful = 0
         while (true) {
             val from = found.size
             val group = coroutineScope { List(GROUP) { async { look("$owner-${from + it}") } }.awaitAll() }
@@ -373,7 +400,9 @@ internal class Records(private val session: Session, private val owner: String) 
                 if (stored != null) revisions["$owner-${from + at}"] = stored.revision
                 found += from + at to if (one.isFailure) null else stored?.value ?: ""
             }
-            if (group.none { it.isSuccess && it.getOrThrow() != null }) return found.filter { it.second != "" }
+            if (group.any { it.getOrNull() != null }) { doubtful = 0; continue }
+            // A place without an answer may hold a draft, so such a group is no end. After a few of them the end stays unknown.
+            if (found.size >= top && (group.all { it.isSuccess } || ++doubtful == DOUBTS)) return found.filter { it.second != "" }
         }
     }
 
@@ -384,7 +413,7 @@ internal class Records(private val session: Session, private val owner: String) 
 
     private suspend fun write(key: String, text: String) { revisions[key] = session.put(COLLECTION, key, JSONObject(text), revisions[key], Json) }
 
-    private companion object { const val COLLECTION = "drafts"; const val GONE = "gone"; const val GROUP = 16 }
+    private companion object { const val COLLECTION = "drafts"; const val GONE = "gone"; const val GROUP = 16; const val TOP = "top"; const val MOST = 4_096; const val DOUBTS = 4 }
 }
 
 /**
@@ -405,6 +434,10 @@ class Drafts(private val session: Session, private val account: Account, private
     var broken by mutableIntStateOf(0)
         private set
 
+    /** False when an earlier version may have left drafts here that can't be found. */
+    var sure by mutableStateOf(true)
+        private set
+
     /** Reads what was left, and writes nothing. Gives back the one that was still open. */
     suspend fun start(): Draft? {
         val id = account.self?.id ?: return null
@@ -418,6 +451,7 @@ class Drafts(private val session: Session, private val account: Account, private
         }
         unread = stored == null
         broken = mine.broken
+        sure = stored == null || mine.sure
         if (stored == null) { tell("Couldn’t open the drafts on this phone"); return null }
         val found = stored.mapNotNull { runCatching { Draft.read(it) }.getOrNull() }.filter { one -> list.none { it.token == one.token } }.sortedByDescending { it.changed }
         found.forEach {
@@ -480,7 +514,7 @@ class Drafts(private val session: Session, private val account: Account, private
     var resolved: (String) -> Unit = {}
 
     /** Another account is signed in. */
-    fun forget() { owner = ""; unread = false; broken = 0; list.clear() }
+    fun forget() { owner = ""; unread = false; broken = 0; sure = true; list.clear() }
 
     private fun store(draft: Draft, text: String?): Deferred<Boolean> {
         if (draft.owner.isEmpty()) draft.owner = owner

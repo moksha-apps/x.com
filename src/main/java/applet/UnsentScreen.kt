@@ -39,6 +39,9 @@ private class Unsent(json: JSONObject) {
     val plain = json.optBoolean("plain")
 }
 
+/** Said wherever drafts are listed or counted and that may not be all of them. */
+internal const val MISSED = "An earlier version of this applet may have kept more drafts than can be found."
+
 /** What is written but not sent: X's own drafts, those that stay on this phone, and the posts X will send later. */
 @Stable
 class UnsentScreen(first: Int = 0) : Screen {
@@ -97,12 +100,13 @@ class UnsentScreen(first: Int = 0) : Screen {
         val unread = page == 0 && live.drafts.unread
         if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || live.drafts.broken == 0) && !said.optBoolean("more")) return Message(
             if (page == 0) "No drafts" else "Nothing scheduled",
-            if (page == 0) "Leave a post half-written and it waits here." else "A post you give a time waits here until it goes out.",
+            if (page == 0) (if (live.drafts.sure) "Leave a post half-written and it waits here." else "Leave a post half-written and it waits here. $MISSED") else "A post you give a time waits here until it goes out.",
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
             val broken = if (page == 0) live.drafts.broken else 0
             if (broken > 0) item("broken") { Banner(if (broken == 1) "One more draft on this phone can’t be read. It’s kept as it is." else "$broken more drafts on this phone can’t be read. They’re kept as they are.", Icons.Warning) }
+            if (page == 0 && !unread && !live.drafts.sure) item("unsure") { Label(MISSED, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet) }
             items(here, { it.token }, { "draft" }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {

@@ -160,7 +160,8 @@ private fun App.removeAccount() {
             many(held.lost, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { held.lost > 0 },
             many(held.folders, "category", "categories").takeIf { held.folders > 0 }, many(searches.recent, "recent search", "recent searches"), many(searches.saved, "saved search", "saved searches"))
         val stays = if (chat.unnamed == 0) "" else if (chat.unnamed == 1) " 1 old chat text doesn’t say whose it is, so it stays." else " ${chat.unnamed} old chat texts don’t say whose they are, so they stay."
-        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$stays If any of this changes before you press Remove, nothing is deleted. Then X asks you to confirm signing out, here only.", "Remove") {
+        val missed = if (held.drafts.sure) "" else " $MISSED Those stay."
+        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$missed$stays If any of this changes before you press Remove, nothing is deleted. Then X asks you to confirm signing out, here only.", "Remove") {
             if (mine()) scope.launch {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
                 if (counted() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
