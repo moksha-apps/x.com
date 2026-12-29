@@ -9,32 +9,43 @@ let since = 0;
 let held: { asker: string; response: NetResponse; use: () => void }[] = [];
 const HELD = 60;
 
-/** True when [id] takes the place of somebody else, so nothing the page has read so far may stay. */
+/**
+ * True when [id] takes the place of somebody else, so nothing the page has read so far may stay. The first one replaces
+ * nobody, but what X was asked for before may still be somebody else's.
+ */
 export function replaces(id: string): boolean {
   if (id === owner) return false;
   const other = owner !== "";
   owner = id;
-  if (other) since = Date.now();
+  since = Date.now();
   return other;
 }
 
-/** X was asked for this before the account changed, or does not say when, so the answer may belong to the last person. */
+/** X was asked for this before the page named this person, or does not say when, so the answer may belong to the last person. */
 const outdated = (response: NetResponse) => since > 0 && (response.sentAt === undefined || response.sentAt <= since);
 
-/** An answer came before the page had named anybody. Nobody can say whose it is, so it is gone and has to be read again. */
+/** An answer was asked for or came before the page had named its person. Nobody can say whose it is, so it is gone and has to be read again. */
 let missed = false;
+let tell = () => {};
 export const missing = () => missed;
+/** Runs [run] once, when the first answer is thrown away. */
+export const onMissing = (run: () => void) => { tell = run; };
+function miss() {
+  if (missed) return;
+  missed = true;
+  tell();
+}
 
 /** Hands an answer to [use] only while the page itself names the person it is read for. The applet asks again for the rest. */
 export function bind(response: NetResponse, use: () => void) {
   const current = viewer(document);
   if (current && current.id === owner) {
     release();
-    if (!outdated(response)) use();
+    if (outdated(response)) miss(); else use();
     return;
   }
   const asker = owner || (current ? current.id : "");
-  if (!asker) missed = true;
+  if (!asker) miss();
   else if (held.length < HELD) held.push({ asker, response, use });
 }
 
@@ -42,5 +53,5 @@ export function bind(response: NetResponse, use: () => void) {
 export function release() {
   const ready = held;
   held = [];
-  for (const { asker, response, use } of ready) if (asker === owner && !outdated(response)) use();
+  for (const { asker, response, use } of ready) if (asker === owner) { if (outdated(response)) miss(); else use(); }
 }

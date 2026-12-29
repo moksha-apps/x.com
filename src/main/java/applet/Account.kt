@@ -120,8 +120,13 @@ class Account(private val app: App, private val session: Session, private val li
                     session.observeObjects(Query(PRIMARY, "session", emptyMap(), "memory", emptyList(), "memory"), Bounds(0, 1)).use { watch ->
                         watch.states.takeWhile { it !is FeedState.Closed && it !is FeedState.Failed }.collectLatest { state ->
                             if (state !is FeedState.Rows) return@collectLatest
-                            when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {
-                                "ready" -> { if (phase == Phase.SIGN_IN || phase == Phase.LOCKED) app.closeWebsite(); prove() }
+                            val said = state.items.singleOrNull()?.value?.optJSONObject("value")
+                            when (said?.optString("phase")) {
+                                "ready" -> {
+                                    if (phase == Phase.SIGN_IN || phase == Phase.LOCKED) app.closeWebsite()
+                                    prove()
+                                    if (said.optBoolean("missed")) app.live?.web?.missed()
+                                }
                                 "signin" -> {
                                     // The one who was here has left, so their removal is complete. A question about anybody else waits for them.
                                     self?.let { stay(it.id) }

@@ -54,7 +54,21 @@ class WebPage(private val session: Session, private val account: Account, privat
         }
     }
 
-    fun want(place: Place) { wanted.value = place }
+    fun want(place: Place) { if (place != wanted.value) reread = false; wanted.value = place }
+
+    /** The open place was read again because an answer had been thrown away. Once is enough, so this never goes round. */
+    private var reread = false
+
+    /** The page threw an answer away that it could not give to anybody. X does not send it twice, so the place is read again. */
+    fun missed() {
+        life.launch {
+            alone {
+                if (reread || cut || account.visiting || !account.open || actions.revision("selectTab", "missed page") != "1") return@launch
+                reread = true
+                if (renew()) go(wanted.value)
+            }
+        }
+    }
 
     /** Somebody else is signed in, so nothing that the last person opened is gone to any more. */
     fun forget() { wanted.value = Site.forYou; handed = null; afresh = true }
