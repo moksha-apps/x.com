@@ -86,6 +86,45 @@ class Lift(private val scope: CoroutineScope, private val holds: () -> Boolean, 
     }
 }
 
+/**
+ * Whether something that waits for an answer has been there to read. That is so from the frame after the one it was first
+ * drawn in, and only for the proof it was drawn with. Until then no touch, key or TalkBack action answers it.
+ */
+@Stable
+class Faced(private val what: () -> Any?, private val proof: () -> Long) {
+    private class Look(val what: Any, val proof: Long)
+    private var seen by mutableStateOf<Look?>(null)
+    private var coming: Look? = null
+    private var turn by mutableIntStateOf(0)
+    /** Whether anything is there that draws it. */
+    private var hosted by mutableStateOf(false)
+
+    val ready get() = seen?.let { it.what === what() && it.proof == proof() } == true
+    val waits get() = hosted && what() != null && !ready
+
+    /** Something is asked now, even if the very same was asked before. */
+    fun anew() { turn++; seen = null; coming = null }
+
+    @Composable
+    fun Hosted() = DisposableEffect(this) { hosted = true; onDispose { hosted = false; seen = null; coming = null } }
+
+    /** It has been drawn. All that is read here makes it be drawn again. */
+    private fun drew(which: Any, scope: CoroutineScope) {
+        val look = Look(which, proof())
+        if (turn < 0 || which !== what() || ready || coming?.let { it.what === which && it.proof == look.proof } == true) return
+        coming = look
+        scope.launch { withFrameNanos { }; if (coming === look) { coming = null; seen = look } }
+    }
+
+    /** Goes after [which] and is drawn with it. [shows] is how much of that can be seen, from 0 to 1. */
+    @Composable
+    fun Mark(which: Any, shows: () -> Float) {
+        val guard = LocalGuard.current
+        val scope = rememberCoroutineScope()
+        Spacer(Modifier.graphicsLayer().drawBehind { if (shows() * (guard?.seen ?: 1f) >= .9f) drew(which, scope) })
+    }
+}
+
 /** The sheet at the bottom for menus and choices. It keeps its content while it slides away. */
 @Composable
 fun SheetHost(app: App) {
@@ -93,6 +132,7 @@ fun SheetHost(app: App) {
     val scope = rememberCoroutineScope()
     val lift = remember { Lift(scope, { app.touches.holds }) { app.hide() } }
     val current = app.sheet
+    app.sheetSeen.Hosted()
     LaunchedEffect(current) {
         if (current != null) { last = current; lift.rise() }
         else if (last != null) lift.fall { last = null }
@@ -100,8 +140,8 @@ fun SheetHost(app: App) {
     LaunchedEffect(Unit) { snapshotFlow { app.pulled }.drop(1).collect { if (it > 0f) lift.hold(1f - it * .25f) else lift.settle() } }
     val content = last ?: return
     val scrim = colors.scrim
-    // On its way out it no longer answers.
-    Box(Modifier.fillMaxSize().sealed(false) { app.sheet == null }.mine()) {
+    // It answers from the moment that it can be read until it goes.
+    Box(Modifier.fillMaxSize().sealed(false) { !app.sheetSeen.ready }.mine()) {
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = lift.open) }.pointerInput(Unit) { detectTapGestures { app.hide() } })
         val sharp = colors.sharp
         val shape = (if (sharp) 8.dp else 20.dp).let { RoundedCornerShape(topStart = it, topEnd = it) }
@@ -119,6 +159,7 @@ fun SheetHost(app: App) {
             // answers no more.
             AnimatedContent(content, transitionSpec = { Motion.swap using SizeTransform(true) { _, _ -> Motion.quick() } }, label = "sheet") { inside ->
                 Column(Modifier.sealed(false) { app.sheet !== inside }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 14.dp), content = inside)
+                app.sheetSeen.Mark(inside) { if (transition.currentState == EnterExitState.Visible) lift.open else 0f }
             }
         }
     }
@@ -130,6 +171,7 @@ fun AskHost(app: App) {
     var last by remember { mutableStateOf<Question?>(null) }
     val open = remember { Animatable(0f) }
     val current = app.question
+    app.questionSeen.Hosted()
     LaunchedEffect(current) {
         if (current != null) { last = current; open.animateTo(1f, Motion.quick()) }
         else { open.animateTo(0f, Motion.quick()); last = null }
@@ -141,11 +183,11 @@ fun AskHost(app: App) {
     fun answer(then: () -> Unit) { if (app.question === question) { app.answered(); then() } }
     // Going on with something waits for the account, and the question waits with it. A mere notice needs nobody.
     fun yes() { if (question.no.isEmpty()) answer(question.run) else app.sure { answer(question.run) } }
-    Box(Modifier.fillMaxSize().sealed(false) { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
+    Box(Modifier.fillMaxSize().sealed(false) { !app.questionSeen.ready }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
         .systemBarsPadding().padding(24.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { alpha = open.value; scaleX = .95f + .05f * open.value; scaleY = scaleX }
             .shadow(12.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.line, shape).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = question.title }) {
-            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+            Column(Modifier.weight(1f, false).verticalScroll(key(question) { rememberScrollState() }).padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
                 Label(question.title, Modifier.semantics { heading() }, 19, colors.strong, FontWeight.Bold)
                 if (question.text.isNotEmpty()) Label(question.text, Modifier.padding(top = 8.dp), 14.5, colors.calm, height = 21.5f)
             }
@@ -162,6 +204,7 @@ fun AskHost(app: App) {
                 }
             }
         }
+        app.questionSeen.Mark(question) { open.value }
     }
 }
 

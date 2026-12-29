@@ -127,6 +127,10 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     internal val waits = Waits(this)
     /** Every touch on the applet, see [Touches]. */
     val touches = Touches(this)
+    val sheetSeen = Faced({ sheet }) { live?.account?.proof?.value ?: 0L }
+    val questionSeen = Faced({ question }) { live?.account?.proof?.value ?: 0L }
+    /** A sheet or a question is about to be there, and nobody can have read it yet. */
+    val unread get() = if (question != null) questionSeen.waits else sheetSeen.waits
     val playback = Playback(context.applicationContext) { live?.account?.here == true }
     /** The video that plays on over the other pages. */
     var small by mutableStateOf<Small?>(null)
@@ -294,7 +298,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Set while a sheet shows a step of its own, which Back leaves first. */
     var inner: (() -> Unit)? = null
 
-    fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheet = content; touches.check() }
+    fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheetSeen.anew(); sheet = content; touches.check() }
     fun hide() { inner = null; sheet = null }
     /** [no] is the other choice. Touching beside the box chooses nothing. */
     fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) = put(Question(title, text, yes, no, refuse, run = run))
@@ -303,7 +307,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** Two answers of the same weight, each over the whole width. */
     fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) = put(Question(title, text, yes, no, refuse, true, run))
     fun answered() { question = null }
-    private fun put(next: Question) { hide(); question = next; touches.check() }
+    private fun put(next: Question) { hide(); questionSeen.anew(); question = next; touches.check() }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.scope ?: return, run) }
     /** For the few things that may stand on a page that knows nobody. The words must fit anybody who holds the phone. */

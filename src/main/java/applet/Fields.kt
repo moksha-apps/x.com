@@ -60,7 +60,7 @@ fun Modifier.eager(app: App, wanted: Boolean = true, anew: Boolean = false, got:
     var done by remember { mutableStateOf(false) }
     val told by rememberUpdatedState(got)
     val clear by remember(app, page, guard) { derivedStateOf {
-        guard?.open != false && app.question == null && if (page == null) app.sheet != null else app.sheet == null && app.drawer.targetValue == 0f && app.faces(page)
+        guard?.open != false && app.question == null && if (page == null) app.sheetSeen.ready else app.sheet == null && app.drawer.targetValue == 0f && app.faces(page)
     } }
     LaunchedEffect(clear, wanted) {
         if (!clear || !wanted) { if (anew) done = false; return@LaunchedEffect }

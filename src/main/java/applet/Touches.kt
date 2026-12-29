@@ -30,7 +30,7 @@ class Touches(private val app: App) : NestedScrollConnection {
     private var send: ((MotionEvent) -> Boolean)? = null
     private var began: Ground? = null
     private var reach: Ground? = null
-    private val keys = HashMap<Int, Ground>()
+    private val keys = HashMap<Int, Ground?>()
     private var down = 0L
     private var sending = false
     private var scrolls = false
@@ -87,6 +87,8 @@ class Touches(private val app: App) : NestedScrollConnection {
             down = event.downTime
             cut = false
             scrolls = false
+            // Whatever is meant by it, it is no answer to what comes up at this moment, nor to what lies behind that.
+            if (app.unread) { cut = true; began = null; return true }
         } else {
             if (!cut && !stands()) { cut = true; cancel() }
             if (cut) return true
@@ -100,8 +102,11 @@ class Touches(private val app: App) : NestedScrollConnection {
     /** A key that went down for one thing does not press another when it is let go. */
     fun key(event: KeyEvent, send: (KeyEvent) -> Boolean): Boolean {
         if (event.isSystem) return send(event)
-        if (event.action == KeyEvent.ACTION_DOWN) { if (event.repeatCount == 0) keys[event.keyCode] = ground() }
-        else if (event.action == KeyEvent.ACTION_UP) keys.remove(event.keyCode)?.let { if (it != ground()) return true }
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount == 0) keys[code] = if (app.unread) null else ground()
+            if (app.unread || code in keys && keys[code] == null) return true
+        } else if (event.action == KeyEvent.ACTION_UP && code in keys && keys.remove(code) != ground()) return true
         return send(event)
     }
 
