@@ -74,7 +74,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             val over = colors.danger.copy(alpha = .25f)
             val paint = remember(accent, over) { Paint(accent, over) }
             val rim by animateColorAsState(if (focused) colors.danger else colors.line, Motion.quick(), label = "edge")
-            BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }, textStyle = style(15.5, colors.text, height = 22f),
+            BasicTextField(part.field, part::edit, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }, readOnly = draft.going, textStyle = style(15.5, colors.text, height = 22f),
                 maxLines = 6, cursorBrush = SolidColor(accent), interactionSource = source, visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)) { inner ->
                 Row(Modifier.background(colors.page, corner(22.dp)).border(1.dp, rim, corner(22.dp)).animateContentSize(Motion.quick()).heightIn(min = 44.dp).padding(horizontal = 11.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (!wide) Avatar(live.account.self?.avatar.orEmpty(), 26.dp)
@@ -94,7 +94,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
                         Spacer(Modifier.weight(1f))
                         Counter(part.text)
                         Spacer(Modifier.width(10.dp))
-                        Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready) { focus.clearFocus(); app.postOnX(draft) { answer.take() } }
+                        Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready && !draft.going) { focus.clearFocus(); app.postOnX(draft) { answer.take() } }
                     }
                 }
             }

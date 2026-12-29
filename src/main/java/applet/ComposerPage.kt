@@ -48,6 +48,13 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
     val draft = screen.draft
     val focus = LocalFocusManager.current
     ComposerBar(app, screen) { focus.clearFocus(); screen.queue(app, live) }
+    // While it is stored or deleted nothing in it can be changed.
+    Column(Modifier.weight(1f).sealed(false) { screen.busy.isNotEmpty() }) { Written(app, live, screen) }
+}
+
+@Composable
+private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
+    val draft = screen.draft
     AnimatedVisibility(draft.at > 0, enter = Motion.unfold, exit = Motion.fold) {
         // The time stays readable while the row folds away.
         var at by remember { mutableLongStateOf(draft.at) }
@@ -65,7 +72,7 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
         draft.parts.forEachIndexed { index, part ->
             key(part) {
                 val asked = requesters.getOrPut(part) { FocusRequester() }
-                LaunchedEffect(draft.part === part, app.sheet == null) { if (draft.part === part && screen.typing && app.sheet == null) asked.requestFocus() }
+                LaunchedEffect(draft.part === part, app.sheet == null, screen.busy) { if (draft.part === part && screen.typing && app.sheet == null && screen.busy.isEmpty()) asked.requestFocus() }
                 PartRow(app, live, screen, index, part, asked, moves)
                 if (draft.part === part) Column(Modifier.animateContentSize(Motion.quick())) { offers() }
             }
@@ -102,8 +109,14 @@ private fun ComposerBar(app: App, screen: ComposerScreen, drafts: () -> Unit) {
     val draft = screen.draft
     val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 6.dp, end = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        Tap(Icons.Close, "Close") { app.back() }
+        val busy = screen.busy
+        Tap(Icons.Close, if (busy == "Saving") "Go on writing" else "Close", enabled = busy != "Deleting") { app.back() }
         Spacer(Modifier.weight(1f))
+        if (busy.isNotEmpty()) {
+            Label(busy, Modifier.padding(end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, 15, colors.quiet, lines = 1)
+            Ring(size = 20.dp)
+            return@Row
+        }
         Say("Drafts", action = drafts)
         val word = if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post"
         Pill(word, enabled = draft.fits, height = 44.dp) { focus.clearFocus(); screen.send(app) }

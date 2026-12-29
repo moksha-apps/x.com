@@ -24,21 +24,27 @@ class ComposerScreen(val draft: Draft) : Screen {
     internal val scroll = ScrollState(0)
     private var asking by mutableStateOf(false)
     private var done = false
-    private var saving = false
+    /** The one save that this page waits for. Back takes it away, and the words can be changed again. */
+    private var saving by mutableStateOf<Any?>(null)
+    /** What is happening to the draft, for as long as nothing in it can be changed. */
+    internal val busy get() = if (draft.going) "Deleting" else if (saving != null) "Saving" else ""
     /** The words had the keyboard, so they get it back after something else was open. */
     internal var typing = true
 
     override fun back(): Boolean {
-        if (done || draft.empty || !draft.touched) return false
+        if (done) return false
+        if (draft.going) return true
+        if (saving != null) { saving = null; return true }
+        if (draft.empty || !draft.touched) return false
         asking = true
         return true
     }
 
-    override fun hold(live: Live) { if (!done && draft.touched) live.drafts.keep(draft, Stage.OPEN) }
+    override fun hold(live: Live) { if (!done && busy.isEmpty() && draft.touched) live.drafts.keep(draft, Stage.OPEN) }
 
     /** An empty one leaves nothing behind. One that was only looked at waits among the drafts, and what is stored of it stays as it is. */
     override fun close(live: Live) {
-        if (done) return
+        if (done || busy.isNotEmpty()) return
         if (!draft.touched) { if (draft.stage == Stage.OPEN) draft.stage = Stage.KEPT } else if (draft.empty) live.discard(draft)
     }
 
@@ -72,39 +78,39 @@ class ComposerScreen(val draft: Draft) : Screen {
         }
     }
 
-    /** The page stays until all of it is stored, and stays open when that fails. */
+    /** The page stays until all of it is stored, and stays open when that fails. Meanwhile nothing in it can be changed. */
     private suspend fun save(app: App, live: Live): Boolean {
-        if (saving || done) return false
-        saving = true
+        if (busy.isNotEmpty() || done) return false
+        val mine = Any()
+        saving = mine
         try {
-            var last: Content
-            do {
-                last = draft.content()
-                if (!live.drafts.keep(draft, Stage.KEPT).await()) {
-                    draft.stage = Stage.OPEN
-                    app.tell("Your draft couldn’t be saved on this phone. It’s still open here.")
-                    return false
-                }
-                // What was typed meanwhile is stored too.
-            } while (draft.content() != last)
-            if (app.visits.top !== this || app.sheet != null || app.question != null) return false
+            val all = draft.content()
+            val stored = live.drafts.keep(draft, Stage.KEPT).await()
+            // The person went back to writing, so this page is theirs again and what they write next is stored as before.
+            if (saving !== mine) return false
+            if (!stored || draft.stage != Stage.KEPT || draft.content() != all) {
+                draft.stage = Stage.OPEN
+                app.tell("Your draft couldn’t be saved on this phone. It’s still open here.")
+                return false
+            }
             done = true
-            app.back()
+            app.leave(this)
             app.tell("Draft saved", "Open drafts") { app.unsent() }
             return true
-        } finally { saving = false }
+        } finally { if (saving === mine) saving = null }
     }
 
     /** The page stays until the draft is really gone. */
     private suspend fun drop(app: App, live: Live): Boolean {
+        if (busy.isNotEmpty() || done) return false
+        if (!live.discard(draft).await()) return false
         done = true
-        val gone = live.discard(draft).await()
-        if (!gone) done = false else if (app.visits.top === this) app.back()
-        return gone
+        app.leave(this)
+        return true
     }
 
     /** X's composer, with the words copied. [adding] is what the reader wants to add there. */
-    internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { done = true; if (app.visits.top === this) app.back() }
+    internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { done = true; app.leave(this) }
 
     /** A post for a community is written on that community's page, because only that says for certain where it goes. */
     internal fun into(app: App, id: String, name: String) {

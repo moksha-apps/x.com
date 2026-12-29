@@ -114,8 +114,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                         else on(draft.changed) + if (draft.lost == 0) "" else if (draft.lost == 1) " · A photo or video is missing" else " · ${draft.lost} photos or videos are missing"
                 }
                 Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), settling()) {
-                    app.back()
-                    app.open(ComposerScreen(draft))
+                    if (!draft.going) app.open(ComposerScreen(draft))
                 }
             }
             items(posts, { it.id }, { "draft" }) { post ->
@@ -155,7 +154,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         val one = which.size == 1
         app.ask(if (one) "Delete this draft?" else "Delete ${which.size} drafts?", "${if (one) "It’s" else "They’re"} only on this phone, so this can’t be undone.", "Delete") {
             stop()
-            live.drafts.list.filter { it.token in which }.forEach(live::discard)
+            live.drafts.list.filter { it.token in which && !it.going }.forEach(live::discard)
         }
     }
 

@@ -182,6 +182,12 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         release(listOf(old))
     }
 
+    /** Takes [screen] away wherever it stands, also from under another page or a sheet. */
+    fun leave(screen: Screen) {
+        if (visits.top === screen) { val left = visits.pop(); if (left.isNotEmpty()) bars.show(); release(left) }
+        else if (visits.take(screen)) release(listOf(screen))
+    }
+
     fun post(post: Post) = open(PostScreen(post.id, post.author.handle, post))
 
     fun choose(tab: Tab) {
@@ -449,6 +455,9 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
 
     /** Every page that is open, whatever tab it stands in. */
     fun every() = stacks.values.flatten()
+
+    /** Takes a page away that nobody sees. The first page of a tab stays. */
+    fun take(screen: Screen) = stacks.values.any { stack -> stack.indexOfFirst { it === screen }.let { at -> at > 0 && stack.removeAt(at) === screen } }
 
     /** The same page is open further down, and still needs what it reads. */
     fun holds(key: String) = stacks.values.any { stack -> stack.any { it.key == key } }

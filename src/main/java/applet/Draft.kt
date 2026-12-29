@@ -139,6 +139,9 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var failing = false
     /** What was last given to be stored is stored. */
     internal var kept = false
+    /** It is on its way off this phone. Nothing more of it is stored, so nothing brings it back. */
+    var going by mutableStateOf(false)
+        internal set
 
     internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
 
@@ -189,6 +192,9 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
 
     /** From here on it is the person's own, also when they put back what it said at first. */
     internal fun own() { first = null }
+
+    /** All of [now] is stored under the drafts, so opening it again is no change. */
+    internal fun clean(now: Content) { if (content() == now) first = now }
 
     /** All of it as it is at this moment. Later changes to the draft don't reach it, so it can wait to be stored. */
     internal fun snapshot() = Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo, quote, source)
@@ -585,8 +591,9 @@ class Drafts(private val session: Session, private val account: Account, private
      * One that the person has not changed is stored already, and only what is shown here follows [stage].
      */
     fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
+        if (draft.going) return CompletableDeferred(false)
         if (!draft.touched) { draft.stage = stage; return CompletableDeferred(true) }
-        if (stage == Stage.OPEN && draft.empty) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else remove(draft)
+        if (stage == Stage.OPEN && draft.empty) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
         draft.stage = stage
         val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent)
@@ -598,8 +605,14 @@ class Drafts(private val session: Session, private val account: Account, private
         return store(draft, draft.snapshot()).also { draft.asked = now; draft.answer = it }
     }
 
-    /** It leaves the list only once it is gone from this phone. The answer is whether it is. */
-    fun remove(draft: Draft): Deferred<Boolean> { draft.asked = null; draft.answer = null; return store(draft, null) }
+    /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
+    fun remove(draft: Draft): Deferred<Boolean> {
+        draft.going = true
+        return clear(draft).also { if (it.isCompleted) draft.going = false }
+    }
+
+    /** What is stored of it goes. The person may write on in it. */
+    private fun clear(draft: Draft): Deferred<Boolean> { draft.asked = null; draft.answer = null; return store(draft, null) }
 
     /** Waits until everything [id] asked for is stored, or has failed. */
     private suspend fun drain(id: String) { while (true) (waiting.lastOrNull { it.owner == id } ?: storing?.takeIf { it.owner == id } ?: return).answer.await() }
@@ -670,12 +683,13 @@ class Drafts(private val session: Session, private val account: Account, private
         val draft = change.draft
         if (stored) draft.loose?.let { draft.loose = null; resolved(it) }
         if (snapshot == null) {
-            if (!stored) tell("The draft couldn’t be deleted. It’s still on this phone.")
+            if (!stored) { draft.going = false; tell("The draft couldn’t be deleted. It’s still on this phone.") }
             // The person may have gone on writing in it.
             else if (waiting.none { it.draft.token == draft.token }) list.removeAll { it.token == draft.token }
             return
         }
         draft.kept = stored
+        if (stored && snapshot.stage == Stage.KEPT && draft.stage == Stage.KEPT) draft.clean(snapshot.content)
         if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
         draft.failing = !stored
     }
