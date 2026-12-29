@@ -356,12 +356,14 @@ function unified(text: string): ReturnType<typeof attachment> {
 
 const validId = (id: unknown): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
 
-/** `full` keeps the whole of a long post, for its own page. */
-export function post(result: any, options: { full?: boolean; nested?: boolean } = {}): Post | null {
+/** `full` keeps the whole of a long post, for its own page. `met` is given whoever the answer tells of and the post does not. */
+export function post(result: any, options: { full?: boolean; nested?: boolean; met?: Author[] } = {}): Post | null {
   const outer = unwrap(result);
   if (!outer) return null;
   const inner = options.nested ? null : unwrap(outer.legacy?.retweeted_status_results?.result);
   const tweet = inner ?? outer;
+  const reposter = inner && author(outer.core?.user_results?.result);
+  if (reposter) options.met?.push(reposter);
   const by = author(tweet.core?.user_results?.result);
   if (!by) return null;
 
@@ -412,7 +414,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   // The link to attached media, a quote or a long post's own page says nothing the row does not show.
   if (attached.length || value.quote || quotedId || long) value.text = value.text.replace(/\s*https:\/\/t\.co\/\w+$/, "");
   if (cut || (long && !options.full)) value.more = true;
-  if (inner) value.repostedBy = author(outer.core?.user_results?.result)?.name ?? "";
+  if (inner) value.repostedBy = reposter?.name ?? "";
   const parent = tweet.reply_to_results?.rest_id ?? tweet.legacy?.in_reply_to_status_id_str;
   const legacyParent = tweet.legacy?.in_reply_to_status_id_str;
   const conversation = tweet.legacy?.conversation_id_str;

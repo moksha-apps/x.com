@@ -526,7 +526,7 @@ class Feeds(private val session: Session, private val account: Account) {
             posts[post.id] = post
             mark(post).take(post)
         }
-        for (row in rows) { row.post?.let(::meet); row.person?.let { meet(it.author) }; row.data?.let(::hear) }
+        for (row in rows) { row.post?.let(::meet); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet) }
         rows
     }
 

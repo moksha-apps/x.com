@@ -1,6 +1,6 @@
 import type { Json } from "./area.ts";
 import { all } from "./areas/index.ts";
-import { post, type Post } from "./post.ts";
+import { post, type Author, type Post } from "./post.ts";
 
 /** One line of a timeline, in the website's order. `key` names the occurrence, not the post. */
 export interface Row {
@@ -10,6 +10,8 @@ export interface Row {
   post?: Post;
   /** What a row that is not a post shows. */
   data?: Json;
+  /** Whom X described along with this row and the row does not show, such as who reposted the post. It counts for what may show of them elsewhere. */
+  people?: Author[];
   /** The row continues the conversation above or below it, so their avatars are joined. */
   above?: boolean;
   below?: boolean;
@@ -36,6 +38,8 @@ export interface Batch {
 }
 
 const NODES_MAX = 4_000;
+/** A row travels in one piece, so it takes only so many. */
+const PEOPLE_MAX = 20;
 
 /** Finds the one `instructions` list in a reply without walking into the posts themselves. */
 function instructions(root: unknown): Json[] | null {
@@ -68,8 +72,10 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
     return item ? { key, group, ...item } : null;
   }
   const result = content.tweet_results?.result;
-  const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus });
-  if (!value) return { key, kind: "gone", group };
+  const met: Author[] = [];
+  const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus, met });
+  const people = met.length ? { people: met } : {};
+  if (!value) return { key, kind: "gone", group, ...people };
   if (content.promotedMetadata || content.promoted_metadata) value.ad = true;
   if (focus && (content.social_context || /recommend|suggest|promoted|related|who-to-follow/i.test(key + " " + group))) value.threadExcluded = true;
   const context = content.social_context;
@@ -77,7 +83,14 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
     value.context = context.text.slice(0, 120);
     value.contextOf = context.context_type === "Pin" ? "pin" : /\/i\/communities\/(\d{1,20})$/.exec(context.landing_url?.url ?? "")?.[1] ?? "";
   }
-  return { key, kind: "post", post: value, group };
+  return { key, kind: "post", post: value, group, ...people };
+}
+
+/** A row that is not sent leaves what it said of people with one that is. */
+function leave(row: Row, to: Row) {
+  const quote = row.post?.quote;
+  const said = [...row.people ?? [], ...(row.post ? [row.post.author] : []), ...(quote && "author" in quote ? [quote.author] : [])];
+  if (said.length) to.people = [...to.people ?? [], ...said].slice(0, PEOPLE_MAX);
 }
 
 const text = (value: unknown, max = 160) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -130,7 +143,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   const steps = instructions(data);
   if (!steps) return null;
   const rows: Row[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, Row>();
   let top = 0n;
   let bottom = 0n;
   let low = 0n;
@@ -154,8 +167,9 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     }
     if (!low || at < low) low = at;
     for (const row of entryRows(entry, focus)) {
-      if (seen.has(row.key)) continue;
-      seen.add(row.key);
+      const same = seen.get(row.key);
+      if (same) { leave(row, same); continue; }
+      seen.set(row.key, row);
       rows.push(row);
     }
   };
@@ -167,9 +181,10 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     const next: Row[] = (found.length ? found : [{ key, kind: "gone", group: key }]).map(row => ({ ...row, instead: old }));
     const at = rows.findIndex(row => row.key === old || row.group === old);
     const rest = rows.filter(row => row.key !== old && row.group !== old);
+    for (const row of rows) if (!rest.includes(row)) leave(row, next[0]);
     rest.splice(at < 0 ? rest.length : at, 0, ...next);
     rows.splice(0, rows.length, ...rest);
-    for (const row of next) seen.add(row.key);
+    for (const row of next) seen.set(row.key, row);
   };
   for (const step of steps) {
     switch (step.__typename) {
