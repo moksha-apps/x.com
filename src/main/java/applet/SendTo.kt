@@ -16,7 +16,7 @@ fun App.passOn(live: Live, first: Thread?, words: String) {
     show { SendSheet(app, live, first?.contact(), words) }
 }
 
-private fun Thread.contact() = Contact(key, name, "", avatar, path)
+internal fun Thread.contact() = Contact(key, name, "", avatar, path)
 private val Contact.mark get() = path.ifEmpty { id }
 
 /** Recent conversations, or whoever X finds. What is passed on is copied, and X opens at that conversation. */
@@ -24,7 +24,8 @@ private val Contact.mark get() = path.ifEmpty { id }
 private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     val chats = live.chats
     var typed by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    // What was written for the same words stays until X's page was really open.
+    var note by remember { mutableStateOf(chats.note?.takeIf { it.first == words }?.second.orEmpty()) }
     var again by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     // X sends from the field of one conversation, so there is one at a time.
@@ -32,7 +33,10 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     val asked = typed.trim()
     SheetTitle("Send to")
     if (chats.lock.isNotEmpty()) return Locked(app, chats.lock, sheet = true)
-    DisposableEffect(chats) { onDispose { chats.people = null; chats.scope.launch { chats.view(Site.chat, "nobody") } } }
+    DisposableEffect(chats) {
+        val opened = chats.scope
+        onDispose { chats.people = null; chats.tidy("nobody", opened) }
+    }
     LaunchedEffect(chats, again) {
         snapshotFlow { typed.trim() }.conflate().collect { now ->
             failed = false
@@ -65,15 +69,16 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
     Wide("Copy and open chat on X", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), enabled = chosen != null, glyph = Icons.Send) {
         val to = chosen ?: return@Wide
         app.hide()
-        app.pass(live, to, forwarded(note.trim(), words))
+        app.pass(live, to, note.trim(), words)
     }
 }
 
-private fun App.pass(live: Live, to: Contact, text: String) {
+private fun App.pass(live: Live, to: Contact, note: String, words: String) {
     val owner = live.account.self?.id?.takeIf { live.account.shown } ?: return
     val place = chatTarget(owner, to) ?: return tell("X doesn’t say which chat this is. Open it in Chat first.")
-    copyWords(text)
-    onSite(place, to.name, "What you’re sending is copied. Paste it into the field at the bottom, then send it.")
+    live.chats.note = words to note
+    copyWords(forwarded(note, words))
+    onSite(place, to.name, "What you’re sending is copied. Paste it into the field at the bottom, then send it.") { live.chats.note = null }
 }
 
 private const val SHOWN = 6

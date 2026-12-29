@@ -94,7 +94,7 @@ class GrokScreen : Screen {
         val line = colors.divider
         val send = { manager.clearFocus(); ask(app, words) }
         Row(Modifier.fillMaxWidth().background(colors.field).drawBehind { drawRect(line, size = size.copy(height = 1.dp.toPx())) }.padding(bottom = maxOf(nav, keys)).padding(start = 8.dp, end = if (words.isBlank()) 16.dp else 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap(Icons.Plus, "Add a file or photo, on X") { app.reveal(Site.grok, "Grok") }
+            Tap(Icons.Plus, "Add a file or photo, in your browser") { app.inBrowser("Adding a file or photo", Site.grok) }
             BasicTextField(field, { if (it.text.length <= MAX) field = it }, Modifier.padding(start = 6.dp).weight(1f).focusRequester(focus).semantics { contentDescription = "Ask Grok" }, textStyle = style(15, colors.text, height = 21f), maxLines = 5,
                 cursorBrush = SolidColor(colors.accent), interactionSource = source, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }) { inner ->
                 Row(Modifier.background(colors.page, corner(22.dp)).border(1.dp, if (focused) colors.danger else colors.line, corner(22.dp)).heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

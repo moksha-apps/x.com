@@ -223,7 +223,7 @@ function here(): boolean {
     setTimeout(() => batch.schedule(), 5_050);
     load(false);
     items = [];
-    shown.clear();
+    turnAway();
   }
   return true;
 }
@@ -251,6 +251,8 @@ function readTalk() {
     first: shows[0]?.t === "head", last: bottom && shows.at(-1) === items.at(-1),
     // X takes its field away while there is no connection.
     writes: !!one(FIELD) || !navigator.onLine,
+    // X drew its list, loads nothing more and has nothing to show. Before that an empty list only means a slow one.
+    empty: !rows.length && !!one(id("dm-message-scroller")) && !one(id("dm-message-list-loading-indicator")) && navigator.onLine && Date.now() - since > 5_000,
   });
   send();
 }
@@ -272,6 +274,8 @@ function readInfo() {
 
 const shown = new Set<string>();
 let sending = false;
+/** Goes up when another conversation or person takes over, so a picture that is still being drawn is dropped. */
+let visit = 0;
 
 function send() {
   if (sending) return;
@@ -283,10 +287,12 @@ function send() {
       if (!shot || shown.has(name)) continue;
       shown.add(name);
       sending = true;
+      const own = visit;
       void small(shot.src).catch(() => "").then(data => {
+        if (own !== visit) return;
         if (data) info("chat:picture", { id: name, data });
         // The next one takes the same place, so this one gets time to be read.
-        setTimeout(() => { sending = false; send(); }, data ? 250 : 0);
+        setTimeout(() => { if (own === visit) { sending = false; send(); } }, data ? 250 : 0);
       });
       return;
     }
@@ -310,23 +316,33 @@ async function small(address: string): Promise<string> {
   return "";
 }
 
+/** Whatever was being drawn belongs to another conversation. */
+function turnAway() {
+  visit++;
+  sending = false;
+  shown.clear();
+}
+
 function forget() {
   observer.disconnect();
+  clearTimeout(again);
+  opened = false;
   root = null;
   load(false);
   rows = [];
   items = [];
   path = kind = "";
-  shown.clear();
+  turnAway();
   info("chat:talk", {});
   info("chat:inbox", {});
 }
 
 /** X asks for the passcode, or for a first one, on pages of its own. */
-const lock = () => info("chat:page", { lock: /^\/i\/chat\/pin\/(\w+)/.exec(location.pathname)?.[1] ?? "" });
+const pin = () => /^\/i\/chat\/pin\/(\w+)/.exec(location.pathname)?.[1] ?? "";
+const lock = () => info("chat:page", { lock: pin() });
 
 function read() {
-  if (!root?.isConnected) return;
+  if (!root?.isConnected || !viewer(document)) return;
   lock();
   readInbox();
   readPeople();
@@ -339,16 +355,28 @@ const batch = readBatch(read, 60, 200);
 const observer = new MutationObserver(() => batch.schedule());
 
 let again: ReturnType<typeof setTimeout> | undefined;
+/** How often Chat was looked for at one address. After that only a change of the page is a reason to look again. */
+let tries = 0;
+let sought = "";
+const TRIES = 40;
 
 function look(from: PageRuntime) {
   page = from;
   const here = location.pathname.startsWith("/i/chat");
   if (here) lock();
   if (root && (!here || !root.isConnected)) forget();
-  if (!here || root) return;
+  if (!here || root || !viewer(document)) return;
+  if (sought !== location.pathname) { sought = location.pathname; tries = 0; }
+  // X draws no conversation on the page that asks for the passcode.
+  if (pin()) return;
   root = [...document.querySelectorAll("main *")].find(element => element.shadowRoot)?.shadowRoot ?? null;
   // X adds it without a change that this page is told about.
-  if (!root) { clearTimeout(again); again = setTimeout(() => look(from), 150); return; }
+  if (!root) {
+    clearTimeout(again);
+    if (++tries <= TRIES) again = setTimeout(() => look(from), 100 + tries * 25);
+    return;
+  }
+  tries = 0;
   observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-send-status", "aria-description", "aria-label", "aria-checked", "data-index", "src"] });
   read();
 }
@@ -357,7 +385,10 @@ function look(from: PageRuntime) {
 
 interface Move extends Call { do: string; at: string; id: string; text: string; }
 /** Every move here only reads or shows. Writing, answering and changing a conversation happen on X itself. */
-interface Way { steps: Step[]; ok: () => boolean }
+interface Way { steps: Step[]; ok: () => boolean; /** Runs as the first step is taken. */ first?: () => void }
+
+/** The window for a new message is open because the applet pressed X's button for it. One that X or the reader opened stays. */
+let opened = false;
 
 const at = (css: string, more: { nth?: number; text?: string } = {}) => ({ css, pierce: true, ...more, ...(more.text === undefined ? {} : { exact: true }) });
 const press = (css: string, more: { nth?: number; text?: string } = {}): Step => ({ op: "click", target: at(css, more), gesture: "mouse", timeoutMs: SLOW, force: true });
@@ -400,14 +431,20 @@ const ways: Record<string, (move: Move) => Way> = {
     const held = rows.length;
     return rolling(id("dm-conversation-scroller"), () => 700, () => rows.length > held);
   },
-  people: move => ({
-    steps: [...(one(id("new-dm-search-input")) ? [] : [press(id("dm-new-chat-button"))]), type(id("new-dm-search-input"), move.text)],
-    ok: () => one<HTMLInputElement>(id("new-dm-search-input"))?.value === move.text,
-  }),
-  /** Closes X's window for a new message. */
+  people: move => {
+    const open = !!one(id("new-dm-search-input"));
+    if (open && !opened) throw new Error("X's own window is open");
+    return {
+      steps: [...(open ? [] : [press(id("dm-new-chat-button"))]), type(id("new-dm-search-input"), move.text)],
+      ok: () => one<HTMLInputElement>(id("new-dm-search-input"))?.value === move.text,
+      first: () => { opened = true; },
+    };
+  },
+  /** Closes X's window for a new message, if the applet opened it. */
   nobody: () => {
-    const open = one(id("dm-new-chat-modal"));
-    return { steps: open ? [press(`${id("dm-new-chat-modal")} button[aria-label="Close"]`)] : [], ok: () => !one(id("dm-new-chat-modal")) };
+    const open = opened && !!one(id("dm-new-chat-modal"));
+    if (!open) { opened = false; return { steps: [], ok: () => true }; }
+    return { steps: [press(`${id("dm-new-chat-modal")} button[aria-label="Close"]`)], ok: () => !one(id("dm-new-chat-modal")) && !(opened = false) };
   },
   older: () => {
     const first = items[0]?.k;
@@ -444,14 +481,19 @@ const chatMove: Command<Move> = ({ document }, move) => {
   if (!root?.isConnected || !viewer(document)) throw new Error("Chat is not open");
   if (move.at !== location.pathname || (!!talking() && !here())) throw new Error("Another part of Chat is open");
   const token = aim(move.target).name;
-  const { steps, ok } = ways[move.do]!(move);
+  const { steps, ok, first } = ways[move.do]!(move);
   if (!steps.length && ok()) { finish(token); return { satisfied: true }; }
-  const guard = (element: Element | null) => !!element && move.at === location.pathname && (!talking() || here());
+  const guard = (element: Element | null, completed: number) => {
+    if (!element || move.at !== location.pathname || (!!talking() && !here())) return false;
+    if (!completed) first?.();
+    return true;
+  };
   return { steps, guard, until: () => ok() && finish(token), deadlineMs: 12_000 };
 };
 
 export const chat: Area = {
   look,
+  forget: () => { forget(); done.clear(); },
   views: {
     chat: (_, token) => Number(done.has(token)),
     /** The page shows what its address names, and can be used. */

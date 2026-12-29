@@ -26,7 +26,7 @@ fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
     open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
 /** [ratio] is how much wider than high the picture is. */
 fun App.picture(url: String, label: String, ratio: Float) = open(ViewerScreen(listOf(Frame(url, label, ratio)), 0, null, null, null))
-fun App.editProfile() = onSite(Place("/settings/profile"), "Edit profile", "Change your profile here, then press Save.")
+fun App.editProfile() = onSite(Place("/settings/profile"), "Edit profile", "Change your profile here, then press Save. A new photo or header needs your browser.")
 
 // Discover
 fun App.search(words: String) = open(SearchScreen(words))

@@ -106,7 +106,7 @@ class MutedWordsScreen : Screen {
 
     private fun remove(app: App, live: Live, id: String, name: String) {
         val own = runCatching { Site.mutedWord(id) }.getOrNull()
-        app.onSite(own ?: place, "Muted word", "To stop muting “${name.points(40)}”, press ${if (own == null) "the button next to it" else "Unmute word"}.") { again(app, live) }
+        app.onSite(own ?: place, "Muted word", if (own == null) "Look for “${name.points(40)}” in this list and press the button next to it." else "To stop muting “${name.points(40)}”, press Unmute word.") { again(app, live) }
     }
 
     private fun again(app: App, live: Live) { app.scope.launch { live.web.again(place) } }

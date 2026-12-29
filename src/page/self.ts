@@ -9,6 +9,13 @@ let page: PageRuntime | null = null;
 let last = "";
 let privacy: { owner: string; protectedPosts: boolean } | undefined;
 
+export function forgetSelf() {
+  Object.assign(profile, { name: "", avatar: "", following: -1, followers: -1 });
+  Object.assign(badges, { notifications: 0, messages: 0 });
+  last = "";
+  privacy = undefined;
+}
+
 const count = (value: unknown, held = 0) => (typeof value === "number" && value >= 0 ? value : held);
 
 export function publishSelf(runtime: PageRuntime | null = page) {

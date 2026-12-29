@@ -71,6 +71,12 @@ class WebPage(private val session: Session, private val account: Account, privat
         return alone { if (owner != null && owner != account.self?.id) null else visit(place, work) }
     }
 
+    /** Runs [work] only if the website stands at [place] already. For tidying up, which is never worth a move. */
+    suspend fun here(place: Place, work: suspend () -> Unit) {
+        val owner = account.self?.id ?: return
+        alone { if (owner == account.self?.id && account.proof.value != 0L && !account.visiting && trail.last() == place.path) work() }
+    }
+
     private suspend fun <T> visit(place: Place, work: suspend () -> T): T? {
         return try {
             val there = go(place)

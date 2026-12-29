@@ -302,28 +302,28 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     /** Presses X's button for more replies, which [row] stands for. */
-    fun replies(listing: Listing, row: Entry, place: Place) {
+    fun replies(listing: Listing, row: Entry, place: Place, elsewhere: () -> Unit) {
         if (listing.opening.isNotEmpty() || listing.loading) return
+        // The button stands below the last post of its conversation. Without one, nothing says which button is meant.
+        val last = listing.rows.lastOrNull { it.group == row.group && it.post != null }?.post ?: return elsewhere()
         listing.opening = row.key
         scope.launch {
             val held = listing.held
-            // The button stands below the last post of its conversation, or alone at the end of the page.
-            val last = listing.rows.lastOrNull { it.group == row.group && it.post != null }?.post
-            val args = JSONObject().put("list", listing.key).put("id", last?.id.orEmpty()).put("text", row.data?.optString("text"))
+            val args = JSONObject().put("list", listing.key).put("id", last.id).put("text", row.data?.optString("text"))
             try {
                 val pressed = web.at(place) {
                     // X draws the end of a long page in parts, so its button can take another look to find. Nothing is changed by that.
                     val until = System.currentTimeMillis() + 10_000
                     var found: Boolean
                     do {
-                        found = (last == null || bring(last.id)) && view("showReplies", "more ${listing.key}", args)
+                        found = bring(last.id) && view("showReplies", "more ${listing.key}", args)
                         if (!found) delay(250)
                     } while (!found && listing.held == held && listing.problem.isEmpty() && System.currentTimeMillis() < until)
                     found
                 } == true
                 if (pressed) withTimeoutOrNull(2_000) { while (listing.held == held && listing.problem.isEmpty()) delay(30) }
                 if (listing.held > held) listing.rows = listing.rows.filter { it.key != row.key }
-                else { listing.problem = ""; tell("Couldn’t load these replies", null) {} }
+                else { listing.problem = ""; tell("Couldn’t load these replies here", "Open on X", elsewhere) }
             } finally { listing.opening = "" }
         }
     }

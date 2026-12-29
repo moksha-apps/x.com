@@ -30,6 +30,12 @@ export function connect(runtime: PageRuntime) {
 }
 
 const told = new Map<string, string>();
+
+/** Every list starts again, and a record is sent even if it reads like the last one. */
+export function forgetLists() {
+  lists.clear();
+  told.clear();
+}
 const encoder = new TextEncoder();
 /** How much of a record [value] takes on its way, where every quote and line break counts twice. */
 export const bytes = (value: unknown) => encoder.encode(JSON.stringify(JSON.stringify(value))).length;

@@ -266,5 +266,6 @@ export const discover: Area = {
     return null;
   },
   views: { suggest: (_, words) => Number(suggested.has(words)) },
+  forget: () => { suggested.clear(); standing.clear(); spaces.clear(); },
   commands: { suggest },
 };

@@ -32,7 +32,7 @@ class FindChatScreen : Screen {
     private var typed by mutableStateOf("")
     private var among by mutableStateOf(Among.ALL)
 
-    override fun close(live: Live) { live.chats.scope.launch { live.chats.view(Site.chat, "found") } }
+    override fun close(live: Live) = live.chats.tidy("found")
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -108,7 +108,7 @@ class NewMessageScreen : Screen {
     override val bare get() = true
     private var typed by mutableStateOf("")
 
-    override fun close(live: Live) { live.chats.people = null; live.chats.scope.launch { live.chats.view(Site.chat, "nobody") } }
+    override fun close(live: Live) { live.chats.people = null; live.chats.tidy("nobody") }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -123,7 +123,10 @@ class NewMessageScreen : Screen {
         LaunchedEffect(chats, again) {
             failed = false
             snapshotFlow { typed.trim() }.conflate().collect { asked ->
-                if (asked.isNotEmpty()) delay(150)
+                failed = false
+                // X's own window opens only for a search. Without words, the chats that are listed already are offered.
+                if (asked.isEmpty()) return@collect
+                delay(150)
                 if (asked == typed.trim()) failed = !chats.view(Site.chat, "people", text = asked) && asked == typed.trim()
             }
         }
@@ -132,16 +135,18 @@ class NewMessageScreen : Screen {
         val people = chats.people
         LazyColumn(Modifier.fillMaxSize()) {
             if (asked.isEmpty()) item("group") {
-                Line("Create a group", glyph = Icons.Communities, out = true) { open { app.reveal(Site.chat, "Create a group") } }
+                Line("Create a group", glyph = Icons.Communities, out = true) { open { app.onSite(Site.chat, "Create a group", "Press the button for a new chat, then “Create a group”.") } }
                 Divider()
             }
-            val contacts = people?.takeIf { it.words == asked }?.people.orEmpty()
+            val inbox = chats.inbox
+            val contacts = if (asked.isEmpty()) inbox.rows.filter { it.key !in inbox.gone && it.path.isNotBlank() }.map { it.contact() } else people?.takeIf { it.words == asked }?.people.orEmpty()
             items(contacts, { "contact " + it.path.ifEmpty { it.id } }, { "contact" }) { person ->
-                ContactRow(person) { open { if (chats.people === people && typed.trim() == asked) select(app, live, person) } }
+                ContactRow(person) { open { if (typed.trim() == asked) select(app, live, person) } }
             }
             if (failed) item("failed") { Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again", art = Art.HILLS) { again++ } }
-            else if (people == null || people.words != asked) item("wait") { Bones(people = 44.dp, count = if (asked.isEmpty()) 6 else 2) }
-            else if (people.people.isEmpty() && asked.isNotEmpty()) item("none") { Note("Nobody found for “$asked”") }
+            else if (asked.isEmpty()) { if (contacts.isEmpty()) item("start") { Note("Search for someone to write to.") } }
+            else if (people == null || people.words != asked) item("wait") { Bones(people = 44.dp, count = 2) }
+            else if (people.people.isEmpty()) item("none") { Note("Nobody found for “$asked”") }
         }
     }
 

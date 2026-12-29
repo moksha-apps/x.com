@@ -9,33 +9,26 @@ const ABOUT: Record<string, string> = { quotes: "quotes", retweets: "reposts", h
 
 interface More extends Call {
   list: string;
-  /** A post of the conversation the button continues, or nothing for the one at the end of the page. */
+  /** A post of the conversation the button continues. Without one X's button cannot be told from others. */
   id: string;
   text: string;
 }
 
-/** X's own button for more replies. It stands below the posts of its conversation, or on its own. */
+/** X's own button for more replies, in the same row as post [id] and with the words X sent for it. Two that fit are none. */
 function moreButton(doc: Document, { id, text }: More): HTMLButtonElement | undefined {
-  const line = id ? articles(doc).get(id)?.closest("li") : null;
-  if (id && !line) return undefined;
-  return [...doc.querySelectorAll<HTMLButtonElement>("li button")].find(button => {
-    const own = button.closest("li");
-    return button.textContent?.trim() === text && !button.closest("article") && (line ? own === line : !own?.querySelector("article"));
-  });
+  const line = articles(doc).get(id)?.closest("li");
+  if (!line || !text) return undefined;
+  const found = [...line.querySelectorAll<HTMLButtonElement>("button")].filter(button =>
+    button.textContent?.trim() === text && !button.closest("article") && button.closest("li") === line);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 const showReplies: Command<More> = ({ document }, args) => {
   if (currentList(document) !== args.list) throw new Error("Another list is open");
   const button = moreButton(document, args);
-  if (!button && args.id) throw new Error("The button is not on the page");
-  const steps: Step[] = [{ op: "click", target: { css: "li button", text: args.text, exact: true } }];
-  if (button) {
-    steps[0] = { op: "click", target: byText(document, "li button", button) };
-    if (covered(button)) steps.unshift({ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } });
-  } else {
-    // The one at the end is drawn once the page has been scrolled there.
-    steps.unshift({ op: "scroll", to: "end" });
-  }
+  if (!button) throw new Error("The button is not on the page");
+  const steps: Step[] = [{ op: "click", target: byText(document, "li button", button) }];
+  if (covered(button)) steps.unshift({ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } });
   const before = list(args.list)?.replies ?? 0;
   return {
     steps,
@@ -111,5 +104,6 @@ export const feed: Area = {
     const tabs = [...homeTabs(document).keys()];
     if (tabs.length) info("tabs", { pins: tabs.filter(key => key.startsWith(PIN)).map(key => key.slice(PIN.length)) });
   },
+  forget: () => { turns.length = 0; pinned.clear(); },
   commands: { showReplies },
 };

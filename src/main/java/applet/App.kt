@@ -232,6 +232,8 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun hide() { inner = null; sheet = null }
     /** [no] is the other choice. Touching beside the box chooses nothing. */
     fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, run = run) }
+    /** Something the reader has to know before going on. It has one answer. */
+    fun notice(title: String, text: String, yes: String = "OK", run: () -> Unit = {}) { hide(); question = Question(title, text, yes, "", {}, even = true, run = run) }
     /** Two answers of the same weight, each over the whole width. */
     fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, true, run) }
     fun answered() { question = null }
@@ -301,11 +303,13 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         live?.recents?.forget()
         live?.chats?.forget()
         live?.drafts?.forget()
+        live?.rolls?.forget()
         reading.forget()
         pins.forget()
         small = null
         playback.stop()
-        sheet = null
+        hide()
+        pulled = 0f
         question = null
         toast = null
         life.launch { drawer.snapTo(0f) }

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
@@ -83,6 +84,8 @@ class Talk(val path: String) {
     var known by mutableStateOf(false)
     /** The beginning is here, so nothing older follows. */
     var whole by mutableStateOf(false)
+    /** X says that nothing was written here yet, which is not the same as rows that are still missing. */
+    var empty by mutableStateOf(false)
     /** X lets the reader write here. */
     var open by mutableStateOf(true)
     /** X's page shows the newest message too. */
@@ -103,12 +106,14 @@ class Talk(val path: String) {
     /** The photos and GIFs X's page holds for the next message. */
     val shots = mutableStateListOf<Upload>()
     var answers by mutableStateOf<Item?>(null)
+    /** Something here was typed or chosen and is nowhere else. */
+    internal val unsaved get() = field.text.isNotBlank() && field.text != savedDraft?.text || answers != null || shots.isNotEmpty() || parcels.isNotEmpty()
 
     fun introduce(name: String, avatar: String) { if (this.name.isEmpty()) { this.name = name; this.avatar = avatar } }
 
     internal fun forget() {
         items = emptyList()
-        known = false; whole = false; low = true; older = ""
+        known = false; whole = false; empty = false; low = true; older = ""
         savedDraft = null; draftReady = false
         edited.clear(); gone.clear(); settings.clear()
     }
@@ -128,6 +133,11 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         private set
     var results by mutableStateOf<Results?>(null)
     var people by mutableStateOf<Results?>(null)
+    /** X's page stopped telling about conversations, so what stands here may be old. */
+    var stale by mutableStateOf(false)
+        private set
+    /** Words someone wants to pass on, with the note they wrote for them, until X's page was open for it. */
+    internal var note: Pair<String, String>? = null
     private val talks = LinkedHashMap<String, Talk>(16, .75f, true)
     private var follow: Job? = null
 
@@ -143,9 +153,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { feeds.watch("chat:page") { lock = it.optString("lock") } }
             launch { feeds.watch("chat:inbox", { inbox.failed = true; requests.failed = true }, ::take) }
             launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people")) } }
-            // They are read one after another, since each is joined with those before it.
-            val told = Channel<JSONObject>(Channel.UNLIMITED)
-            launch { feeds.watch("chat:talk") { told.trySend(it) } }
+            // They are read one after another, since each is joined with those before it. Of many at once only the last few count.
+            val told = Channel<JSONObject>(8, BufferOverflow.DROP_OLDEST)
+            launch { feeds.watch("chat:talk", { stale = true }) { stale = false; told.trySend(it) } }
             launch { for (value in told) read(value) }
             launch { feeds.watch("chat:info") { value -> value.optString("at").ifEmpty { null }?.let { at -> for (id in listOf("mute", "shield")) if (value.has(id)) talk(at).settings[id] = value.getBoolean(id) } } }
             launch { feeds.watch("chat:picture", take = ::picture) }
@@ -155,10 +165,14 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         }
     }
 
+    /** The addresses of every chat that was seen in this run. */
+    internal val paths get() = (inbox.rows.map { it.path } + requests.rows.map { it.path } + talks.keys).filter { it.isNotBlank() }.toSet()
+
     internal fun current(talk: Talk) = talks[talk.path] === talk
 
     fun talk(path: String): Talk = talks.getOrPut(path) { Talk(path) }.also {
-        while (talks.size > TALKS) talks.remove(talks.keys.first { it != path })
+        // One with something unsaved in it stays, however many there are.
+        while (talks.size > TALKS) talks.remove(talks.entries.firstOrNull { it.key != path && !it.value.unsaved }?.key ?: break)
     }
 
     /** The conversation is gone for good, with what was being written in it. */
@@ -196,7 +210,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         talk.whole = items.firstOrNull()?.kind == "head"
         talk.low = value.optBoolean("last")
         talk.open = value.optBoolean("writes")
-        if (items.isNotEmpty()) talk.known = true
+        talk.empty = items.isEmpty() && value.optBoolean("empty")
+        if (talk.empty) { talk.known = true; talk.whole = true } else if (items.isNotEmpty()) talk.known = true
         for (item in items) if (talk.edited[item.key]?.trim() == item.words.text.trim()) talk.edited.remove(item.key)
         // Until X says that it was sent, the applet's own bubble stays, which knows what to do if it was not.
         if (talk.parcels.isNotEmpty()) { val made = items.filter { it.state == "sent" }.mapTo(HashSet()) { it.token }; talk.parcels.removeAll { it.token in made } }
@@ -249,6 +264,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         clear()
         talks.clear()
         lock = ""
+        note = null
+        stale = false
     }
 
     // What the reader does
@@ -256,6 +273,11 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     /** Moves X's page without changing anything there. */
     suspend fun view(place: Place, what: String, id: String = "", text: String = ""): Boolean =
         web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text)) } == true
+
+    /** Closes or empties what the applet opened on X's page. If the page has moved on, nothing is left to close. */
+    fun tidy(what: String, on: CoroutineScope = scope) {
+        on.launch { web.here(Site.chat) { actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", Site.chat.path).put("id", "").put("text", "")) } }
+    }
 
     /** X draws Chat a moment after it has moved there. */
     suspend fun ready(): Boolean {

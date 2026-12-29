@@ -44,6 +44,16 @@ fun App.send(talk: Talk) {
 /** Opens [talk] on X, where the person does what [todo] says. */
 fun App.onChat(talk: Talk, todo: String) = onSite(talk.place, talk.name.ifEmpty { "Chat" }, todo)
 
+/** X has no address for one message, so the person is told how to find it. */
+internal fun App.onMessage(talk: Talk, item: Item, todo: String) {
+    val words = (talk.edited[item.key] ?: item.words.text).replace(Regex("\\s+"), " ").trim().points(40)
+    val which = if (words.isNotEmpty()) "the message “$words”" else if (item.at.isNotEmpty()) "the message from ${item.at}" else "the message"
+    onChat(talk, "Look for $which. Hold it, then $todo.")
+}
+
+/** X's page inside this app cannot choose a file, record a voice or use the camera. A browser can. */
+internal fun App.inBrowser(what: String, place: Place) = ask("Open X in your browser?", "$what doesn’t work on X’s page inside this app. It works in your browser, where you may have to sign in first.", "Open browser") { external("https://x.com${place.path}") }
+
 /** Words of a message, which the phone's clipboard may show and share. */
 fun App.copyWords(text: String) {
     val clip = ClipData.newPlainText("Message", text)
@@ -58,4 +68,4 @@ fun App.pin(box: Inbox, thread: Thread) = row(box, thread, if (thread.pinned) "u
 fun App.delete(box: Inbox, thread: Thread) = row(box, thread, "delete it")
 
 private fun App.row(box: Inbox, thread: Thread, what: String) =
-    onSite(box.place, "Chat", "Hold the chat with ${thread.name.points(40)} to $what.")
+    onSite(box.place, "Chat", "Look for the chat with ${thread.name.points(40)} in this list. Hold it to $what.")

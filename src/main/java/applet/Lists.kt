@@ -46,13 +46,18 @@ class Roll {
 /** What the reader did to Lists here. X's own pages keep old answers. */
 @Stable
 class Rolls {
-    private val all = HashMap<String, Roll>()
+    private val all = object : LinkedHashMap<String, Roll>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Roll>) = size > 300
+    }
     /** Counts the changes after which the reader's own Lists have to be read again. */
     var changes by mutableIntStateOf(0)
     /** The same for the communities the reader joined or left. */
     var joins by mutableIntStateOf(0)
 
     operator fun get(id: String) = all.getOrPut(id) { Roll() }
+
+    /** Somebody else is signed in, who stands differently to every one of them. */
+    fun forget() { all.clear(); changes++; joins++ }
 }
 
 fun App.followList(id: String, name: String, on: Boolean) = onSite(Site.list(id), name,
@@ -60,12 +65,12 @@ fun App.followList(id: String, name: String, on: Boolean) = onSite(Site.list(id)
 
 fun App.pinList(name: String, on: Boolean) {
     val handle = live?.account?.self?.handle ?: return
-    onSite(Site.lists(handle), "Lists", "To ${if (on) "pin" else "unpin"} “${name.points(40)}”, press the pin next to it.") { live?.let { it.rolls.changes++ } }
+    onSite(Site.lists(handle), "Lists", "Look for “${name.points(40)}” in this list, then press the pin next to it to ${if (on) "pin" else "unpin"} it.") { live?.let { it.rolls.changes++ } }
 }
 
 /** Puts [person] on one of the reader's Lists, or takes them off. X shows them all on one page. */
 fun App.enlist(id: String, name: String, person: Author, on: Boolean) = onSite(Site.listing(person.id), "Lists",
-    "To ${if (on) "add @${person.handle} to" else "take @${person.handle} off"} “${name.points(40)}”, press that list, then Save.") { live?.let { it.rolls[id].changes++; it.rolls.changes++ } }
+    "Look for “${name.points(40)}” in this window. Press it to ${if (on) "add" else "take off"} @${person.handle}, then press Save.") { live?.let { it.rolls[id].changes++; it.rolls.changes++ } }
 
 /** X's own form for a new List. */
 fun App.newList() = onSite(Site.newList, "New list", "Name your list here, then press Next. The applet shows it once X has made it.") { live?.let { it.rolls.changes++ } }

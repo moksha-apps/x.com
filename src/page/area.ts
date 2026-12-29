@@ -40,6 +40,8 @@ export interface Area {
   commands?: Record<string, Command<any>>;
   /** Runs after the page changed, at most every 120 ms. Keep it to a few lookups. */
   look?: (page: PageRuntime) => void;
+  /** Somebody else is signed in now. Whatever this part remembers of the last person goes. */
+  forget?: () => void;
 }
 
 /** Fields the host adds to every command. */

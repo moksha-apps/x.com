@@ -39,6 +39,7 @@ function inset(entity: Json | undefined, pictures: Map<string, Json>): Json[] {
 /** The posts inside an article, by the article they belong to. X asks for each on its own. */
 const inside = new Map<string, Map<string, Json | null>>();
 const telling = new Map<string, number>();
+export const forgetArticles = () => { inside.clear(); telling.clear(); };
 
 /** Posts arrive within a moment of each other, so they are told together. */
 function tell(id: string) {

@@ -92,6 +92,7 @@ internal fun Threads(app: App, live: Live, box: Inbox, foot: LazyListScope.() ->
         }
     }
     LazyColumn(Modifier.fillMaxSize(), box.scroll, PaddingValues(bottom = bottom + 72.dp)) {
+        if (box.known && box.failed) item("stale") { Banner("New messages may be missing", Icons.Warning, action = "Try again") { box.failed = false; app.scope.launch { live.web.again(box.place) } } }
         head()
         items(box.rows.filter { it.key !in box.gone }, { it.key }, { "thread" }) { thread ->
             ThreadRow(thread, box.marked[thread.key] ?: thread.unread, Modifier.animateItem(Motion.quick(), Motion.settle(), Motion.press()), hold = { app.show { ThreadSheet(app, box, thread) } }) { app.talk(thread.path, thread.name, thread.avatar) }

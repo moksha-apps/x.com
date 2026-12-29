@@ -72,4 +72,5 @@ export const lists: Area = {
     const [, handle = "", on] = /^\/(\w{1,15})\/lists(\/memberships)?$/.exec(path) ?? [];
     return handle && handle !== "i" ? `lists:${on ? "on:" : ""}${handle.toLowerCase()}` : "";
   },
+  forget: () => offered.clear(),
 };

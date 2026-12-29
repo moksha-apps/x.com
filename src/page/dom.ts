@@ -41,7 +41,9 @@ export function control(doc: Document, id: string, action: string): HTMLButtonEl
   const holders = [...article.querySelectorAll(`${CONTROL}${action}"]`)].filter(node => node.closest("article") === article);
   if (holders.length !== 1) return null;
   const holder = holders[0]!;
-  return holder instanceof HTMLButtonElement ? holder : holder.querySelector("button");
+  if (holder instanceof HTMLButtonElement) return holder;
+  const inner = holder.querySelectorAll("button");
+  return inner.length === 1 ? inner[0]! : null;
 }
 
 /** The middle of `element` is on screen but under one of X's bars, so a click would not reach it. */

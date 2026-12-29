@@ -68,7 +68,9 @@ private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Pl
             SheetRow("Topic snoozed · Manage", Icons.Clock) { app.show { SnoozeOptions(app) } }
         } else PostRow(app, live, row, place)
     }
-    "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) }
+    "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place) {
+        app.onSite(place, "Replies", "Scroll down to “${row.data?.optString("text")?.points(60).orEmpty().ifEmpty { "Show more replies" }}” and press it.")
+    } }
     "title" -> Titled(row.data?.optString("text").orEmpty(), row.data?.optString("to").orEmpty()) { app.more(it) }
     "link" -> Label(row.data?.optString("text").orEmpty(), Modifier.fillMaxWidth().clickable(role = Role.Button) { app.more(row.data?.optString("to").orEmpty()) }
         .padding(horizontal = 16.dp, vertical = 14.dp), 14, colors.link, FontWeight.Bold)

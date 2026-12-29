@@ -226,7 +226,7 @@ class Feeds(private val session: Session, private val account: Account) {
     /**
      * Hands each new state of a feed to [take] until the caller is cancelled. The host ends a private watch whenever the
      * website moves, so each new proof opens it again. One that ends or cannot be opened while the proof holds is tried
-     * again after a pause, and [fail] is told once that did not help either.
+     * again a few times, and [fail] is told once that did not help either.
      */
     private suspend fun watch(feed: String, key: String, fail: () -> Unit, take: suspend (FeedState.Rows<JSONObject>) -> Unit) = account.proof.collectLatest { proof ->
         if (proof == 0L) return@collectLatest
@@ -240,6 +240,8 @@ class Feeds(private val session: Session, private val account: Account) {
                 }
             } catch (_: ClientFailure) { }
             if (++tries == 2) fail()
+            // From here on only a new proof opens it again, and trying again by hand brings one.
+            if (tries == TRIES) return@collectLatest
             delay((500L shl tries.coerceAtMost(4)))
         }
     }
@@ -376,6 +378,7 @@ class Feeds(private val session: Session, private val account: Account) {
     private companion object {
         /** The most rows a feed holds. */
         const val ROWS = 150
+        const val TRIES = 6
         val KEPT = setOf("search", "explore", "story", "list", "lists", "members", "subscribers", "community", "communities", "blocked", "muted")
     }
 

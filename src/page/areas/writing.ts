@@ -62,6 +62,7 @@ interface Send extends Call, Aimed {
  * before, so these are always its first posts. X leaves its composer with its answer, so this is asked for afterwards.
  */
 let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: false, refusal: 0 };
+const forget = () => { sent = { token: "", ids: [], posts: [], whole: false, refusal: 0 }; };
 const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 const sendPost: Command<Send> = (_, args) => {
@@ -83,6 +84,7 @@ const sendPost: Command<Send> = (_, args) => {
       && (!args.audience || document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${args.audience}`);
   };
   if (!fits()) throw new Error("X's composer holds something else");
+  // The button is known only by its word so far. `effects.ts` keeps this command off until an exact control is recorded.
   const send = ["Post", "Post all", "Reply", "Schedule"].find(labelled);
   if (!send) throw new Error("X does not offer to send this");
   return {
@@ -188,5 +190,6 @@ export const writing: Area = {
     /** How many posts of a thread X has taken, and one more when that was all of it. */
     sent: (_, token) => (sent.token === token ? sent.ids.length + Number(sent.whole) : 0),
   },
+  forget,
   commands: { sendPost },
 };

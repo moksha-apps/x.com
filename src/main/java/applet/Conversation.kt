@@ -84,7 +84,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         val focus = LocalFocusManager.current
         TopBar(app, talk.name.ifEmpty { "Chat" }, if (group) "Group" else if (talk.handle.isNotEmpty()) "@${talk.handle}" else "", leave = { focus.clearFocus(); app.back() }) {
             if (chats.lock.isEmpty()) {
-                if (!asked) Tap(Icons.Phone, "Call on X") { focus.clearFocus(); app.reveal(place, talk.name) }
+                if (!asked) Tap(Icons.Phone, "Call in your browser") { focus.clearFocus(); app.inBrowser("Calling", place) }
                 Tap(Icons.Info, "Chat details") { focus.clearFocus(); app.info(talk) }
             }
         }
@@ -94,6 +94,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
         val last = remember(talk.items) { talk.items.lastOrNull { it.kind == "message" }?.takeIf { it.mine }?.key }
         LaunchedEffect(Unit) { withFrameNanos { }; drawn = true }
         if (drawn && app.visits.top === this@TalkScreen && live.account.shown) Follow(app, live, talk, newest)
+        if (chats.stale && talk.known) Banner("New messages may be missing", Icons.Warning, action = "Try again") { app.scope.launch { live.web.again(talk.place) } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (drawn) LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(vertical = 8.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
                 items(rows, { it.key }, { it.kind }) { item ->
@@ -114,6 +115,7 @@ class TalkScreen(override val place: Place, private val initialKey: String? = nu
                 }
             }
             if (!talk.known) Waiting(app, live, talk)
+            else if (talk.empty && talk.items.isEmpty()) Label("No messages yet", Modifier.align(Alignment.Center).padding(32.dp), 15, colors.quiet, align = TextAlign.Center)
         }
         if (asked) return@Column Asking(app, live, talk)
         Column(Modifier.fillMaxWidth().background(colors.field)) {
@@ -181,8 +183,8 @@ private fun Asking(app: App, live: Live, talk: Talk) = Column(Modifier.fillMaxWi
     Divider()
     Column(Modifier.navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            Harm("Delete", Modifier.weight(1f)) { app.reveal(talk.place, talk.name) }
-            Wide("Accept", Modifier.weight(1f)) { app.reveal(talk.place, talk.name) }
+            Harm("Delete", Modifier.weight(1f)) { app.onChat(talk, "Press Delete below the message.") }
+            Wide("Accept", Modifier.weight(1f)) { app.onChat(talk, "Press Accept below the message.") }
         }
         Label("You confirm it on X’s own page.", Modifier.padding(top = 8.dp), 13, colors.quiet)
         val person = talk.person(live.account.self?.id)
@@ -335,29 +337,30 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
         Column(Modifier.animateContentSize(Motion.quick()).padding(horizontal = 10.dp).padding(bottom = 6.dp)) {
             for (row in (if (all) emojis else emojis.take(5)).chunked(6)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 for (emoji in row) Box(Modifier.size(48.dp).clip(corner(24.dp)).background(if (emoji in mine) colors.unread else Color.Transparent).then(if (emoji in mine) Modifier.border(1.dp, colors.accent, corner(24.dp)) else Modifier)
-                    .clickable(role = Role.Button) { app.hide(); app.onChat(talk, "Hold the message to ${if (emoji in mine) "take back" else "react with"} $emoji.") }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
+                    .clickable(role = Role.Button) { app.hide(); app.onMessage(talk, item, "${if (emoji in mine) "take back" else "choose"} $emoji") }.semantics { selected = emoji in mine }, Alignment.Center) { Label(emoji, size = 22) }
                 if (!all) Tap(Icons.Plus, "More reactions", Modifier.size(48.dp)) { all = true }
             }
         }
         Divider()
     }
     val text = talk.edited[item.key] ?: item.words.text
-    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); app.onChat(talk, "Hold the message and press Reply.") }
+    if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.hide(); app.onMessage(talk, item, "press Reply") }
     if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, null, text) } }
-    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.onChat(talk, "Hold the message and press Pin.") }
-    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); app.onChat(talk, "Hold the message and press Edit.") }
+    if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.hide(); app.onMessage(talk, item, "press Pin") }
+    if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.hide(); app.onMessage(talk, item, "press Edit") }
     if (text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(text) }
     SheetRow("Details", Icons.Info) { app.messageDetails(talk, key) }
     SheetRow("Select", Icons.Check) { app.hide(); app.open(MessageSelection(talk, key)) }
-    SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); app.onChat(talk, "Hold the message and press Delete.") }
+    SheetRow("Delete", Icons.Trash, colors.danger) { app.hide(); app.onMessage(talk, item, "press Delete") }
 }
 
 /** What can go with a message. X keeps the rest on its own page. */
 @Composable
 private fun AddSheet(app: App, talk: Talk) {
     SheetTitle("Add")
-    for ((label, glyph) in listOf("Photo or video" to Icons.Photo, "GIF" to Icons.Gif, "File" to Icons.Attach))
-        SheetRow(label, glyph, end = { Out() }) { app.hide(); app.onChat(talk, "Add it with the button next to X’s own message field.") }
+    SheetRow("GIF", Icons.Gif, end = { Out() }) { app.hide(); app.onChat(talk, "Press the button next to X’s own message field, then GIF.") }
+    for ((label, glyph) in listOf("Photo or video" to Icons.Photo, "File" to Icons.Attach))
+        SheetRow(label, glyph, detail = "In your browser") { app.inBrowser("Adding a photo, video or file", talk.place) }
     SaveChatText(app, talk)
 }
 
@@ -387,7 +390,7 @@ private fun Composer(app: App, talk: Talk, modifier: Modifier) = Column(modifier
             AnimatedContent(if (talk.field.text.isNotBlank()) Icons.Send else Icons.Mic, transitionSpec = {
                 (fadeIn(Motion.quick()) + scaleIn(Motion.bounce(), .6f)) togetherWith (fadeOut(Motion.press()) + scaleOut(Motion.press(), .6f))
             }, label = "send") { glyph ->
-                if (glyph === Icons.Mic) Tap(glyph, "Record a voice message on X", tint = colors.accent) { app.reveal(talk.place, talk.name) }
+                if (glyph === Icons.Mic) Tap(glyph, "Record a voice message in your browser", tint = colors.accent) { app.inBrowser("Recording a voice message", talk.place) }
                 else Tap(glyph, "Send on X", tint = colors.accent) { if (!hidden) app.send(talk) }
             }
         }

@@ -4,8 +4,10 @@ import { publishChoices } from "./accounts.ts";
 import { locked, viewer } from "./identity.ts";
 import { areas } from "./areas/index.ts";
 import { images, release, startNetwork, still } from "./network.ts";
-import { publishSelf } from "./self.ts";
-import { connect } from "./store.ts";
+import { forgetSelf, publishSelf } from "./self.ts";
+import { replaces } from "./owner.ts";
+import { forgetArticles } from "./article.ts";
+import { connect, forgetLists } from "./store.ts";
 
 export const feeds = {
   /** Whether someone is signed in, without saying who. */
@@ -30,6 +32,16 @@ export function start(page: PageRuntime) {
   let phase = "";
   const look = () => {
     const current = viewer(page.document);
+    if (current && replaces(current.id)) {
+      forgetSelf();
+      forgetLists();
+      forgetArticles();
+      for (const area of areas) area.forget?.();
+      // The applet has to prove the new person before anything more is told.
+      page.feed("session").set({ phase: phase = "pending" });
+      batch.schedule();
+      return;
+    }
     const next = locked(page.document) ? "locked" : current ? "ready" : current === false ? "signin" : "pending";
     if (next !== phase) page.feed("session").set({ phase: phase = next });
     publishChoices(page.document, current);

@@ -144,7 +144,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         SheetRow("Post now", Icons.Send, detail = "On x.com") { on("Take the time off this post, then press Post.") }
         SheetRow("Edit", Icons.Edit, detail = "On x.com") { on("Change the words here, then press Schedule.") }
         SheetRow("Change the time", Icons.Clock, detail = "On x.com") { on("Press the date to choose another time.") }
-        SheetRow("Delete", Icons.Trash, colors.danger, detail = "On x.com") { remove(app, live, true) }
+        SheetRow("Delete", Icons.Trash, colors.danger, detail = "On x.com") { remove(app, live, true, post.text) }
     }
 
     /** Only the drafts on this phone. */
@@ -157,9 +157,9 @@ class UnsentScreen(first: Int = 0) : Screen {
     }
 
     /** X deletes its own from its own list. */
-    private fun remove(app: App, live: Live, timed: Boolean) {
+    private fun remove(app: App, live: Live, timed: Boolean, text: String) {
         val from = if (timed) Site.scheduled else Site.unsent
-        app.onSite(from, if (timed) "Scheduled posts" else "Drafts", "Find it in this list and delete it here.") { app.scope.launch { live.web.again(from) } }
+        app.onSite(from, if (timed) "Scheduled posts" else "Drafts", if (text.isBlank()) "Look for it in this list and delete it here." else "Look for “${text.replace(Regex("\\s+"), " ").trim().points(40)}” in this list and delete it here.") { app.scope.launch { live.web.again(from) } }
     }
 
     @Composable
@@ -180,7 +180,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                 }
                 when {
                     editing -> Spacer(Modifier.width(12.dp))
-                    !mine -> Tap(Icons.Trash, "Delete on X", tint = colors.quiet, size = 20.dp) { remove(app, live, pager.currentPage == 1) }
+                    !mine -> Tap(Icons.Trash, "Delete on X", tint = colors.quiet, size = 20.dp) { remove(app, live, pager.currentPage == 1, text) }
                     else -> Tap(Icons.Trash, "Delete", tint = colors.quiet, size = 20.dp) { ask(app, live, setOf(id)) }
                 }
             }
