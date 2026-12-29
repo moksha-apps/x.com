@@ -40,17 +40,18 @@ internal suspend fun <T> saveInOrder(
     }
 }
 
-/** One owner-scoped, revision-checked document. Recovery always starts at the review screen. */
+/** One owner-scoped, revision-checked record. Recovery always starts at the review screen. */
 internal class ThreadSaves(
     private val session: Session, private val account: Account, private val owner: String, private val library: Library,
     private val restoreFilings: suspend () -> Unit
 ) {
     private val scope = account.scope
     private val key = ownerKey("thread:$owner")
-    private var revision: String? = null
-    /** Posts of a stored save that can't be read. They go along unchanged, and the others can be finished without them. */
-    private var strays by mutableStateOf(emptyList<Any>())
-    val damaged get() = strays.size
+    /** The documents as they were last read or written here, oldest first. The last one says what is left to save. */
+    private var stored = emptyList<Page>()
+    /** How much in them can't be read. Such a document is never written again. What follows goes into a further one. */
+    var damaged by mutableIntStateOf(0)
+        private set
     var pending by mutableStateOf<ThreadBatch?>(null)
         private set
     var ready by mutableStateOf(false)
@@ -73,36 +74,38 @@ internal class ThreadSaves(
             restoreFilings()
             read()
         } catch (_: ClientFailure) { failed = true }
-        catch (_: JSONException) { failed = true }
         finally { active = false }
     }
+
+    /** The same person is still the one these saves belong to. */
+    private val mine get() = scope === account.scope && account.self?.id == owner
 
     private suspend fun read() {
         ready = false
         failed = false
         try {
-            val record = session.get("filings", key, Json)
-            val value = record?.value
-            val rows = value?.optJSONArray("posts")
-            val bad = value?.optJSONArray(STRAYS).all().toMutableList()
-            val posts = rows.all().mapNotNull { row ->
-                runCatching { Read.post(Library.open(row as JSONObject)) }.getOrNull().also { if (it == null) bad += row }
-            }
-            if (rows == null && value?.has("posts") == true) bad += value.get("posts")
-            strays = bad
-            pending = if (posts.isEmpty()) null else ThreadBatch(posts, value!!.optString("folder"))
-            revision = record?.revision
+            val found = session.pages("filings", key)
+            // A hundred posts take a while to go through, which no frame waits for.
+            val (left, lost) = withContext(Dispatchers.Default) { found.map(::opened).let { all -> all.lastOrNull()?.left to all.sumOf { it.lost } } }
+            if (!mine) return
+            stored = found
+            damaged = lost
+            pending = left
             ready = true
         } catch (_: ClientFailure) { failed = true }
-        catch (_: JSONException) { failed = true }
     }
 
     private suspend fun write(batch: ThreadBatch?) {
         if (batch != null && batch.posts.size > 100) throw LibraryError("TOO_MUCH_TEXT")
-        val value = batch?.document() ?: JSONObject()
-        if (value.toString().toByteArray().size > 32_768) throw LibraryError("TOO_MUCH_TEXT")
-        if (strays.isNotEmpty()) value.put(STRAYS, JSONArray(strays))
-        revision = session.put("filings", key, value, revision, Json)
+        val value = withContext(Dispatchers.Default) {
+            (batch?.document() ?: JSONObject()).also { if (it.toString().toByteArray().size > 32_768) throw LibraryError("TOO_MUCH_TEXT") }
+        }
+        if (!mine) throw LibraryError("PAUSED")
+        val last = stored.lastOrNull()
+        val whole = last != null && withContext(Dispatchers.Default) { opened(last).lost == 0 }
+        val at = if (whole) last!!.key else if (stored.isEmpty()) key else "$key-${stored.size}"
+        val revision = session.put("filings", at, value, if (whole) last!!.revision else null, Json)
+        stored = (if (whole) stored.dropLast(1) else stored) + Page(at, revision, value.toString())
         pending = batch
     }
 
@@ -162,7 +165,22 @@ internal class ThreadSaves(
         }
     }
 
-    private companion object { const val STRAYS = "unreadable" }
+    /** What one document leaves to be saved, and how much in it can't be read. */
+    private class Opened(val left: ThreadBatch?, val lost: Int)
+
+    private fun opened(page: Page): Opened {
+        val value = page.value ?: return Opened(null, 1)
+        val rows = value.opt("posts")
+        val folder = value.opt("folder")
+        // An earlier version moved what it couldn't read into a list of its own.
+        var lost = if ("unreadable" in value) (value.opt("unreadable") as? JSONArray)?.length() ?: 1 else 0
+        if (rows != null && rows !is JSONArray) lost++
+        if (folder != null && folder !is String) lost++
+        val posts = rows.let { it as? JSONArray }.all().mapNotNull { row -> runCatching { Read.post(Library.open(row as JSONObject)) }.getOrNull().also { if (it == null) lost++ } }
+        return Opened(if (posts.isEmpty()) null else ThreadBatch(posts, folder as? String ?: ""), lost)
+    }
+
+    private operator fun JSONObject.contains(name: String) = has(name)
 }
 
 private fun JSONArray?.all(): List<Any> = if (this == null) emptyList() else List(length()) { get(it) }

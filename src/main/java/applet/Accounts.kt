@@ -155,7 +155,7 @@ private fun App.removeAccount() {
         val (chat, searches) = held.chat to held.searches
         fun many(count: Int, one: String, more: String) = if (count == 1) "1 $one" else "$count $more"
         val going = listOfNotNull(many((held.tokens + held.drafts.tokens).size, "draft", "drafts"),
-            many(held.drafts.broken, "draft that can’t be read", "drafts that can’t be read").takeIf { held.drafts.broken > 0 },
+            "some draft storage that can’t be read".takeIf { held.drafts.broken > 0 },
             "${posts(held.posts).lowercase()} saved with this account", many(chat.ours, "saved chat text", "saved chat texts"),
             many(held.lost, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { held.lost > 0 },
             many(held.folders, "category", "categories").takeIf { held.folders > 0 }, many(searches.recent, "recent search", "recent searches"), many(searches.saved, "saved search", "saved searches"))

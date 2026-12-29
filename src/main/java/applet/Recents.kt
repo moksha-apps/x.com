@@ -3,9 +3,11 @@ package applet
 import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,8 +38,9 @@ class Recents(private val session: Session, private val account: Account) {
         val id = account.self?.id ?: return
         if (owner == id) return
         val found = try { session.pages(COLLECTION, ownerKey(id)) } catch (_: ClientFailure) { return }
+        val read = withContext(Dispatchers.Default) { found.fold(Lists()) { before, page -> read(page, before) } }
         if (id != account.self?.id) return
-        lists = found.fold(Lists()) { before, page -> read(page, before) }
+        lists = read
         pages = found
         owner = id
     }
@@ -134,22 +137,29 @@ class Recents(private val session: Session, private val account: Account) {
         return true
     }
 
-    /** Empties the lists [names] in every document, with what can't be read in them, so that nothing of them stays on the phone. */
+    /**
+     * Empties the lists [names] in every document, with what can't be read in them. A document that is no object at all may
+     * hold some of them too. It stays as it is, and [failed] says so, as it does when only some of them could be emptied.
+     */
     private fun clear(names: List<String>, failed: (String) -> Unit) {
         account.scope.launch {
             gate.withLock {
                 load()
                 val id = owner.ifEmpty { return@withLock failed(FAILED) }
+                var some = false
                 val done = try {
                     for (page in pages) if (page.value != null && names.any(page.value::has)) {
                         val value = JSONObject(page.text)
                         for (name in names) if (value.has(name)) value.put(name, JSONArray())
                         session.put(COLLECTION, page.key, value, page.revision, Json)
+                        some = true
                     }
                     true
                 } catch (_: ClientFailure) { false }
+                val unread = pages.any { it.value == null }
                 if (owner == id) { owner = ""; load() }
-                if (!done) failed(FAILED)
+                if (!done) failed(if (some) "Not everything was cleared. Try again." else FAILED)
+                else if (unread) failed("Cleared what could be read. Some stored searches can’t be read, so they stay on this phone.")
             }
         }
     }
