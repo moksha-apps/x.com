@@ -64,15 +64,18 @@ internal fun webAddress(value: String): Boolean = runCatching {
     uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
 }.getOrDefault(false)
 
-internal fun App.external(address: String) {
-    if (!webAddress(address)) return tell("This link is unavailable")
+/** Opens [address] outside this applet. True once something took it. */
+internal fun App.external(address: String): Boolean {
+    if (!webAddress(address)) { tell("This link is unavailable"); return false }
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))
+        return true
     } catch (_: android.content.ActivityNotFoundException) {
         tell("No browser is available")
     } catch (_: SecurityException) {
         tell("This link could not open")
     }
+    return false
 }
 
 internal fun App.embedded(address: String, source: Post?) {

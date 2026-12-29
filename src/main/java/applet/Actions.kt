@@ -393,14 +393,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
 
     /**
      * Looks up how each of those ended. [ended] is told that for a write, and one that is answered and that nothing
-     * here needs any more is cleared. The others stay on record, see [settled]. Gives back the targets of all of them,
-     * those that can't be read included. Null when nobody can say what all of them are, so that nothing is taken for
-     * never sent only because it is not among them.
+     * here needs any more is cleared. The others stay on record, see [settled]. One that is not among them is not taken
+     * for never sent, because a record can be lost.
      */
-    suspend fun recover(ended: (String, Outcome) -> Boolean): Set<String>? {
-        val owner = account.self?.id ?: return null
+    suspend fun recover(ended: (String, Outcome) -> Boolean) {
+        val owner = account.self?.id ?: return
         val fresh = mutableListOf<Submission>()
-        val recorded = recalled?.await() ?: return null
+        val recorded = recalled?.await() ?: return
         for (left in recorded.left) {
             val identity = left.identity
             if (left.view) { clear(owner, identity); continue }
@@ -417,15 +416,13 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                 if (!left.told) fresh += identity
             }
         }
-        if (account.self?.id != owner) return null
+        if (account.self?.id != owner) return
         recovered = true
         if (fresh.isNotEmpty()) {
             tell("Something you did wasn’t confirmed by X", "Look") { look() }
             // Said once. It stays unconfirmed, and Settings goes on counting it until the reader has checked it.
             scope.launch { fresh.forEach { journal.told(owner, it) } }
         }
-        if (null in recorded.damaged) return null
-        return recorded.left.mapTo(HashSet()) { it.identity.target }.apply { addAll(reserved) }
     }
 
     /** Writes of earlier runs whose end is known, while a draft here still shows it. */

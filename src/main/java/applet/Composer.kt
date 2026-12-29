@@ -37,17 +37,17 @@ class ComposerScreen(val draft: Draft) : Screen {
         if (done) return false
         if (draft.going) return true
         if (saving != null) { saving = null; return true }
-        if (draft.empty || !draft.touched) return false
+        if (draft.empty && !draft.saved || !draft.touched || draft.fixed) return false
         asking = true
         return true
     }
 
-    override fun hold(live: Live) { if (!done && busy.isEmpty() && draft.touched) live.drafts.keep(draft, Stage.OPEN) }
+    override fun hold(live: Live) { if (!done && busy.isEmpty() && draft.touched && !draft.fixed) live.drafts.keep(draft, Stage.OPEN) }
 
-    /** An empty one leaves nothing behind. One that was only looked at waits among the drafts, and what is stored of it stays as it is. */
+    /** An empty one that was never saved leaves nothing behind. One that was only looked at waits among the drafts, and what is stored of it stays as it is. */
     override fun close(live: Live) {
-        if (done || busy.isNotEmpty()) return
-        if (!draft.touched) { if (draft.stage == Stage.OPEN) draft.stage = Stage.KEPT } else if (draft.empty) live.discard(draft)
+        if (done || busy.isNotEmpty() || draft.past) return
+        if (!draft.touched) { if (draft.stage == Stage.OPEN) draft.stage = Stage.KEPT } else if (draft.empty) { if (draft.saved) live.drafts.revert(draft) else live.discard(draft) }
     }
 
     @Composable
@@ -68,10 +68,19 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** Opens the drafts once it is settled what becomes of this one. */
     internal fun queue(app: App, live: Live) {
         val go = { app.open(UnsentScreen()) }
-        if (draft.empty || !draft.touched) { app.back(); go() } else leaving(app, live, go)
+        if (draft.empty && !draft.saved || !draft.touched || draft.fixed) { app.back(); go() } else leaving(app, live, go)
     }
 
     private fun leaving(app: App, live: Live, then: () -> Unit = {}) = app.show {
+        if (draft.empty) {
+            SheetTitle("Delete this draft?")
+            Label("You took everything out of it. What was saved before is still on this phone.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
+            Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                Wide("Keep what was saved") { app.hide(); if (draft.empty) { app.leave(this@ComposerScreen); then() } }
+                Harm("Delete draft") { app.hide(); app.scope.launch { if (drop(app, live)) then() } }
+            }
+            return@show
+        }
         SheetTitle("Keep this for later?")
         Label("Drafts stay on this phone, separate for each account.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
@@ -123,15 +132,17 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** A post for a community is written on that community's page, because only that says for certain where it goes. */
     internal fun into(app: App, id: String, name: String) {
         if (app.stopped(draft) { over(app) }) return
-        val words = draft.parts.joinToString("\n\n") { it.text }.trim()
-        val live = app.live ?: return
-        val owner = live.account.self?.id
-        app.scope.launch {
-            // Stored first, so nothing that happens on X can lose it.
-            if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !draft.free) return@launch
-            if (!live.account.still(owner)) return@launch app.tell("X couldn’t confirm your account. Your draft is still here.")
-            if (words.isNotEmpty()) app.copyWords(words)
-            app.onSite(Site.community(id), name, if (words.isEmpty()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.")
+        val bare = draft.parts.all { it.text.isBlank() }
+        app.lend(draft, { over(app) }) { missed, after ->
+            app.onSite(Site.community(id), name, if (bare) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, after)
         }
+    }
+
+    /** Goes on with the words of an older copy in a draft of its own. */
+    internal fun fork(app: App, live: Live) {
+        val next = draft.copy()
+        // It waits among the drafts until the first change, so it is there also when this page does not give way.
+        if (next.owner.isEmpty()) live.drafts.keep(next, Stage.KEPT)
+        app.swap(this, ComposerScreen(next))
     }
 }

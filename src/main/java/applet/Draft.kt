@@ -121,14 +121,13 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** How many pictures and videos it had before the applet was closed. They were only lent, so they have to be added again. */
     var lost by mutableIntStateOf(0)
     /** What was stored of it when it was read back, character for character. */
-    private var source: String? = null
+    internal var source: String? = null
+        private set
     /** What it said then, for as long as the person has changed nothing in it. */
     private var first: Content? = null
     /** What was last given to be stored, and whether that worked. */
     internal var asked: Any? = null
     internal var answer: Deferred<Boolean>? = null
-    /** The applet ended while this was on its way. */
-    var cut = false
     /** The write of an earlier run that this was stored with before its end was clear. What is found out about it since is only shown, until the person changes or removes the draft. */
     var loose: String? = null
     /** It was sent once without a clear answer. That stays true until the reader removes it, whatever is changed in it. */
@@ -136,7 +135,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** X itself confirmed that it went out. */
     var sent by mutableStateOf(false)
     /** Nothing here leads to sending it while X may have it already, or has it. */
-    val free get() = !doubt && !sent && !going && stage != Stage.SENDING && stage != Stage.UNSURE
+    val free get() = !doubt && !sent && !going && !fixed && stage != Stage.SENDING && stage != Stage.UNSURE
     /** It could not be stored the last time, which is said once. */
     var failing = false
     /** What was last given to be stored is stored. */
@@ -145,7 +144,31 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var going by mutableStateOf(false)
         internal set
     /** A newer copy of it was found and stands in the list instead, so nothing of this one is stored. */
-    internal var past = false
+    internal var past by mutableStateOf(false)
+    /** This is an older copy, and the place that may hold the newer one gives no answer. */
+    internal var held by mutableStateOf(false)
+    /** It can be read and copied, and nothing else, since what is stored may be newer. */
+    val fixed get() = held || past
+    /** What was last given to be stored with something in it. */
+    internal var last: Snapshot? = null
+    /** The person chose to keep it, or it may be on X. */
+    internal var chosen = false
+    /** It stays until the person deletes it, also when every word in it is taken out. */
+    val saved get() = source != null || chosen || doubt
+    private var heir: Draft? = null
+    /** The same words as a draft of its own, always the same one. The newer copy may say that it went out, so this one is not free before the person has looked. */
+    fun copy(): Draft = heir?.takeIf { !it.going && !it.past } ?: Draft(replyTo, quote, unsent, scheduled).also { next ->
+        val now = content()
+        next.parts.clear()
+        now.texts.forEach { next.parts += Piece(it) }
+        next.active = active.coerceIn(next.parts.indices)
+        next.at = now.at
+        next.audience = now.audience
+        next.poll = now.choices?.let { Poll(it, now.minutes) }
+        next.lost = now.lost + now.shots
+        next.doubt = true
+        heir = next
+    }
 
     internal val pending get() = parts.any { part -> part.shots.any { it.pending != null } }
 
@@ -311,6 +334,8 @@ internal class Records(private val session: Session, private val owner: String) 
     private var hidden = false
     /** Drafts of the shared document that a silent place may hold a newer copy of. They show, and stay as they are until it answers. */
     private val doubted = HashMap<String, String>()
+    /** The names of those. */
+    val held: Set<String> get() = doubted.keys
     /** Those of them that turned out to be out of date. What was made of the older copy must not replace the newer one. */
     val outdated = HashSet<String>()
     /** Records that are here and can't be read. They stay as they are. */
@@ -346,10 +371,11 @@ internal class Records(private val session: Session, private val owner: String) 
             if (texts[token] == text) return true
             val also = hidden || shared.any { it.optString("token") == token }
             val old = places[token]
-            if (text != null || old != null || also && locked) {
+            if (text != null || old != null || also) {
                 val place = old ?: free.firstOrNull() ?: size
-                // The old copy has to stay where it is, so a note beside it says that this draft is gone.
-                val note = text == null && also && locked
+                // An older copy lies in the shared document, so a note says first that this draft is gone. Whatever ends
+                // the applet from here on, that copy does not come back.
+                val note = text == null && also
                 val value = text ?: if (note) JSONObject().put(GONE, token).toString() else "{}"
                 // Nothing is known to be in a new place. Should there be something after all, it is not written over but read.
                 if (place == size && !reserve(place + 1)) return false
@@ -360,8 +386,12 @@ internal class Records(private val session: Session, private val owner: String) 
             }
             if (also && !locked) {
                 val rest = shared.filter { it.optString("token") != token }
-                write(owner, JSONObject().put("drafts", JSONArray(rest)).toString())
-                shared = rest
+                // The note or the newer copy counts already, so the draft is stored or gone even where this fails.
+                try {
+                    write(owner, JSONObject().put("drafts", JSONArray(rest)).toString())
+                    shared = rest
+                    places[token]?.takeIf { text == null }?.let { place -> write("$owner-$place", "{}"); places.remove(token); free += place }
+                } catch (_: ClientFailure) { loaded = false }
             }
             if (text != null) texts[token] = text else texts.remove(token)
             true
@@ -588,32 +618,58 @@ class Drafts(private val session: Session, private val account: Account, private
         sure = read == null || mine.sure
         hinted = !sure && !mine.clear
         if (read == null) { tell("Couldn’t open the drafts on this phone"); return null }
-        // An older copy showed while its own place gave no answer. The newer one takes its place, unless the person has changed it since.
-        for (old in list.filter { it.token in mine.outdated && !it.touched }) { old.past = true; list.remove(old); mine.outdated -= old.token }
-        val found = read.filter { one -> one.token !in deleted && list.none { it.token == one.token } }.sortedByDescending { it.changed }
-        found.forEach {
-            it.owner = id
-            if (it.stage == Stage.SENDING || it.stage == Stage.FAILED || it.stage == Stage.UNSURE) it.loose = it.attempt
-            // The applet ended while X was answering, so nobody knows whether it went out.
-            // One that was only on its way to X's drafts can be saved twice without harm.
-            if (it.stage == Stage.SENDING) { if (it.attempt.startsWith("keep ")) it.stage = Stage.KEPT else { it.cut = true; it.stage = Stage.UNSURE } }
-            // An earlier version also called it failed when no clear answer came. Only a record that says so makes it that again, see [ended].
-            if (it.stage == Stage.FAILED && !it.attempt.startsWith("keep ")) it.stage = Stage.UNSURE
-            if (it.stage == Stage.UNSURE) it.doubt = true
+        // An older copy showed while its own place gave no answer. The newer one takes its place. What the person changed in the older one goes on as a draft of its own.
+        for (old in list.filter { it.token in mine.outdated }) {
+            val changed = old.touched && !old.empty
+            old.past = true
+            list.remove(old)
+            mine.outdated -= old.token
+            if (changed) keep(old.copy(), Stage.KEPT)
         }
+        for (one in list) one.held = one.token in mine.held
+        val found = read.filter { one -> one.token !in deleted && list.none { it.token == one.token } }.sortedByDescending { it.changed }
+        found.forEach { left(it, id); it.held = it.token in mine.held }
         list.addAll(found)
-        val open = found.firstOrNull { it.stage == Stage.OPEN }
+        // An older copy is never opened by itself.
+        val open = found.firstOrNull { it.stage == Stage.OPEN && !it.held }
         found.forEach { if (it !== open && it.stage == Stage.OPEN) it.stage = Stage.KEPT }
         return open
     }
 
+    /** [draft] as an earlier run left it. */
+    private fun left(draft: Draft, id: String) {
+        draft.owner = id
+        if (draft.stage == Stage.SENDING || draft.stage == Stage.FAILED || draft.stage == Stage.UNSURE) draft.loose = draft.attempt
+        // The applet ended while X was answering, so nobody knows whether it went out. That no record of it is found proves
+        // nothing, since a record can be lost. One that was only on its way to X's drafts can be saved twice without harm.
+        if (draft.stage == Stage.SENDING) draft.stage = if (draft.attempt.startsWith("keep ")) Stage.KEPT else Stage.UNSURE
+        // An earlier version also called it failed when no clear answer came. Only a record that says so makes it that again, see [ended].
+        if (draft.stage == Stage.FAILED && !draft.attempt.startsWith("keep ")) draft.stage = Stage.UNSURE
+        if (draft.stage == Stage.UNSURE) draft.doubt = true
+    }
+
+    /** The person took every word out of a saved draft and did not delete it. What was saved last stands in the list again. */
+    fun revert(draft: Draft) {
+        val text = draft.last?.json()?.toString() ?: draft.source ?: return
+        if (draft.fixed || draft.going || draft.owner != owner) return
+        val at = list.indexOfFirst { it.token == draft.token }
+        val again = Draft.read(JSONObject(text), text)
+        left(again, owner)
+        if (again.stage == Stage.OPEN) again.stage = Stage.KEPT
+        draft.past = true
+        if (at >= 0) list[at] = again else list.add(0, again)
+    }
+
     /**
      * Stores the draft as it is now, after everything that was asked for earlier. The answer is whether that is stored.
-     * One that the person has not changed is stored already, and only what is shown here follows [stage].
+     * One that the person has not changed is stored already, and only what is shown here follows [stage]. One without
+     * anything in it is not stored: what was saved of it stays, and one that was never saved goes.
      */
     fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
         if (draft.going || draft.past) return CompletableDeferred(false)
         if (!draft.touched) { draft.stage = stage; return CompletableDeferred(true) }
+        if (draft.held) return CompletableDeferred(false)
+        if (draft.empty && draft.saved) { draft.stage = stage; return CompletableDeferred(true) }
         if (stage == Stage.OPEN && draft.empty) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
         draft.stage = stage
@@ -623,7 +679,10 @@ class Drafts(private val session: Session, private val account: Account, private
         if (last != null && draft.asked == now && !(last.isCompleted && !draft.kept)) return last
         draft.changed = System.currentTimeMillis()
         if (list.firstOrNull() !== draft) { list.removeAll { it.token == draft.token }; list.add(0, draft) }
-        return store(draft, draft.snapshot()).also { draft.asked = now; draft.answer = it }
+        if (stage == Stage.KEPT) draft.chosen = true
+        val all = draft.snapshot()
+        if (!draft.empty) draft.last = all
+        return store(draft, all).also { draft.asked = now; draft.answer = it }
     }
 
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
@@ -661,9 +720,6 @@ class Drafts(private val session: Session, private val account: Account, private
         }
         return false
     }
-
-    /** A write goes on record before it starts. So a draft that was cut off without one in [recorded] never went out. */
-    fun settle(recorded: Set<String>) = list.filter { it.cut && it.attempt.isNotEmpty() && it.attempt !in recorded }.forEach { ended(it.attempt, Outcome.FAILED) }
 
     /** Told once the person's own change to a draft is stored, or the draft is gone, with the write that it was last tried with. */
     var resolved: (String) -> Unit = {}
@@ -711,6 +767,8 @@ class Drafts(private val session: Session, private val account: Account, private
             return
         }
         draft.kept = stored
+        // Its own place stopped answering, so what lies there may be newer than this.
+        if (!stored) records[owner]?.let { if (draft.token in it.held) { draft.held = true; silent = true; marred = true } }
         if (stored && snapshot.stage == Stage.KEPT && draft.stage == Stage.KEPT) draft.clean(snapshot.content)
         if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
         draft.failing = !stored

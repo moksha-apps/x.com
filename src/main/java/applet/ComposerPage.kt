@@ -47,7 +47,7 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
     val focus = LocalFocusManager.current
     ComposerBar(app, screen) { focus.clearFocus(); screen.queue(app, live) }
     // While it is stored or deleted nothing in it can be changed.
-    Column(Modifier.weight(1f).sealed(false) { screen.busy.isNotEmpty() }) { Written(app, live, screen) }
+    Column(Modifier.weight(1f).sealed(false) { screen.busy.isNotEmpty() }) { if (draft.fixed) Fixed(app, live, screen) else Written(app, live, screen) }
 }
 
 @Composable
@@ -61,7 +61,7 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
         Banner(date("EEEEdMMMMjmm", at), Icons.Clock, Modifier.clickable(role = Role.Button, onClickLabel = "Remove the time") { draft.at = 0L }, bold = true)
     }
     if (draft.sent) Banner("X confirmed this was posted.", Icons.Info, action = "Delete") { screen.remove(app, live) }
-    else if (!draft.free) Banner("X never confirmed an earlier try to send this. Check your profile first.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
+    else if (!draft.free) Banner("This may already be on X. Check before you post it again.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
     if (draft.lost > 0) Lost(app, screen)
     val offers = suggestions(live, screen)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {
@@ -85,6 +85,20 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
         Spacer(Modifier.height(32.dp))
     }
     Foot(app, screen)
+}
+
+/** An older copy, to read and to copy. What is stored may be newer, so nothing in this one can be changed. */
+@Composable
+private fun ColumnScope.Fixed(app: App, live: Live, screen: ComposerScreen) {
+    val draft = screen.draft
+    Banner(if (draft.past) "This is an older copy. The newer one is in Drafts." else "This is an older copy. A newer one may be on this phone, but it can’t be read right now.", Icons.Warning, action = "Edit a copy") { screen.fork(app, live) }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {
+        draft.replyTo?.let { Parent(app, it) }
+        for (part in draft.parts) Label(part.text.ifBlank { "No text" }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), 17, if (part.text.isBlank()) colors.quiet else colors.text, height = 27f)
+        draft.poll?.let { poll -> Label("Poll: ${poll.choices.filter(String::isNotBlank).joinToString(" · ")}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 14, colors.quiet) }
+        draft.quote?.let { QuoteCard(app, it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        Spacer(Modifier.height(32.dp))
+    }
 }
 
 /** Says that pictures are missing, and stays until they are added again or given up. */

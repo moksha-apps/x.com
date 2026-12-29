@@ -112,7 +112,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {
                     Stage.FAILED -> "Not sent. ${on(draft.changed)}"
-                    else -> if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "Not confirmed by X. Check your profile before you post it again."
+                    else -> if (draft.held) "An older copy. A newer one can’t be read right now." else if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "It may already be on X. Check before you post it again."
                         else on(draft.changed) + if (draft.lost == 0) "" else if (draft.lost == 1) " · A photo or video is missing" else " · ${draft.lost} photos or videos are missing"
                 }
                 Row(app, live, draft.token, thread + draft.parts[0].text, note, draft.replyTo?.author?.handle.orEmpty(), settling()) {

@@ -298,9 +298,9 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         scope.launch {
             when (live.web.reveal(owner, place, title, palette, handoff)) {
                 Shown.YES -> { }
-                Shown.NO -> tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X")
+                Shown.NO -> { handoff?.missed?.invoke(); tell(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X") }
                 Shown.GONE -> when {
-                    handoff == null || handoff.loose -> tell("X didn’t show this. It may be gone, or X is slow right now.")
+                    handoff == null || handoff.loose -> { handoff?.missed?.invoke(); tell("X didn’t show this. It may be gone, or X is slow right now.") }
                     handoff.instead != null -> handoff.instead.invoke()
                     else -> reveal(place, title, handoff.guide(place, title))
                 }
