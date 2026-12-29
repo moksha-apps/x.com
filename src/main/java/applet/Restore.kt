@@ -96,7 +96,7 @@ internal suspend fun restoreBackup(app: App, live: Live, uri: Uri) {
                     val item = input.item()
                     val snapshot = item.snapshot()
                     withContext(Dispatchers.Main.immediate) {
-                        check(live.account.shown && owner == live.account.self?.id)
+                        check(live.account.still(owner))
                         if (live.bookmarks.busy(item.id) || item.id in live.bookmarks.unfinished || library.item(item.id) != null) {
                             skipped++
                         } else {

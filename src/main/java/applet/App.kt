@@ -243,12 +243,13 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
 
-    /** Opens X itself for what the applet does not draw. */
+    /** Opens X itself for what the applet does not draw, and only for whoever is signed in at the press. */
     fun reveal(place: Place, title: String, handoff: Handoff? = null) {
         val live = live ?: return
+        val owner = live.account.self?.id
         sheet = null
         playback.stop()
-        scope.launch { if (!live.web.reveal(place, title, palette, handoff)) tell("Couldn’t open X") }
+        scope.launch { if (!live.web.reveal(owner, place, title, palette, handoff)) tell("Couldn’t open X") }
     }
 
     /** Signing in happens on X, in the page that already asks for it. */

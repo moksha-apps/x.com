@@ -111,7 +111,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         if (idle) return@Column Label("Search looks through this chat on your phone, newest first.", Modifier.padding(16.dp), 13.5, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll) {
             items(rows, { it.key }) { item ->
-                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.shown && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.open && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label(if (item.mine) "You" else item.from, Modifier.weight(1f), 13.5, colors.strong, FontWeight.Bold, 1)
                         Label(item.at, Modifier.padding(start = 8.dp), 12.5, colors.quiet, lines = 1)

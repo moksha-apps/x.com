@@ -90,7 +90,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         app.scope.launch {
             // Stored first, so nothing that happens on X can lose it.
             if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
-            if (!live.account.shown || live.account.self?.id != owner) return@launch
+            if (!live.account.still(owner)) return@launch app.tell("X couldn’t confirm your account. Your draft is still here.")
             if (words.isNotEmpty()) app.copyWords(words)
             app.onSite(Site.community(id), name, if (words.isEmpty()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.")
         }

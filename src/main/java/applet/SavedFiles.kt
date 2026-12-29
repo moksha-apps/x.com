@@ -28,7 +28,7 @@ fun ExportSheet(app: App, live: Live, folder: Folder? = null) {
     Ticked("Include notes", notes, detail = "Anyone with the file can read them") { notes = it }
     Wide("Choose where to save", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         val owner = live.account.self?.id
-        if (owner != null && live.account.shown) {
+        if (owner != null && live.account.open) {
             app.hide()
             (app.context as MainActivity).export(ExportRequest(owner, live.account.scope, format, notes, folder?.id.orEmpty()))
         }
@@ -53,8 +53,7 @@ class ExportRequest(val owner: String, val scope: CoroutineScope, val format: Co
                     var after = ""
                     do {
                         val page = withContext(Dispatchers.Main.immediate) {
-                            if (library.version != revision || app.live?.account?.shown != true ||
-                                app.live?.account?.self?.id != owner || app.live?.account?.scope !== scope) throw LibraryError("CHANGED")
+                            if (app.live?.account?.still(owner) != true || library.version != revision || app.live?.account?.scope !== scope) throw LibraryError("CHANGED")
                             library.page(folder, "", after)
                         }
                         for (item in page.items) {

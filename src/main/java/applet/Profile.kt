@@ -121,7 +121,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val owner = live.account.self?.id ?: return
         live.account.scope.launch {
             val available = live.actions.revision("selectTab", "highlights $name") == "1"
-            if (app.live !== live || app.visits.top !== this@ProfileScreen || !live.account.shown || live.account.self?.id != owner) return@launch
+            if (app.live !== live || app.visits.top !== this@ProfileScreen || !live.account.still(owner)) return@launch
             if (available) app.reveal(Site.profile(handle, "/highlights"), "@$handle · Highlights")
             else app.tell("X no longer shows Highlights on this profile.")
         }

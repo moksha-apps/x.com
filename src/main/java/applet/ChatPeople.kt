@@ -158,7 +158,7 @@ class NewMessageScreen : Screen {
 
     private fun select(app: App, live: Live, person: Contact) {
         val self = live.account.self ?: return
-        if (!live.account.shown || live.chats.lock.isNotEmpty()) return
+        if (!live.account.open || live.chats.lock.isNotEmpty()) return
         val target = chatTarget(self.id, person) ?: return app.tell("This conversation is unavailable")
         app.back()
         app.talk(target.path, person.name, person.avatar)

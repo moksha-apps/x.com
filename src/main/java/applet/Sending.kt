@@ -41,8 +41,8 @@ internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video
 fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val live = live ?: return
     val owner = live.account.self?.id ?: return
-    fun mine() = this.live === live && live.account.shown && live.account.self?.id == owner && (draft.owner.isEmpty() || draft.owner == owner)
-    if (!mine()) return
+    if (!live.account.open || draft.owner.isNotEmpty() && draft.owner != owner) return
+    suspend fun mine() = this.live === live && live.account.still(owner)
     val extras = draft.extras()
     val words = draft.parts.joinToString("\n\n") { it.text }.trim()
     val title = if (draft.replyTo != null) "Reply on X" else "Post on X"
@@ -55,13 +55,14 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
         }
         Wide(if (words.isEmpty()) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
             hide()
-            if (!mine()) return@Wide
+            if (!live.account.open) return@Wide
             scope.launch {
                 // Stored first, so nothing that happens on X can lose it.
-                if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !mine()) return@launch
+                if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
+                if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
                 if (words.isNotEmpty()) copyWords(words)
                 val todo = (listOf(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}.") + adding).filter(String::isNotEmpty).joinToString(" ")
-                onSite(draft.place, title, todo) { if (!draft.empty && mine()) settle(draft, ::mine, posted) }
+                onSite(draft.place, title, todo) { if (!draft.empty && live.account.self?.id == owner) settle(draft, ::mine, posted) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -69,10 +70,13 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
 }
 
 /** Only the reader knows what happened on X's page. */
-private fun App.settle(draft: Draft, mine: () -> Boolean, posted: () -> Unit) =
+private fun App.settle(draft: Draft, mine: suspend () -> Boolean, posted: () -> Unit) =
     decide("Did you post it on X?", "The applet can’t see what you did there. If it’s posted, this draft can go.", "Yes, remove the draft", "Not yet, keep it", {}) {
         val live = live
-        if (mine() && live != null) scope.launch { if (live.discard(draft).await() && mine()) posted() }
+        if (live != null) scope.launch {
+            if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
+            if (live.discard(draft).await() && mine()) posted()
+        }
     }
 
 /** X may have it although it never said so. The reader's own profile shows which it is. */
@@ -107,7 +111,7 @@ fun App.addFiles(draft: Draft) {
         Wide(if (words.isEmpty()) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
             hide()
             scope.launch {
-                fun mine() = this@addFiles.live === live && live.account.shown && live.account.self?.id == owner
+                suspend fun mine() = this@addFiles.live === live && live.account.still(owner)
                 if (!mine() || !draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !mine()) return@launch
                 if (words.isNotEmpty()) copyWords(words)
                 external(Site.address(draft.place))

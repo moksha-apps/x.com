@@ -140,9 +140,8 @@ class WebPage(private val session: Session, private val account: Account, privat
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
 
-    /** Shows the real website at [place] until the reader closes it. With a [handoff] they change something there. */
-    suspend fun reveal(place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean {
-        val owner = account.self?.id
+    /** Shows the real website at [place] to [owner] until they close it. With a [handoff] they change something there. */
+    suspend fun reveal(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean {
         return alone { owner == account.self?.id && show(owner, place, title, palette, handoff) }
     }
 
@@ -156,6 +155,8 @@ class WebPage(private val session: Session, private val account: Account, privat
             val clean = try { recover(place.path) } finally { account.moving = false }
             if (!clean) return false
         }
+        // The move ended the proof. What opens next is the account's own page, so it has to be theirs still.
+        if (owner != null && !account.still(owner)) return false
         visits++
         handed = Handed(visits, owner, place, handoff)
         account.visiting = true

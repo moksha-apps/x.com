@@ -32,14 +32,14 @@ internal class PhoneOrder(context: Context, private val name: String) {
     fun change(app: App, next: List<String>) {
         val owner = key
         val before = preference
-        if (owner.isEmpty() || next == before || app.live?.account?.shown != true) return
+        if (owner.isEmpty() || next == before || app.live?.account?.open != true) return
         fun save(value: List<String>) {
             preference = value
             store.edit().putString(owner, value.joinToString("\n")).apply()
         }
         save(next)
         app.tell(if (next.isEmpty()) "Using X’s order" else "Order saved on this phone", "Undo") {
-            if (key == owner && preference == next && app.live?.account?.shown == true) save(before)
+            if (key == owner && preference == next && app.live?.account?.open == true) save(before)
         }
     }
 }

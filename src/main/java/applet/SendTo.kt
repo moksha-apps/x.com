@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /** Opens the choice of who gets [words]. [first] is already ticked. */
 fun App.passOn(live: Live, first: Thread?, words: String) {
-    if (!live.account.shown) return
+    if (!live.account.open) return
     val app = this
     show { SendSheet(app, live, first?.contact(), words) }
 }
@@ -74,7 +74,7 @@ private fun SendSheet(app: App, live: Live, first: Contact?, words: String) {
 }
 
 private fun App.pass(live: Live, to: Contact, note: String, words: String) {
-    val owner = live.account.self?.id?.takeIf { live.account.shown } ?: return
+    val owner = live.account.self?.id?.takeIf { live.account.open } ?: return
     val place = chatTarget(owner, to) ?: return tell("X doesn’t say which chat this is. Open it in Chat first.")
     live.chats.note = words to note
     copyWords(forwarded(note, words))

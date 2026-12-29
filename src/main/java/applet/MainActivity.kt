@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
 
     fun chooseBackup(live: Live) {
         val owner = live.account.self?.id ?: return
-        if (!live.account.shown) return
+        if (!live.account.open) return
         pendingRestore = owner to live.account.scope
         try { openBackup.launch(arrayOf("application/json")) }
         catch (_: android.content.ActivityNotFoundException) {

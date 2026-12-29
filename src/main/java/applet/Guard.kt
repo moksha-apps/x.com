@@ -1,17 +1,21 @@
 package applet
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.delay
 
 /**
@@ -58,10 +62,25 @@ fun Veil(modifier: Modifier = Modifier, stand: @Composable () -> Unit, content: 
 }
 
 /** The same for something that is only [sometimes] the account's. */
-fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier {
-    val shut = sometimes && !guard.open
-    return graphicsLayer { alpha = if (sometimes) guard.seen else 1f }.stops { sometimes && !guard.open }
-        .then(if (shut) Modifier.clearAndSetSemantics { } else Modifier)
+fun Modifier.behind(guard: Guard, sometimes: Boolean): Modifier =
+    graphicsLayer { alpha = if (sometimes) guard.seen else 1f }.sealed { sometimes && !guard.open }
+
+/**
+ * Keeps touches, keys, the keyboard and TalkBack away from what is inside while [shut] says so. A field that was being
+ * written in lets go of the keyboard, and takes it back once this opens again.
+ */
+fun Modifier.sealed(shut: () -> Boolean): Modifier = composed {
+    val now by rememberUpdatedState(shut)
+    val inside = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val held = remember { booleanArrayOf(false, false) }
+    val closed = shut()
+    LaunchedEffect(closed) {
+        if (closed) { if (held[0]) { held[1] = inside.saveFocusedChild(); focus.clearFocus(true) } }
+        else if (held[1]) { held[1] = false; inside.restoreFocusedChild() }
+    }
+    stops { now() }.onPreviewKeyEvent { now() && !it.nativeKeyEvent.isSystem }
+        .onFocusChanged { held[0] = it.hasFocus }.focusRequester(inside).unreachable(closed).focusGroup()
 }
 
 /** Takes every touch away from what is inside while [shut] says so. */
@@ -79,7 +98,7 @@ fun Modifier.stops(shut: () -> Boolean): Modifier = composed {
 
 /** For buttons that act for the reader and may stay in sight. They do nothing until the proof is back. */
 @Composable
-fun Modifier.acts(): Modifier = LocalGuard.current?.let { guard -> stops { !guard.open } } ?: this
+fun Modifier.acts(): Modifier = LocalGuard.current?.let { guard -> sealed { !guard.open } } ?: this
 
 /** Only the keys of the phone itself work while nobody is proven, so that no button is pressed that cannot be seen. */
 fun Modifier.keys(guard: Guard) = onPreviewKeyEvent { !guard.open && !it.nativeKeyEvent.isSystem }

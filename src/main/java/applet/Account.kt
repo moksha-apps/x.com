@@ -158,6 +158,9 @@ class Account(private val app: App, private val session: Session, private val li
         if (!moving) life.launch { prove() }
     }
 
+    /** For work that goes on after a wait: whether [owner] is, by a proof that holds now, still the one signed in. */
+    suspend fun still(owner: String?) = owner != null && prove() && self?.id == owner
+
     /** Proves the account again and returns whether it is still the same person. */
     suspend fun prove(): Boolean = proving.withLock {
         if (current.value != 0L) return true

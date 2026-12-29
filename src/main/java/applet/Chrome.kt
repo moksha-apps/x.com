@@ -176,7 +176,7 @@ fun ToastHost(app: App) {
             Label(toast.text, Modifier.weight(1f).padding(vertical = 11.dp), 14.5, colors.onToast, lines = 3)
             toast.action?.let { action -> Say(action, color = colors.toastAction) {
                 // One that is on its way out no longer answers.
-                if (app.toast === toast) { app.quiet(toast); toast.run() }
+                if (app.toast === toast && (toast.plain || guard?.open != false)) { app.quiet(toast); toast.run() }
             } }
         }
     }

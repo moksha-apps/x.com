@@ -63,7 +63,7 @@ fun Shell(app: App, reconnect: () -> Unit) {
 @Composable
 private fun Proven(app: App, account: Account, content: @Composable () -> Unit) {
     val shown = account.shown
-    Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.unreachable(!shown).focusGroup()) { content() }
+    Box(Modifier.fillMaxSize().drawWithContent { if (account.shown) drawContent() }.sealed { !account.shown }) { content() }
     if (!shown) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { if (app.visits.top === app.visits.home) Opening(app) else Ring() }
 }
 

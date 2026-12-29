@@ -55,7 +55,7 @@ private fun own(app: App, live: Live, post: Post, from: Place) = buildList {
     val mark = live.feeds.mark(post)
     fun row(label: String, glyph: Glyph, detail: String = "", harm: Boolean = false, run: () -> Unit) = add(MenuRow(label, glyph, detail, harm) { app.hide(); run() })
     if (post.editableUntil > System.currentTimeMillis()) row("Edit", Icons.Edit, "Premium, for an hour after posting") {
-        if (post.editableUntil > System.currentTimeMillis() && live.account.shown && live.account.self?.id == post.author.id) app.website(post, "Edit post", "Edit post")
+        if (post.editableUntil > System.currentTimeMillis() && live.account.open && live.account.self?.id == post.author.id) app.website(post, "Edit post", "Edit post")
         else app.tell("X no longer allows edits to this post")
     }
     row(if (mark.kept) "Unpin from your profile" else "Pin to your profile", Icons.Pin) { app.pin(post, !mark.kept) }

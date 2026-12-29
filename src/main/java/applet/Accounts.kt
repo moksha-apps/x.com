@@ -170,7 +170,7 @@ private fun App.removeAccount() {
 fun App.askAgain(self: Self) {
     val account = live?.account ?: return
     decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. You can sign out on X’s own page.", "Sign out on X", "Keep using it",
-        refuse = { account.stay(self.id) }) { if (account.shown && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
+        refuse = { account.stay(self.id) }) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 
 /** Leaves the account on X's own page. What was kept here waits for the next sign-in. */

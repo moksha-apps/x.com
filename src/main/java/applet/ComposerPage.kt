@@ -258,7 +258,7 @@ private fun TooLong(draft: Draft, part: Piece) {
 private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> Unit {
     val current = screen.draft.part
     val field = current.field
-    val word = if (live.account.shown && !current.tooLong) current.word() else ""
+    val word = if (live.account.open && !current.tooLong) current.word() else ""
     val rows = live.feeds.follow(Site.forYou.list).rows
     // Only people whose public posts are already on this phone. X's own search for names stays on X.
     val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
@@ -270,7 +270,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
             .filter { it.anyone && it.author.open && !it.ad && !it.sensitive }
             .flatMap { it.words.spans })
     }
-    fun select(value: String) { if (live.account.shown && current === screen.draft.part && current.field == field) current.complete(word, value) }
+    fun select(value: String) { if (live.account.open && current === screen.draft.part && current.field == field) current.complete(word, value) }
     return {
         if (people.isNotEmpty() || topics.isNotEmpty()) Divider()
         for (author in people) key(author.handle) { PersonLine(author) { select("@${author.handle}") }; Divider() }
