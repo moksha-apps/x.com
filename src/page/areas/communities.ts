@@ -2,7 +2,7 @@ import type { NetResponse } from "@moksha/page";
 import { first, variable, type Area, type Json } from "../area.ts";
 import { author, https, string } from "../post.ts";
 import { info } from "../store.ts";
-import { pinnedList } from "./feed.ts";
+import { named, pinnedList } from "./feed.ts";
 
 // X's communities: the reader's own, the ones X offers by topic or by name, and one community with its posts and people.
 
@@ -12,6 +12,7 @@ const faces = (list: Json[] = []) => list.map(({ result }: Json) => https(result
 function brief(community: Json | undefined) {
   const id = string(community?.rest_id, 20);
   if (!community || !id) return null;
+  named(id, string(community.name, 80));
   const banner = (community.custom_banner_media_results ?? community.default_banner_media_results)?.result?.media_info;
   return {
     id, name: string(community.name, 80), members: Number(community.member_count) || 0, topic: string(community.primary_community_topic?.topic_name, 60),

@@ -2,6 +2,7 @@ import { first, variable, type Area, type Json } from "../area.ts";
 import { viewer } from "../identity.ts";
 import { author, https, string } from "../post.ts";
 import { info } from "../store.ts";
+import { named } from "./feed.ts";
 
 const cover = (about: Json) =>
   https((about.custom_banner ?? about.custom_banner_media_results?.result?.media_info ?? about.default_banner_media?.media_info ?? about.default_banner_media)?.original_img_url);
@@ -9,6 +10,7 @@ const cover = (about: Json) =>
 function about(data: Json) {
   const list = data.list_by_rest_id_v2;
   const id = string(list?.rest_id, 20);
+  if (id) named(id, string(list.name, 80));
   if (id) info(`list:${id}`, {
     id, name: string(list.name, 80), text: string(list.description, 400), members: Number(list.member_count) || 0, followers: Number(list.subscriber_count) || 0,
     following: list.following === true, private: list.mode === "Private", shareable: list.mode === "Public", cover: cover(list), owner: author(list.owner_results?.result), at: Date.now(),

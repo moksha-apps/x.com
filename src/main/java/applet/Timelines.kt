@@ -23,7 +23,7 @@ import org.json.JSONObject
 /** What a tab of Home shows: a "list", a "topic" or a "community", and the number X knows it by. */
 private class Pinned(val kind: String, val id: String)
 
-/** X's page only says what a tab is once that tab was opened, so until then nobody knows. */
+/** What the page could prove of a tab. X never says it, so a tab without a name of its own, or one that wasn't opened yet, has nothing here. */
 private fun pinned(live: Live, tab: String): Pinned? {
     val tabs = live.feeds.info("kinds").value?.optJSONArray("tabs") ?: return null
     return List(tabs.length()) { tabs.optJSONObject(it) }.find { it?.optString("tab") == tab }?.let { Pinned(it.optString("kind"), it.optString("id")) }

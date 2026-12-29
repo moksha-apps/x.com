@@ -1,7 +1,7 @@
 import type { Command, NetResponse, Step } from "@moksha/page";
 import { article, embed } from "../article.ts";
 import { first, variable, type Area, type Call } from "../area.ts";
-import { articles, byText, covered, currentList, homeTabs } from "../dom.ts";
+import { articles, byText, covered, currentList, homeTabs, namedTab } from "../dom.ts";
 import { info, list } from "../store.ts";
 
 /** The pages about one post, by the last part of their address. */
@@ -52,14 +52,38 @@ function turn(list: string) {
   if (turns.length > 20) turns.shift();
 }
 
-/** X never says which tab a number belongs to, so the first request with it goes to the tab that was open as it left. */
+/** What X calls the lists and communities it has told about, by their number. */
+const names = new Map<string, string>();
+const NAMES_MAX = 500;
+
+export function named(id: string, name: string) {
+  // One that was cut may have the same beginning as another.
+  if (!id || !name || name.length >= 80) return;
+  names.delete(id);
+  names.set(id, name.trim());
+  if (names.size > NAMES_MAX) names.delete(names.keys().next().value!);
+}
+
+/** Says what a tab is, so the app can open a list's own page. Only a name that X gave to that number, and to one tab, proves it. */
+function prove(doc: Document) {
+  const tabs = [...pinned].flatMap(([id, { key, kind }]) =>
+    (kind !== "topic" && names.has(id) && namedTab(doc, names.get(id)!) === key ? [{ tab: key.slice(PIN.length), kind, id }] : []));
+  info("kinds", { tabs });
+}
+
+/**
+ * X never says which tab a number belongs to. The name tells it where it is known. Otherwise the first request with the
+ * number goes to the tab that was open as it left, which is a guess: its posts stand there, and nothing links to it.
+ */
 export function pinnedList(id: string, response: NetResponse, kind: "list" | "topic" | "community") {
   const free = (list?: string) => !!list?.startsWith(PIN) && ![...pinned.values()].some(({ key }) => key === list);
-  const key = pinned.get(id)?.key ?? [turns.findLast(({ at }) => at <= (response.sentAt ?? Date.now()))?.list, currentList(document)].find(free);
+  const sure = kind === "topic" ? "" : namedTab(document, names.get(id) ?? "");
+  // The tab was guessed for another number before.
+  if (sure) for (const [other, tab] of pinned) if (tab.key === sure && other !== id) pinned.delete(other);
+  const key = sure || pinned.get(id)?.key || [turns.findLast(({ at }) => at <= (response.sentAt ?? Date.now()))?.list, currentList(document)].find(free);
   if (!key) return null;
   pinned.set(id, { key, kind });
-  // What each tab is, so the app can say so and open a list's own page.
-  info("kinds", { tabs: [...pinned].map(([of, tab]) => ({ tab: tab.key.slice(PIN.length), kind: tab.kind, id: of })) });
+  prove(document);
   return { key };
 }
 
@@ -105,7 +129,8 @@ export const feed: Area = {
     turn(currentList(document));
     const tabs = [...homeTabs(document).keys()];
     if (tabs.length) info("tabs", { pins: tabs.filter(key => key.startsWith(PIN)).map(key => key.slice(PIN.length)) });
+    if (tabs.length && pinned.size) prove(document);
   },
-  forget: () => { turns.length = 0; pinned.clear(); },
+  forget: () => { turns.length = 0; pinned.clear(); names.clear(); },
   commands: { showReplies },
 };
