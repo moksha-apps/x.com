@@ -123,10 +123,10 @@ fun AskHost(app: App) {
                 if (question.text.isNotEmpty()) Label(question.text, Modifier.padding(top = 8.dp), 14.5, colors.calm, height = 21.5f)
             }
             if (question.even) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp)) {
-                Wide(question.no, quiet = true) { answer(question.refuse) }
+                if (question.no.isNotEmpty()) Wide(question.no, quiet = true) { answer(question.refuse) }
                 Wide(question.yes) { answer(question.run) }
             } else FlowRow(Modifier.align(Alignment.End).padding(start = 12.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
-                Say(question.no, color = colors.strong) { answer(question.refuse) }
+                if (question.no.isNotEmpty()) Say(question.no, color = colors.strong) { answer(question.refuse) }
                 val shape = corner(22.dp)
                 // What takes something away is only outlined, so it is never the loudest thing here.
                 Box(Modifier.heightIn(min = 44.dp).clip(shape).then(if (question.harm) Modifier.border(1.dp, colors.danger, shape) else Modifier.background(colors.action))

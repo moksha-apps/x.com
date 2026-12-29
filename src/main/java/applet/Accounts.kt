@@ -136,17 +136,26 @@ private fun App.removeAccount() {
         val version = live.library.revision
         val held = live.drafts.list.map { it.token }.toSet()
         val drafts = held.size
-        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now, and so are its searches. Then X asks you to confirm signing out, here only.", "Remove") {
+        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now, and so are its searches and saved chat text. Then X asks you to confirm signing out, here only.", "Remove") {
             if (mine()) scope.launch {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
                 if (live.drafts.list.map { it.token }.toSet() != held) return@launch tell("Your drafts changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
+                // Every store is tried and then looked at, so what is said afterwards is what is really still here.
                 val error = said { live.library.erase(version); live.library.open() }
-                if (error.isNotEmpty()) return@launch tell(error)
-                if (live.library.shelf != Shelf.READY || live.library.count > 0) return@launch tell("Some saved posts couldn’t be deleted. Try again.")
-                if (!live.chatDrafts.erase(self.id) || !live.drafts.erase() || !live.recents.erase()) return@launch tell("Some drafts or searches couldn’t be deleted. Try again.")
+                suspend fun cleared(run: suspend () -> Boolean) = try { run() } catch (stop: kotlinx.coroutines.CancellationException) { throw stop } catch (_: Exception) { false }
+                val left = buildList {
+                    if (error.isNotEmpty() || live.library.shelf != Shelf.READY || live.library.count > 0) add("saved posts")
+                    if (!cleared { live.drafts.erase() }) add("drafts")
+                    if (!cleared { live.chatDrafts.erase(self.id, live.chats.paths) }) add("chat text")
+                    if (!cleared { live.recents.erase() }) add("searches")
+                }
+                if (left.isNotEmpty()) return@launch notice("Only partly removed", "Some of this is still on this phone: ${left.joinToString(", ")}. The rest is deleted. You’re still signed in, so you can try again.")
                 live.account.remove(self.id)
-                reveal(Place("/logout"), "Sign out")
+                val unnamed = runCatching { live.chatDrafts.unnamed() }.getOrNull()
+                if (unnamed == 0) reveal(Place("/logout"), "Sign out")
+                else notice("Removed, with one exception", (if (unnamed == null) "Old saved chat text on this phone couldn’t be checked." else "${if (unnamed == 1) "1 old piece" else "$unnamed old pieces"} of saved chat text on this phone ${if (unnamed == 1) "doesn’t" else "don’t"} say whose ${if (unnamed == 1) "it is, so it stays" else "they are, so they stay"}.") +
+                    " Now X asks you to confirm signing out.", "Go on") { reveal(Place("/logout"), "Sign out") }
             }
         }
     }
@@ -155,7 +164,7 @@ private fun App.removeAccount() {
 /** This account was removed here before, and X has it signed in. Only the reader says what happens now. */
 fun App.askAgain(self: Self) {
     val account = live?.account ?: return
-    decide("You removed @${self.handle}", "What the applet kept for it was deleted then, but X still has it signed in here. You can finish on X’s own page.", "Sign out on X", "Keep using it",
+    decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. You can sign out on X’s own page.", "Sign out on X", "Keep using it",
         refuse = { account.stay(self.id) }) { if (account.shown && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 

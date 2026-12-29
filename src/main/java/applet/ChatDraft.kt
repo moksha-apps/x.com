@@ -71,7 +71,8 @@ internal class ChatDrafts(private val context: Context) {
         val now = File(folder(owner), address)
         // Texts used to lie together. The address already names the owner, so only theirs can move here.
         val before = File(directory, address)
-        if (!now.exists() && before.isFile) { folder(owner).mkdirs(); before.renameTo(now) }
+        // One that cannot be moved is used where it is, so it is neither lost nor taken for absent.
+        if (!now.exists() && before.isFile) { folder(owner).mkdirs(); if (!before.renameTo(now)) return AtomicFile(before) }
         return AtomicFile(now)
     }
 
@@ -124,10 +125,21 @@ internal class ChatDrafts(private val context: Context) {
         }
     }
 
-    /** Removes the texts of this account alone, once the person has asked for that. True when none is left. */
-    suspend fun erase(owner: String): Boolean = withContext(lane) {
-        folder(owner).listFiles()?.forEach { it.delete() }
-        folder(owner).listFiles().isNullOrEmpty()
+    /**
+     * Removes the texts of this account alone, once the person has asked for that. True when none is left that can be told
+     * to be theirs. An old one that lies apart carries no owner, so only those of the chats in [paths] are found.
+     */
+    suspend fun erase(owner: String, paths: Collection<String>): Boolean = withContext(lane) {
+        val old = paths.mapNotNull { path -> runCatching { File(directory, chatAddress(owner, path)) }.getOrNull() }
+        old.forEach { AtomicFile(it).delete() }
+        val own = folder(owner)
+        own.listFiles()?.forEach { it.delete() }
+        old.none { it.exists() } && (!own.exists() || own.listFiles()?.isEmpty() == true)
+    }
+
+    /** How many old texts lie here that do not say whose they are. Null when the folder cannot be read. */
+    suspend fun unnamed(): Int? = withContext(lane) {
+        if (!directory.exists()) 0 else directory.listFiles()?.count { it.isFile }
     }
 
     private companion object {

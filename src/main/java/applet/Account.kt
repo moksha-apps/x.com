@@ -108,7 +108,11 @@ class Account(private val app: App, private val session: Session, private val li
                             if (state !is FeedState.Rows) return@collectLatest
                             when (state.items.singleOrNull()?.value?.optJSONObject("value")?.optString("phase")) {
                                 "ready" -> { if (phase == Phase.SIGN_IN || phase == Phase.LOCKED) app.closeWebsite(); prove() }
-                                "signin" -> { gone.edit().clear().apply(); forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false }
+                                "signin" -> {
+                                    // The one who was here has left, so their removal is complete. A question about anybody else waits for them.
+                                    self?.let { stay(it.id) }
+                                    forget(); profile?.cancel(); phase = Phase.SIGN_IN; covered = false
+                                }
                                 // X still knows the person, so what is open waits for them. Nothing private shows meanwhile.
                                 "locked" -> { cover(); phase = Phase.LOCKED }
                                 "pending" -> lost()
