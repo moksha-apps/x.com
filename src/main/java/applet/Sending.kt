@@ -105,6 +105,7 @@ fun App.addFiles(draft: Draft) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
             if (words.isNotEmpty()) Label("Your words are copied, so you can paste them there.", size = 14, color = colors.quiet)
+            if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
             Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
             Label("The draft stays here until you delete it.", size = 14, color = colors.quiet)
         }

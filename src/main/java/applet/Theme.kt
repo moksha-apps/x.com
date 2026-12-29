@@ -7,13 +7,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Every colour a screen may use. A theme is one of these. */
 @Immutable
-class Palette(
+data class Palette(
     val dark: Boolean,
     /** Moksha's geometry: 3 px corners on controls and a gold square key action. Classic X keeps pills and a round one. */
     val sharp: Boolean,
@@ -118,6 +119,10 @@ val night: Palette @Composable get() = if (colors.sharp) MokshaNight else Black
 private val current = staticCompositionLocalOf { White }
 
 val colors: Palette @Composable get() = current.current
+
+/** The same look with small text, lines and outlines nearer to its strongest colour. */
+fun Palette.clearer() = copy(calm = lerp(calm, strong, .45f), quiet = lerp(quiet, strong, .45f), edge = lerp(edge, strong, .45f),
+    line = lerp(line, strong, .45f), divider = lerp(divider, strong, .25f))
 
 @Composable
 fun Themed(palette: Palette, content: @Composable () -> Unit) =

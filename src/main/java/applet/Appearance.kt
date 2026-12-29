@@ -73,7 +73,24 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
         store.edit().putBoolean("calm", next).apply()
     }
 
-    fun palette(): Palette = look.palette()
+    /** Small text and lines stand out more, in whichever look is chosen. */
+    var clear by mutableStateOf(store.getBoolean("clear", false))
+        private set
+    /** Says to describe a picture before one is added. */
+    var describes by mutableStateOf(store.getBoolean("describes", true))
+        private set
+
+    fun clear(next: Boolean) {
+        clear = next
+        store.edit().putBoolean("clear", next).apply()
+    }
+
+    fun describe(next: Boolean) {
+        describes = next
+        store.edit().putBoolean("describes", next).apply()
+    }
+
+    fun palette(of: Look = look): Palette = of.palette().let { if (clear) it.clearer() else it }
 }
 
 fun App.autoplays() = when (appearance.autoplay) {

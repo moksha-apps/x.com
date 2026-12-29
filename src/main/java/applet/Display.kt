@@ -37,18 +37,18 @@ class AppearanceScreen : Screen {
         val chosen = app.appearance.look
         Label("The theme is for every X account on this phone. It doesn’t change x.com.", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), 14, colors.quiet)
         Column(Modifier.selectableGroup().padding(horizontal = 10.dp)) {
-            for (look in Look.entries) Preview(look, chosen == look, live.account.self, Modifier.fillMaxWidth()) { app.appearance.choose(look) }
+            for (look in Look.entries) Preview(look, app.appearance.palette(look), chosen == look, live.account.self, Modifier.fillMaxWidth()) { app.appearance.choose(look) }
         }
     }
 }
 
 /** A small piece of the timeline in one theme. */
 @Composable
-private fun Preview(look: Look, chosen: Boolean, self: Self?, modifier: Modifier, choose: () -> Unit) {
+private fun Preview(look: Look, palette: Palette, chosen: Boolean, self: Self?, modifier: Modifier, choose: () -> Unit) {
     val edge = if (chosen) colors.accent else colors.line
     val shape = corner(14.dp)
     Column(modifier.padding(6.dp).clip(shape).selectable(chosen, role = Role.RadioButton, onClick = choose).semantics { contentDescription = look.label }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Themed(look.palette()) {
+        Themed(palette) {
             Column(Modifier.fillMaxWidth().border(if (chosen) 2.dp else 1.dp, edge, shape).background(colors.page, shape).padding(12.dp).clearAndSetSemantics { }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(self?.avatar.orEmpty(), 28.dp)
@@ -94,6 +94,8 @@ class AccessibilityScreen : Screen {
         Switched("Reduce motion", "Pages, tabs and buttons change without moving", Motion.reduced, change = appearance::calm)
         Line("Play videos by themselves", value = appearance.autoplay.label) { app.show { AutoplaySheet(app) } }
         Divider()
+        Switched("Stronger contrast", "Small text and lines stand out more", appearance.clear, change = appearance::clear)
+        Switched("Remind me to describe pictures", "When you go to add photos to a post", appearance.describes, change = appearance::describe)
         Line("Contrast on x.com", detail = "Changes X’s own pages", out = true) { app.reveal(address, "Accessibility") }
         Divider()
         Line("Data saver", detail = "Kept by X for your account", out = true) { app.reveal(Place("/settings/data"), "Data usage") }
