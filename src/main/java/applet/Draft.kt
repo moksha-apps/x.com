@@ -13,12 +13,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -266,7 +268,7 @@ internal class Records(private val session: Session, private val owner: String) 
     var loaded = false
         private set
 
-    suspend fun all(): List<JSONObject> = lock.withLock { if (silent) loaded = false; load(); texts.values.map(::JSONObject) }
+    suspend fun all(): List<JSONObject> = lock.withLock { if (silent) loaded = false; load(); withContext(Dispatchers.Default) { texts.values.map(::JSONObject) } }
 
     /** What lies here at this moment, read anew. Null when some place gives no answer, since that may be a draft too. */
     suspend fun count(): Tally? = lock.withLock {
@@ -338,13 +340,25 @@ internal class Records(private val session: Session, private val owner: String) 
     private suspend fun load() {
         if (loaded) return
         texts.clear(); places.clear(); free.clear(); reserved.clear(); revisions.clear(); size = 0; broken = 0; locked = false; silent = false; sure = false
-        val gone = HashSet<String>()
-        fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
-        // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
         val mark = session.get(COLLECTION, "$owner-$TOP", Raw)?.also { revisions["$owner-$TOP"] = it.revision }?.value
         val said = mark?.let(::parsed)
         top = (said?.opt("size") as? Int)?.takeIf { it in 0..MOST && said.opt("whole") is Boolean }
         val found = stored(top ?: 0)
+        val raw = session.get(COLLECTION, owner, Raw)?.also { revisions[owner] = it.revision }?.value
+        // Many long drafts take a while to go through, which no frame waits for. The lock is held until that is done.
+        withContext(Dispatchers.Default) { sort(found, raw) }
+        // Where nothing at all was ever stored, the first draft starts the count. A draft past the count came from an earlier version.
+        whole = if (mark == null) found.isEmpty() && raw == null else top != null && said!!.getBoolean("whole") && size <= top!!
+        size = maxOf(size, top ?: 0)
+        sure = whole && !silent
+        loaded = true
+    }
+
+    /** Tells the drafts in [found] and in the [older] shared document from what is gone, damaged or claimed twice. */
+    private fun sort(found: List<Pair<Int, String?>>, older: String?) {
+        val gone = HashSet<String>()
+        fun readable(draft: JSONObject) = draft.word("token") != null && runCatching { Draft.read(draft) }.isSuccess
+        // Each is read by itself. One that says nothing sensible keeps its place, and the next one is looked at all the same.
         for ((place, raw) in found) {
             size = place + 1
             if (raw == null) { broken++; silent = true; continue }
@@ -360,10 +374,9 @@ internal class Records(private val session: Session, private val owner: String) 
             else if (token!! in places) { broken++; reserved += token }
             else { texts[token] = stored.toString(); places[token] = place }
         }
-        val raw = session.get(COLLECTION, owner, Raw)?.also { revisions[owner] = it.revision }?.value
-        val together = raw?.let(::parsed)
+        val together = older?.let(::parsed)
         val old = together?.optJSONArray("drafts")
-        if (raw != null && old == null && together?.length() != 0) { broken++; locked = true }
+        if (older != null && old == null && together?.length() != 0) { broken++; locked = true }
         val rows = List(old?.length() ?: 0) { old!!.optJSONObject(it) }
         shared = rows.filterNotNull().filter(::readable)
         if (shared.size < rows.size) { broken += rows.size - shared.size; locked = true }
@@ -377,11 +390,6 @@ internal class Records(private val session: Session, private val owner: String) 
         // The place that gave no answer may hold a newer copy, or say that the draft is gone.
         if (silent) shared.mapNotNullTo(reserved) { draft -> draft.getString("token").takeIf { it !in apart } }
         for (token in reserved) if (texts.remove(token) != null) broken++
-        // Where nothing at all was ever stored, the first draft starts the count. A draft past the count came from an earlier version.
-        whole = if (mark == null) found.isEmpty() && raw == null else top != null && said!!.getBoolean("whole") && size <= top!!
-        size = maxOf(size, top ?: 0)
-        sure = whole && !silent
-        loaded = true
     }
 
     /**
@@ -425,6 +433,8 @@ class Drafts(private val session: Session, private val account: Account, private
     val list = mutableStateListOf<Draft>()
     private val records = HashMap<String, Records>()
     private var owner = ""
+    /** Drafts taken away since the applet began, so that a reading from just before doesn't bring one back. */
+    private val deleted = HashSet<String>()
 
     /** What is kept here could not be read, which is not the same as nothing being here. [start] can be called again. */
     var unread by mutableStateOf(false)
@@ -449,11 +459,15 @@ class Drafts(private val session: Session, private val account: Account, private
             stored = try { mine.all() } catch (stop: CancellationException) { throw stop } catch (_: Exception) { delay(wait); null }
             if (stored != null) break
         }
-        unread = stored == null
+        val read = stored?.let { all -> withContext(Dispatchers.Default) { all.mapNotNull { runCatching { Draft.read(it) }.getOrNull() } } }
+        // Somebody else may have signed in meanwhile. From here on nothing waits, so all of it shows at once.
+        if (owner != id) return null
+        if (account.self?.id != id) { owner = ""; return null }
+        unread = read == null
         broken = mine.broken
-        sure = stored == null || mine.sure
-        if (stored == null) { tell("Couldn’t open the drafts on this phone"); return null }
-        val found = stored.mapNotNull { runCatching { Draft.read(it) }.getOrNull() }.filter { one -> list.none { it.token == one.token } }.sortedByDescending { it.changed }
+        sure = read == null || mine.sure
+        if (read == null) { tell("Couldn’t open the drafts on this phone"); return null }
+        val found = read.filter { one -> one.token !in deleted && list.none { it.token == one.token } }.sortedByDescending { it.changed }
         found.forEach {
             it.owner = id
             if (it.stage == Stage.SENDING || it.stage == Stage.FAILED || it.stage == Stage.UNSURE) it.loose = it.attempt
@@ -521,8 +535,9 @@ class Drafts(private val session: Session, private val account: Account, private
         val mine = records[draft.owner]?.takeIf { draft.owner == owner } ?: return CompletableDeferred(false)
         return life.async {
             mine.put(draft.token, text).also { stored ->
+                if (stored && text != null) deleted -= draft.token
                 if (stored) draft.loose?.let { draft.loose = null; resolved(it) }
-                if (text == null) { if (stored) list.removeAll { it.token == draft.token } else tell("The draft couldn’t be deleted. It’s still on this phone.") }
+                if (text == null) { if (stored) { deleted += draft.token; list.removeAll { it.token == draft.token } } else tell("The draft couldn’t be deleted. It’s still on this phone.") }
                 else {
                     if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
                     draft.failing = !stored

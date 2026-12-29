@@ -3,6 +3,8 @@ package applet
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.sdk.Session
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** One stored document as it was read. [value] is null when it is no object at all. */
@@ -16,7 +18,7 @@ internal suspend fun Session.pages(collection: String, key: String): List<Page> 
     while (true) {
         val at = if (found.isEmpty()) key else "$key-${found.size}"
         val stored = get(collection, at, Raw) ?: return found
-        found += Page(at, stored.revision, stored.value)
+        found += withContext(Dispatchers.Default) { Page(at, stored.revision, stored.value) }
     }
 }
 
@@ -35,7 +37,7 @@ internal suspend fun Session.empty(collection: String, key: String, seen: Map<St
  */
 internal class Changes(private val session: Session, private val collection: String, private val readable: (String, Any?) -> Boolean) {
     /** What stands under each name. It fails when a whole document says nothing sensible, because that may be about any of them. */
-    suspend fun entries(key: String): Map<String, Any?> = merged(documents(key))
+    suspend fun entries(key: String): Map<String, Any?> = documents(key).let { withContext(Dispatchers.Default) { merged(it) } }
 
     /** [edit] takes what stands under [id] and gives what is to stand there, or null when there is nothing to store. */
     suspend fun change(key: String, id: String, edit: (Any?) -> JSONObject?): Boolean {

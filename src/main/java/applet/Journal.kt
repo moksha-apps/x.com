@@ -4,8 +4,10 @@ import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.Submission
 import computer.nirvana.moksha.sdk.Session
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A name for what is stored for one account, which does not say whose it is. */
@@ -41,11 +43,13 @@ class Journal(session: Session) {
     /** What has no answer yet, oldest first. Null when none of it can be read, which says nothing about what is on it. */
     suspend fun left(owner: String): Record? = lock.withLock {
         val stored = try { record.entries(ownerKey(owner)) } catch (_: ClientFailure) { return null }
-        val damaged = mutableListOf<String?>()
-        val left = stored.mapNotNull { (id, value) ->
-            left(id, value).also { if (it == null) damaged += (value as? JSONObject)?.word("target") }
+        withContext(Dispatchers.Default) {
+            val damaged = mutableListOf<String?>()
+            val left = stored.mapNotNull { (id, value) ->
+                left(id, value).also { if (it == null) damaged += (value as? JSONObject)?.word("target") }
+            }
+            Record(left.sortedBy { it.at }, damaged)
         }
-        Record(left.sortedBy { it.at }, damaged)
     }
 
     /** An older entry may lack what is said about it, but nothing of another type is taken for an answer. */
