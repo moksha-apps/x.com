@@ -99,10 +99,10 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
             Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }
             AutoPlay(app, scroll) { key -> if (key == "main") main else rows.find { it.key == key }?.post }
             LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(top = top, bottom = bottom + 76.dp)) {
-                posts(app, live, listing, above, place)
+                posts(app, live, listing, above, place, scroll)
                 // Its key never changes, so the posts above it arrive without moving what is being read.
                 item("main", "main") {
-                    if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, settled, choose)
+                    if (main != null) Seated(scroll, "main", main) { Focal(app, live, main, above.isNotEmpty(), place, order, settled, choose) }
                     else if (middle < 0 && (!ready || listing.problem.isEmpty())) Bones(count = 3)
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
                     else Blank("This post is gone", "It was deleted, or the account is closed. " + when (kept.value) { true -> "The text you saved is still here."; false -> "You didn’t save it here."; null -> "If you saved it, the text is in Saved." },
@@ -111,7 +111,7 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                     }
                 }
                 // The post may stand alone. Which replies X puts under it, and in what order, is for the reader.
-                posts(app, live, listing, if (made < below.size) below.take(made) else below, place, picked = true)
+                posts(app, live, listing, if (made < below.size) below.take(made) else below, place, scroll, picked = true)
                 if (main != null && (!known && below.isEmpty() || growing)) item("bones") { if (settled) Bones(count = 3, pictures = false) }
                 else if (main != null && below.isEmpty() && known && !listing.more && listing.problem.isEmpty()) item("quiet") {
                     Label("No replies yet.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), 14.5, colors.quiet)

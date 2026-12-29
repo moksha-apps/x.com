@@ -78,8 +78,13 @@ fun ColumnScope.Sections(app: App, live: Live, pager: PagerState, tabs: Tabs = T
     val names = names ?: sections().map { it.label }
     if (names.size > 1 && tabs == Tabs.SEGMENTS) Segments(names, pager.targetPage.coerceAtMost(names.lastIndex), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), choose)
     else if (names.size > 1) WordTabs(names, pager, even = tabs == Tabs.EVEN, choose = choose)
-    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) }
+    HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { sections()[it].label }) { page -> Tabbed(pager, page) { sections()[page].Draw(app, live, PaddingValues(bottom = bottom)) } }
 }
+
+/** The tab [page], which knows whether the reader has settled on it. */
+@Composable
+fun Tabbed(pager: PagerState, page: Int, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalSettled provides remember(pager, page) { { pager.settledPage == page } }, content = content)
 
 /** The same under a [bar] that folds away as the reader moves down, while the tabs stay. With [picked] X chose the rows for the reader, on a page that is otherwise anybody's. */
 @Composable
@@ -90,7 +95,7 @@ fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Sect
     LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
     val veiled = @Composable { modifier: Modifier, stand: @Composable () -> Unit, content: @Composable () -> Unit -> if (picked) Veil(modifier, stand, content) else Box(modifier) { content() } }
     veiled(Modifier.fillMaxSize(), { Bones(Modifier.padding(top = top), pictures = false) }) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) }
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> Tabbed(pager, page) { sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) } }
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }.sealed(false) { app.bars.gone }) { bar() }

@@ -71,19 +71,25 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** The player goes on where the list was, and the other way round. */
     private fun spot(id: String) = if ('/' in id) id else "$id/0"
 
-    fun want(id: String, loop: Boolean = true) {
-        if (id == current && !failed || !allowed()) return
+    /** Which row of which list shows it, or null when a page or the small window does. */
+    var seat by mutableStateOf<Seat?>(null)
+        private set
+
+    fun want(id: String, loop: Boolean = true, seat: Seat? = null) {
+        if (id == current && seat == this.seat && !failed || !allowed()) return
         stop()
         loops = loop
         going = true
         turn++
         current = id
+        this.seat = seat
     }
 
     fun stop() {
         close()
         shown = null
         current = ""
+        seat = null
         going = false
         failed = false
         ended = false

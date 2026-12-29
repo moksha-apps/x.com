@@ -172,7 +172,7 @@ private fun VerifiedActivity(app: App, live: Live, padding: PaddingValues, scrol
     // While the end is in sight it goes on by itself. Each one found starts the count again.
     var left by remember(rows.size) { mutableIntStateOf(LOOKS) }
     LazyColumn(Modifier.fillMaxSize(), scroll, padding) {
-        posts(app, live, listing, rows, Site.notifications)
+        posts(app, live, listing, rows, Site.notifications, scroll)
         item("more-verified") {
             val goes = front && listing.known && listing.more && !listing.loading && listing.problem.isEmpty() && left > 0
             LaunchedEffect(goes) { if (goes) { left--; live.actions.more(listing, Site.notifications) { app.faces(page) } } }

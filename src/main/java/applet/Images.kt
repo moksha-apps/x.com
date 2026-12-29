@@ -30,6 +30,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -197,13 +198,19 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
     val picture = remember(address) { mutableStateOf(images.ready(address)) }
     val small = remember(address) { if (before > 0 && picture.value == null) images.ready(Images.sized(url, before)) else null }
     val shown = remember(address) { androidx.compose.animation.core.Animatable(if (picture.value == null) 0f else 1f) }
+    val settled = LocalSettled.current
+    // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
+    val drawn = remember(address) { CompletableDeferred<Unit>() }
     LaunchedEffect(address) {
         if (picture.value == null && address.isNotEmpty()) {
+            drawn.await()
+            snapshotFlow(settled).first { it }
             picture.value = images.load(address, width)
             shown.animateTo(1f, Motion.quick())
         }
     }
     Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape)) {
+        if (!drawn.isCompleted) drawn.complete(Unit)
         // A picture that hides all of its bed is drawn without one.
         if (!(shown.value == 1f && picture.value?.asAndroidBitmap()?.hasAlpha() == false)) drawRect(back)
         small?.let { if (shown.value < 1f) fill(it, 1f) }

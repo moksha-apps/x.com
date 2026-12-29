@@ -201,7 +201,7 @@ class HomeScreen(private val pins: Pins) : Screen {
                     val list = lists[page]
                     val listing = live.feeds.follow(list.place.list)
                     val seen by remember(page) { derivedStateOf { pager.currentPage == page || pager.isScrollInProgress } }
-                    Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom))
+                    Tabbed(pager, page) { Page(app, live, list, listing, seen, PaddingValues(top = top, bottom = bottom)) }
                 }
             }
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * (BarHeight + TabsHeight).toPx() }.background(colors.page).statusBarsPadding()) {
@@ -298,7 +298,8 @@ class HomeScreen(private val pins: Pins) : Screen {
                                 if (!first && list === own[1] && row.key == last && order != FollowingOrder.TRENDING) Seen(at)
                             })
                         // For you has no order, so it simply goes on where the older posts end.
-                        val end by remember(list) { derivedStateOf { list.scroll.run { firstVisibleItemIndex > 0 && !canScrollForward } } }
+                        val settled = LocalSettled.current
+                        val end by remember(list, settled) { derivedStateOf { settled() && list.scroll.run { firstVisibleItemIndex > 0 && !canScrollForward } } }
                         if (list === own[0]) LaunchedEffect(end, listing.apart) { if (end && listing.apart) live.feeds.carry(listing) }
                     }
                     listing.problem.isNotEmpty() || late -> Failed(app, place, listing.problem, Modifier.padding(padding)) { late = false; pull.run() }

@@ -214,7 +214,7 @@ fun PlayMark(modifier: Modifier = Modifier, size: Dp = 56.dp) =
 @Composable
 private fun BoxScope.Video(app: App, post: Post, media: Media) {
     val playback = app.playback
-    val active = playback.current == post.id
+    val active = playback.current == post.id && playback.seat == LocalSeat.current
     if (active) Film(playback, post.id, media.video, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f })
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {

@@ -23,6 +23,24 @@ import kotlinx.coroutines.launch
 /** The website answers about 35 posts at a time and takes a few seconds, so more are asked for well before the end. */
 private const val AHEAD = 20
 
+/** Whether the tab that something is drawn in is the one the reader has settled on. The tabs beside it are drawn as well, but they ask for nothing and play nothing. */
+val LocalSettled = staticCompositionLocalOf { { true } }
+
+/** Where a video stands: the row [key] of one list. The same post may be in two lists at once, and only one of them shows its video. */
+data class Seat(val list: LazyListState, val key: Any)
+
+/** The seat of the video that is being drawn. */
+val LocalSeat = staticCompositionLocalOf<Seat?> { null }
+
+/** What stands in [key] of the list [scroll], with a seat if it has a video of its own. */
+@Composable
+fun Seated(scroll: LazyListState?, key: Any, post: Post?, content: @Composable () -> Unit) {
+    if (scroll == null || post?.film != true) content() else CompositionLocalProvider(LocalSeat provides remember(scroll, key) { Seat(scroll, key) }, content = content)
+}
+
+/** A video that may play in the list by itself. */
+private val Post.film get() = media.size == 1 && media[0].video.isNotEmpty()
+
 /** A list of posts that asks the website for more as the reader nears the end. */
 @Composable
 fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, place: Place, padding: PaddingValues, modifier: Modifier = Modifier, rows: List<Entry> = listing.rows, newest: () -> Unit = {}, head: (@Composable () -> Unit)? = null, over: (@Composable (Entry, Boolean) -> Unit)? = null) {
@@ -33,7 +51,7 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
     }
     LazyColumn(modifier.fillMaxSize(), scroll, padding) {
         if (head != null) item("head", "head") { head() }
-        posts(app, live, listing, rows, place, over = over)
+        posts(app, live, listing, rows, place, scroll, over = over)
         foot(app, live, listing, place, newest)
     }
 }
@@ -42,32 +60,33 @@ fun Timeline(app: App, live: Live, listing: Listing, scroll: LazyListState, plac
 @Composable
 fun Ahead(app: App, live: Live, listing: Listing, place: Place, near: () -> Boolean) {
     val page = LocalPage.current
-    // The page below stays drawn, but the website belongs to the one on top.
-    val close by remember(listing, page) { derivedStateOf { app.faces(page) && live.account.open && near() } }
+    val settled = LocalSettled.current
+    // The page below stays drawn, and so does the tab beside this one, but the website belongs to the one that is read.
+    val close by remember(listing, page, settled) { derivedStateOf { app.faces(page) && settled() && live.account.open && near() } }
     LaunchedEffect(listing, close, listing.known, listing.rows.size, listing.loading, listing.problem) {
-        if (close && listing.known && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place) { app.faces(page) }
+        if (close && listing.known && listing.rows.isNotEmpty() && listing.more && !listing.apart && !listing.loading && listing.problem.isEmpty()) live.actions.more(listing, place) { app.faces(page) && settled() }
     }
 }
 
 /** [over] draws what stands above a row, as a part of it, so a row's number is also its place among the posts. */
-fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry>, place: Place, picked: Boolean = false, over: (@Composable (Entry, Boolean) -> Unit)? = null) =
+fun LazyListScope.posts(app: App, live: Live, listing: Listing, rows: List<Entry>, place: Place, scroll: LazyListState, picked: Boolean = false, over: (@Composable (Entry, Boolean) -> Unit)? = null) =
     items(rows, { it.key }, { it.post?.let { post -> if (post.media.isEmpty()) "text" else post.media[0].type } ?: it.kind }) { row ->
-        if (picked) Veil(stand = { Bones(count = 1, pictures = false) }) { OneRow(app, live, listing, row, place) }
-        else if (over != null) Column { over(row, row === rows[0]); OneRow(app, live, listing, row, place) }
-        else if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, listing, row, place) } else OneRow(app, live, listing, row, place)
+        if (picked) Veil(stand = { Bones(count = 1, pictures = false) }) { OneRow(app, live, listing, row, place, scroll) }
+        else if (over != null) Column { over(row, row === rows[0]); OneRow(app, live, listing, row, place, scroll) }
+        else if (place.list.startsWith("notifications:")) Unread(live, row.key, place) { OneRow(app, live, listing, row, place, scroll) } else OneRow(app, live, listing, row, place, scroll)
     }
 
 /** Every kind of row a list can hold. A new kind gets its line here and its drawing in the file of its part. */
 @Composable
-private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place, page: Screen? = LocalPage.current) = when (row.kind) {
+private fun OneRow(app: App, live: Live, listing: Listing, row: Entry, place: Place, scroll: LazyListState, page: Screen? = LocalPage.current) = when (row.kind) {
     "post", "gone" -> {
         val post = row.post
         val paused = if (place == Site.forYou) app.pins.paused else emptyMap()
         val hidden = post != null && paused.isNotEmpty() && remember(post, paused) { paused.keys.any { matchesTopic(post.text, it) } }
         if (hidden) {
-            LaunchedEffect(post) { if (app.playback.current == post?.id) app.playback.stop() }
+            LaunchedEffect(post) { if (app.playback.seat == Seat(scroll, row.key)) app.playback.stop() }
             SheetRow("Topic snoozed · Manage", Icons.Clock) { app.show { SnoozeOptions(app) } }
-        } else PostRow(app, live, row, place)
+        } else Seated(scroll, row.key, post) { PostRow(app, live, row, place) }
     }
     "more" -> ShowReplies(row, listing.opening == row.key) { live.actions.replies(listing, row, place, { app.faces(page) }) {
         app.onSite(place, "Replies", "Scroll down to “${row.data?.optString("text")?.points(60).orEmpty().ifEmpty { "Show more replies" }}” and press it.")
@@ -145,22 +164,23 @@ private fun Live.retry(listing: Listing, place: Place, still: () -> Boolean) {
 fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
     val find by rememberUpdatedState(post)
     val page = LocalPage.current
-    LaunchedEffect(scroll) {
-        var mine = ""
-        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page, app.live?.account?.here, app.small) }.collectLatest { (moving, _, top) ->
-            // Under another page nothing plays, unless that page plays something itself.
-            if (top == false) { if (mine.isNotEmpty() && app.playback.current == mine) app.playback.stop(); return@collectLatest }
+    val settled = LocalSettled.current
+    LaunchedEffect(scroll, settled) {
+        var mine: Seat? = null
+        snapshotFlow { listOf(scroll.isScrollInProgress, scroll.firstVisibleItemIndex, app.visits.top === page && settled(), app.live?.account?.here, app.small) }.collectLatest { (moving, _, top) ->
+            // Under another page or beside the tab that is read nothing plays. What plays there is not this list's to stop.
+            if (top == false) { if (mine != null && app.playback.seat == mine) app.playback.stop(); mine = null; return@collectLatest }
             // The small window keeps what it plays.
             if (app.small != null || moving == true || !app.autoplays()) return@collectLatest
             delay(180)
             val layout = scroll.layoutInfo
             val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
             val film = layout.visibleItemsInfo.mapNotNull { item ->
-                val found = find(item.key)?.takeIf { it.media.size == 1 && !it.sensitive && it.media[0].video.isNotEmpty() } ?: return@mapNotNull null
-                found to kotlin.math.abs(item.offset + item.size / 2 - middle)
+                val found = find(item.key)?.takeIf { it.film && !it.sensitive } ?: return@mapNotNull null
+                Seat(scroll, item.key) to found.id to kotlin.math.abs(item.offset + item.size / 2 - middle)
             }.filter { it.second < layout.viewportSize.height / 2 }.minByOrNull { it.second }?.first
-            mine = film?.id.orEmpty()
-            if (film != null) app.playback.want(film.id) else app.playback.stop()
+            mine = film?.first
+            if (film != null) app.playback.want(film.second, seat = film.first) else app.playback.stop()
         }
     }
 }
