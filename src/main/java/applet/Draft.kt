@@ -107,9 +107,16 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         private set
     val parts = mutableStateListOf(Piece())
     private var shown by mutableIntStateOf(0)
+    /** The part that was written in last. The parts can have changed places since, so the same number may name another. */
+    private var writing: Piece? = parts[0]
     var active: Int
         get() = shown
-        set(value) { if (parts.getOrNull(value) !== parts.getOrNull(shown)) anew(); shown = value }
+        set(value) {
+            val next = parts.getOrNull(value)
+            if (next !== writing) anew()
+            writing = next
+            shown = value
+        }
     /**
      * It only ever grows: each time that another part is written in, and each time that something begins to be done with the
      * draft. What the keyboard still holds from before then belongs nowhere, also when everything looks the same again.
