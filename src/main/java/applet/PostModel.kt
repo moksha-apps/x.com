@@ -302,8 +302,13 @@ fun moment(at: Long): String = date("jmm", at) + " · " + date("dMMMyyyy", at)
 /** 0:42, the length of a video. */
 fun length(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
+/** They take long to make, and a list needs the same few again and again. */
+private val formats = HashMap<Triple<Locale, java.util.TimeZone, String>, SimpleDateFormat>()
+
 /** Day, month and hour in the order the reader's own language uses. */
 fun date(parts: String, at: Long): String {
     val locale = Locale.getDefault()
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale).format(Date(at))
+    return synchronized(formats) {
+        formats.getOrPut(Triple(locale, java.util.TimeZone.getDefault(), parts)) { SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale) }.format(Date(at))
+    }
 }
