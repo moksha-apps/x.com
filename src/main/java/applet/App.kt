@@ -173,11 +173,11 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         reading.start.place?.let { visits.home.lead(it.list) }
         live.bookmarks.start()
         live.chats.start()
-        if (live.account.removed(self.id)) askAgain(self)
+        live.account.removed(self.id).let { if (it != false) askAgain(self, it == null) }
         scope.launch {
             resume(live)
             // Without that record nobody knows whether a draft went out, so it stays unconfirmed.
-            live.actions.recover(live.drafts::ended)?.let { live.drafts.settle(it) }
+            live.actions.recover(live.drafts::ended)
         }
     }
 

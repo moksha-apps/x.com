@@ -188,10 +188,11 @@ private fun App.removeAccount() {
     }
 }
 
-/** This account was removed here before, and X has it signed in. Only the reader says what happens now. */
-fun App.askAgain(self: Self) {
+/** This account was removed here before, or nobody can tell, and X has it signed in. Only the reader says what happens now. */
+fun App.askAgain(self: Self, unsure: Boolean) {
     val account = live?.account ?: return
-    decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. ${Site.LEAVES}", "Sign out on X", "Keep using it",
+    decide(if (unsure) "Keep using @${self.handle}?" else "You removed @${self.handle}",
+        (if (unsure) "The list of accounts you removed here can’t be read, so this may be one of them." else "What the applet kept for it was deleted then.") + " X has it signed in here now. ${Site.LEAVES}", "Sign out on X", "Keep using it",
         refuse = { account.stay(self.id) }, stays = true) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 

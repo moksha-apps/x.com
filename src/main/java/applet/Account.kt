@@ -67,21 +67,18 @@ class Account(private val app: App, private val session: Session, private val li
     private val fresh = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var acting = false
     private fun name(key: String) = fresh[key] ?: names.read<String>(key) ?: ""
-    /**
-     * Accounts the reader removed here while X may still have them signed in. It only makes the applet ask again.
-     * Nothing is ever deleted because of what stands here.
-     */
-    private val gone = app.choices.removed
+    private val gone = app.choices.removals
     /** Removed in this run, so the name is not written down again before X has signed them out. */
     private var unnamed = ""
     private var profile: Job? = null
     /** Somebody has been signed in here before. */
     val known get() = names.values.isNotEmpty()
 
-    fun removed(id: String) = ownerKey(id) in gone
+    /** Whether the reader removed it here before. Null when what was written about that can't be read. */
+    fun removed(id: String) = gone.of(ownerKey(id))
     fun remove(id: String) {
         unnamed = ownerKey(id)
-        gone.edit { putLong(unnamed, System.currentTimeMillis()) }
+        gone.add(unnamed)
         fresh.remove(unnamed)
         names.edit { remove(unnamed) }
     }
@@ -94,7 +91,7 @@ class Account(private val app: App, private val session: Session, private val li
         val next = fresh.filter { (key, name) -> key != unnamed && kept[key] != name }
         if (next.isNotEmpty()) names.edit { next.forEach { (key, name) -> putString(key, name) } }
     }
-    fun stay(id: String) { unnamed = ""; gone.edit { remove(ownerKey(id)) } }
+    fun stay(id: String) { unnamed = ""; gone.drop(ownerKey(id)) }
 
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false
