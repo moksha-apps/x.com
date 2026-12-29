@@ -170,7 +170,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                 translationX = (place.center.x - middle.x) * away
                 translationY = drag * grown.value + (place.center.y - middle.y) * away
             }.then(if (clip.ratio > maxWidth / maxHeight) Modifier.fillMaxWidth().aspectRatio(clip.ratio) else Modifier.fillMaxHeight().aspectRatio(clip.ratio, true))
-            Picture(media.image, constraints.maxWidth, fit, label = media.alt.ifEmpty { if (gif) "GIF" else "Video" }, back = Color.Transparent)
+            Picture(media.image, constraints.maxWidth, fit, label = media.alt.ifEmpty { if (gif) "GIF" else "Video" }, back = Color.Transparent, again = false)
             if (active) key(playback.turn) { Film(playback, clip.id, url(live), fit.graphicsLayer { alpha = if (playback.drawn) 1f else 0f }) }
             fun shown() = (1f - abs(drag) / view.height * 6f).coerceIn(0f, 1f) * grown.value
             val faint = Modifier.graphicsLayer { alpha = shown() }

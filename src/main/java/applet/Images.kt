@@ -11,17 +11,24 @@ import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -31,9 +38,11 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -49,10 +58,12 @@ class Images(context: Context, private val scope: CoroutineScope) {
     val folders = listOf(kept, shared)
     private val resolver = context.contentResolver
     /** One picture on its way, for as many places as [wait] for it. */
-    private class Load(val work: Deferred<ImageBitmap?>) { var waits = 0; @Volatile var begun = false }
+    private class Load(val spell: Int, val work: Deferred<ImageBitmap?>) { var waits = 0; @Volatile var begun = false }
     private val loading = HashMap<String, Load>()
     /** Whether the phone has a connection. Asked only once a picture waits. */
-    val linked = links(context).stateIn(scope, SharingStarted.Lazily, true)
+    val linked: StateFlow<Boolean> = links(context).onEach { if (it != linked.value) spell++ }.stateIn(scope, SharingStarted.Lazily, online(context))
+    /** Counts how often the connection came or went. What was asked for before that is not waited for any more. */
+    private var spell = 0
     private val fetching = Semaphore(6)
     private val decoding = Semaphore(2)
 
@@ -69,12 +80,12 @@ class Images(context: Context, private val scope: CoroutineScope) {
 
     suspend fun load(url: String, width: Int): ImageBitmap? {
         memory.get(url)?.let { return it }
-        val load = loading.getOrPut(url) {
+        val load = loading[url]?.takeIf { it.spell == spell } ?: run {
             lateinit var load: Load
-            load = Load(scope.async(start = CoroutineStart.LAZY) {
+            load = Load(spell, scope.async(start = CoroutineStart.LAZY) {
                 try { read(url, width) { load.begun = true }?.also { memory.put(url, it) } } finally { if (loading[url] === load) loading.remove(url) }
             })
-            load
+            load.also { loading[url] = it }
         }
         load.waits++
         // Rows leave the screen while their pictures arrive. One that has begun is kept, since the row often comes back. One
@@ -163,11 +174,15 @@ class Images(context: Context, private val scope: CoroutineScope) {
         decoding.withPermit { runCatching { decode(bytes, width).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
     }
 
+    /** Without a connection only what lies on the phone is looked for, and nothing goes to the network. */
     private suspend fun fetch(url: String): ByteArray? {
         if (!HOSTS.containsMatchIn(url)) return null
         repeat(2) { attempt ->
+            val alone = !linked.value
+            if (alone && attempt > 0) return null
             try {
                 val connection = URL(url).openConnection() as HttpURLConnection
+                if (alone) connection.setRequestProperty("Cache-Control", "only-if-cached, max-stale=" + Int.MAX_VALUE)
                 connection.connectTimeout = 8_000
                 connection.readTimeout = 12_000
                 try {
@@ -204,10 +219,11 @@ class Images(context: Context, private val scope: CoroutineScope) {
 val LocalImages = staticCompositionLocalOf<Images> { error("No image loader") }
 
 /** Draws a picture cropped to fill its place, [width] pixels wide. Only drawing runs again when it arrives.
- * Until then it shows the same picture at [before] pixels, when a list already loaded that. */
+ * Until then it shows the same picture at [before] pixels, when a list already loaded that. One that failed says so and is
+ * asked for [again] when it is pressed, unless something else already stands in its place. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field, before: Int = 0) {
+fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape = RectangleShape, label: String? = null, back: Color = colors.field, before: Int = 0, again: Boolean = true) {
     val images = LocalImages.current
     val address = remember(url, width) { Images.sized(url, width) }
     val coming = remember(address) { Coming(images.ready(address), address.isNotEmpty()) }
@@ -219,13 +235,20 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
             // A row that is only made ahead, or lies in the tab beside this one, does not take the connection from those that are read.
             // The same goes for one that another page has covered since. It goes on from where it was once it is seen again.
             drawn.await()
-            // One that did not arrive is asked for again as the reader comes back to it and as the phone gets a connection. What
-            // fails without a connection is over at once and does not count.
+            // One that did not arrive is asked for again a few times, each time after a longer pause, and also as the reader comes
+            // back to it and as the phone gets a connection. Without one only the phone itself is asked, which does not count.
             var failed = 0
-            snapshotFlow(settled).combine(images.linked) { seen, linked -> seen to linked }.mapLatest { (seen, linked) ->
-                if (seen && coming.picture == null && failed < GIVES_UP) {
+            var presses = 0
+            var joined = true
+            snapshotFlow { settled() to coming.presses }.combine(images.linked) { (seen, pressed), linked -> Triple(seen, pressed, linked) }.mapLatest { (seen, pressed, linked) ->
+                if (pressed != presses) { presses = pressed; failed = 0 }
+                if (linked && !joined) failed = 0
+                joined = linked
+                while (seen && coming.picture == null && failed < GIVES_UP) {
                     coming.picture = images.load(address, width)
-                    if (coming.picture == null && linked) failed++
+                    coming.lost = coming.picture == null && small == null
+                    if (coming.picture != null || !linked) break
+                    if (++failed < GIVES_UP) delay(PAUSE shl 2 * (failed - 1))
                 }
                 val here = seen && coming.picture != null
                 if (here) animate(coming.shown, 1f, animationSpec = Motion.quick()) { value, _ -> coming.shown = value }
@@ -233,7 +256,11 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
             }.first { it }
         }
     }
-    Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape)) {
+    // On something as small as a face there is no room to say it, nor to press it.
+    val lost = coming.lost && again && width >= with(LocalDensity.current) { 64.dp.toPx() }
+    val quiet = colors.quiet
+    val retry = if (lost) Modifier.clickable(null, null, onClickLabel = "Load the picture again", role = Role.Button) { coming.lost = false; coming.presses++ } else Modifier
+    Canvas(modifier.then(if (label.isNullOrEmpty()) Modifier else Modifier.semantics { contentDescription = label }).clip(shape).then(retry)) {
         coming.drawn?.complete(Unit)
         val shown = coming.shown
         val picture = coming.picture
@@ -241,6 +268,7 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
         if (!(shown == 1f && picture?.asAndroidBitmap()?.hasAlpha() == false)) drawRect(back)
         small?.let { if (shown < 1f) fill(it, 1f) }
         picture?.let { fill(it, shown) }
+        if (lost) translate(center.x - 12.dp.toPx(), center.y - 12.dp.toPx()) { scale(density, density, Offset.Zero) { drawPath(Icons.Reload.path, quiet, style = Stroke(Icons.Reload.line, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
     }
 }
 
@@ -249,6 +277,10 @@ fun Picture(url: String, width: Int, modifier: Modifier = Modifier, shape: Shape
 private class Coming(ready: ImageBitmap?, any: Boolean) {
     var picture by mutableStateOf(ready)
     var shown by mutableFloatStateOf(if (ready == null) 0f else 1f)
+    /** The last try brought nothing, and nothing smaller stands in for it. */
+    var lost by mutableStateOf(false)
+    /** How often the reader asked for it again. */
+    var presses by mutableIntStateOf(0)
     val drawn = if (ready == null && any) CompletableDeferred<Unit>() else null
 }
 
@@ -262,6 +294,8 @@ private fun DrawScope.fill(image: ImageBitmap, alpha: Float) {
 private const val IMAGE_LIMIT = 16 shl 20
 /** How often a picture may fail with a connection before its place stays as it is. */
 private const val GIVES_UP = 4
+/** How long the first pause after a failure is. Each one after that is four times as long. */
+private const val PAUSE = 2_000L
 private const val SHARE_TIME = 60 * 60 * 1000L
 
 /** Count actual bytes, including chunked responses without a content length. */

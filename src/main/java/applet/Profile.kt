@@ -346,7 +346,7 @@ private fun RowScope.Square(app: App, live: Live, shot: Shot, width: Int) {
     // A post that not everybody may read goes with the proof, here as in a list.
     Box(Modifier.weight(1f).aspectRatio(1f).then(if (live.feeds.open(shot.post)) Modifier else Modifier.mine()).spot(spot).clickable(onClickLabel = "Open") { if (film || hidden) app.post(shot.post) else app.media(shot.post, shot.index, spot.bounds) }.semantics { contentDescription = name }) {
         if (hidden) Box(Modifier.fillMaxSize().background(colors.field), Alignment.Center) { Label("Sensitive content", size = 13, color = colors.quiet) }
-        else Picture(shot.media.image, width, Modifier.fillMaxSize())
+        else Picture(shot.media.image, width, Modifier.fillMaxSize(), again = !film)
         if (film && shot.media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart).padding(5.dp))
         else if (film) Tag(length(shot.media.ms), Modifier.align(Alignment.BottomStart).padding(5.dp))
     }

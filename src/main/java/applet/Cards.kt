@@ -176,7 +176,7 @@ fun Unread(modifier: Modifier) = Label("Open the post to read it", modifier.padd
 private fun Glimpse(post: Post, media: Media, modifier: Modifier) = BoxWithConstraints(modifier.background(colors.soft), Alignment.Center) {
     if (post.sensitive) Label("Marked as sensitive", Modifier.padding(6.dp), 13, colors.quiet)
     else {
-        Picture(media.image, constraints.maxWidth, Modifier.fillMaxSize(), label = media.alt)
+        Picture(media.image, constraints.maxWidth, Modifier.fillMaxSize(), label = media.alt, again = media.type == "photo")
         if (media.type != "photo") PlayMark(size = 44.dp)
     }
 }

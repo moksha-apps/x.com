@@ -198,7 +198,7 @@ private fun Shot(app: App, post: Post, index: Int, modifier: Modifier, open: (()
     val spot = remember { Spot() }
     val photo = media.type == "photo"
     Box(Modifier.fillMaxSize().spot(spot).clip(corner(12.dp)).clickable(onClickLabel = "Open") { open?.invoke() ?: app.media(post, index, spot.bounds) }) {
-        Picture(media.image, width, Modifier.fillMaxSize(), label = media.alt.ifEmpty { if (!photo) "Video" else if (post.media.size == 1) "Photo" else "Photo ${index + 1} of ${post.media.size}" })
+        Picture(media.image, width, Modifier.fillMaxSize(), label = media.alt.ifEmpty { if (!photo) "Video" else if (post.media.size == 1) "Photo" else "Photo ${index + 1} of ${post.media.size}" }, again = photo)
         if (photo) { if (media.alt.isNotEmpty()) AltTag(app, media.alt, Modifier.align(Alignment.BottomStart)) }
         else if (post.media.size == 1) Video(app, post, media)
         else PlayMark(Modifier.align(Alignment.Center), 44.dp)

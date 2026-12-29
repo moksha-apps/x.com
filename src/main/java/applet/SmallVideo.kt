@@ -71,7 +71,7 @@ private fun SmallWindow(app: App, live: Live, held: Small) {
         })
         .shadow(8.dp, shape).width(204.dp).clip(shape).background(Night).border(1.dp, OnShade.copy(.18f), shape)) {
         Box(Modifier.fillMaxWidth().height(114.dp).background(Color.Black).clickable(onClickLabel = "Open video", onClick = ::full).clipToBounds(), Alignment.Center) {
-            Picture(held.clip.media.image, 600, Modifier.fillMaxSize(), label = held.clip.media.alt.ifEmpty { "Video" })
+            Picture(held.clip.media.image, 600, Modifier.fillMaxSize(), label = held.clip.media.alt.ifEmpty { "Video" }, again = false)
             if (active) key(playback.turn) { Film(playback, held.id, held.url, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f }) }
             if (active && playback.waiting && playback.going) Ring()
             if (active && playback.failed) Label("Can’t be played now", Modifier.background(Shade.copy(.88f), corner(4.dp)).padding(8.dp), 13, OnShade)

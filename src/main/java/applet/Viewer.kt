@@ -229,7 +229,7 @@ private fun Shown(app: App, frame: Frame, area: Size, zoom: Zoom?, scope: Corout
         // What a row already loaded stands in until the larger one is here.
         val small = remember(frame) { listOf(1_000, 400).firstOrNull { images.ready(Images.sized(frame.url, it)) != null } ?: 0 }
         Picture(frame.url, width, modifier, label = frame.label, back = Color.Transparent, before = small)
-        if (zoom?.near == true) Picture(frame.url, width * 2, modifier, back = Color.Transparent)
+        if (zoom?.near == true) Picture(frame.url, width * 2, modifier, back = Color.Transparent, again = false)
         whole?.let { Image(it, null, modifier, contentScale = ContentScale.Fit) }
         if (frame.film) Box(Modifier.size(64.dp).clip(corner(32.dp)).clickable(role = Role.Button, onClickLabel = "Play video", onClick = play), Alignment.Center) { PlayMark(size = 64.dp) }
     }
