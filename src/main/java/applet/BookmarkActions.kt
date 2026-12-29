@@ -44,19 +44,15 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     val unread get() = damaged.size + (threads?.damaged ?: 0) + if (threads?.failed == true) 1 else 0
     fun busy(id: String) = id in running || threads?.running(id) == true
     private val lock = Mutex()
+    /** What stood under each name when it was last read or stored here. Only that is written over. */
+    private var read = emptyMap<String, String>()
+    private val filings = Changes(session, COLLECTION) { _, value -> runCatching { choice(value as JSONObject) }.isSuccess }
     val preferences = SavePreferences(app)
 
     fun start() {
         val owner = account.self?.id ?: return
         preferences.open(owner)
-        val copies = ThreadSaves(session, account, owner, library) {
-            lock.withLock {
-                val stored = session.get(COLLECTION, ownerKey(owner), Json)?.value ?: return@withLock
-                val bad = mutableSetOf<String>()
-                for (id in stored.keys()) runCatching { choice(stored.getJSONObject(id)) }.onSuccess { unfinished.getOrPut(it.post.id) { it } }.onFailure { bad += id }
-                damaged = bad
-            }
-        }
+        val copies = ThreadSaves(session, account, owner, library) { lock.withLock { reload(owner) } }
         threads = copies
         scope.launch {
             library.open()
@@ -74,21 +70,18 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         }
     }
 
-    /** The revisions of what lies here, for telling whether anything changed. Null when that can't be read. */
-    suspend fun stamp(): List<String?>? {
+    private fun keys(owner: String) = listOf(ownerKey(owner), ownerKey("thread:$owner"))
+
+    /** The revision of each document here, by its record, for telling whether anything changed. Null when that can't be read. */
+    suspend fun stamp(): Map<String, Map<String, String>>? {
         val owner = account.self?.id ?: return null
-        return try { listOf(ownerKey(owner), ownerKey("thread:$owner")).map { session.get(COLLECTION, it, Raw)?.revision } } catch (_: ClientFailure) { null }
+        return try { keys(owner).associateWith { key -> session.pages(COLLECTION, key).associate { it.key to it.revision } } } catch (_: ClientFailure) { null }
     }
 
-    /** The person removes everything of theirs, also what can't be read. True once none of it is left. */
-    suspend fun erase(): Boolean {
+    /** The person removes everything of theirs, also what can't be read, as long as it still is what [seen] says. True once none of it is left. */
+    suspend fun erase(seen: Map<String, Map<String, String>>): Boolean {
         val owner = account.self?.id ?: return false
-        lock.withLock {
-            for (key in listOf(ownerKey(owner), ownerKey("thread:$owner"))) {
-                val stored = session.get(COLLECTION, key, Raw) ?: continue
-                if (parsed(stored.value)?.length() != 0) session.put(COLLECTION, key, JSONObject(), stored.revision, Json)
-            }
-        }
+        if (!lock.withLock { keys(owner).all { session.empty(COLLECTION, it, seen[it] ?: return false) } }) return false
         // Read again, so this is what is really still here.
         threads?.restore()
         return unread == 0
@@ -99,6 +92,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         preferences.close()
         unfinished.clear()
         damaged = emptySet()
+        read = emptyMap()
         running = emptySet()
         library.clear()
     }
@@ -232,7 +226,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
         if (busy(id)) return
         running = running + id
         scope.launch {
-            try { step() } catch (_: LibraryError) { app.tell("Your saved posts couldn’t be opened") } catch (_: ClientFailure) { app.tell("Your saved posts couldn’t be opened") }
+            try { step() } catch (error: LibraryError) { app.tell(if (error.code == CHANGED) "This save changed here in the meantime, so look at it again" else "Your saved posts couldn’t be opened") } catch (_: ClientFailure) { app.tell("Your saved posts couldn’t be opened") }
             // Those of another account were forgotten with it.
             finally { if (isActive) running = running - id }
         }
@@ -240,13 +234,35 @@ class Bookmarks(private val app: App, private val session: Session, private val 
 
     private suspend fun store(choice: Choice, gone: Boolean = false): Unit = lock.withLock {
         val id = choice.post.id
-        if (gone) unfinished.remove(id) else unfinished[id] = choice
+        val name = slot(id)
         val owner = account.self?.id ?: return
-        val stored = session.get(COLLECTION, ownerKey(owner), Json)
-        val value = stored?.value ?: JSONObject()
-        if (gone) value.remove(slot(id)) else value.put(slot(id), JSONObject().put("snapshot", choice.snapshot).put("folders", JSONArray(choice.folders))
-            .put("note", choice.note).put("seen", choice.seen ?: JSONObject.NULL).put("remove", choice.remove).put("onX", choice.onX).put("at", choice.at).put("local", choice.local))
-        session.put(COLLECTION, ownerKey(owner), value, stored?.revision, Json)
+        val next = if (gone) Changes.closed() else JSONObject().put("snapshot", choice.snapshot).put("folders", JSONArray(choice.folders))
+            .put("note", choice.note).put("seen", choice.seen ?: JSONObject.NULL).put("remove", choice.remove).put("onX", choice.onX).put("at", choice.at).put("local", choice.local)
+        try {
+            filings.change(ownerKey(owner), name) {
+                if (it?.toString() != read[name]) throw LibraryError(CHANGED)
+                if (gone && it == null) null else next
+            }
+        } catch (failed: Exception) {
+            if (failed is ClientFailure || failed is LibraryError) try { if (owner == account.self?.id) reload(owner) } catch (_: ClientFailure) { }
+            throw failed
+        }
+        if (owner != account.self?.id) return
+        if (gone) { read = read - name; unfinished.remove(id) } else { read = read + (name to JSONObject(next.toString()).toString()); unfinished[id] = choice }
+    }
+
+    /** Shows what is stored now. A choice that is still the same stays the one that is shown. */
+    private suspend fun reload(owner: String) {
+        val now = filings.entries(ownerKey(owner))
+        if (owner != account.self?.id) return
+        val bad = mutableSetOf<String>()
+        val good = LinkedHashMap<String, Choice>()
+        for ((name, value) in now) runCatching { choice(value as JSONObject) }.onFailure { bad += name }
+            .onSuccess { good[it.post.id] = if (read[name] == value.toString()) unfinished[it.post.id] ?: it else it }
+        read = now.mapValues { it.value.toString() }
+        damaged = bad
+        unfinished.keys.retainAll(good.keys)
+        unfinished.putAll(good)
     }
 
     private fun choice(json: JSONObject): Choice {
@@ -255,5 +271,5 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             if (json.isNull("seen")) null else json.getLong("seen"), json.getBoolean("remove"), json.getBoolean("onX"), if (json.isNull("at")) null else json.getLong("at"), json.optBoolean("local"))
     }
 
-    private companion object { const val COLLECTION = "filings" }
+    private companion object { const val COLLECTION = "filings"; const val CHANGED = "REVISION_CONFLICT" }
 }

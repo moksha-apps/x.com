@@ -124,7 +124,7 @@ internal class AccountsScreen : Screen {
 
 /** Everything the question before a removal names, as it was at one moment. */
 private data class Belongings(val tokens: Set<String>, val drafts: Map<String, String>, val broken: Int, val chat: ChatDrafts.Tally, val searches: Recents.Tally,
-    val saves: List<String?>, val lost: Int, val posts: Int, val folders: Int, val revision: Long)
+    val saves: Map<String, Map<String, String>>, val lost: Int, val posts: Int, val folders: Int, val revision: Long)
 
 /**
  * Deletes what the applet keeps for the account and then opens X's own page to sign out. The question comes once it is
@@ -175,8 +175,8 @@ private fun App.removeAccount() {
                     if (error.isNotEmpty() || live.library.shelf != Shelf.READY || live.library.count > 0) add("saved posts")
                     if (!cleared { live.drafts.erase() }) add("drafts")
                     if (!cleared { live.chatDrafts.erase(self.id, paths) }) add("chat text")
-                    if (!cleared { live.recents.erase() }) add("searches")
-                    if (!cleared { live.bookmarks.erase() }) add("unfinished saves")
+                    if (!cleared { live.recents.erase(searches.revisions) }) add("searches")
+                    if (!cleared { live.bookmarks.erase(held.saves) }) add("unfinished saves")
                 }
                 if (left.isNotEmpty()) return@launch notice("Only partly removed", "Some of this is still on this phone: ${left.joinToString(", ")}. The rest is deleted. You’re still signed in, so you can try again.")
                 live.account.remove(self.id)
