@@ -64,6 +64,10 @@ class Account(private val app: App, private val session: Session, private val li
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
+    /** Names seen since the start. They are stored once the reader does something about their accounts. See [acted]. */
+    private val fresh = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var acting = false
+    private fun name(key: String) = fresh[key] ?: names.all[key] as? String ?: ""
     /**
      * Accounts the reader removed here while X may still have them signed in. It only makes the applet ask again.
      * Nothing is ever deleted because of what stands here.
@@ -79,7 +83,17 @@ class Account(private val app: App, private val session: Session, private val li
     fun remove(id: String) {
         unnamed = ownerKey(id)
         gone.edit().putLong(unnamed, System.currentTimeMillis()).apply()
+        fresh.remove(unnamed)
         names.edit().remove(unnamed).apply()
+    }
+
+    /** The reader signs in, adds, switches or manages accounts. That stores the names, and the one of whoever is proven next. */
+    fun acted() { acting = true; store() }
+
+    private fun store() {
+        val kept = names.all
+        val next = fresh.filter { (key, name) -> key != unnamed && kept[key] != name }
+        if (next.isNotEmpty()) names.edit().apply { next.forEach(::putString) }.apply()
     }
     fun stay(id: String) { unnamed = ""; gone.edit().remove(ownerKey(id)).apply() }
 
@@ -193,6 +207,7 @@ class Account(private val app: App, private val session: Session, private val li
         covered = false
         resting = false
         note(++count)
+        if (acting) { acting = false; store() }
         if (before != null && before != found.id) app.tell("Now using @${found.handle}", "Switch back") { app.reveal(Site.accounts, "Choose @$handle") }
         before == null || before == found.id
     }
@@ -222,8 +237,8 @@ class Account(private val app: App, private val session: Session, private val li
         val id = value.optString("id")
         if (id.isEmpty()) return null
         val key = ownerKey(id)
-        val name = value.optString("name").ifEmpty { names.getString(key, "").orEmpty() }
-        if (key != unnamed && name.isNotEmpty() && name != names.getString(key, "")) names.edit().putString(key, name).apply()
+        val name = value.optString("name").ifEmpty { name(key) }
+        if (key != unnamed && name.isNotEmpty()) fresh[key] = name
         // The website says less while it starts, so what is known of the same person stays.
         val before = self?.takeIf { it.id == id }
         fun count(name: String, known: Long?) = value.optLong(name, -1).let { if (it < 0) known ?: it else it }

@@ -251,6 +251,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun reveal(place: Place, title: String, handoff: Handoff? = null) {
         val live = live ?: return
         val owner = live.account.self?.id
+        if (place == Site.accounts || place.path == "/logout") live.account.acted()
         sheet = null
         playback.stop()
         scope.launch {
@@ -263,13 +264,19 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     }
 
     /** Signing in happens on X, in the page that already asks for it. */
-    fun signIn() = front("Sign in", "This is the real x.com page. Moksha doesn’t read or keep what you type here.")
+    fun signIn() {
+        live?.account?.let { if (it.phase == Phase.SIGN_IN) it.acted() }
+        front("Sign in", "This is the real x.com page. Moksha doesn’t read or keep what you type here.")
+    }
 
     /** X holds the account back until the reader confirms something on its own page. */
     fun unlock() = front("Security check", "X wants to check it’s you. Finish here and the applet carries on by itself.")
 
     /** Another account can be used while X holds this one back. */
-    fun otherAccount() = front("Accounts", Site.note(Site.accounts), Site.accounts.path)
+    fun otherAccount() {
+        live?.account?.acted()
+        front("Accounts", Site.note(Site.accounts), Site.accounts.path)
+    }
 
     /** Shows the website before anybody is proven, as it stands or at [path]. */
     private fun front(title: String, note: String, path: String? = null) {
