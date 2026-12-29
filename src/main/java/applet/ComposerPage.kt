@@ -55,14 +55,16 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
 @Composable
 private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
     val draft = screen.draft
+    val focus = LocalFocusManager.current
     AnimatedVisibility(draft.at > 0, enter = Motion.unfold, exit = Motion.fold) {
         // The time stays readable while the row folds away.
         var at by remember { mutableLongStateOf(draft.at) }
         if (draft.at > 0) SideEffect { at = draft.at }
         Banner(date("EEEEdMMMMjmm", at), Icons.Clock, Modifier.clickable(role = Role.Button, onClickLabel = "Remove the time") { draft.at = 0L }, bold = true)
     }
-    if (draft.doubt) Banner("X never confirmed an earlier try to send this. Check your profile before you post it.", Icons.Warning, action = "Check") { app.checkSent() }
-    if (draft.lost > 0) Lost(app, draft)
+    if (draft.sent) Banner("X confirmed this was posted.", Icons.Info, action = "Delete") { screen.remove(app, live) }
+    else if (!draft.free) Banner("X never confirmed an earlier try to send this. Check your profile first.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
+    if (draft.lost > 0) Lost(app, screen)
     val offers = suggestions(live, screen)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screen.scroll)) {
         draft.replyTo?.let { Parent(app, it) }
@@ -89,14 +91,15 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
 
 /** Says that pictures are missing, and stays until they are added again or given up. */
 @Composable
-private fun Lost(app: App, draft: Draft) = Column(Modifier.fillMaxWidth().background(colors.unread).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
+private fun Lost(app: App, screen: ComposerScreen) = Column(Modifier.fillMaxWidth().background(colors.unread).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
     val focus = LocalFocusManager.current
+    val draft = screen.draft
     Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(11.dp)) {
         Icon(Icons.Photo, colors.danger, size = 19.dp)
         Label(draft.lostWords(), Modifier.weight(1f), 14, colors.strong)
     }
     FlowRow(Modifier.padding(start = 24.dp), Arrangement.spacedBy(4.dp)) {
-        Say("Add again") { focus.clearFocus(); app.addFiles(draft) }
+        Say("Add again") { focus.clearFocus(); app.addFiles(draft) { screen.over(app) } }
         Say("Carry on without") { draft.lost = 0 }
     }
 }
@@ -119,7 +122,7 @@ private fun ComposerBar(app: App, screen: ComposerScreen, drafts: () -> Unit) {
         }
         Say("Drafts", action = drafts)
         val word = if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post"
-        Pill(word, enabled = draft.fits, height = 44.dp) { focus.clearFocus(); screen.send(app) }
+        Pill(word, enabled = draft.fits && draft.free, height = 44.dp) { focus.clearFocus(); screen.send(app) }
     }
     Divider()
 }
@@ -215,7 +218,7 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
                 Column(Modifier.weight(1f)) {
                     if (index == 0) SeenLine(draft.seen(self)) {
                         focus.clearFocus()
-                        app.show { SeenSheet(app, live, draft) { id, name -> screen.into(app, id, name) } }
+                        if (!app.stopped(draft) { screen.over(app) }) app.show { SeenSheet(app, live, draft) { id, name -> screen.into(app, id, name) } }
                     }
                     val accent = colors.accent
                     val over = colors.danger.copy(alpha = .25f)
@@ -336,7 +339,7 @@ private fun Foot(app: App, screen: ComposerScreen) {
     val keys = LocalSoftwareKeyboardController.current
     val draft = screen.draft
     val part = draft.part
-    AnimatedVisibility(draft.at == 0L, enter = Motion.unfold, exit = Motion.fold) {
+    AnimatedVisibility(draft.at == 0L && draft.free, enter = Motion.unfold, exit = Motion.fold) {
         Column {
             Divider()
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = "Choose who can reply") { keys?.hide(); screen.send(app, if (draft.open) "Choose who can reply below the words." else "Choose who can reply there, if X offers it for a reply.") }.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -350,14 +353,17 @@ private fun Foot(app: App, screen: ComposerScreen) {
         Divider()
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             fun on(adding: String) { focus.clearFocus(); screen.send(app, adding) }
-            Tool(Icons.Photo, "Photos and videos") { focus.clearFocus(); app.addFiles(draft) }
-            Tool(Icons.Gif, "GIF, on X") { on("Pick your GIF there.") }
-            if (draft.quote == null) {
-                val maybe = if (draft.replyTo == null) "." else ", if X offers it for a reply."
-                Tool(Icons.Poll, "Poll, on X") { on("Add your poll there$maybe") }
-                Tool(Icons.Clock, "Schedule, on X") { on("Set the time there$maybe") }
+            // One that X may have already is only written on here. Every tool would lead to sending it.
+            if (draft.free) {
+                Tool(Icons.Photo, "Photos and videos") { focus.clearFocus(); app.addFiles(draft) { screen.over(app) } }
+                Tool(Icons.Gif, "GIF, on X") { on("Pick your GIF there.") }
+                if (draft.quote == null) {
+                    val maybe = if (draft.replyTo == null) "." else ", if X offers it for a reply."
+                    Tool(Icons.Poll, "Poll, on X") { on("Add your poll there$maybe") }
+                    Tool(Icons.Clock, "Schedule, on X") { on("Set the time there$maybe") }
+                }
+                Tool(Icons.Dots, "More to add") { focus.clearFocus(); app.show { AddSheet(app, screen) } }
             }
-            Tool(Icons.Dots, "More to add") { focus.clearFocus(); app.show { AddSheet(app, screen) } }
             Spacer(Modifier.weight(1f))
             Counter(part.text)
             if (draft.quote == null && draft.scheduled.isEmpty()) Tool(Icons.Plus, "Add another post", screen.grows && !part.empty, colors.accent, Modifier.padding(start = 2.dp)) { screen.grow() }

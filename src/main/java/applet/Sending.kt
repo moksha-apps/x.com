@@ -43,7 +43,7 @@ internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video
 fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val live = live ?: return
     val owner = live.account.self?.id ?: return
-    if (!live.account.open || draft.owner.isNotEmpty() && draft.owner != owner) return
+    if (!live.account.open || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
     suspend fun mine() = this.live === live && live.account.still(owner)
     val extras = draft.extras()
     val words = draft.parts.joinToString("\n\n") { it.text }.trim()
@@ -57,11 +57,12 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
         }
         Wide(if (words.isEmpty()) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
             hide()
-            if (!live.account.open) return@Wide
+            if (!live.account.open || !draft.free) return@Wide
             scope.launch {
                 // Stored first, so nothing that happens on X can lose it.
                 if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
                 if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
+                if (!draft.free) return@launch
                 if (words.isNotEmpty()) copyWords(words)
                 fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
                 fun after() { if (!draft.empty && live.account.self?.id == owner) settle(draft, ::mine, posted) }
@@ -99,6 +100,36 @@ private fun App.settle(draft: Draft, mine: suspend () -> Boolean, posted: () -> 
         }
     }
 
+/**
+ * True when X has [draft] or may have it, so nothing may lead to sending it again. Then the person hears why. Only they
+ * can say that it never went out, and until then it can be checked, changed and deleted. [posted] runs once it is gone.
+ */
+internal fun App.stopped(draft: Draft, posted: () -> Unit = {}): Boolean {
+    if (draft.free) return false
+    if (draft.sent) tell("X confirmed this was posted, so it isn’t sent again.")
+    else if (!draft.going && draft.stage != Stage.SENDING) show {
+        SheetTitle("Was this posted?")
+        Label("X never confirmed an earlier try. Look at your profile before you decide, so it isn’t posted twice.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+            Wide("Check your profile") { hide(); checkSent() }
+            Wide("It isn’t there, I can post it again", quiet = true) { hide(); unsent(draft) }
+            Harm("It’s posted, delete this draft") {
+                hide()
+                scope.launch { if (live?.discard(draft)?.await() == true) posted() }
+            }
+        }
+    }
+    return true
+}
+
+/** The person looked and it never went out. That holds once it is stored. */
+private fun App.unsent(draft: Draft) {
+    val live = live ?: return
+    draft.doubt = false
+    draft.own()
+    scope.launch { if (!live.drafts.keep(draft, if (draft.empty) Stage.KEPT else Stage.OPEN).await()) draft.doubt = true }
+}
+
 /** X may have it although it never said so. The reader's own profile shows which it is. */
 fun App.checkSent() { live?.account?.self?.let { reveal(Site.profile(it.handle), "@${it.handle}") } }
 
@@ -106,7 +137,8 @@ fun App.checkSent() { live?.account?.self?.let { reveal(Site.profile(it.handle),
 fun Live.discard(draft: Draft) = drafts.remove(draft)
 
 /** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
-fun App.addFiles(draft: Draft) {
+fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
+    if (stopped(draft, posted)) return
     val live = live ?: return
     val owner = live.account.self?.id ?: return
     val words = draft.parts.joinToString("\n\n") { it.text }.trim()
@@ -123,7 +155,7 @@ fun App.addFiles(draft: Draft) {
             hide()
             scope.launch {
                 suspend fun mine() = this@addFiles.live === live && live.account.still(owner)
-                if (!mine() || !draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !mine()) return@launch
+                if (!mine() || !draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !mine() || !draft.free) return@launch
                 if (words.isNotEmpty()) copyWords(words)
                 external(Site.address(draft.place))
             }

@@ -135,6 +135,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var doubt by mutableStateOf(false)
     /** X itself confirmed that it went out. */
     var sent by mutableStateOf(false)
+    /** Nothing here leads to sending it while X may have it already, or has it. */
+    val free get() = !doubt && !sent && !going && stage != Stage.SENDING && stage != Stage.UNSURE
     /** It could not be stored the last time, which is said once. */
     var failing = false
     /** What was last given to be stored is stored. */
@@ -578,6 +580,8 @@ class Drafts(private val session: Session, private val account: Account, private
             // The applet ended while X was answering, so nobody knows whether it went out.
             // One that was only on its way to X's drafts can be saved twice without harm.
             if (it.stage == Stage.SENDING) { if (it.attempt.startsWith("keep ")) it.stage = Stage.KEPT else { it.cut = true; it.stage = Stage.UNSURE } }
+            // An earlier version also called it failed when no clear answer came. Only a record that says so makes it that again, see [ended].
+            if (it.stage == Stage.FAILED && !it.attempt.startsWith("keep ")) it.stage = Stage.UNSURE
             if (it.stage == Stage.UNSURE) it.doubt = true
         }
         list.addAll(found)

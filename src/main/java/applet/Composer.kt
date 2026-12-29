@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 @Stable
 class ComposerScreen(val draft: Draft) : Screen {
     override val key = "composer"
-    override val address = draft.place
+    override val address get() = draft.place.takeIf { draft.free }
     override val bare = true
     override val alone = true
     override val rises = true
@@ -110,16 +110,23 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     /** X's composer, with the words copied. [adding] is what the reader wants to add there. */
-    internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { done = true; app.leave(this) }
+    internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { over(app) }
+
+    /** It is on X, and gone from this phone. */
+    internal fun over(app: App) { done = true; app.leave(this) }
+
+    /** X confirmed that it went out, so it can only go. */
+    internal fun remove(app: App, live: Live) = app.ask("Delete this draft?", "It’s only on this phone, so this can’t be undone.", "Delete") { app.scope.launch { drop(app, live) } }
 
     /** A post for a community is written on that community's page, because only that says for certain where it goes. */
     internal fun into(app: App, id: String, name: String) {
+        if (app.stopped(draft) { over(app) }) return
         val words = draft.parts.joinToString("\n\n") { it.text }.trim()
         val live = app.live ?: return
         val owner = live.account.self?.id
         app.scope.launch {
             // Stored first, so nothing that happens on X can lose it.
-            if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await()) return@launch
+            if (!draft.empty && !live.drafts.keep(draft, Stage.OPEN).await() || !draft.free) return@launch
             if (!live.account.still(owner)) return@launch app.tell("X couldn’t confirm your account. Your draft is still here.")
             if (words.isNotEmpty()) app.copyWords(words)
             app.onSite(Site.community(id), name, if (words.isEmpty()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.")
