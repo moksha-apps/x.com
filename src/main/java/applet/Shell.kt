@@ -174,8 +174,9 @@ private fun Signed(app: App, live: Live, guard: Guard) {
                     // Only the page in front answers, from the moment it is in front. Nothing on another can be pressed, however much of it still shows.
                     .sealed(false) { page !== visits.top }
                     .drawBehind { if (upper && !page.clear && (visits.leaving != null || visits.cover.value < 1f)) drawRect(paper) }) {
-                    Box(Modifier.fillMaxSize().behind(guard, page.personal(live.feeds))) { CompositionLocalProvider(LocalPage provides page, LocalSettled provides remember(page) { { visits.top === page && !app.away } }) { page.Draw(app, live) } }
-                    if (page === visits.top && page.personal(live.feeds)) Hold(app, page, guard)
+                    val personal = page.personal(live.feeds)
+                    Box(Modifier.fillMaxSize().behind(guard, personal)) { CompositionLocalProvider(LocalPage provides page, LocalSettled provides remember(page) { { visits.top === page && !app.away } }) { page.Draw(app, live) } }
+                    if (personal && page === visits.top) Hold(app, page, guard)
                 }
             }
         }

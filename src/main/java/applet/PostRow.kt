@@ -127,7 +127,7 @@ fun Byline(app: App?, post: Post, modifier: Modifier = Modifier, end: (@Composab
 fun Seals(author: Author, size: Dp = 16.dp) {
     val tint = when (author.verified) { "" -> null; "business" -> if (colors.sharp) colors.accent else Color(0xffe2b719); "government" -> if (colors.sharp) colors.accent else Color(0xff829aab); else -> colors.accent }
     if (tint != null) Box(Modifier.padding(start = 5.dp).size(size).background(tint, corner(size / 2)).semantics { contentDescription = "Verified account" }, Alignment.Center) { Icon(Icons.Check, if (colors.dark) colors.page else colors.onAction, size = size * .7f) }
-    if (author.id.isNotEmpty() && LocalFeeds.current?.bond(author)?.shut == true) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), size - 1.dp, "Protected account")
+    if (author.id.isNotEmpty() && LocalFeeds.current?.shut(author.id) == true) Icon(Icons.Lock, colors.quiet, Modifier.padding(start = 5.dp), size - 1.dp, "Protected account")
     if (author.badge.isNotEmpty()) Picture(author.badge, 48, Modifier.padding(start = 5.dp).size(size), corner(size / 8))
 }
 

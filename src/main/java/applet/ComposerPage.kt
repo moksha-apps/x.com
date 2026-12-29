@@ -297,13 +297,15 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     val word = if (live.account.open && !current.tooLong) current.word() else ""
     val rows = live.feeds.follow(Site.forYou.list).rows
     // These come from what this phone has already seen. X is asked only when the reader presses the row for it, and only about this name or topic.
-    val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
+    val fitting = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
         val start = word.drop(1)
-        val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && live.feeds.public(it) && !it.ad }.map { it.author }
-        (near + live.feeds.known().asSequence()).filter { Named.matches(it.handle) && !live.feeds.clash(it.id, it.handle) }.distinctBy { it.handle.lowercase() }
+        val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && !it.ad }.map { it.author }
+        (near + live.feeds.met().asSequence()).filter { Named.matches(it.handle) }
             .filter { author -> author.handle.startsWith(start, true) || author.name.split(' ').any { it.startsWith(start, true) } }
-            .sortedByDescending { it.handle.startsWith(start, true) }.take(6).toList()
+            .sortedByDescending { it.handle.startsWith(start, true) }.toList()
     }
+    // Who fits a name is found once. Who may be offered can change while the list is up.
+    val people = fitting.asSequence().filter(live.feeds::offers).distinctBy { it.handle.lowercase() }.take(6).toList()
     val topics = if (!word.startsWith("#")) emptyList() else remember(rows, word) {
         topicSuggestions(word, rows.asSequence().take(100).mapNotNull { it.post }
             .filter { it.anyone && live.feeds.public(it) && !it.ad && !it.sensitive }
@@ -320,9 +322,8 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
         state = if (came) Looking.DONE else Looking.FAILED
     }
     val answer = if (asked == word) info?.value else null
-    val others = if (!word.startsWith("@")) emptyList() else remember(answer, people) {
-        answer?.optJSONArray("people").items(Read::author).filter { found -> Named.matches(found.handle) && !live.feeds.clash(found.id, found.handle) && people.none { it.handle.equals(found.handle, true) } }.take(8)
-    }
+    val others = if (!word.startsWith("@")) emptyList() else remember(answer) { answer?.optJSONArray("people").items(Read::author).filter { Named.matches(it.handle) } }
+        .filter { found -> !live.feeds.clash(found.id, found.handle) && people.none { it.handle.equals(found.handle, true) } }.take(8)
     val more = if (!word.startsWith("#")) emptyList() else remember(answer, topics) {
         answer?.optJSONArray("words")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
             .filter { found -> Topic.matches(found) && topics.none { it.equals(found, true) } }

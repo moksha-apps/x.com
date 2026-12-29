@@ -109,6 +109,9 @@ class Feeds(private val session: Session, private val account: Account) {
     /** All that is known of this person now. Everything that asks about them shares it. */
     fun bond(author: Author): Bond = (if (author.id.isEmpty()) Bond("") else bonds.getOrPut(author.id) { Bond(author.id) }).apply { draw(author) }
 
+    /** Only the people they approve can read this person. Whoever asks hears of nothing else that changes about them. */
+    fun shut(id: String): Boolean = bonds.getOrPut(id) { Bond(id) }.shut == true
+
     /** Who has this handle now. Null when X has not said, or when whoever had it left. */
     fun owner(handle: String): Bond? {
         val name = handle.lowercase()
@@ -140,8 +143,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
     fun person(handle: String): Author? = owner(handle)?.author
 
-    /** People seen since the applet started whose posts X shows to anybody. */
-    fun known(): List<Author> = bonds.values.filter { it.shut == false && !it.apart && owner(it.handle) === it }.mapNotNull { it.author }
+    /** Everybody seen since the applet started. */
+    fun met(): List<Author> = bonds.values.mapNotNull { it.author }
+
+    /** X shows their posts to anybody, nothing keeps them and the reader apart, and they have this handle now. */
+    fun offers(author: Author): Boolean = bonds[author.id].let { it != null && it.shut == false && !it.apart && owner(author.handle) === it }
 
     /** Anybody can read all of the [post], also what it quotes, by what is known of its authors now. Whatever X did not say counts as no. */
     fun public(post: Post): Boolean = post.free && bonds[post.author.id]?.shut == false && post.quote.let { it == null || it.bare || public(it) }
