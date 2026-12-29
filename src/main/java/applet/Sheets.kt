@@ -138,7 +138,7 @@ fun AskHost(app: App) {
     val shape = corner(20.dp).let { if (colors.sharp) RoundedCornerShape(4.dp) else it }
     // An answer counts once, whatever is pressed while it fades.
     fun answer(then: () -> Unit) { if (app.question === question) { app.answered(); then() } }
-    Box(Modifier.fillMaxSize().sealed(false) { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { app.answered() } }
+    Box(Modifier.fillMaxSize().sealed(false) { app.question !== question }.mine().drawBehind { drawRect(scrim, alpha = open.value) }.pointerInput(Unit) { detectTapGestures { if (!question.stays) app.answered() } }
         .systemBarsPadding().padding(24.dp), Alignment.Center) {
         Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().graphicsLayer { alpha = open.value; scaleX = .95f + .05f * open.value; scaleY = scaleX }
             .shadow(12.dp, shape).clip(shape).background(colors.card).border(1.dp, colors.line, shape).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = question.title }) {

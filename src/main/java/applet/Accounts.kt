@@ -131,20 +131,29 @@ private fun App.removeAccount() {
     val self = live.account.self ?: return
     val handle = self.handle
     hide()
-    fun mine() = this.live === live && live.account.shown && live.account.self?.id == self.id
-    fun busy() = live.library.restoring || live.bookmarks.busy || live.bookmarks.unfinished.isNotEmpty() || live.transfer.running || live.drafts.list.any { it.stage == Stage.SENDING }
+    fun mine() = this.live === live && live.account.open && live.account.self?.id == self.id
+    fun busy() = live.library.restoring || live.bookmarks.open || live.transfer.running || live.drafts.list.any { it.stage == Stage.SENDING }
     scope.launch {
         live.library.open()
         if (live.library.shelf != Shelf.READY) return@launch tell("Your saved posts couldn’t be opened, so nothing was removed")
         if (live.drafts.unread) return@launch tell("Your drafts couldn’t be opened, so nothing was removed")
         if (busy()) return@launch tell("Finish what is being sent or saved first")
         val version = live.library.revision
-        val held = live.drafts.list.map { it.token }.toSet()
-        val drafts = held.size
-        ask("Remove @$handle?", "${if (drafts == 1) "1 draft" else "$drafts drafts"} and ${posts(live.library.count).lowercase()} saved with this account are deleted from this phone now, and so are its searches and saved chat text. Then X asks you to confirm signing out, here only.", "Remove") {
+        val paths = live.chats.paths
+        suspend fun held() = Triple(live.drafts.list.map { it.token }.toSet() to live.drafts.broken, live.chatDrafts.count(self.id, paths), live.bookmarks.unread)
+        val held = held()
+        val (drafts, chat, saves) = held
+        if (chat == null) return@launch tell("Your saved chat text couldn’t be counted, so nothing was removed")
+        fun many(count: Int, one: String, more: String) = if (count == 1) "1 $one" else "$count $more"
+        val going = listOfNotNull(many(drafts.first.size, "draft", "drafts"),
+            many(drafts.second, "draft that can’t be read", "drafts that can’t be read").takeIf { drafts.second > 0 },
+            "${posts(live.library.count).lowercase()} saved with this account", many(chat.ours, "saved chat text", "saved chat texts"),
+            many(saves, "unfinished save that can’t be read", "unfinished saves that can’t be read").takeIf { saves > 0 }, "its searches")
+        val stays = if (chat.unnamed == 0) "" else if (chat.unnamed == 1) " 1 old chat text doesn’t say whose it is, so it stays." else " ${chat.unnamed} old chat texts don’t say whose they are, so they stay."
+        ask("Remove @$handle?", "Deleted from this phone now: ${going.dropLast(1).joinToString(", ")} and ${going.last()}.$stays Then X asks you to confirm signing out, here only.", "Remove") {
             if (mine()) scope.launch {
                 if (!live.account.prove() || !mine()) return@launch tell("Check your account first. Nothing was removed.")
-                if (live.drafts.list.map { it.token }.toSet() != held) return@launch tell("Your drafts changed in the meantime, so nothing was removed")
+                if (held() != held) return@launch tell("What is kept here changed in the meantime, so nothing was removed")
                 if (busy()) return@launch tell("Finish what is being sent or saved first")
                 // Every store is tried and then looked at, so what is said afterwards is what is really still here.
                 val error = said { live.library.erase(version); live.library.open() }
@@ -152,15 +161,13 @@ private fun App.removeAccount() {
                 val left = buildList {
                     if (error.isNotEmpty() || live.library.shelf != Shelf.READY || live.library.count > 0) add("saved posts")
                     if (!cleared { live.drafts.erase() }) add("drafts")
-                    if (!cleared { live.chatDrafts.erase(self.id, live.chats.paths) }) add("chat text")
+                    if (!cleared { live.chatDrafts.erase(self.id, paths) }) add("chat text")
                     if (!cleared { live.recents.erase() }) add("searches")
+                    if (!cleared { live.bookmarks.erase() }) add("unfinished saves")
                 }
                 if (left.isNotEmpty()) return@launch notice("Only partly removed", "Some of this is still on this phone: ${left.joinToString(", ")}. The rest is deleted. You’re still signed in, so you can try again.")
                 live.account.remove(self.id)
-                val unnamed = runCatching { live.chatDrafts.unnamed() }.getOrNull()
-                if (unnamed == 0) reveal(Place("/logout"), "Sign out")
-                else notice("Removed, with one exception", (if (unnamed == null) "Old saved chat text on this phone couldn’t be checked." else "${if (unnamed == 1) "1 old piece" else "$unnamed old pieces"} of saved chat text on this phone ${if (unnamed == 1) "doesn’t" else "don’t"} say whose ${if (unnamed == 1) "it is, so it stays" else "they are, so they stay"}.") +
-                    " Now X asks you to confirm signing out.", "Go on") { reveal(Place("/logout"), "Sign out") }
+                reveal(Place("/logout"), "Sign out")
             }
         }
     }
@@ -170,7 +177,7 @@ private fun App.removeAccount() {
 fun App.askAgain(self: Self) {
     val account = live?.account ?: return
     decide("You removed @${self.handle}", "What the applet kept for it was deleted then. X has it signed in here now. You can sign out on X’s own page.", "Sign out on X", "Keep using it",
-        refuse = { account.stay(self.id) }) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
+        refuse = { account.stay(self.id) }, stays = true) { if (account.open && account.self?.id == self.id) reveal(Place("/logout"), "Sign out") }
 }
 
 /** Leaves the account on X's own page. What was kept here waits for the next sign-in. */

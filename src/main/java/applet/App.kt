@@ -58,7 +58,7 @@ interface Screen {
 val LocalPage = staticCompositionLocalOf<Screen?> { null }
 
 /** Something to be sure about before it happens. */
-class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val run: () -> Unit) {
+class Question(val title: String, val text: String, val yes: String, val no: String, val refuse: () -> Unit, val even: Boolean = false, val stays: Boolean = false, val run: () -> Unit) {
     /** Saying yes takes something away. */
     val harm = !even && yes.substringBefore(' ') in setOf("Remove", "Delete", "Discard", "Leave", "Clear", "Block", "Log", "Sign", "Reset", "Erase")
 }
@@ -207,7 +207,8 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     private fun close(): Boolean = when {
         held -> true
         apart -> false
-        question != null -> { question = null; true }
+        // One that needs an answer stays. Back then leaves the applet, and it is still here afterwards.
+        question != null -> if (question?.stays == true) false else { answered(); true }
         sheet != null -> { inner?.let { inner = null; it() } ?: run { sheet = null }; true }
         drawer.targetValue > 0f -> { closeMenu(); true }
         visits.top.back() -> true
@@ -233,12 +234,15 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     fun show(content: @Composable ColumnScope.() -> Unit) { inner = null; sheet = content }
     fun hide() { inner = null; sheet = null }
     /** [no] is the other choice. Touching beside the box chooses nothing. */
-    fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, run = run) }
+    fun ask(title: String, text: String, yes: String, no: String = "Cancel", refuse: () -> Unit = {}, run: () -> Unit) = put(Question(title, text, yes, no, refuse, run = run))
     /** Something the reader has to know before going on. It has one answer. */
-    fun notice(title: String, text: String, yes: String = "OK", run: () -> Unit = {}) { hide(); question = Question(title, text, yes, "", {}, even = true, run = run) }
+    fun notice(title: String, text: String, yes: String = "OK", run: () -> Unit = {}) = put(Question(title, text, yes, "", {}, even = true, run = run))
     /** Two answers of the same weight, each over the whole width. */
-    fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, run: () -> Unit) { hide(); question = Question(title, text, yes, no, refuse, true, run) }
-    fun answered() { question = null }
+    fun decide(title: String, text: String, yes: String, no: String, refuse: () -> Unit, stays: Boolean = false, run: () -> Unit) = put(Question(title, text, yes, no, refuse, true, stays, run))
+    fun answered() { question = after; after = null }
+    /** Waits behind a question that has to be answered first. */
+    private var after: Question? = null
+    private fun put(next: Question) { hide(); if (question?.stays == true) after = next else question = next }
 
     fun tell(text: String, action: String? = null, glyph: Glyph? = null, run: () -> Unit = {}) { toast = Toast(text, action, glyph, live?.account?.phase != Phase.READY, run) }
     fun quiet(which: Toast) { if (toast === which) toast = null }
@@ -314,6 +318,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         hide()
         pulled = 0f
         question = null
+        after = null
         toast = null
         life.launch { drawer.snapTo(0f) }
         visits.clear()

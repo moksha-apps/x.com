@@ -38,6 +38,10 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     internal var threads by mutableStateOf<ThreadSaves?>(null)
         private set
     val busy get() = running.isNotEmpty() || threads?.idle != true
+    /** Something the reader began is still going on or waits for them. What can't be read is not that. */
+    val open get() = running.isNotEmpty() || unfinished.isNotEmpty() || threads?.let { it.active || it.pending != null } == true
+    /** How many saves lie here that can't be read. A whole record that says nothing counts as one. */
+    val unread get() = damaged.size + (threads?.damaged ?: 0) + if (threads?.failed == true) 1 else 0
     fun busy(id: String) = id in running || threads?.running(id) == true
     private val lock = Mutex()
     val preferences = SavePreferences(app)
@@ -68,6 +72,20 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             else if (left.onX) unfiled(left, from)
             else unconfirmed(left, from)
         }
+    }
+
+    /** The person removes everything of theirs, also what can't be read. True once none of it is left. */
+    suspend fun erase(): Boolean {
+        val owner = account.self?.id ?: return false
+        lock.withLock {
+            for (key in listOf(ownerKey(owner), ownerKey("thread:$owner"))) {
+                val stored = session.get(COLLECTION, key, Raw) ?: continue
+                if (parsed(stored.value)?.length() != 0) session.put(COLLECTION, key, JSONObject(), stored.revision, Json)
+            }
+        }
+        // Read again, so this is what is really still here.
+        threads?.restore()
+        return unread == 0
     }
 
     fun clear() {

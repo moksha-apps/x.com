@@ -161,12 +161,16 @@ class StorageScreen : Screen {
             Say("Clear", enabled = kept != null && kept.pictures > 0) { app.scope.launch { app.images.clear(); cleared++; app.tell("Pictures cleared") } }
         }
         Part("Saved posts and notes", size(kept?.saved))
-        val chat = produceState<Int?>(null, live) { value = live.account.self?.let { runCatching { live.chatDrafts.count(it.id) }.getOrNull() } }.value
+        val chat = produceState<ChatDrafts.Tally?>(null, live) { value = live.account.self?.let { runCatching { live.chatDrafts.count(it.id, live.chats.paths) }.getOrNull() } }.value
         val posts = if (live.drafts.unread) null else live.drafts.list.count { !it.empty }
         Part("Drafts on this phone", listOf(if (posts == null) "Posts couldn’t be counted" else if (posts == 1) "1 post" else "$posts posts",
-            if (chat == null) "chat texts couldn’t be counted" else if (chat == 1) "1 chat text" else "$chat chat texts",
+            if (chat == null) "chat texts couldn’t be counted" else if (chat.ours == 1) "1 chat text" else "${chat.ours} chat texts",
             if (live.drafts.broken > 0) "${live.drafts.broken} can’t be read" else "").filter { it.isNotEmpty() }.joinToString(" · "))
-        Label("Counted for the account in use. Drafts of other accounts, and the records around them, take ${size(kept?.drafts)} together with these.", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet)
+        val old = chat?.unnamed ?: 0
+        val saves = live.bookmarks.unread
+        Label(listOf("Counted for the account in use. Drafts of other accounts, and the records around them, take ${size(kept?.drafts)} together with these.",
+            if (old == 0) "" else if (old == 1) "1 old chat text doesn’t say whose it is." else "$old old chat texts don’t say whose they are.",
+            if (saves == 0) "" else if (saves == 1) "1 unfinished save can’t be read. It stays as it is." else "$saves unfinished saves can’t be read. They stay as they are.").filter { it.isNotEmpty() }.joinToString(" "), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet)
         Divider()
         Part("X’s own page data", size(kept?.website))
         Label("Clearing pictures never touches drafts or saved posts.", Modifier.padding(16.dp), 13, colors.quiet)
