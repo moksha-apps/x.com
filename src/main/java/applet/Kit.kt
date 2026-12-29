@@ -295,9 +295,9 @@ fun Working(modifier: Modifier = Modifier, on: Boolean = true) {
     })
 }
 
-/** The shapes of a few posts, or of [people] with a picture that wide. They appear after a moment, so a fast answer never flashes them. */
+/** The shapes of a few posts, or of [people] with a picture that wide, or a [square] one, and [gap] above and below it. They appear after a moment, so a fast answer never flashes them. */
 @Composable
-fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true, people: Dp = 0.dp, square: Boolean = false) {
+fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = true, people: Dp = 0.dp, square: Boolean = false, gap: Dp = 14.dp) {
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(120); shown.animateTo(1f, Motion.quick()) }
     val fill = colors.bones
@@ -305,8 +305,8 @@ fun Bones(modifier: Modifier = Modifier, count: Int = 6, pictures: Boolean = tru
     @Composable fun bar(width: Float, height: Dp) = Spacer(Modifier.fillMaxWidth(width).height(height).background(fill, RoundedCornerShape(2.dp)))
     Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Loading" }.graphicsLayer { alpha = shown.value }) {
         repeat(count) { index ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp)) {
-                Spacer(Modifier.size(if (people > 0.dp) people else 40.dp).background(fill, if (square) round else CircleShape))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = gap), Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.size(if (people > 0.dp) people else 40.dp).background(fill, if (square) corner(people / 4) else CircleShape))
                 Column(Modifier.weight(1f).padding(top = 2.dp), Arrangement.spacedBy(9.dp)) {
                     bar(Widths[index % 3], 12.dp)
                     bar(Widths[3 + index % 3], 10.dp)

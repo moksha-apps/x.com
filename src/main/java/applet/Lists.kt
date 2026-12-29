@@ -82,6 +82,10 @@ fun App.newList() = onSite(Site.newList, "New list", "Name your list here, then 
 @Composable
 fun Cover(url: String, size: Dp, modifier: Modifier = Modifier) = with(LocalDensity.current) { Picture(url, (size * 2).roundToPx(), modifier.size(size), corner(size / 4)) }
 
+/** The shapes of a few Lists. */
+@Composable
+fun CoverBones(modifier: Modifier = Modifier) = Bones(modifier, 8, false, 48.dp, square = true, gap = 11.dp)
+
 /** One List, with what the reader can do about it at once: follow it, or pin one they already have. */
 @Composable
 fun ListRow(app: App, live: Live, data: JSONObject) {
@@ -111,6 +115,8 @@ private fun JSONObject.owned(live: Live) = optJSONObject("owner")?.optString("id
 class ListsScreen(private val handle: String, private val own: Boolean) : Screen {
     override val key = "lists:${handle.lowercase()}"
     override val place = Site.lists(handle)
+    // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
+    override val personal get() = false
     private var section: Section? = null
     private val pager = PagerState { 1 }
     private var read = -1
@@ -118,10 +124,10 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
     override suspend fun top(app: App) { app.live?.let { section?.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
 
-    private fun section(app: App, live: Live) = section ?: (if (own) Section("Lists", place, NONE, WHY, action = "New list", art = Art.BANDS, head = { Head(app, live) }, groups = listOf(MINE, OTHERS, MORE),
+    private fun section(app: App, live: Live) = section ?: (if (own) Section("Lists", place, NONE, WHY, action = "New list", art = Art.BANDS, head = { Head(app, live) }, covers = true, groups = listOf(MINE, OTHERS, MORE),
         // A list followed here stays where it is until the page is read again.
         group = { row -> row.data?.takeIf { row.kind == "list" }?.let { if (it.owned(live)) MINE else if (it.optBoolean("following")) OTHERS else MORE } }) { app.newList() }
-        else Section("Lists", place, "@$handle hasn’t made any lists", "When they do, they’ll show up here.", art = Art.BANDS)).also { section = it }
+        else Section("Lists", place, "@$handle hasn’t made any lists", "When they do, they’ll show up here.", art = Art.BANDS, covers = true)).also { section = it }
 
     /** X suggests lists even to someone who has none, so the invitation stands above them. */
     @Composable
@@ -142,9 +148,9 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
         TopBar(app, "Lists", if (own) "" else "@$handle") {
             if (!own) return@TopBar
             Tap(Icons.Search, "Search lists") { app.open(SearchScreen(opened = 4)) }
-            Tap(Icons.Plus, "New list") { app.newList() }
+            Tap(Icons.Plus, "New list", Modifier.acts()) { app.newList() }
         }
-        Sections(app, live, pager) { listOf(section(app, live)) }
+        Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } }
     }
 
     private companion object {
@@ -161,7 +167,9 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
 class ListedScreen(handle: String) : Screen {
     override val key = "listed:${handle.lowercase()}"
     override val place = Site.listsOn(handle)
-    private val section = Section("Lists", place, "You’re not on any lists", "When someone puts you on a public list, it shows up here.", art = Art.BANDS)
+    // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
+    override val personal get() = false
+    private val section = Section("Lists", place, "You’re not on any lists", "When someone puts you on a public list, it shows up here.", art = Art.BANDS, covers = true)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
@@ -169,7 +177,7 @@ class ListedScreen(handle: String) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Lists you’re on")
-        Sections(app, live, pager) { listOf(section) }
+        Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section) } } }
     }
 }
 
@@ -178,7 +186,9 @@ class ListedScreen(handle: String) : Screen {
 class MoreListsScreen : Screen {
     override val key = "lists more"
     override val place = Site.moreLists
-    private val section = Section("Lists", place, "Nothing to suggest yet", "Follow more people, and X will find lists for you.", art = Art.BANDS)
+    // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
+    override val personal get() = false
+    private val section = Section("Lists", place, "Nothing to suggest yet", "Follow more people, and X will find lists for you.", art = Art.BANDS, covers = true)
     private val pager = PagerState { 1 }
     override suspend fun top(app: App) { app.live?.let { section.top(app, it) } }
     override fun close(live: Live) = live.feeds.forget(place.list)
@@ -186,7 +196,7 @@ class MoreListsScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Worth a look")
-        Sections(app, live, pager) { listOf(section) }
+        Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section) } } }
     }
 }
 
@@ -222,7 +232,7 @@ class EnlistScreen(private val person: Author) : Screen {
                 items(lists, { it.optString("id") }, { "list" }) { list -> Mine(app, live, list) }
             }
             late -> Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
-            else -> Bones(people = 46.dp, square = true)
+            else -> Bones(people = 46.dp, square = true, gap = 12.dp)
         }
     }
 

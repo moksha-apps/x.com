@@ -45,6 +45,8 @@ class Section(val label: String, val place: Place, val empty: String, val detail
               val head: (@Composable () -> Unit)? = null,
               /** What is drawn while there is nothing to show, and whether the rows are people. */
               val art: Art? = Art.ARCHES, val people: Boolean = false,
+              /** Whether the rows are lists, each with its cover. */
+              val covers: Boolean = false,
               /** Puts the rows in groups with a name each, in the order the names have. A row without a name is left out. */
               val groups: List<String> = emptyList(), val group: (Entry) -> String? = { null },
               /** Words X would rather look for when nothing was found, and what takes them. */
@@ -128,7 +130,7 @@ private fun SectionList(app: App, live: Live, section: Section, padding: Padding
                 trying = true
                 scope.launch { try { live.reload(place) } finally { trying = false } }
             }
-            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
+            trying || !listing.known -> Column(Modifier.padding(padding)) { section.head?.invoke(); if (section.covers) CoverBones() else Bones(count = 8, pictures = section.pictures, people = if (section.people) 44.dp else 0.dp) }
             else -> {
                 val instead = section.instead?.invoke(live).orEmpty()
                 if (instead.isEmpty()) Message(section.empty, section.detail, section.action, padding, section.head, art = section.art, run = section.run)

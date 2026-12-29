@@ -117,14 +117,14 @@ class FindTimelineScreen : Screen {
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val self = live.account.self ?: return@Column
         LaunchedEffect(self.handle) {
-            own = Section("Your lists", Site.lists(self.handle), "No lists yet", "Search for one above, or make your own on the Lists page.", art = Art.BANDS)
+            own = Section("Your lists", Site.lists(self.handle), "No lists yet", "Search for one above, or make your own on the Lists page.", art = Art.BANDS, covers = true)
         }
         LaunchedEffect(typed) {
             val words = typed.trim()
             if (words.isNotEmpty()) delay(500)
             if (words == found?.label.orEmpty()) return@LaunchedEffect
             val old = found
-            found = if (words.isEmpty()) null else Section(words, Site.search(words, "list", "lists"), "No list called “$words”", "Try another name. X keeps its topics on Home.", art = Art.BANDS, head = { Here(app, words) })
+            found = if (words.isEmpty()) null else Section(words, Site.search(words, "list", "lists"), "No list called “$words”", "Try another name. X keeps its topics on Home.", art = Art.BANDS, covers = true, head = { Here(app, words) })
             old?.let { live.feeds.forget(it.place.list) }
         }
         TopBar(app, "Find a timeline")
