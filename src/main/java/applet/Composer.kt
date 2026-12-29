@@ -94,6 +94,7 @@ class ComposerScreen(val draft: Draft) : Screen {
         if (busy.isNotEmpty() || done) return false
         val mine = Any()
         saving = mine
+        draft.anew()
         try {
             val all = draft.content()
             val stored = live.drafts.keep(draft, Stage.KEPT).await()

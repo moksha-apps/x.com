@@ -106,7 +106,17 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var quote by mutableStateOf(quote)
         private set
     val parts = mutableStateListOf(Piece())
-    var active by mutableIntStateOf(0)
+    private var shown by mutableIntStateOf(0)
+    var active: Int
+        get() = shown
+        set(value) { if (parts.getOrNull(value) !== parts.getOrNull(shown)) anew(); shown = value }
+    /**
+     * It only ever grows: each time that another part is written in, and each time that something begins to be done with the
+     * draft. What the keyboard still holds from before then belongs nowhere, also when everything looks the same again.
+     */
+    internal var edition by mutableIntStateOf(0)
+        private set
+    internal fun anew() { edition++ }
     var poll by mutableStateOf<Poll?>(null)
     /** When X is to send it, or 0 for now. */
     var at by mutableLongStateOf(0L)
@@ -147,7 +157,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** It may be on X, and nothing here tells which words went there. */
     val unknown get() = doubt && lent == null
     /** Starts something that has to end with [release], and gives back the name of this time. */
-    internal fun take(doing: String): Any = Any().also { hold = doing; turn = it }
+    internal fun take(doing: String): Any = Any().also { hold = doing; turn = it; anew() }
     /** False when something else has begun since. */
     internal fun release(mine: Any): Boolean = (turn === mine && hold.isNotEmpty()).also { if (it) hold = "" }
     /** [given] is on its way to X, and it is all that this says at this moment. */
@@ -160,7 +170,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     internal var kept = false
     /** It is on its way off this phone. Nothing more of it is stored, so nothing brings it back. */
     var going by mutableStateOf(false)
-        internal set
+        private set
+    internal fun going(now: Boolean) { if (now) anew(); going = now }
     /** A newer copy of it was found and stands in the list instead, so nothing of this one is stored. */
     internal var past by mutableStateOf(false)
     /** This is an older copy, and the place that may hold the newer one gives no answer. */
@@ -760,8 +771,8 @@ class Drafts(private val session: Session, private val account: Account, private
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
     fun remove(draft: Draft): Deferred<Boolean> {
         if (draft.past || draft.hold.isNotEmpty()) return CompletableDeferred(false)
-        draft.going = true
-        return clear(draft).also { if (it.isCompleted) draft.going = false }
+        draft.going(true)
+        return clear(draft).also { if (it.isCompleted) draft.going(false) }
     }
 
     /** What is stored of it goes. The person may write on in it. */
@@ -838,7 +849,7 @@ class Drafts(private val session: Session, private val account: Account, private
         val draft = change.draft
         if (stored) draft.loose?.let { draft.loose = null; resolved(it) }
         if (snapshot == null) {
-            if (!stored) { draft.going = false; tell("The draft couldn’t be deleted. It’s still on this phone.") }
+            if (!stored) { draft.going(false); tell("The draft couldn’t be deleted. It’s still on this phone.") }
             // The person may have gone on writing in it.
             else if (waiting.none { it.draft.token == draft.token }) list.removeAll { it.token == draft.token }
             return

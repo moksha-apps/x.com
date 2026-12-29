@@ -38,6 +38,8 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     private var asked by mutableStateOf(words.trim())
     private var typed by mutableStateOf(if (asked.isEmpty()) TextFieldValue(start, TextRange(start.length)) else TextFieldValue(asked, TextRange(0, asked.length)))
     private var typing by mutableStateOf(asked.isEmpty())
+    /** Grows as the field begins and ends to be typed in, so that nothing the keyboard sends late counts for the next time. */
+    private var edition by mutableIntStateOf(0)
     private var sections by mutableStateOf(sections(asked))
     private val pager = PagerState(opened) { sections.size }
     override val place get() = if (asked.isEmpty()) (if (saved) Site.bookmarks else Site.explore) else sections[pager.settledPage].place
@@ -92,7 +94,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val next = words.trim()
         if (next.isEmpty()) return
         if (!saved) live.recents.add(next)
-        typing = false
+        write(false)
         if (next == asked) return
         forget(live)
         asked = next
@@ -102,10 +104,12 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
 
     private fun edit() {
         typed = TextFieldValue(asked, TextRange(0, asked.length))
-        typing = true
+        write(true)
     }
 
-    override fun back(): Boolean = (typing && asked.isNotEmpty()).also { if (it) typing = false }
+    private fun write(on: Boolean) { edition++; typing = on }
+
+    override fun back(): Boolean = (typing && asked.isNotEmpty()).also { if (it) write(false) }
     override suspend fun top(app: App) { app.live?.let { sections[pager.currentPage].top(app, it) } }
     override fun close(live: Live) = forget(live)
     private fun forget(live: Live) { for (section in sections) live.feeds.forget(section.place.list); live.feeds.drop("spelling:$asked") }
@@ -120,7 +124,7 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
             if (now) Typing(app, live) else FoldingSections(app, live, pager, sections) {
                 Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (saved) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap(Icons.Back, "Back") { app.back() }
-                    SearchBox(remember(asked) { Wanted.read(asked).all.ifEmpty { asked } }, Modifier.padding(start = 4.dp).weight(1f), clear = { typed = TextFieldValue(); typing = true }) { edit() }
+                    SearchBox(remember(asked) { Wanted.read(asked).all.ifEmpty { asked } }, Modifier.padding(start = 4.dp).weight(1f), clear = { typed = TextFieldValue(); write(true) }) { edit() }
                     if (!saved) {
                         Filter(asked)
                         Tap(Icons.More, "Search options") { app.show { Options(app, live, asked) } }
@@ -156,11 +160,13 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         val hint = if (saved) "Search bookmarks on X" else "Search X"
         Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Icons.Back, "Back") { if (!back()) app.back() }
-            BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.padding(start = 4.dp).weight(1f).eager(app).semantics { contentDescription = hint },
-                textStyle = style(15, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent), interactionSource = source,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { search(live, typed.text) }) { inner ->
-                SearchBox(typed.text.isEmpty(), hint, source = source, clear = { typed = TextFieldValue() }, inner = inner)
-            }
+            Box(Modifier.padding(start = 4.dp).weight(1f)) { Typing({ if (typing && app.visits.top === this@SearchScreen) edition else null }) {
+                BasicTextField(typed, { if (it.text.length <= WORDS_MAX) typed = it }, Modifier.fillMaxWidth().eager(app).semantics { contentDescription = hint },
+                    textStyle = style(15, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent), interactionSource = source,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { if (typing) search(live, typed.text) }) { inner ->
+                    SearchBox(typed.text.isEmpty(), hint, source = source, clear = { typed = TextFieldValue() }, inner = inner)
+                }
+            } }
         }
         val words = typed.text.trim()
         if (saved) Here(app, live, words) else if (words.isEmpty() || words == asked) Recent(app, live) else Offers(app, live, words)

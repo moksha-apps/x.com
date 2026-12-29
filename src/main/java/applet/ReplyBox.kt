@@ -88,7 +88,7 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             }
             val room = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Post your reply" }
             if (!made && !pressed) Box(room.clickable(null, null) { pressed = true }) { shape { Label("", size = 15.5, height = 22f, lines = 1) } }
-            else Typing({ if (draft.going || draft.fixed || draft.hold.isNotEmpty()) null else draft to draft.turn }) { BasicTextField(part.field, part::edit, room.eager(app, pressed), readOnly = draft.going || draft.fixed || draft.hold.isNotEmpty(), textStyle = style(15.5, colors.text, height = 22f),
+            else Typing({ if (draft.going || draft.fixed || draft.hold.isNotEmpty()) null else draft to draft.edition }) { BasicTextField(part.field, part::edit, room.eager(app, pressed), readOnly = draft.going || draft.fixed || draft.hold.isNotEmpty(), textStyle = style(15.5, colors.text, height = 22f),
                 maxLines = 6, cursorBrush = SolidColor(accent), interactionSource = source, visualTransformation = paint, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), decorationBox = shape) }
             Coming(wide) {
                 Column {
