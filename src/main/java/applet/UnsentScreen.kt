@@ -111,7 +111,7 @@ class UnsentScreen(first: Int = 0) : Screen {
             if (page == 0 && !unread && live.drafts.hinted) item("unsure") { Label(MISSED, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet) }
             items(here, { it.token }, { "draft" }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
-                val note = when (draft.stage) {
+                val note = if (draft.failing) "The last change isn’t saved on this phone. Open it to try again." else when (draft.stage) {
                     Stage.FAILED -> "Not sent. ${on(draft.changed)}"
                     else -> if (draft.held) "An older copy. A newer one can’t be read right now." else if (draft.sent) "X confirmed this was posted. Delete it when you like." else if (draft.doubt) "It may already be on X. Check before you post it again."
                         else on(draft.changed) + if (draft.lost == 0) "" else if (draft.lost == 1) " · A photo or video is missing" else " · ${draft.lost} photos or videos are missing"

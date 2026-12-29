@@ -128,7 +128,6 @@ private suspend fun lend(live: Live, draft: Draft): Boolean {
     if (draft.empty) return true
     draft.own()
     draft.doubt = true
-    draft.chosen = true
     return live.drafts.keep(draft, Stage.OPEN).await().also { if (!it) draft.doubt = false }
 }
 

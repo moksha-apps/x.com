@@ -136,8 +136,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var sent by mutableStateOf(false)
     /** Nothing here leads to sending it while X may have it already, or has it. */
     val free get() = !doubt && !sent && !going && !fixed && stage != Stage.SENDING && stage != Stage.UNSURE
-    /** It could not be stored the last time, which is said once. */
-    var failing = false
+    /** The last change to it could not be stored, which is said once. */
+    var failing by mutableStateOf(false)
     /** What was last given to be stored is stored. */
     internal var kept = false
     /** It is on its way off this phone. Nothing more of it is stored, so nothing brings it back. */
@@ -149,12 +149,10 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     internal var held by mutableStateOf(false)
     /** It can be read and copied, and nothing else, since what is stored may be newer. */
     val fixed get() = held || past
-    /** What was last given to be stored with something in it. */
-    internal var last: Snapshot? = null
-    /** The person chose to keep it, or it may be on X. */
-    internal var chosen = false
+    /** The version that the person last kept or opened, as it is certainly stored. What is stored while they type never takes its place. */
+    internal var base: String? = null
     /** It stays until the person deletes it, also when every word in it is taken out. */
-    val saved get() = source != null || chosen || doubt
+    val saved get() = base != null || doubt
     private var heir: Draft? = null
     /** The same words as a draft of its own, always the same one. The newer copy may say that it went out, so this one is not free before the person has looked. */
     fun copy(): Draft = heir?.takeIf { !it.going && !it.past } ?: Draft(replyTo, quote, unsent, scheduled).also { next ->
@@ -223,6 +221,16 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     /** All of [now] is stored under the drafts, so opening it again is no change. */
     internal fun clean(now: Content) { if (content() == now) first = now }
 
+    /** The version in [base], with what is known by now about whether it went out. */
+    internal fun before(): Draft? = base?.let { text -> read(JSONObject(text), text) }?.also {
+        it.owner = owner
+        it.doubt = doubt
+        it.sent = sent
+        it.attempt = attempt
+        it.loose = loose
+        it.stage = if (stage == Stage.UNSURE) stage else Stage.KEPT
+    }
+
     /** All of it as it is at this moment. Later changes to the draft don't reach it, so it can wait to be stored. */
     internal fun snapshot() = Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo, quote, source)
 
@@ -232,7 +240,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         const val EVERYONE = "Everyone"
 
         /** Fails when anything in it has another type than it is written with, because a later save would then change what it said. */
-        fun read(json: JSONObject, raw: String = json.toString()) = Draft(json.optJSONObject("replyTo")?.let(::source), json.optJSONObject("quote")?.let(::source),
+        fun read(json: JSONObject, raw: String = json.toString()): Draft = Draft(json.optJSONObject("replyTo")?.let(::source), json.optJSONObject("quote")?.let(::source),
             json.optString("unsent"), json.optString("scheduled"), json.getString("token")).apply {
             require(sound(json))
             val texts = json.getJSONArray("texts")
@@ -250,6 +258,11 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             stage = Stage.valueOf(json.getString("stage"))
             poll = json.optJSONObject("poll")?.let { poll -> Poll(poll.getJSONArray("choices").let { list -> List(list.length()) { list.getString(it) } }, poll.getInt("minutes")) }
             source = raw
+            base = json.opt("base").there()?.let { kept ->
+                // A version that can't be read is damage like any other, so none of it is written over.
+                require(kept is JSONObject && kept.opt("base").there() == null && read(kept).token == token)
+                kept.toString()
+            } ?: raw
             first = content()
         }
 
@@ -292,12 +305,14 @@ internal class Snapshot(val token: String, val content: Content, val stage: Stag
                         private val scheduled: String, private val changed: Long, private val active: Int, private val replyTo: Post?, private val quote: Post?, private val source: String?) {
     /**
      * What is stored. Something in [source] that this version doesn't know stays in it. Pictures are left out. They were
-     * only lent, and X forgets them when the applet closes. How many there were stays.
+     * only lent, and X forgets them when the applet closes. How many there were stays. [base] is the version that the
+     * person kept before this one, where this one only follows what they type.
      */
-    fun json(): JSONObject = (source?.let(::JSONObject) ?: JSONObject()).put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", content.at)
+    fun json(base: String? = null): JSONObject = (source?.let(::JSONObject) ?: JSONObject()).put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", content.at)
         .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("unsent", unsent).put("scheduled", scheduled)
         .put("texts", JSONArray(content.texts)).put("shots", content.lost + content.shots).put("replyTo", replyTo?.let(Draft::record)).put("quote", quote?.let(Draft::record))
         .put("poll", content.choices?.let { JSONObject().put("choices", JSONArray(it)).put("minutes", content.minutes) })
+        .put("base", base?.let(::JSONObject))
 }
 
 /** The stored drafts of one account, each in a document of its own. The place of one that is gone is used again. Reading them changes nothing. */
@@ -648,29 +663,28 @@ class Drafts(private val session: Session, private val account: Account, private
         if (draft.stage == Stage.UNSURE) draft.doubt = true
     }
 
-    /** The person took every word out of a saved draft and did not delete it. What was saved last stands in the list again. */
+    /** The person took every word out of a saved draft and did not delete it. What they had kept stands in the list again, and is stored as that. */
     fun revert(draft: Draft) {
-        val text = draft.last?.json()?.toString() ?: draft.source ?: return
         if (draft.fixed || draft.going || draft.owner != owner) return
+        val again = draft.before() ?: return
         val at = list.indexOfFirst { it.token == draft.token }
-        val again = Draft.read(JSONObject(text), text)
-        left(again, owner)
-        if (again.stage == Stage.OPEN) again.stage = Stage.KEPT
         draft.past = true
         if (at >= 0) list[at] = again else list.add(0, again)
+        store(again, again.snapshot())
     }
 
     /**
      * Stores the draft as it is now, after everything that was asked for earlier. The answer is whether that is stored.
-     * One that the person has not changed is stored already, and only what is shown here follows [stage]. One without
-     * anything in it is not stored: what was saved of it stays, and one that was never saved goes.
+     * One that the person has not changed is stored already, and only what is shown here follows [stage]. While nothing
+     * is in it, what they had kept is stored in its place, and one that was never kept goes.
      */
     fun keep(draft: Draft, stage: Stage): Deferred<Boolean> {
         if (draft.going || draft.past) return CompletableDeferred(false)
         if (!draft.touched) { draft.stage = stage; return CompletableDeferred(true) }
         if (draft.held) return CompletableDeferred(false)
-        if (draft.empty && draft.saved) { draft.stage = stage; return CompletableDeferred(true) }
-        if (stage == Stage.OPEN && draft.empty) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
+        val before = if (draft.empty) draft.before() else null
+        if (draft.empty && draft.saved && before == null) { draft.stage = stage; return CompletableDeferred(true) }
+        if (stage == Stage.OPEN && draft.empty && before == null) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
         draft.stage = stage
         val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent)
@@ -679,10 +693,7 @@ class Drafts(private val session: Session, private val account: Account, private
         if (last != null && draft.asked == now && !(last.isCompleted && !draft.kept)) return last
         draft.changed = System.currentTimeMillis()
         if (list.firstOrNull() !== draft) { list.removeAll { it.token == draft.token }; list.add(0, draft) }
-        if (stage == Stage.KEPT) draft.chosen = true
-        val all = draft.snapshot()
-        if (!draft.empty) draft.last = all
-        return store(draft, all).also { draft.asked = now; draft.answer = it }
+        return store(draft, (before ?: draft).snapshot()).also { draft.asked = now; draft.answer = it }
     }
 
     /** It leaves the list only once it is gone from this phone. The answer is whether it is. Until then nothing of it is stored again. */
@@ -730,7 +741,7 @@ class Drafts(private val session: Session, private val account: Account, private
     private fun store(draft: Draft, snapshot: Snapshot?): Deferred<Boolean> {
         if (draft.owner.isEmpty()) draft.owner = owner
         if (draft.owner != owner || records[owner] == null) return CompletableDeferred(false)
-        val last = waiting.lastOrNull { it.draft.token == draft.token && it.owner == owner }
+        val last = waiting.lastOrNull { it.draft === draft && it.owner == owner }
         if (last?.snapshot != null && snapshot != null) { last.snapshot = snapshot; return last.answer }
         val change = Change(owner, run, draft, snapshot)
         waiting += change
@@ -745,11 +756,16 @@ class Drafts(private val session: Session, private val account: Account, private
             storing = change
             val token = change.draft.token
             val snapshot = change.snapshot
+            // Known only now, since the change before this one may have been the person's own save.
+            val before = change.draft.base
+            val own = snapshot != null && (snapshot.stage == Stage.KEPT || before == null && snapshot.doubt)
+            var text: String? = null
             val stored = try {
-                val text = snapshot?.let { withContext(Dispatchers.Default) { it.json().toString() } }
+                text = snapshot?.let { withContext(Dispatchers.Default) { it.json(before.takeIf { !own }).toString() } }
                 records.getValue(change.owner).put(token, text)
             } catch (stop: CancellationException) { throw stop } catch (_: Exception) { false }
             storing = null
+            if (stored && (own || snapshot == null)) change.draft.base = text
             if (stored) if (snapshot == null) deleted += token else deleted -= token
             // The answer comes last, when all of this already holds.
             if (owner == change.owner && run == change.run && account.self?.id == change.owner) told(change, snapshot, stored)
@@ -770,6 +786,8 @@ class Drafts(private val session: Session, private val account: Account, private
         // Its own place stopped answering, so what lies there may be newer than this.
         if (!stored) records[owner]?.let { if (draft.token in it.held) { draft.held = true; silent = true; marred = true } }
         if (stored && snapshot.stage == Stage.KEPT && draft.stage == Stage.KEPT) draft.clean(snapshot.content)
+        // It counts as changed until it is stored, so the next look at it tries again.
+        if (!stored) draft.own()
         if (!stored && !draft.failing) tell("Your draft couldn’t be saved on this phone")
         draft.failing = !stored
     }
