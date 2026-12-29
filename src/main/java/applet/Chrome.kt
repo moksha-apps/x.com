@@ -20,12 +20,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -157,14 +159,17 @@ fun ToastHost(app: App) {
     var last by remember { mutableStateOf<Toast?>(null) }
     val shown = remember { Animatable(0f) }
     val guard = LocalGuard.current
+    val patience = LocalAccessibilityManager.current
     val current = app.toast
     LaunchedEffect(current) {
         if (current != null) {
             last = current
             if (!current.plain && guard != null) snapshotFlow { guard.open }.first { it }
             shown.animateTo(1f, Motion.rise())
-            delay(if (current.action == null) 3_000 else 5_000)
-            app.quiet(current)
+            // The time runs only while there is something to read, and is longer for whoever asked Android for more of it.
+            val plain = if (current.action == null) 3_000L else 6_000L
+            val long = patience?.calculateRecommendedTimeoutMillis(plain, containsIcons = current.glyph != null, containsText = true, containsControls = current.action != null) ?: plain
+            snapshotFlow { current.plain || guard == null || guard.open }.collectLatest { seen -> if (seen) { delay(long); app.quiet(current) } }
         } else {
             shown.animateTo(0f, Motion.fall())
             last = null
