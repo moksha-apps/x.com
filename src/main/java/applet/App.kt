@@ -259,7 +259,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
                 Shown.NO -> tell("Couldn’t open X")
                 Shown.GONE -> tell("X didn’t show this. It may be gone, or X is slow right now.")
             }
-         }
+        }
     }
 
     /** Signing in happens on X, in the page that already asks for it. */

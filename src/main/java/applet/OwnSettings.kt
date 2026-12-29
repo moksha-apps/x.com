@@ -163,12 +163,12 @@ class StorageScreen : Screen {
         Part("Saved posts and notes", size(kept?.saved))
         val chat = produceState<ChatDrafts.Tally?>(null, live) { value = live.account.self?.let { runCatching { live.chatDrafts.count(it.id, live.chats.paths) }.getOrNull() } }.value
         val posts = if (live.drafts.unread) null else live.drafts.list.count { !it.empty }
-        Part("Drafts on this phone", listOf(if (posts == null) "Posts couldn’t be counted" else if (posts == 1) "1 post" else "$posts posts",
+        Part("Drafts and their records", size(kept?.drafts), about = listOf(if (posts == null) "Posts couldn’t be counted" else if (posts == 1) "1 post" else "$posts posts",
             if (chat == null) "chat texts couldn’t be counted" else if (chat.ours == 1) "1 chat text" else "${chat.ours} chat texts",
             if (live.drafts.broken > 0) "${live.drafts.broken} can’t be read" else "").filter { it.isNotEmpty() }.joinToString(" · "))
         val old = chat?.unnamed ?: 0
         val saves = live.bookmarks.unread
-        Label(listOf("Counted for the account in use. Drafts of other accounts, and the records around them, take ${size(kept?.drafts)} together with these.",
+        Label(listOf("The drafts are counted for the account in use. The size also holds other accounts’ drafts and the applet’s record of unfinished actions.",
             if (old == 0) "" else if (old == 1) "1 old chat text doesn’t say whose it is." else "$old old chat texts don’t say whose they are.",
             if (saves == 0) "" else if (saves == 1) "1 unfinished save can’t be read. It stays as it is." else "$saves unfinished saves can’t be read. They stay as they are.").filter { it.isNotEmpty() }.joinToString(" "), Modifier.padding(horizontal = 16.dp, vertical = 10.dp), 13, colors.quiet)
         Divider()
@@ -177,11 +177,12 @@ class StorageScreen : Screen {
     }
 
     @Composable
-    private fun Part(label: String, size: String, end: (@Composable () -> Unit)? = null) {
+    private fun Part(label: String, size: String, about: String = "", end: (@Composable () -> Unit)? = null) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Label(label, size = 15, color = colors.strong, weight = FontWeight.Medium)
                 Label(size, size = 12.5, color = colors.quiet, family = Mono)
+                if (about.isNotEmpty()) Label(about, Modifier.padding(top = 1.dp), 13, colors.quiet)
             }
             end?.invoke()
         }
