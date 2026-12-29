@@ -44,7 +44,7 @@ const PIN = "home:pin:";
 /** The tabs of Home that were opened lately, oldest first. */
 const turns: { at: number; list: string }[] = [];
 /** The tab of a pinned topic or list, by the number X asks for it with. */
-const pinned = new Map<string, string>();
+const pinned = new Map<string, { key: string; kind: "list" | "topic" | "community" }>();
 
 function turn(list: string) {
   if (!list || turns.at(-1)?.list === list) return;
@@ -53,11 +53,13 @@ function turn(list: string) {
 }
 
 /** X never says which tab a number belongs to, so the first request with it goes to the tab that was open as it left. */
-export function pinnedList(id: string, response: NetResponse) {
-  const free = (list?: string) => !!list?.startsWith(PIN) && ![...pinned.values()].includes(list);
-  const key = pinned.get(id) ?? [turns.findLast(({ at }) => at <= (response.sentAt ?? Date.now()))?.list, currentList(document)].find(free);
+export function pinnedList(id: string, response: NetResponse, kind: "list" | "topic" | "community") {
+  const free = (list?: string) => !!list?.startsWith(PIN) && ![...pinned.values()].some(({ key }) => key === list);
+  const key = pinned.get(id)?.key ?? [turns.findLast(({ at }) => at <= (response.sentAt ?? Date.now()))?.list, currentList(document)].find(free);
   if (!key) return null;
-  pinned.set(id, key);
+  pinned.set(id, { key, kind });
+  // What each tab is, so the app can say so and open a list's own page.
+  info("kinds", { tabs: [...pinned].map(([of, tab]) => ({ tab: tab.key.slice(PIN.length), kind: tab.kind, id: of })) });
   return { key };
 }
 
@@ -66,12 +68,12 @@ export const feed: Area = {
   lists: {
     HomeTimeline: response => {
       const tag = variable(response, "tag");
-      return tag ? pinnedList(tag, response) : { key: "home:for-you" };
+      return tag ? pinnedList(tag, response, "topic") : { key: "home:for-you" };
     },
     /** A list's own page asks for the same thing. */
     ListTimeline: response => {
       const id = variable(response, "listId");
-      return location.pathname === "/home" ? pinnedList(id, response) : id ? { key: `list:${id}`, fresh: first(response) } : null;
+      return location.pathname === "/home" ? pinnedList(id, response, "list") : id ? { key: `list:${id}`, fresh: first(response) } : null;
     },
     tweetRetweetersQuery: response => {
       const id = variable(response, "tweetId");

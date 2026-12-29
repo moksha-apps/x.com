@@ -236,6 +236,7 @@ class HomeScreen(private val pins: Pins) : Screen {
     /** What stands above the first post of a list: how Following is ordered, or which list this is. */
     @Composable
     private fun Head(app: App, live: Live, list: HomeList) {
+        if (list !in own) PinnedHead(app, live, list.label)
         if (list === own[1]) Column {
             Chips(Modifier.padding(vertical = 6.dp)) {
                 Chip(pins.order.label, false, glyph = Icons.Sort, opens = true) {

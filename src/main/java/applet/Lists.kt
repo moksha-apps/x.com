@@ -32,6 +32,9 @@ class Roll {
     /** Counts the changes made here to its people or its words. A page that has seen fewer is old. */
     var changes by mutableIntStateOf(0)
     private var said = 0L
+    /** How many people are on it, in words, as far as a page of it or a row said so. */
+    var people by mutableStateOf("")
+        internal set
 
     /** What X said at [at]. X keeps old answers and shows them again, so only the newest counts. */
     fun take(at: Long, follows: Boolean, pinned: Boolean? = null): Roll {
@@ -84,14 +87,14 @@ fun ListRow(app: App, live: Live, data: JSONObject) {
     val id = data.optString("id")
     val name = data.optString("name")
     val roll = remember(id, live) { live.rolls[id] }
-    remember(data) { roll.take(data.optLong("at"), data.optBoolean("following"), data.optBoolean("pinned")) }
+    val people = data.optString("members").replace(" Members", " people").replace(" members", " people").replace("1 Member", "1 person")
+    remember(data) { roll.take(data.optLong("at"), data.optBoolean("following"), data.optBoolean("pinned")); if (people.isNotEmpty()) roll.people = people }
     val own = data.owned(live)
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open list") { app.list(id) }.padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(data.optString("cover"), 48.dp)
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Label(name, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
             val handle = data.optJSONObject("owner")?.optString("handle").orEmpty()
-            val people = data.optString("members").replace(" Members", " people").replace(" members", " people").replace("1 Member", "1 person")
             Label(joined(if (own || handle.isEmpty()) "" else "By @$handle", people, if (data.optBoolean("private")) "Private" else ""), Modifier.padding(top = 1.dp), 13.5, colors.quiet, lines = 2)
         }
         if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet) { app.pinList(name, !roll.pinned) }

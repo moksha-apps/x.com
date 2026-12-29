@@ -20,6 +20,38 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What a tab of Home shows: a "list", a "topic" or a "community", and the number X knows it by. */
+private class Pinned(val kind: String, val id: String)
+
+/** X's page only says what a tab is once that tab was opened, so until then nobody knows. */
+private fun pinned(live: Live, tab: String): Pinned? {
+    val tabs = live.feeds.info("kinds").value?.optJSONArray("tabs") ?: return null
+    return List(tabs.length()) { tabs.optJSONObject(it) }.find { it?.optString("tab") == tab }?.let { Pinned(it.optString("kind"), it.optString("id")) }
+}
+
+private fun Pinned.words(live: Live) = when (kind) {
+    "list" -> joined("List", live.rolls[id].people)
+    "community" -> "Community"
+    "topic" -> "Topic"
+    else -> ""
+}
+
+/** Says above the posts of a tab that they are from a list or a community, and opens its own page. */
+@Composable
+internal fun PinnedHead(app: App, live: Live, tab: String) {
+    val what = pinned(live, tab) ?: return
+    val list = what.kind == "list"
+    if (what.id.isEmpty() || !list && what.kind != "community") return
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Icon(if (list) Icons.Lists else Icons.Communities, colors.quiet, size = 18.dp)
+            Label(what.words(live), Modifier.weight(1f), 14, colors.quiet)
+            Say(if (list) "Open list" else "Open community") { if (list) app.list(what.id) else app.community(what.id) }
+        }
+        Divider()
+    }
+}
+
 /** The tabs of Home and their order on this phone. X's own page is where a topic or list gets a tab or loses it. */
 @Stable
 class TimelinesScreen : Screen {
@@ -42,21 +74,26 @@ class TimelinesScreen : Screen {
         val moves = remember(app) { Reorder(rows) { order.change(app, it) } }
         LaunchedEffect(tabs) { if (moves.held == null) moves.order = tabs }
         TopBar(app, "Timelines")
+        SearchBox("", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), "Find a topic or list") { app.open(FindTimelineScreen()) }
         Label(if (tabs.isEmpty()) "Topics and lists you pin on X get a tab on Home." else "Drag to change the order on this phone. For you and Following stay first.", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), 14.5, colors.quiet)
+        if (tabs.isNotEmpty()) Eyebrow("Pinned")
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
         LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(bottom = bottom)) {
             items(moves.order.ifEmpty { tabs }, { it }) { tab ->
                 Column((if (moves.held == tab) Modifier else settling()).lifted(moves, tab).background(colors.page)) {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         Handle(moves, tab, tab)
-                        Label(tab, Modifier.weight(1f).padding(horizontal = 6.dp), 15, colors.strong, FontWeight.Medium, 2)
+                        Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 8.dp)) {
+                            Label(tab, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 2)
+                            val words = pinned(live, tab)?.words(live).orEmpty()
+                            if (words.isNotEmpty()) Label(words, Modifier.padding(top = 1.dp), 13, colors.quiet)
+                        }
                         Tap(Icons.Close, "Unpin $tab on X", tint = colors.quiet) { choose(app, live) }
                     }
                     Divider()
                 }
             }
             if (order.preference.isNotEmpty()) item("reset") { Line("Use X’s order", detail = "Forget the order kept on this phone", leads = false) { order.change(app, emptyList()) } }
-            item("find") { Line("Find a timeline", glyph = Icons.Search, detail = "Your lists, and every list X can find") { app.open(FindTimelineScreen()) }; Divider() }
             item("site") { Line("Pin a topic or list", detail = "Opens x.com, for every place you use X", out = true) { choose(app, live) } }
         }
     }
