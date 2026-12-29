@@ -59,7 +59,10 @@ fun Shell(app: App, reconnect: () -> Unit) {
             live.account.phase == Phase.STUCK || live.account.phase == Phase.STARTING -> Blank(if (online) "X didn’t answer" else "You’re offline",
                 (if (online) "Your connection is fine. This is usually short." else "Connect to the internet, then try again.") + if (live.account.known) " Your timeline shows as soon as X confirms it’s you." else "", Modifier.align(Alignment.CenterStart), "Try again", Art.HILLS, Icons.Reload,
                 { Pill("Open original page", quiet = true, height = 46.dp) { app.signIn() } }) { app.reconnect() }
-            else -> Told(live.account.late, online, app::reconnect) { Signed(app, live, guard!!) }
+            else -> Told(live.account.late, online, app::reconnect) {
+                val account = live.account
+                Typing({ if (account.open) account.scope to account.proof.value else null }) { Signed(app, live, guard!!) }
+            }
         }
         if ((app.ended || live?.account?.phase != Phase.READY) && !app.away && app.drawer.targetValue == 0f) {
             Tap(Icons.Settings, "Moksha Settings", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp),

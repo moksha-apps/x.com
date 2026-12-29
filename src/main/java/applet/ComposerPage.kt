@@ -47,7 +47,7 @@ internal fun ColumnScope.ComposerPage(app: App, live: Live, screen: ComposerScre
     val focus = LocalFocusManager.current
     ComposerBar(app, screen) { focus.clearFocus(); screen.queue(app, live) }
     // While it is stored or deleted nothing in it can be changed.
-    Column(Modifier.weight(1f).sealed(false) { screen.busy.isNotEmpty() }) { if (draft.fixed) Fixed(app, live, screen) else Written(app, live, screen) }
+    Column(Modifier.weight(1f).sealed(false) { screen.busy.isNotEmpty() }) { if (draft.fixed) Fixed(app, live, screen) else Typing({ if (screen.busy.isEmpty()) draft to draft.turn else null }) { Written(app, live, screen) } }
 }
 
 @Composable
