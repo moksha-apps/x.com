@@ -58,7 +58,7 @@ class ArticleScreen(private val post: Post) : Screen {
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), scroll, PaddingValues(bottom = 28.dp)) {
                 item("head", "head") { Head(app, live, about) }
-                items(listing.rows, { it.key }, { it.data?.optString("type") }) { row -> row.data?.let { Part(app, it, posts, place) } }
+                items(listing.rows, { it.key }, { it.data?.optString("type") }) { row -> row.data?.let { Part(app, live.feeds, it, posts, place) } }
                 item("foot", "foot") {
                     when {
                         listing.rows.isNotEmpty() -> Unit
@@ -112,7 +112,7 @@ class ArticleScreen(private val post: Post) : Screen {
 
 /** One paragraph, heading, picture or other part of an article. */
 @Composable
-private fun Part(app: App, part: JSONObject, posts: Map<String, Post>, place: Place) {
+private fun Part(app: App, feeds: Feeds, part: JSONObject, posts: Map<String, Post>, place: Place) {
     val across = Modifier.padding(horizontal = 20.dp)
     val type = part.optString("type")
     val words = remember(part) { Read.words(part) }
@@ -140,7 +140,8 @@ private fun Part(app: App, part: JSONObject, posts: Map<String, Post>, place: Pl
         }
         "post" -> {
             val id = part.optString("id")
-            posts[id]?.let { QuoteCard(app, it, across.padding(vertical = 10.dp)) } ?: Elsewhere("View post", across) { app.open(PostScreen(id, "i", null)) }
+            // Somebody else can have written it, so the article being public says nothing about it.
+            posts[id]?.let { QuoteCard(app, it, (if (feeds.open(it)) Modifier else Modifier.mine()).then(across).padding(vertical = 10.dp)) } ?: Elsewhere("View post", across) { app.open(PostScreen(id, "i", null)) }
         }
         "other" -> Elsewhere("See this part on X", across) { app.reveal(place, "Article") }
         else -> Text(across.padding(vertical = 7.dp))

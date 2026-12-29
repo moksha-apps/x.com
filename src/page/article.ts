@@ -1,5 +1,5 @@
 import type { Json } from "./area.ts";
-import { https, number, post, string, type Span } from "./post.ts";
+import { author, https, number, post, string, type Span } from "./post.ts";
 import { accept, info } from "./store.ts";
 import type { Row } from "./timeline.ts";
 
@@ -53,7 +53,10 @@ function tell(id: string) {
 /** Reads the parts of an article. X counts their places as JavaScript does, on the text as it is. */
 export function article(id: string, result: any) {
   const content = result?.article?.article_results?.result;
-  if (!/^\d{1,20}$/.test(id) || !Array.isArray(content?.content_state?.blocks)) return;
+  if (!/^\d{1,20}$/.test(id)) return;
+  // Who may read the author now counts for all of the article, also when X left its words out.
+  const by = author(result?.core?.user_results?.result);
+  if (!Array.isArray(content?.content_state?.blocks)) { if (by) info(`article:${id}`, { author: by }); return; }
   const entities = new Map<string, Json>((content.content_state.entity_map ?? []).map((entry: Json) => [String(entry.key), entry.value]));
   const pictures = new Map<string, Json>((content.media_entities ?? []).map((entry: Json) => [entry.media_id, entry.media_info]));
   let count = 0;
@@ -85,7 +88,7 @@ export function article(id: string, result: any) {
   if (inside.size > 6) inside.delete(inside.keys().next().value!);
   const cover = picture(content.cover_media_results?.result?.media_info);
   info(`article:${id}`, {
-    title: string(content.title, 300), ...cover, at: 1_000 * number(content.metadata?.first_published_at_secs),
+    ...(by && { author: by }), title: string(content.title, 300), ...cover, at: 1_000 * number(content.metadata?.first_published_at_secs),
     // The time a person takes for as many words.
     minutes: Math.max(1, Math.round(string(content.plain_text, 200_000).split(/\s+/).length / 230)),
   });
