@@ -45,7 +45,8 @@ class Choices(context: Context) {
 
     /**
      * Android gives back nothing at all for a damaged file, just as for one that was never written, and the next change
-     * then takes its place. The file itself tells the two apart. What it says stays unread otherwise.
+     * then takes its place. The file itself tells the two apart: one with anything in it was written, and could not be
+     * understood. What it says stays unread otherwise.
      */
     private fun damaged(name: String, read: Stored): Boolean {
         if (read.values.isNotEmpty()) return false
@@ -54,9 +55,9 @@ class Choices(context: Context) {
             file.exists() && file.inputStream().use { input ->
                 val parser = Xml.newPullParser().apply { setInput(input, null) }
                 parser.nextTag()
-                val map = parser.name == "map"
-                while (parser.next() != XmlPullParser.END_DOCUMENT) Unit
-                !map
+                var other = parser.name != "map"
+                while (parser.next() != XmlPullParser.END_DOCUMENT) if (parser.eventType == XmlPullParser.START_TAG) other = true
+                other
             }
         } catch (_: Exception) { true }
     }
