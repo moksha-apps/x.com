@@ -5,8 +5,6 @@
         <item name="android:colorBackground">#ffffff</item>
         <item name="android:windowBackground">#ffffff</item>
     </style>
-    <!-- Android draws this first, before the reader's own choice of theme is known. It stands between light and dark, so neither flashes. -->
-    <style name="LaunchTheme" parent="AppTheme">
-        <item name="android:windowBackground">#777777</item>
-    </style>
+    <!-- Android draws this first, before the reader's own choice of theme is known. It is as light or dark as the phone. -->
+    <style name="LaunchTheme" parent="AppTheme" />
 </resources>
