@@ -8,7 +8,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
@@ -110,7 +109,7 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         val front = app.visits.top === this@ChatSearch
         if (idle) return@Column Label("Search looks through this chat on your phone, newest first.", Modifier.padding(16.dp), 13.5, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll) {
-            items(rows, { it.key }) { item ->
+            items(rows, { it.key }, { "message" }) { item ->
                 Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.open && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label(if (item.mine) "You" else item.from, Modifier.weight(1f), 13.5, colors.strong, FontWeight.Bold, 1)
@@ -158,7 +157,7 @@ internal class SharedScreen(private val talk: Talk) : Screen {
                 gridItems(all, { (item, part) -> "${item.key} ${part.id}" }) { (item, part) -> Shot(app, live.chats, talk, item, part, Modifier.fillMaxWidth().aspectRatio(1f)) }
                 item("older", { GridItemSpan(maxLineSpan) }) { foot() }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
-                itemsIndexed(all, { index, (item, _) -> "${item.key} $index" }) { _, (item, part) ->
+                items(all, { (item, part) -> "${item.key} ${item.parts.indexOf(part)}" }, { "part" }) { (item, part) ->
                     val site = part.to.substringAfter("://").removePrefix("www.").substringBefore('/')
                     Line(part.name.ifEmpty { site.ifEmpty { "Attachment" } }, detail = joined(if (kind == ChatFilter.LINKS) site else "", if (item.mine) "You" else item.from, item.at), glyph = if (kind == ChatFilter.LINKS) Icons.Link else Icons.File, out = kind == ChatFilter.OTHER) {
                         if (kind == ChatFilter.LINKS) app.link(part.to) else app.reveal(talk.place, talk.name)

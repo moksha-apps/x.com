@@ -83,7 +83,7 @@ class SavedScreen : Screen {
                     if (library.folders.size > 1) Say("Reorder", Modifier.padding(top = 9.dp)) { app.open(ReorderScreen()) }
                 }
             }
-            items(library.folders, { it.id }) { folder ->
+            items(library.folders, { it.id }, { "folder" }) { folder ->
                 Column(settling()) {
                     Row(Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onLongClickLabel = "Category options", onLongClick = { app.show { CategoryMenu(app, live, folder) } }) { app.open(ShelfScreen(folder.id)) }
                         .heightIn(min = 66.dp).padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

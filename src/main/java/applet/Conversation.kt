@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -309,15 +311,22 @@ internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Atta
     }
 }
 
+/** As large as a picture is ever drawn, enlarged. */
+private const val FULL = 4096
+
 /** A photo or GIF, which opens out of its own place. X's page hands it over once it has decrypted it there. */
 @Composable
 internal fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, modifier: Modifier, hold: (() -> Unit)? = null) {
     var picture by remember(part.id) { mutableStateOf<ImageBitmap?>(null) }
     val spot = remember { Spot() }
-    LaunchedEffect(part.id, if (picture == null) chats.pictures else 0) { if (picture == null) picture = chats.picture(part.id) }
+    var room by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(part.id, room == IntSize.Zero, if (picture == null) chats.pictures else 0) { if (picture == null && room != IntSize.Zero) picture = chats.picture(part.id, room.width, room.height) }
     LaunchedEffect(part.id) { delay(3_000); if (picture == null) chats.view(talk.place, "bring", item.key) }
-    Box(modifier.spot(spot).background(colors.soft).combinedClickable(onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
-        if (part.video) app.reveal(talk.place, talk.name) else picture?.let { app.picture(part.id, it, part.name, spot.bounds) }
+    Box(modifier.spot(spot).onSizeChanged { room = it }.background(colors.soft).combinedClickable(onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
+        if (part.video) app.reveal(talk.place, talk.name) else picture?.let { small ->
+            // The viewer enlarges it, so it gets all of it.
+            app.scope.launch { app.picture(part.id, chats.picture(part.id, FULL, FULL) ?: small, part.name, spot.bounds) }
+        }
     }.semantics { contentDescription = part.name.ifEmpty { if (part.video) "Video" else "Photo" } }, Alignment.Center) {
         Crossfade(picture, Modifier.fillMaxSize(), Motion.quick(), "photo") { shown ->
             if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(Icons.Photo, colors.quiet) }

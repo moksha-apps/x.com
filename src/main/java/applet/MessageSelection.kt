@@ -90,7 +90,7 @@ internal class MessageSelection(private val talk: Talk, private val start: Strin
             else "Copy text in conversation order. Attachments stay in the chat.",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 14, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = NavHeight + 24.dp)) {
-            items(rows, { it.key }) { item ->
+            items(rows, { it.key }, { "message" }) { item ->
                 val checked = item.key in keys
                 Row(Modifier.fillMaxWidth().background(if (checked) colors.unread else colors.page)
                     .toggleable(checked, role = Role.Checkbox) { keys = if (it) keys + item.key else keys - item.key }

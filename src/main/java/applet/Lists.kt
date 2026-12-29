@@ -215,7 +215,7 @@ class EnlistScreen(private val person: Author) : Screen {
             info.value != null -> LazyColumn(Modifier.fillMaxSize(), scroll, WindowInsets.navigationBars.asPaddingValues()) {
                 item("new") { Line("New list", glyph = Icons.Plus) { app.newList() }; Divider() }
                 if (lists.isEmpty()) item("none") { Blank("No lists yet", "Make one, and you can put @${person.handle} on it.", art = Art.BANDS) }
-                items(lists, { it.optString("id") }) { list -> Mine(app, live, list) }
+                items(lists, { it.optString("id") }, { "list" }) { list -> Mine(app, live, list) }
             }
             late -> Failed(app, place) { late = false; app.scope.launch { live.web.again(place) } }
             else -> Bones(people = 46.dp, square = true)

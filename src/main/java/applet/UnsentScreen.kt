@@ -103,7 +103,7 @@ class UnsentScreen(first: Int = 0) : Screen {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
             val broken = if (page == 0) live.drafts.broken else 0
             if (broken > 0) item("broken") { Banner(if (broken == 1) "One more draft on this phone can’t be read. It’s kept as it is." else "$broken more drafts on this phone can’t be read. They’re kept as they are.", Icons.Warning) }
-            items(here, { it.token }) { draft ->
+            items(here, { it.token }, { "draft" }) { draft ->
                 val thread = if (draft.thread) "Thread · ${draft.parts.size} posts: " else ""
                 val note = when (draft.stage) {
                     Stage.FAILED -> "Not sent. ${on(draft.changed)}"
@@ -115,7 +115,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                     app.open(ComposerScreen(draft))
                 }
             }
-            items(posts, { it.id }) { post ->
+            items(posts, { it.id }, { "draft" }) { post ->
                 val failed = post.at > 0 && post.state != "Scheduled" && post.state.isNotEmpty()
                 val note = when {
                     failed -> "X couldn’t send this"

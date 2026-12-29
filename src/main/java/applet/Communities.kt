@@ -199,7 +199,7 @@ class CommunitySearch(private val within: String = "", private val name: String 
         var late by remember(words) { mutableStateOf(false) }
         LaunchedEffect(info.value == null, late) { if (info.value == null && !late) { delay(15_000); late = true } }
         when {
-            found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }) { CommunityRow(app, it, joining = true) } }
+            found.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), scroll, padding) { items(found, { it.optString("id") }, { "community" }) { CommunityRow(app, it, joining = true) } }
             info.value != null -> Message("Nothing for “$words”", "Try another name.", padding = padding)
             late -> Failure(app, place, padding = padding) { late = false; live.account.scope.launch { live.web.again(place) } }
             else -> Bones(Modifier.padding(padding), 8, false, 48.dp, square = true)

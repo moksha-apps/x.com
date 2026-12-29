@@ -163,7 +163,7 @@ class SettingsScreen : Screen {
         val found = remember(words) { if (words.isBlank()) emptyList() else find(words) }
         if (words.isNotBlank() && found.isEmpty()) Blank("Nothing called “${words.trim()}”", "Try another word.")
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight)) {
-            items(found, { it.second + it.first.label }) { (row, under) ->
+            items(found, { it.second + it.first.label }, { "setting" }) { (row, under) ->
                 Column(settling()) { Line(row.label, detail = under, out = row.run == null) { focus.clearFocus(); app.open(row) }; Divider() }
             }
         }

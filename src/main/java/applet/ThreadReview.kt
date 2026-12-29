@@ -109,7 +109,7 @@ internal class ThreadReview(
                     }
                 }
             }
-            items(posts, { it.id }) { post ->
+            items(posts, { it.id }, { "post" }) { post ->
                 val chosen = post.id in selected
                 Divider()
                 Row(Modifier.fillMaxWidth().toggleable(chosen, enabled = !busy, role = Role.Checkbox, onValueChange = {

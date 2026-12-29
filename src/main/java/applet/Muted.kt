@@ -80,7 +80,7 @@ class MutedWordsScreen : Screen {
                     1 -> Waiting(false)
                     2 -> Blank("No muted words", "Posts and alerts with a muted word stay out of your way.", action = "Mute a word", art = Art.STILL) { add(app, live) }
                     else -> LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 84.dp)) {
-                        items(words, { it.optString("id") }) { word -> Word(app, live, word, settling()) }
+                        items(words, { it.optString("id") }, { "word" }) { word -> Word(app, live, word, settling()) }
                     }
                 }
             }

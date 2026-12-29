@@ -1,6 +1,5 @@
 package applet
 
-import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
@@ -244,9 +243,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         came++
     }
 
-    /** The picture of a message, or null while X's page has not shown it yet. */
-    suspend fun picture(id: String): ImageBitmap? = shots[id]?.let { bytes ->
-        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    /** The picture of a message, just large enough to fill [width] by [height]. Null while X's page has not shown it yet. */
+    suspend fun picture(id: String, width: Int, height: Int): ImageBitmap? = shots[id]?.let { bytes ->
+        withContext(Dispatchers.Default) { runCatching { decode(bytes, width, height).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
     }
 
     val pictures get() = came

@@ -167,17 +167,6 @@ class Images(context: Context, private val scope: CoroutineScope) {
         return null
     }
 
-    private fun decode(bytes: ByteArray, width: Int): Bitmap {
-        if (Build.VERSION.SDK_INT >= 28) return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-            val scale = width.toFloat() / info.size.width
-            if (scale < 1f) decoder.setTargetSize(width, (info.size.height * scale).roundToInt().coerceAtLeast(1))
-        }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var step = 1
-        while (bounds.outWidth / (step * 2) >= width) step *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = step })
-    }
 
     companion object {
         private const val KEPT = 64L shl 20
@@ -258,4 +247,17 @@ internal fun originalPhoto(url: String): String? {
     val type = query.split("&").firstOrNull { it.startsWith("format=") }?.substringAfter("=") ?: suffix
     if (type !in setOf("jpg", "jpeg", "png", "webp")) return null
     return "https://pbs.twimg.com/media/$id?format=$type&name=orig"
+}
+
+/** Reads a picture no larger than it takes to fill [width] by [height]. Without a height only the width counts. */
+internal fun decode(bytes: ByteArray, width: Int, height: Int = 0): Bitmap {
+    if (Build.VERSION.SDK_INT >= 28) return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+        val scale = maxOf(width.toFloat() / info.size.width, height.toFloat() / info.size.height)
+        if (scale < 1f) decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var step = 1
+    while (bounds.outWidth / (step * 2) >= width && bounds.outHeight / (step * 2) >= height) step *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = step })
 }
