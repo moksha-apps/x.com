@@ -37,8 +37,16 @@ class Touches(private val app: App) : NestedScrollConnection {
     private var down = 0L
     private var sending = false
     private var scrolls = false
+    /** Counts the gestures, so that an end which comes late reaches only the one it was meant for. */
+    private var turn = 0
+    /** The finger that is followed, where it went down and where it was last heard of. */
+    private var finger = 0
+    private var startX = 0f
+    private var startY = 0f
     private var lastX = 0f
     private var lastY = 0f
+    /** Something took a move of this gesture for itself, such as a list that scrolls. */
+    private var claimed = false
     /** The touch on the screen was ended before the finger left it. */
     var cut = false
         private set
@@ -71,7 +79,8 @@ class Touches(private val app: App) : NestedScrollConnection {
         if (cut || sending || stands()) return
         cut = true
         // This can be asked for by the very press that is being answered.
-        view?.handler?.postAtFrontOfQueue(::cancel) ?: cancel()
+        val mine = turn
+        view?.handler?.postAtFrontOfQueue { if (mine == turn) cancel() } ?: cancel()
     }
 
     /** The proof ended. Nothing of the touch may come after that, not even in the same moment. */
@@ -89,9 +98,26 @@ class Touches(private val app: App) : NestedScrollConnection {
         try { send?.invoke(end) } finally { end.recycle() }
     }
 
+    /** Compose says so of every move that something of it takes. */
+    fun claim() { claimed = true }
+
+    /** Follows one finger. Once that is lifted, another that stays down is followed from where it is. */
+    private fun follow(event: MotionEvent, at: Int) {
+        finger = event.getPointerId(at)
+        startX = event.getX(at)
+        startY = event.getY(at)
+        lastX = startX
+        lastY = startY
+    }
+
     fun touch(on: View, event: MotionEvent, send: (MotionEvent) -> Boolean): Boolean {
         val last = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // The one before was cut off and has not been told yet. It ends before this one begins.
+            if (began != null) cancel()
+            turn++
+            claimed = false
+            follow(event, 0)
             view = on
             this.send = send
             began = ground()
@@ -105,15 +131,26 @@ class Touches(private val app: App) : NestedScrollConnection {
             if (cut) return true
         }
         // On its way up a finger can be far from where it was last heard of, with no word of the way there. That is a drag and
-        // no press, so the way is told first.
-        val far = event.actionMasked == MotionEvent.ACTION_UP && event.pointerCount == 1 &&
-            hypot(event.x - lastX, event.y - lastY) > ViewConfiguration.get(on.context).scaledTouchSlop
-        lastX = event.x
-        lastY = event.y
+        // no press, so the way is told first. When nothing takes it, not even a list, the touch ends without pressing anything.
+        // The same goes for a finger that wandered off with nothing to drag, by more than an unsteady press does.
+        val at = event.findPointerIndex(finger)
+        var far = false
+        var astray = false
+        if (at >= 0) {
+            val slop = ViewConfiguration.get(on.context).scaledTouchSlop
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                far = hypot(event.getX(at) - lastX, event.getY(at) - lastY) > slop
+                astray = far || hypot(event.getX(at) - startX, event.getY(at) - startY) > slop * ASTRAY
+            }
+            lastX = event.getX(at)
+            lastY = event.getY(at)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.actionIndex == at) follow(event, if (at == 0) 1 else 0)
+        }
         sending = true
         val taken = try {
             if (far) MotionEvent.obtain(event).run { action = MotionEvent.ACTION_MOVE; try { send(this) } finally { recycle() } }
-            send(event)
+            if (astray && !claimed) MotionEvent.obtain(event).run { action = MotionEvent.ACTION_CANCEL; try { send(this) } finally { recycle() } }
+            else send(event)
         } finally { sending = false }
         if (last) began = null else if (!stands()) { cut = true; cancel() }
         return taken
@@ -156,11 +193,18 @@ class Touches(private val app: App) : NestedScrollConnection {
     }
 }
 
+/** How many times further than the slop of a press a finger may wander and still press. */
+private const val ASTRAY = 3
+
 /** The one view that everything of the applet is drawn in. Each touch and key passes [Touches] first. */
 @SuppressLint("ViewConstructor")
 class Glass(context: Context, private val touches: Touches, private val content: @Composable () -> Unit) : AbstractComposeView(context) {
     @Composable
     override fun Content() = content()
     override fun dispatchTouchEvent(event: MotionEvent) = touches.touch(this, event) { super.dispatchTouchEvent(it) }
+    override fun requestDisallowInterceptTouchEvent(disallow: Boolean) {
+        if (disallow) touches.claim()
+        super.requestDisallowInterceptTouchEvent(disallow)
+    }
     override fun dispatchKeyEvent(event: KeyEvent) = touches.key(event) { super.dispatchKeyEvent(it) }
 }
