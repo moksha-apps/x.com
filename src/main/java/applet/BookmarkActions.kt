@@ -47,7 +47,7 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** What stood under each name when it was last read or stored here. Only that is written over. */
     private var read = emptyMap<String, String>()
     private val filings = Changes(session, COLLECTION) { _, value -> runCatching { choice(value as JSONObject) }.isSuccess }
-    val preferences = SavePreferences(app)
+    val preferences = SavePreferences(app.choices.saves)
 
     fun start() {
         val owner = account.self?.id ?: return

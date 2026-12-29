@@ -91,12 +91,12 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
 }
 
 @Stable
-class App(val context: Activity, val appearance: Appearance, private val life: CoroutineScope) {
+class App(val context: Activity, val choices: Choices, val appearance: Appearance, private val life: CoroutineScope) {
     /** For whatever is done for the person who is signed in, see [Account.scope]. */
     val scope get() = live?.account?.scope ?: life
     val images = Images(context.applicationContext, life)
-    val reading = ReadingPreferences(context)
-    val pins = Pins(context)
+    val reading = ReadingPreferences(choices.reading)
+    val pins = Pins(choices.home)
     val visits = Visits(this, life)
     val saved = SavedHome(context.applicationContext, life)
     val bars = Bars(life)

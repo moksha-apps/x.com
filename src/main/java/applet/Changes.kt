@@ -48,9 +48,10 @@ internal class Changes(private val session: Session, private val collection: Str
 
     private suspend fun once(key: String, id: String, edit: (Any?) -> JSONObject?): Boolean {
         val stored = documents(key)
-        val next = edit(merged(stored)[id]) ?: return false
+        val now = withContext(Dispatchers.Default) { merged(stored)[id] }
+        val next = edit(now) ?: return false
         val last = stored.lastOrNull()
-        val whole = last != null && last.value!!.let { value -> value.keys().asSequence().all { name -> value.opt(name).let { readable(name, it) || stored.size > 1 && ended(it) } } }
+        val whole = withContext(Dispatchers.Default) { last != null && last.value!!.let { value -> value.keys().asSequence().all { name -> value.opt(name).let { readable(name, it) || stored.size > 1 && ended(it) } } } }
         val value = if (whole) last!!.value!! else JSONObject()
         val earlier = if (whole) stored.dropLast(1) else stored
         if (ended(next) && earlier.none { it.value!!.has(id) }) value.remove(id) else value.put(id, next)

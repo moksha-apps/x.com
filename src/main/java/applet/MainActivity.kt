@@ -24,7 +24,9 @@ import kotlinx.coroutines.*
 class MainActivity : ComponentActivity() {
     // Compose's own dispatcher, because the pages animate from here.
     private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
+    /** Made once the settings are read. Android can start, pause and end this Activity before that. */
     private lateinit var app: App
+    private val ready get() = ::app.isInitialized
     private var pendingRestore: Pair<String, CoroutineScope>? = null
     private val openBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val (owner, accountScope) = pendingRestore ?: return@registerForActivityResult
@@ -84,12 +86,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DebugControls.install(this)
-        val appearance = Appearance(getSharedPreferences("appearance", MODE_PRIVATE), resources.configuration.night)
-        app = App(this, appearance, scope)
-        app.saved.open()
-        paint(appearance.palette())
+        enableEdgeToEdge()
         val root = FrameLayout(this)
         setContentView(root)
+        // The window keeps its own plain background until the settings are read, which says how all the rest looks.
+        scope.launch { start(root, withContext(Dispatchers.IO) { Choices(applicationContext) }) }
+    }
+
+    private fun start(root: FrameLayout, choices: Choices) {
+        val appearance = Appearance(choices.appearance, resources.configuration.night)
+        app = App(this, choices, appearance, scope)
+        app.saved.open()
+        paint(appearance.palette())
         val screen = ComposeView(this).apply {
             // Opening the session moves this view. Its pages must survive that.
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -161,6 +169,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Motion.read(this)
+        if (!ready) return
         app.saved.check()
         val account = app.live?.account ?: return
         if (app.away) return
@@ -169,20 +178,22 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        app.hold()
+        if (ready) app.hold()
         super.onPause()
     }
 
     override fun onStop() {
         // A keyboard can still hand over its last word after the pause.
-        app.hold()
-        app.playback.stop()
-        app.live?.account?.let { if (it.phase == Phase.READY) it.cover() }
+        if (ready) {
+            app.hold()
+            app.playback.stop()
+            app.live?.account?.let { if (it.phase == Phase.READY) it.cover() }
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
-        app.playback.stop()
+        if (ready) app.playback.stop()
         scope.cancel()
         session?.close()
         super.onDestroy()

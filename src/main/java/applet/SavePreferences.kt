@@ -1,11 +1,9 @@
 package applet
 
-import android.content.Context
 import androidx.compose.runtime.*
 
 /** Only category ids and switches go in app preferences. Notes stay in the library. */
-class SavePreferences(app: App) {
-    private val store = app.context.getSharedPreferences("save-preferences", Context.MODE_PRIVATE)
+class SavePreferences(private val store: Stored) {
     private var key = ""
     private var folder by mutableStateOf("")
     /** The categories used last, newest first. */
@@ -44,18 +42,18 @@ class SavePreferences(app: App) {
     fun used(ids: Collection<String>) {
         if (key.isEmpty() || ids.isEmpty()) return
         recent = (ids + (recent - ids.toSet())).take(50)
-        store.edit().putString("$key.recent", recent.joinToString(",")).apply()
+        store.edit { putString("$key.recent", recent.joinToString(",")) }
     }
 
     fun update(id: String = folder, prompt: Boolean = ask, website: Boolean = both, launchCheck: Boolean = check) {
         if (key.isEmpty()) return
         // Only what the reader changed is stored, so a value beside it that can't be read stays as it is.
-        store.edit().apply {
+        store.edit {
             if (id != folder) putString("$key.folder", id)
             if (prompt != ask) putBoolean("$key.ask", prompt)
             if (website != both) putBoolean("$key.both", website)
             if (launchCheck != check) putBoolean("$key.check", launchCheck)
-        }.apply()
+        }
         folder = id
         ask = prompt
         check = launchCheck

@@ -1,6 +1,5 @@
 package applet
 
-import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.*
@@ -56,12 +55,11 @@ private class Before(val list: HomeList, val listing: Listing, val changed: Bool
 
 /** X supplies the pinned tabs. Each account can choose their order after the two fixed Home tabs. */
 @Stable
-class Pins(context: Context) {
-    private val store = context.getSharedPreferences("home", Context.MODE_PRIVATE)
+class Pins(private val store: Stored) {
     private var key = ""
     private var siteTabs by mutableStateOf(emptyList<String>())
-    internal val tabOrder = PhoneOrder(context, "tabOrder")
-    internal val accountOrder = PhoneOrder(context, "accountOrder")
+    internal val tabOrder = PhoneOrder(store, "tabOrder")
+    internal val accountOrder = PhoneOrder(store, "accountOrder")
     val tabs by derivedStateOf { displayOrder(siteTabs, tabOrder.preference) }
 
     internal var order by mutableStateOf(FollowingOrder.SITE)
@@ -74,21 +72,21 @@ class Pins(context: Context) {
     internal fun orderBy(value: FollowingOrder) {
         if (key.isEmpty()) return
         order = value
-        store.edit().putString("$key.order", value.name).apply()
+        store.edit { putString("$key.order", value.name) }
     }
 
     internal fun pause(until: Map<String, Long>) {
         if (key.isEmpty()) return
         val now = System.currentTimeMillis()
         paused = until.filterValues { it > now }
-        store.edit().putStringSet("$key.paused", paused.map { "${it.value}:${it.key}" }.toSet() + strays).apply()
+        store.edit { putStringSet("$key.paused", paused.map { "${it.value}:${it.key}" }.toSet() + strays) }
     }
 
     /** Topics whose time is over count no longer. What is stored changes with the next choice. */
     internal fun lapse() { val now = System.currentTimeMillis(); paused = paused.filterValues { it > now } }
 
     // They used to be kept without saying whose they are.
-    init { if ("tabs" in store) store.edit().remove("tabs").apply() }
+    init { if ("tabs" in store) store.edit { remove("tabs") } }
 
     fun open(owner: String) {
         key = ownerKey(owner)
@@ -115,7 +113,7 @@ class Pins(context: Context) {
     fun keep(next: List<String>) {
         if (next == siteTabs || key.isEmpty()) return
         siteTabs = next
-        if (!store.odd<String>(key)) store.edit().putString(key, next.joinToString("\n")).apply()
+        if (!store.odd<String>(key)) store.edit { putString(key, next.joinToString("\n")) }
     }
 }
 

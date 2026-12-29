@@ -1,6 +1,5 @@
 package applet
 
-import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.runtime.getValue
@@ -63,39 +62,39 @@ class Account(private val app: App, private val session: Session, private val li
     private fun note(proof: Long) { era++; proven = proof != 0L; current.value = proof }
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
-    private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
+    private val names = app.choices.names
     /** Names seen since the start. They are stored once the reader does something about their accounts. See [acted]. */
     private val fresh = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var acting = false
-    private fun name(key: String) = fresh[key] ?: names.all[key] as? String ?: ""
+    private fun name(key: String) = fresh[key] ?: names.read<String>(key) ?: ""
     /**
      * Accounts the reader removed here while X may still have them signed in. It only makes the applet ask again.
      * Nothing is ever deleted because of what stands here.
      */
-    private val gone = app.context.getSharedPreferences("removed", Context.MODE_PRIVATE)
+    private val gone = app.choices.removed
     /** Removed in this run, so the name is not written down again before X has signed them out. */
     private var unnamed = ""
     private var profile: Job? = null
     /** Somebody has been signed in here before. */
-    val known get() = names.all.isNotEmpty()
+    val known get() = names.values.isNotEmpty()
 
-    fun removed(id: String) = gone.contains(ownerKey(id))
+    fun removed(id: String) = ownerKey(id) in gone
     fun remove(id: String) {
         unnamed = ownerKey(id)
-        gone.edit().putLong(unnamed, System.currentTimeMillis()).apply()
+        gone.edit { putLong(unnamed, System.currentTimeMillis()) }
         fresh.remove(unnamed)
-        names.edit().remove(unnamed).apply()
+        names.edit { remove(unnamed) }
     }
 
     /** The reader signs in, adds, switches or manages accounts. That stores the names, and the one of whoever is proven next. */
     fun acted() { acting = true; store() }
 
     private fun store() {
-        val kept = names.all
+        val kept = names.values
         val next = fresh.filter { (key, name) -> key != unnamed && kept[key] != name }
-        if (next.isNotEmpty()) names.edit().apply { next.forEach(::putString) }.apply()
+        if (next.isNotEmpty()) names.edit { next.forEach { (key, name) -> putString(key, name) } }
     }
-    fun stay(id: String) { unnamed = ""; gone.edit().remove(ownerKey(id)).apply() }
+    fun stay(id: String) { unnamed = ""; gone.edit { remove(ownerKey(id)) } }
 
     /** The applet itself is moving the page. A lost proof is expected and is taken again at the end of the move. */
     var moving = false

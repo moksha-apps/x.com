@@ -1,6 +1,5 @@
 package applet
 
-import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,7 +30,7 @@ val TEXT = floatArrayOf(.88f, .94f, 1f, 1.1f, 1.22f)
 val TEXT_NAMES = listOf("Smallest", "Small", "Standard", "Large", "Largest")
 
 /** How the applet looks and moves. It belongs to this phone, not to an account, so it is known before anyone signs in. */
-class Appearance(private val store: SharedPreferences, night: Boolean) {
+class Appearance(private val store: Stored, night: Boolean) {
     var look by mutableStateOf(initialLook(store.read<String>("look"), night))
         private set
     /** Which of [TEXT]. */
@@ -50,27 +49,27 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
 
     fun choose(next: Look) {
         look = next
-        store.edit().putString("look", next.name).apply()
+        store.edit { putString("look", next.name) }
     }
 
     fun size(next: Int) {
         text = next
-        store.edit().putInt("text", next).apply()
+        store.edit { putInt("text", next) }
     }
 
     fun play(next: Autoplay) {
         autoplay = next
-        store.edit().putString("autoplay", next.name).apply()
+        store.edit { putString("autoplay", next.name) }
     }
 
     fun follow(next: Boolean) {
         follows = next
-        store.edit().putBoolean("follows", next).apply()
+        store.edit { putBoolean("follows", next) }
     }
 
     fun calm(next: Boolean) {
         Motion.reduced = next
-        store.edit().putBoolean("calm", next).apply()
+        store.edit { putBoolean("calm", next) }
     }
 
     /** Small text and lines stand out more, in whichever look is chosen. */
@@ -82,12 +81,12 @@ class Appearance(private val store: SharedPreferences, night: Boolean) {
 
     fun clear(next: Boolean) {
         clear = next
-        store.edit().putBoolean("clear", next).apply()
+        store.edit { putBoolean("clear", next) }
     }
 
     fun describe(next: Boolean) {
         describes = next
-        store.edit().putBoolean("describes", next).apply()
+        store.edit { putBoolean("describes", next) }
     }
 
     fun palette(of: Look = look): Palette = of.palette().let { if (clear) it.clearer() else it }

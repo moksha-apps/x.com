@@ -1,6 +1,5 @@
 package applet
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.*
@@ -17,8 +16,7 @@ enum class Destination(val label: String) {
     APP("Inside the applet"), BROWSER("In your browser"), ASK("Ask every time")
 }
 
-class ReadingPreferences(context: Context) {
-    private val store = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+class ReadingPreferences(private val store: Stored) {
     private var key = ""
     var start by mutableStateOf(StartFeed.LAST)
         private set
@@ -48,12 +46,12 @@ class ReadingPreferences(context: Context) {
     fun set(feed: StartFeed = start, links: Destination = destination, source: Boolean = attached, reduced: Set<String> = quiet) {
         if (key.isEmpty()) return
         // Only what the reader changed is stored, so a value beside it that can't be read stays as it is.
-        store.edit().apply {
+        store.edit {
             if (feed != start) putString("$key.start", feed.name)
             if (links != destination) putString("$key.links", links.name)
             if (source != attached) putBoolean("$key.source", source)
             if (reduced != quiet) putStringSet("$key.alerts", reduced)
-        }.apply()
+        }
         start = feed
         destination = links
         attached = source

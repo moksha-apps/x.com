@@ -1,6 +1,5 @@
 package applet
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 
@@ -18,8 +17,7 @@ internal fun List<String>.moved(key: String, by: Int): List<String> {
 
 /** The applet alone uses this order. An empty preference follows future changes on X. */
 @Stable
-internal class PhoneOrder(context: Context, private val name: String) {
-    private val store = context.getSharedPreferences("home", Context.MODE_PRIVATE)
+internal class PhoneOrder(private val store: Stored, private val name: String) {
     private var key = ""
     var preference by mutableStateOf(emptyList<String>())
         private set
@@ -35,7 +33,7 @@ internal class PhoneOrder(context: Context, private val name: String) {
         if (owner.isEmpty() || next == before || app.live?.account?.open != true) return
         fun save(value: List<String>) {
             preference = value
-            store.edit().putString(owner, value.joinToString("\n")).apply()
+            store.edit { putString(owner, value.joinToString("\n")) }
         }
         save(next)
         app.tell(if (next.isEmpty()) "Using X’s order" else "Order saved on this phone", "Undo") {

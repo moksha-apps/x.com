@@ -5,8 +5,10 @@ import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.sdk.Session
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -44,6 +46,8 @@ class Library(private val session: Session, private val account: Account) {
     private var owner = ""
     private var base = ""
     private var railSize = 0
+    /** Goes up whenever the library is closed, so nothing that was asked for before that is shown after it. */
+    private var era = 0L
     var revision by mutableLongStateOf(0L)
         private set
     var count by mutableIntStateOf(0)
@@ -63,8 +67,7 @@ class Library(private val session: Session, private val account: Account) {
         var after = ""
         do {
             val page = request("GET", "/bookmark-ids?limit=2000&after=" + Uri.encode(after))!!
-            val ids = page.getJSONArray("itemIds")
-            savedIds.putAll((0 until ids.length()).associate { ids.getString(it) to true })
+            savedIds.putAll(aside(owner) { page.getJSONArray("itemIds").let { ids -> (0 until ids.length()).associate { ids.getString(it) to true } } })
             after = if (page.isNull("next")) "" else page.getString("next")
         } while (after.isNotEmpty())
     }
@@ -91,7 +94,7 @@ class Library(private val session: Session, private val account: Account) {
                     if (there.getJSONObject("namespace").getString("label") != mark) return@withLock run { shelf = Shelf.FOREIGN }
                     session.put(SPACES, ownerKey(self.id), JSONObject().put("space", space), session.get(SPACES, ownerKey(self.id), Json)?.revision, Json)
                 }
-                show(there)
+                show(self.id, there)
                 owner = self.id
                 base = at
                 Shelf.READY
@@ -100,6 +103,7 @@ class Library(private val session: Session, private val account: Account) {
     }
 
     fun clear() {
+        era++
         owner = ""
         base = ""
         folders = emptyList()
@@ -114,7 +118,7 @@ class Library(private val session: Session, private val account: Account) {
 
     fun name(id: String) = folders.find { it.id == id }?.name
 
-    suspend fun item(id: String): Saved? = request("GET", "/bookmarks/$id", missing = "BOOKMARK_NOT_FOUND")?.let(::saved)
+    suspend fun item(id: String): Saved? = request("GET", "/bookmarks/$id", missing = "BOOKMARK_NOT_FOUND")?.let { found -> aside(owner) { saved(found) } }
 
     /** One page of a folder, or of everything here, newest first. */
     suspend fun page(folder: String, words: String, after: String): Found {
@@ -123,7 +127,7 @@ class Library(private val session: Session, private val account: Account) {
         if (words.isNotBlank()) query.appendQueryParameter("q", words.trim().points(100))
         if (after.isNotEmpty()) query.appendQueryParameter("after", after)
         val body = request("GET", "/bookmarks?" + query.build().encodedQuery)!!
-        return Found(body.getJSONArray("bookmarks").objects().map(::saved), if (body.isNull("next")) "" else body.getString("next"))
+        return aside(owner) { Found(body.getJSONArray("bookmarks").objects().map(::saved), if (body.isNull("next")) "" else body.getString("next")) }
     }
 
     /** Every post in a folder. */
@@ -169,7 +173,8 @@ class Library(private val session: Session, private val account: Account) {
                 val item = requireNotNull(held)
                 val folders = item.folders + folder
                 val body = JSONObject().put("folderIds", JSONArray(folders)).put("revision", item.revision)
-                val updated = saved(request("PUT", "/bookmarks/$id/folders", body)!!)
+                val answer = request("PUT", "/bookmarks/$id/folders", body)!!
+                val updated = aside(owner) { saved(answer) }
                 if (updated.folders.toSet() != folders.toSet() || updated.note != item.note) throw LibraryError("REVISION_CONFLICT")
                 savedIds[id] = true
                 changed()
@@ -190,7 +195,8 @@ class Library(private val session: Session, private val account: Account) {
             .put("snapshot", copy).put("searchText", (note + " " + words(copy)).bytes(4096))
             .put("note", short).put("folderIds", JSONArray(folders)).put("savedAtMs", savedAt)
             .put("revision", seen ?: JSONObject.NULL)
-        val stored = saved(request("PUT", "/bookmarks/$id", body)!!)
+        val answer = request("PUT", "/bookmarks/$id", body)!!
+        val stored = aside(owner) { saved(answer) }
         if (stored.folders.toSet() != folders.toSet() || stored.note != note) throw LibraryError("REVISION_CONFLICT")
         savedIds[id] = true
         changed()
@@ -239,7 +245,7 @@ class Library(private val session: Session, private val account: Account) {
         // An earlier response may have been lost after storage committed the change.
         val latest = request("GET", "")!!
         if (latest.getJSONObject("namespace").getLong("revision") != expected) {
-            show(latest)
+            show(owner, latest)
             version++
             throw LibraryError("REVISION_CONFLICT")
         }
@@ -258,7 +264,7 @@ class Library(private val session: Session, private val account: Account) {
 
     /** Reads the counts and the revision again, as they stand now. False when that fails. */
     suspend fun recount(): Boolean = gate.withLock {
-        try { if (shelf == Shelf.READY) show(request("GET", "")!!); shelf == Shelf.READY } catch (_: LibraryError) { false } catch (_: ClientFailure) { false }
+        try { if (shelf == Shelf.READY) show(owner, request("GET", "")!!); shelf == Shelf.READY } catch (_: LibraryError) { false } catch (_: ClientFailure) { false }
     }
 
     suspend fun erase(expected: Long): Unit = gate.withLock {
@@ -269,17 +275,26 @@ class Library(private val session: Session, private val account: Account) {
     }
 
     private suspend fun changed() {
-        show(request("GET", "")!!)
+        show(owner, request("GET", "")!!)
         version++
     }
 
-    private fun show(body: JSONObject) {
+    /** Works something out away from the screen, and gives it back only while the same person's library is still the one that is open. */
+    private suspend fun <T> aside(asker: String, work: () -> T): T {
+        val began = era
+        val made = withContext(Dispatchers.Default) { work() }
+        if (era != began || account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
+        return made
+    }
+
+    private suspend fun show(asker: String, body: JSONObject) {
+        val (size, rail) = aside(asker) { body.toString().toByteArray().size to body.getJSONArray("folders").objects().map(::folder) }
         revision = body.getJSONObject("namespace").getLong("revision")
         val counts = body.getJSONObject("counts")
         count = counts.getInt("all")
         unfiled = counts.optInt("unfiled")
-        railSize = body.toString().toByteArray().size
-        folders = body.getJSONArray("folders").objects().map(::folder)
+        railSize = size
+        folders = rail
     }
 
     /** Reaches only a namespace that [open] found to be this account's own. */
@@ -291,8 +306,9 @@ class Library(private val session: Session, private val account: Account) {
     /** Null only when the service says [missing]. Everything else that is not a success is thrown. */
     private suspend fun ask(asker: String, method: String, path: String, body: JSONObject? = null, missing: String = ""): JSONObject? {
         if (account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
+        val began = era
         val reply = session.call("library", "request", JSONObject().put("method", method).put("path", path).put("body", body), Json, Json, 30_000)
-        if (account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
+        if (era != began || account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
         val status = reply.getInt("status")
         val answer = reply.optJSONObject("body")
         if (status in 200..299) return answer
