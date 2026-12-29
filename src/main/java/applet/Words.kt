@@ -32,7 +32,7 @@ internal fun FieldLimit(part: Piece, modifier: Modifier = Modifier.padding(horiz
 
 /** What a name on X is made of. */
 internal val Named = Regex("[A-Za-z0-9_]{1,15}")
-private val Topic = Regex("""#[\p{L}\p{M}\p{N}_]{1,49}""")
+internal val Topic = Regex("""#[\p{L}\p{M}\p{N}_]{1,49}""")
 private val Marked = Regex("""(?<![\p{L}\p{M}\p{N}_@#/])(?:@[A-Za-z0-9_]{1,15}|#[\p{L}\p{M}\p{N}_]{0,49})""")
 
 internal fun topicSuggestions(word: String, spans: Sequence<Span>): List<String> =

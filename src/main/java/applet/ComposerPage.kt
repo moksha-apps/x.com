@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 // The composer as it is seen: the bar, the posts with their pictures, and the tools below them.
@@ -260,7 +262,7 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
     val field = current.field
     val word = if (live.account.open && !current.tooLong) current.word() else ""
     val rows = live.feeds.follow(Site.forYou.list).rows
-    // Only people with public posts whom this phone has already seen. The words of a draft are never sent to X to look for more.
+    // These come from what this phone has already seen. X is asked only when the reader presses the row for it, and only about this name or topic.
     val people = if (word.length < 2 || !word.startsWith("@")) emptyList() else remember(rows, word) {
         val start = word.drop(1)
         val near = rows.asSequence().take(200).mapNotNull { it.post }.filter { it.anyone && it.author.open && !it.ad }.map { it.author }
@@ -273,19 +275,48 @@ private fun suggestions(live: Live, screen: ComposerScreen): @Composable () -> U
             .filter { it.anyone && it.author.open && !it.ad && !it.sensitive }
             .flatMap { it.words.spans })
     }
+    var asked by remember(live, live.account.self?.id) { mutableStateOf("") }
+    var state by remember(live, live.account.self?.id) { mutableStateOf(Looking.NO) }
+    val info = if (asked.isEmpty()) null else remember(live, live.account.self?.id, asked) { live.feeds.info("suggest:$asked") }
+    DisposableEffect(live, asked) { onDispose { if (asked.isNotEmpty()) live.feeds.drop("suggest:$asked") } }
+    LaunchedEffect(live, live.account.self?.id, asked, state) {
+        if (asked.isEmpty() || state != Looking.NOW) return@LaunchedEffect
+        val came = live.web.at(Site.explore) { live.actions.view("suggest", "suggest $asked", JSONObject().put("words", asked)) } == true &&
+            withTimeoutOrNull(3_000) { snapshotFlow { info?.value }.first { it != null } } != null
+        state = if (came) Looking.DONE else Looking.FAILED
+    }
+    val answer = if (asked == word) info?.value else null
+    val others = if (!word.startsWith("@")) emptyList() else remember(answer, people) {
+        answer?.optJSONArray("people").items(Read::author).filter { found -> Named.matches(found.handle) && people.none { it.handle.equals(found.handle, true) } }.take(8)
+    }
+    val more = if (!word.startsWith("#")) emptyList() else remember(answer, topics) {
+        answer?.optJSONArray("words")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
+            .filter { found -> Topic.matches(found) && topics.none { it.equals(found, true) } }
+    }
     fun select(value: String) { if (live.account.open && current === screen.draft.part && current.field == field) current.complete(word, value) }
     return {
-        if (people.isNotEmpty() || topics.isNotEmpty()) Divider()
-        for (author in people) key(author.handle) { PersonLine(author, live.feeds.bond(author).words()) { select("@${author.handle}") }; Divider() }
-        for (topic in topics) key(topic) {
+        if (word.length > 1 || people.isNotEmpty() || topics.isNotEmpty()) Divider()
+        for (author in people + others) key(author.handle) { PersonLine(author, live.feeds.bond(author).words()) { select("@${author.handle}") }; Divider() }
+        for (topic in topics + more) key(topic) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { select(topic) }.padding(horizontal = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.Topic, colors.quiet, size = 20.dp)
                 Label(topic, size = 15, color = colors.strong, weight = FontWeight.Medium, lines = 1)
             }
             Divider()
         }
+        val mine = asked == word
+        if (word.length > 1 && !(mine && state == Looking.DONE && others.size + more.size > 0)) {
+            when {
+                mine && state == Looking.NOW -> Line("Asking X about $word", glyph = Icons.Search, leads = false, open = null)
+                mine && state == Looking.DONE -> Line("X has nothing more for $word", glyph = Icons.Search, leads = false, open = null)
+                else -> Line(if (mine) "X didn’t answer. Try again" else "Find $word on X", detail = "Sends only this ${if (word.startsWith("@")) "name" else "topic"}, not your post", glyph = Icons.Search, leads = false) { asked = word; state = Looking.NOW }
+            }
+            Divider()
+        }
     }
 }
+
+private enum class Looking { NO, NOW, DONE, FAILED }
 
 // Tools
 
