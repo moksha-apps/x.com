@@ -58,7 +58,9 @@ class Account(private val app: App, private val session: Session, private val li
     private val current = MutableStateFlow(0L)
     val proof: StateFlow<Long> = current.asStateFlow()
     private var count = 0L
-    private fun note(proof: Long) { proven = proof != 0L; current.value = proof }
+    /** Goes up with every proof and every loss of one, so an answer that was asked for before either is not taken for a new one. */
+    private var era = 0L
+    private fun note(proof: Long) { era++; proven = proof != 0L; current.value = proof }
     private val proving = Mutex()
     /** X's Home does not say the reader's name, so the last one seen is kept on this phone for each account. */
     private val names = app.context.getSharedPreferences("names", Context.MODE_PRIVATE)
@@ -88,8 +90,12 @@ class Account(private val app: App, private val session: Session, private val li
     private var expected = 0L
     fun leaving(millis: Long) { expected = SystemClock.elapsedRealtime() + millis }
 
-    /** The reader is on the website itself, where nothing can be proven until they come back. */
+    /** The reader is on the website itself, or X's page still stands where they left it. Nothing is proven there. See [WebPage.returned]. */
     var visiting = false
+    /** X's page is at a neutral address again, unless the website has come up once more. */
+    fun back() { visiting = app.away }
+    /** X could not be brought anywhere, so nobody can be proven. */
+    fun stuck() { if (phase == Phase.READY) { cover(); phase = Phase.STUCK } }
 
     fun start() {
         // This watch says nothing about the person. While it is open the host also reports moves the website makes.
@@ -151,15 +157,23 @@ class Account(private val app: App, private val session: Session, private val li
     /** Proves the account again and returns whether it is still the same person. */
     suspend fun prove(): Boolean = proving.withLock {
         if (current.value != 0L) return true
-        val found = withTimeoutOrNull(5_000) {
-            while (!visiting) {
-                val proven = try { session.verifyAccount(PRIMARY) } catch (_: ClientFailure) { false }
-                val person = if (proven) read() else null
-                if (person != null) return@withTimeoutOrNull person
-                delay(120)
+        val until = SystemClock.elapsedRealtime() + 5_000
+        var asked: Long
+        var found: Self?
+        do {
+            asked = era
+            found = withTimeoutOrNull(until - SystemClock.elapsedRealtime()) {
+                while (!visiting) {
+                    asked = era
+                    val proven = try { session.verifyAccount(PRIMARY) } catch (_: ClientFailure) { false }
+                    val person = if (proven) read() else null
+                    if (person != null) return@withTimeoutOrNull person
+                    delay(120)
+                }
+                null
             }
-            null
-        }
+            // The page moved on or the website came up while this was read, so it says nothing about now.
+        } while (found != null && (asked != era || visiting))
         if (found == null) {
             if (phase == Phase.READY && !visiting) { cover(); phase = Phase.STUCK }
             return false

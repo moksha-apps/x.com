@@ -45,6 +45,9 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     fun want(place: Place) { wanted.value = place }
 
+    /** Somebody else is signed in, so nothing that the last person opened is gone to any more. */
+    fun forget() { wanted.value = Site.forYou; handed = null }
+
     /** The website was not where it should be, so its tab is asked for again. */
     fun doubt() { tab = "" }
 
@@ -63,8 +66,13 @@ class WebPage(private val session: Session, private val account: Account, privat
     fun reload() { life.launch { alone { recover(Site.forYou.path) } } }
 
     /** Runs [work] with the website at [place]. Null when it could not be brought there. */
-    suspend fun <T> at(place: Place, work: suspend () -> T): T? = alone {
-        try {
+    suspend fun <T> at(place: Place, work: suspend () -> T): T? {
+        val owner = account.self?.id
+        return alone { if (owner != null && owner != account.self?.id) null else visit(place, work) }
+    }
+
+    private suspend fun <T> visit(place: Place, work: suspend () -> T): T? {
+        return try {
             val there = go(place)
             // The account can have changed while this waited or on the way.
             currentCoroutineContext().ensureActive()
@@ -127,21 +135,29 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** Shows the real website at [place] until the reader closes it. With a [handoff] they change something there. */
-    suspend fun reveal(place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean = alone {
+    suspend fun reveal(place: Place, title: String, palette: Palette, handoff: Handoff? = null): Boolean {
+        val owner = account.self?.id
+        return alone { owner == account.self?.id && show(owner, place, title, palette, handoff) }
+    }
+
+    private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Boolean {
+        // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
+        if (account.phase == Phase.READY && account.proof.value == 0L) lost()
         if (place.path != trail.last() && !move(place.path)) return false
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
             account.moving = true
-            try { recover(place.path) } finally { account.moving = false }
+            val clean = try { recover(place.path) } finally { account.moving = false }
+            if (!clean) return false
         }
         visits++
-        handed = handoff?.let { Handed(account.self?.id, place, it) }
+        handed = Handed(visits, owner, place, handoff)
         account.visiting = true
         val shown = try { session.showWebsite(PRIMARY, WebsiteSheet(title, handoff?.todo ?: Site.note(place), palette.page.argb(), palette.accent.argb())) }
             catch (_: ClientFailure) { false }
         account.visiting = shown
         if (!shown) handed = null
-        shown
+        return shown
     }
 
     /** X went somewhere by itself, as it does once a post is sent. Call this inside [at]. */
@@ -151,22 +167,31 @@ class WebPage(private val session: Session, private val account: Account, privat
         trail.addLast("")
     }
 
-    private class Handed(val owner: String?, val place: Place, val handoff: Handoff)
+    private class Handed(val visit: Int, val owner: String?, val place: Place, val handoff: Handoff?)
     private var handed: Handed? = null
 
     /**
-     * The reader may have gone anywhere on the website, so its place is taken as unknown. After a change they made there
-     * the page goes past that place once more, since only X's own answer says how it stands now.
+     * The reader may have gone anywhere on the website and may have become somebody else there. So X first goes to an address
+     * that names nobody, and only there the account is proven. For the same person the page then goes past the place of a
+     * change once more, since only X's own answer says how it stands now, and back to where the screen wants it. For
+     * another person nothing of this visit is followed, and the applet starts at their Home.
      */
     fun returned() {
         val back = handed.also { handed = null }
         life.launch {
-            alone {
+            val same = alone {
                 lost()
-                if (back != null && move(LIGHT) && go(back.place)) delay(ANSWER)
+                val neutral = try { move(LIGHT) } finally { account.back() }
+                if (account.phase == Phase.STUCK) account.retry()
+                if (!neutral) { account.stuck(); return@alone false }
+                account.prove()
+                if (!account.open) return@alone false
+                val same = back != null && back.owner == account.self?.id
+                if (same && back?.handoff != null && go(back.place)) delay(ANSWER)
                 go(wanted.value)
+                same
             }
-            if (back != null && account.shown && back.owner != null && back.owner == account.self?.id) back.handoff.after()
+            if (same && back?.visit == visits && account.open && back.owner == account.self?.id) back.handoff?.after?.invoke()
         }
     }
 }

@@ -293,6 +293,7 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
     /** Another person, or nobody, is signed in. Nothing of the last one stays. */
     fun forget() {
         saved.purge()
+        live?.web?.forget()
         live?.actions?.stop()
         live?.transfer?.forget()
         live?.bookmarks?.clear()

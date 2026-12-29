@@ -137,14 +137,12 @@ class MainActivity : ComponentActivity() {
             is SessionSignal.Account -> if (!signal.verified) live.account.lost()
             is SessionSignal.Website -> {
                 app.away = signal.visible
-                live.account.visiting = signal.visible
-                if (signal.visible) app.playback.stop()
+                if (signal.visible) { live.account.visiting = true; app.playback.stop() }
                 when (live.account.phase) {
                     Phase.READY -> { live.account.cover(); if (!signal.visible) live.web.returned() }
-                    Phase.STUCK -> if (!signal.visible) live.account.retry()
-                    // The website is somewhere else by now, if the account is free again.
-                    Phase.LOCKED -> if (!signal.visible) scope.launch { if (live.account.prove()) live.web.returned() }
-                    else -> Unit
+                    // Whoever was held back or could not be reached may be somebody else by now.
+                    Phase.STUCK, Phase.LOCKED -> if (!signal.visible) live.web.returned()
+                    else -> if (!signal.visible) live.account.back()
                 }
             }
             else -> Unit
