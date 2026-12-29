@@ -2,6 +2,7 @@ import type { NetResponse, PageRuntime } from "@moksha/page";
 import { variable, type Area, type Json } from "../area.ts";
 import { articles } from "../dom.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
+import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
 import { info } from "../store.ts";
 import { composing } from "./writing.ts";
@@ -159,6 +160,7 @@ export const people: Area = {
     highlights: (doc, handle) => Number(!!handle && highlights(doc) === handle),
     /** What X's server wrote still covers the page, because X was moved on before it had taken that over. */
     opened,
+    missed: () => Number(missing()),
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,

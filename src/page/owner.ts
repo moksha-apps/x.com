@@ -21,18 +21,26 @@ export function replaces(id: string): boolean {
 /** X was asked for this before the account changed, or does not say when, so the answer may belong to the last person. */
 const outdated = (response: NetResponse) => since > 0 && (response.sentAt === undefined || response.sentAt <= since);
 
+/** An answer came before the page had named anybody. Nobody can say whose it is, so it is gone and has to be read again. */
+let missed = false;
+export const missing = () => missed;
+
 /** Hands an answer to [use] only while the page itself names the person it is read for. The applet asks again for the rest. */
 export function bind(response: NetResponse, use: () => void) {
   const current = viewer(document);
   if (current && current.id === owner) {
     release();
     if (!outdated(response)) use();
-  } else if (held.length < HELD) held.push({ asker: owner, response, use });
+    return;
+  }
+  const asker = owner || (current ? current.id : "");
+  if (!asker) missed = true;
+  else if (held.length < HELD) held.push({ asker, response, use });
 }
 
 /** The page was just read for its owner. What waited is theirs, unless it was asked for in somebody else's time. */
 export function release() {
   const ready = held;
   held = [];
-  for (const { asker, response, use } of ready) if ((asker === owner || asker === "") && !outdated(response)) use();
+  for (const { asker, response, use } of ready) if (asker === owner && !outdated(response)) use();
 }

@@ -53,6 +53,9 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The document was read for the last person, so it is loaded again before anything is read for this one. */
     private var afresh = false
 
+    /** X was loaded from the start, and nobody has asked yet whether something came before the page named its reader. */
+    private var young = true
+
     /** The website was not where it should be, so its tab is asked for again. */
     fun doubt() { tab = "" }
 
@@ -97,6 +100,15 @@ class WebPage(private val session: Session, private val account: Account, privat
         if (afresh && !renew()) return@withContext false
         val moved = trail.last() == place.path || move(place.path)
         if (!moved || !account.prove()) return@withContext false
+        if (young) {
+            young = false
+            // What came too early was thrown away, and X does not send it twice. One more load reads it for whoever is proven now.
+            if (actions.revision("selectTab", "missed page") == "1") {
+                if (!renew()) return@withContext false
+                young = false
+                if (trail.last() != place.path && !move(place.path) || !account.prove()) return@withContext false
+            }
+        }
         // Home's lists share one address, so the website's own tab chooses between them.
         if (place.path == "/home") place.list.isEmpty() || choose(place.list) else !place.shared || actions.selectTab(place.list)
     }
@@ -141,6 +153,7 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     /** Loads the address from the start. The website's back entries are then unknown. */
     private suspend fun recover(path: String): Boolean {
+        young = true
         tab = ""
         trail.clear()
         trail.addLast(path)
