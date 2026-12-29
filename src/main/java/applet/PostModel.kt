@@ -27,7 +27,13 @@ fun Color.argb() = toArgb()
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
              val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean,
              /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
-             val open: Boolean = false)
+             val open: Boolean = false) {
+    /** X sometimes names someone before it sends the rest, and then even their picture is missing. What [old] says of them holds until it comes. */
+    fun over(old: Author?) = if (old == null || old.id != id || avatar.isNotEmpty() || old.avatar.isEmpty()) this
+        else Author(id, if (name == handle) old.name else name, handle, old.avatar, verified.ifEmpty { old.verified }, square || old.square, badge.ifEmpty { old.badge },
+            // Neither of the two is what X says when it says nothing about it.
+            if (locked || open) locked else old.locked, following || old.following, if (locked || open) open else old.open)
+}
 
 /** Text with links in it. */
 @Immutable

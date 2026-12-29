@@ -101,12 +101,13 @@ class Feeds(private val session: Session, private val account: Account) {
     fun known(): List<Author> = people.values.filter { it.open && !it.locked }
 
     private fun meet(author: Author) {
-        people[author.handle.lowercase()] = author
-        bonds[author.id]?.guess(author)
+        val whole = author.over(person(author.handle))
+        people[author.handle.lowercase()] = whole
+        bonds[author.id]?.guess(whole)
     }
 
     private fun meet(person: Person) {
-        people[person.author.handle.lowercase()] = person.author
+        people[person.author.handle.lowercase()] = person.author.over(person(person.author.handle))
         bond(person.author).take(person)
     }
 
@@ -221,7 +222,8 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     private suspend fun watch(info: Info) = watch(info.key, { info.failed = true }) {
-        if (info.key.startsWith("profile:") && it.has("author")) meet(Read.person(it))
+        // The first part of a profile leaves out how the reader stands to them, which is not the same as nothing.
+        if (info.key.startsWith("profile:") && it.has("author")) if (Profile(it).whole) meet(Read.person(it)) else meet(Read.author(it.getJSONObject("author")))
         info.value = it
         info.failed = false
     }

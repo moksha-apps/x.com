@@ -40,6 +40,9 @@ function relation(result: Json) {
   };
 }
 
+/** The people whose whole profile X has sent to this page. */
+const told = new Set<string>();
+
 function profile(data: Json, response: NetResponse) {
   const result = data.user_result_by_screen_name?.result;
   const asked = (variable(response, "screenName") || /^\/(\w{1,15})(?:\/|$)/.exec(location.pathname)?.[1] || "").toLowerCase();
@@ -50,6 +53,10 @@ function profile(data: Json, response: NetResponse) {
   const by = author(result);
   if (!by) return;
   setSelf(result);
+  const { relationship_counts: people, tweet_counts: posts } = result;
+  // X can name somebody before it sends the rest. That never takes the place of what is known, and a missing number is not zero.
+  const whole = [people?.followers, people?.following, posts?.tweets].every(count => count != null);
+  if (whole) told.add(by.id); else if (told.has(by.id)) return;
   const site = result.profile_bio?.entities?.url?.urls?.[0];
   const born = result.legacy_extended_profile?.birthdate;
   info(`profile:${by.handle.toLowerCase()}`, {
@@ -60,8 +67,8 @@ function profile(data: Json, response: NetResponse) {
     work: string(result.professional?.category?.[0]?.name, 60),
     born: born ? { day: number(born.day), month: number(born.month), year: number(born.year) } : null,
     joined: number(result.core?.created_at_ms),
-    followers: number(result.relationship_counts?.followers), following: number(result.relationship_counts?.following),
-    posts: number(result.tweet_counts?.tweets), media: number(result.tweet_counts?.media_tweets),
+    followers: people?.followers == null ? null : number(people.followers), following: people?.following == null ? null : number(people.following),
+    posts: posts?.tweets == null ? null : number(posts.tweets), media: number(posts?.media_tweets),
   });
 }
 
@@ -169,4 +176,5 @@ export const people: Area = {
     shell: doc => Number(doc.querySelectorAll("main").length > 1),
   },
   look,
+  forget: () => told.clear(),
 };

@@ -58,6 +58,8 @@ class Profile(json: JSONObject) {
     val followers: Long = json.optLong("followers")
     val following: Long = json.optLong("following")
     val posts: Long = json.optLong("posts")
+    /** X can answer with little more than a name first. Its numbers are missing then, and are not zero. */
+    val whole = listOf("followers", "following", "posts").none(json::isNull)
 
     /** People choose which parts of the date they show. */
     private fun birthday(json: JSONObject): String {
@@ -134,7 +136,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         val profile = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
         val own = self?.handle.equals(handle, true)
-        val author = profile?.person?.author ?: remember(live) { live.feeds.person(handle) } ?: self?.takeIf { own }
+        val author = remember(live, profile) { live.feeds.person(handle).let { profile?.person?.author?.over(it) ?: it } } ?: self?.takeIf { own }
             ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }
         val offered = live.feeds.info("profileHighlights").value?.optString("handle") == name
@@ -144,7 +146,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
         SideEffect { shut = own || author?.open != true || author.locked || bond == null || bond.blocking || bond.muting || profile?.person?.blocked == true }
         val gone = profile != null && profile.person == null
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
-            TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile?.person == null) "" else posts(profile.posts.toInt())) {
+            TopBar(app, if (gone) "@$handle" else author?.name ?: "@$handle", if (profile?.person == null || !profile.whole) "" else posts(profile.posts.toInt())) {
                 if (author != null && profile?.person != null) {
                     Tap(Icons.Search, "Search their posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
                     Tap(Icons.More, "Profile options") { app.show { PersonSheet(app, author, bond, own) } }
@@ -162,7 +164,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 profile != null && author?.locked == true && !own && bond?.follows == false ->
                     if (bond.requested) {{ Blank("Waiting for $first", "You’ll get a notification if they say yes.", art = null) }}
                     else {{ Blank("Their posts are protected", "Only people they approve can see them.", art = null) }}
-                own && profile?.person != null && profile.posts == 0L -> {{ Blank("You haven’t posted yet", "The first one is the hardest.", action = "Write a post") { app.compose() } }}
+                own && profile?.person != null && profile.whole && profile.posts == 0L -> {{ Blank("You haven’t posted yet", "The first one is the hardest.", action = "Write a post") { app.compose() } }}
                 else -> null
             }
             if (instead != null) {
@@ -202,7 +204,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 if (author != null) Seals(author, 19.dp)
             }
             if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
-            if (profile?.person == null) Waiting() else Facts(app, live, profile, bond, own)
+            if (profile?.person == null || !profile.whole) Waiting() else Facts(app, live, profile, bond, own)
         }
     }
 
@@ -255,7 +257,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
             if (profile.joined > 0) Fact(Icons.Calendar, "Joined ${date("yyyy", profile.joined)}") { app.about(handle) }
         }
         // X counts the reader in only when it is asked again, so a follow made here is added until then.
-        val extra = if (own || bond == null) 0 else (if (bond.follows) 1 else 0) - (if (person.follows == true) 1 else 0)
+        val extra = if (own || bond == null || person.follows == null) 0 else (if (bond.follows) 1 else 0) - (if (person.follows) 1 else 0)
         FlowRow(Modifier, Arrangement.spacedBy(16.dp)) {
             Tally(profile.following, "following") { app.relations(person.author, "following") }
             val followers = (profile.followers + extra).coerceAtLeast(0)
