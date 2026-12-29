@@ -34,12 +34,50 @@ internal enum class ChatFilter(val label: String) {
     }
 }
 
-internal fun Talk.matching(filter: ChatFilter, words: String) = items.asReversed().filter { item ->
-    visible(item) &&
-        (filter == ChatFilter.ALL || item.parts.any(filter::accepts)) &&
-        ((edited[item.key] ?: item.words.text).contains(words, true) || item.from.contains(words, true) ||
-            item.parts.any { filter.accepts(it) && (it.name.contains(words, true) || it.text.contains(words, true) || it.to.contains(words, true)) })
+/** One attachment in a list. Two in one message can be alike in everything but their place, so the place is in the key. */
+internal class Shared(val item: Item, val part: Attachment, at: Int) { val key = "${item.key} $at" }
+
+/**
+ * The messages of a chat that fit, newest first. X hands a chat over again with every change, and a message that stayed
+ * the same stays the same object. So what was found out about it is kept, and only new or changed ones are looked through.
+ */
+internal class Sieve(private val talk: Talk) {
+    private class Seen(val item: Item, val text: String, val fits: Boolean, val parts: List<Shared>)
+
+    private var filter = ChatFilter.ALL
+    private var words = ""
+    private var seen = HashMap<String, Seen>()
+
+    fun messages(filter: ChatFilter, words: String): List<Item> = sift(filter, words).map { it.item }
+    fun parts(filter: ChatFilter): List<Shared> = sift(filter, "").flatMap { it.parts }
+
+    private fun sift(filter: ChatFilter, words: String): List<Seen> {
+        val old = if (filter == this.filter && words == this.words) seen else HashMap()
+        val now = HashMap<String, Seen>(talk.items.size * 2)
+        val fits = ArrayList<Seen>()
+        for (item in talk.items.asReversed()) {
+            if (!talk.visible(item)) continue
+            val text = talk.edited[item.key] ?: item.words.text
+            val each = old[item.key]?.takeIf { it.item === item && it.text == text } ?: look(item, text, filter, words)
+            now[item.key] = each
+            if (each.fits) fits += each
+        }
+        this.filter = filter
+        this.words = words
+        seen = now
+        return fits
+    }
+
+    private fun look(item: Item, text: String, filter: ChatFilter, words: String): Seen {
+        val parts = item.parts.mapIndexedNotNull { at, part -> if (filter.accepts(part)) Shared(item, part, at) else null }
+        val fits = (filter == ChatFilter.ALL || parts.isNotEmpty()) && (text.contains(words, true) || item.from.contains(words, true) ||
+            parts.any { it.part.name.contains(words, true) || it.part.text.contains(words, true) || it.part.to.contains(words, true) })
+        return Seen(item, text, fits, parts)
+    }
 }
+
+/** The same for one look, with nothing kept for the next. */
+internal fun Talk.matching(filter: ChatFilter, words: String) = Sieve(this).messages(filter, words)
 
 /** How far back a page about one chat has looked. X hands over older messages a few at a time. */
 @Stable
@@ -105,7 +143,8 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         if (live.chats.lock.isNotEmpty()) return@Column Locked(app, live.chats.lock, Modifier.weight(1f))
         val asked = query.trim()
         val idle = asked.isEmpty() && filter == ChatFilter.ALL
-        val rows by remember(talk) { derivedStateOf { talk.matching(filter, query.trim()) } }
+        val sieve = remember(talk) { Sieve(talk) }
+        val rows by remember(talk) { derivedStateOf { sieve.messages(filter, query.trim()) } }
         val front = app.visits.top === this@ChatSearch
         if (idle) return@Column Label("Search looks through this chat on your phone, newest first.", Modifier.padding(16.dp), 13.5, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll) {
@@ -147,17 +186,19 @@ internal class SharedScreen(private val talk: Talk) : Screen {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight + 16.dp
         HorizontalPager(pager, Modifier.weight(1f)) { at ->
             val kind = kinds[at]
-            val all by remember(talk) { derivedStateOf { talk.matching(kind, "").flatMap { item -> item.parts.filter(kind::accepts).map { item to it } } } }
+            val sieve = remember(talk) { Sieve(talk) }
+            val all by remember(talk) { derivedStateOf { sieve.parts(kind) } }
             val here = front && pager.settledPage == at
             val foot = @Composable { Column {
                 if (all.isEmpty() && (talk.whole || past.left <= 0 || past.failed)) Label(when (kind) { ChatFilter.MEDIA -> "No photos so far"; ChatFilter.LINKS -> "No links so far"; else -> "No files so far" }, Modifier.padding(horizontal = 16.dp, vertical = 20.dp), 15, colors.quiet)
                 Older(live, talk, past, here)
             } }
             if (kind == ChatFilter.MEDIA) LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 3.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                gridItems(all, { (item, part) -> "${item.key} ${part.id}" }) { (item, part) -> Shot(app, live.chats, talk, item, part, Modifier.fillMaxWidth().aspectRatio(1f)) }
+                gridItems(all, { it.key }) { Shot(app, live.chats, talk, it.item, it.part, Modifier.fillMaxWidth().aspectRatio(1f)) }
                 item("older", { GridItemSpan(maxLineSpan) }) { foot() }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
-                items(all, { (item, part) -> "${item.key} ${item.parts.indexOf(part)}" }, { "part" }) { (item, part) ->
+                items(all, { it.key }, { "part" }) { shared ->
+                    val (item, part) = shared.item to shared.part
                     val site = part.to.substringAfter("://").removePrefix("www.").substringBefore('/')
                     Line(part.name.ifEmpty { site.ifEmpty { "Attachment" } }, detail = joined(if (kind == ChatFilter.LINKS) site else "", if (item.mine) "You" else item.from, item.at), glyph = if (kind == ChatFilter.LINKS) Icons.Link else Icons.File, out = kind == ChatFilter.OTHER) {
                         if (kind == ChatFilter.LINKS) app.link(part.to) else app.reveal(talk.place, talk.name)

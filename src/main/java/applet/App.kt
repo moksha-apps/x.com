@@ -173,6 +173,13 @@ class App(val context: Activity, val appearance: Appearance, private val life: C
         visits.push(screen)
     }
 
+    /** Puts [screen] where [old] stands, as long as [old] is still what the reader sees. */
+    fun swap(old: Screen, screen: Screen) {
+        if (visits.top !== old || !visits.still || sheet != null || question != null) return
+        visits.swap(screen)
+        release(listOf(old))
+    }
+
     fun post(post: Post) = open(PostScreen(post.id, post.author.handle, post))
 
     fun choose(tab: Tab) {
@@ -406,6 +413,8 @@ class Visits(private val app: App, private val scope: CoroutineScope) {
             cover.animateTo(1f, Motion.page())
         }
     }
+
+    fun swap(screen: Screen) { stack[stack.lastIndex] = screen }
 
     /** Takes the top page away, and says which one it was. The first page stays. */
     fun pop(): List<Screen> {

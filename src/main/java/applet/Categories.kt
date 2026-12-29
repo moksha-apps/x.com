@@ -313,8 +313,10 @@ private fun MoveSheet(app: App, library: Library, folder: Folder) {
             // Those that were in both already stay there when this is undone.
             var fresh = emptySet<String>()
             val error = said { ids = library.members(folder.id); fresh = ids - library.members(to.id); library.change(ids, add = to.id, remove = folder.id) }
-            if (error.isNotEmpty()) app.tell(error)
-            else app.tell("Moved ${posts(ids.size)} to ${to.name}", "Undo") {
+            if (error.isNotEmpty()) return@launch app.tell(error)
+            // The category is empty now, so its page has nothing left to show. Anything opened since then stays.
+            if (app.visits.top.key == ShelfScreen.key(folder.id) && app.sheet == null && app.question == null) app.back()
+            app.tell("Moved ${posts(ids.size)} to ${to.name}", "Undo") {
                 app.scope.launch { app.tell(said { library.change(ids, add = folder.id); library.change(fresh, remove = to.id) }.ifEmpty { "Moved back to ${folder.name}" }) }
             }
         }

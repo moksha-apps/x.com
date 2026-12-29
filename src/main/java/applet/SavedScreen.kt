@@ -148,7 +148,8 @@ class SavedScreen : Screen {
 /** Everything saved, what is in no category, or one category. */
 @Stable
 class ShelfScreen(private val shelf: String) : Screen {
-    override val key = "shelf:$shelf"
+    override val key = key(shelf)
+    companion object { fun key(shelf: String) = "shelf:$shelf" }
     override val address = Site.bookmarks
     private var order by mutableStateOf(SavedOrder.NEWEST)
     private var kind by mutableStateOf(SavedKind.ANY)

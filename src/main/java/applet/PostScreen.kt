@@ -52,6 +52,15 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
         SideEffect { shown = main }
         val above = if (middle > 0) rows.subList(0, middle) else emptyList()
         val below = if (middle >= 0) rows.subList(middle + 1, rows.size) else emptyList()
+        // The text that was kept of it is asked for by its number, since the list of what is saved may not be complete yet.
+        val gone = main == null && middle >= 0
+        val kept = remember(live) { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(gone, live.library.shelf, live.library.version) {
+            if (!gone || live.library.shelf != Shelf.READY) return@LaunchedEffect
+            if (said { kept.value = live.library.item(id) != null }.isNotEmpty()) kept.value = null
+        }
+        // Without posts above it there is nothing else to read here. The page may still be on its way in.
+        LaunchedEffect(kept.value, app.visits.still) { if (gone && kept.value == true && above.isEmpty()) app.swap(this@PostScreen, SavedCopyScreen(id)) }
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val rest = (LocalConfiguration.current.screenHeightDp * .7f).dp
@@ -73,9 +82,10 @@ class PostScreen(private val id: String, handle: String, private val seed: Post?
                     if (main != null) Focal(app, live, main, above.isNotEmpty(), place, order, choose)
                     else if (middle < 0 && listing.problem.isEmpty()) Bones(count = 3)
                     else if (middle < 0) Failed(app, null) { listing.problem = ""; live.web.reload() }
-                    else Blank("This post is gone", "It was deleted, or the account is closed. If you saved it, the text is in Saved.", action = "Look in Saved", art = Art.DUSK, more = {
-                        Pill("Back", quiet = true, height = 46.dp) { app.back() }
-                    }) { app.open(if (live.library.contains(id)) SavedCopyScreen(id) else SavedScreen()) }
+                    else Blank("This post is gone", "It was deleted, or the account is closed. " + when (kept.value) { true -> "The text you saved is still here."; false -> "You didn’t save it here."; null -> "If you saved it, the text is in Saved." },
+                        action = if (kept.value == true) "Open the saved copy" else "Look in Saved", art = Art.DUSK, more = { Pill("Back", quiet = true, height = 46.dp) { app.back() } }) {
+                        app.open(if (kept.value == true) SavedCopyScreen(id) else SavedScreen())
+                    }
                 }
                 // The post may stand alone. Which replies X puts under it, and in what order, is for the reader.
                 posts(app, live, listing, below, place, picked = true)
