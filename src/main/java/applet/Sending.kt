@@ -62,7 +62,12 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                 if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
                 if (words.isNotEmpty()) copyWords(words)
                 val todo = (listOf(if (words.isEmpty()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}.") + adding).filter(String::isNotEmpty).joinToString(" ")
-                onSite(draft.place, title, todo) { if (!draft.empty && live.account.self?.id == owner) settle(draft, ::mine, posted) }
+                fun after() { if (!draft.empty && live.account.self?.id == owner) settle(draft, ::mine, posted) }
+                // X may show an empty composer or another one. Then the post itself opens, and the way from there is told.
+                val about = draft.replyTo ?: draft.quote
+                val way = if (draft.replyTo != null) "Press the reply button below this post." else "Press the repost button below this post and choose “Quote”."
+                reveal(draft.place, title, Handoff(todo, about?.let { { onSite(Site.post(it.author.handle.ifEmpty { "i" }, it.id), title, "$way $todo", ::after) } },
+                    about?.let { (if (draft.replyTo != null) "#in_reply_to=" else "#quote_tweet_id=") + it.id }.orEmpty(), ::after))
             }
         }
         Spacer(Modifier.height(12.dp))

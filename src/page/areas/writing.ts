@@ -132,9 +132,20 @@ function destination({ community = "", reply }: Send): boolean {
   return selected === null || selected === community;
 }
 
+/** What X's own data says the open composer is for. An empty number means that it says nothing of the kind. */
+const aims = (name: string) => source(form(), props => string(props[name], 20) || null) ?? "";
+
+/** Whether X's composer stands open just as [want] names it. What X restores from a draft has to answer the post named behind the address. */
+export function composing(want: URL): boolean {
+  const said = new URLSearchParams(want.hash.slice(1));
+  const asked = (name: string) => want.searchParams.get(name) ?? said.get(name) ?? "";
+  const [reply, quote] = [asked("in_reply_to"), asked("quote_tweet_id")];
+  if (reply || quote) return !!form() && aims("inReplyToTweetId") === reply && aims("quoteTweetId") === quote;
+  return want.searchParams.size > 0 || !aims("inReplyToTweetId");
+}
+
 /** X's composer will answer and quote just these posts, and shows the reader's choice. Two posts can have the same author, so X's own numbers count. */
 function about({ reply, quote, handle }: Aimed): boolean {
-  const aims = (name: string) => source(form(), props => string(props[name], 20) || null) ?? "";
   if (aims("inReplyToTweetId") !== reply || aims("quoteTweetId") !== quote) return false;
   if (!reply && !quote) return true;
   const name = shows()?.querySelector("span[dir=ltr]") ?? null;

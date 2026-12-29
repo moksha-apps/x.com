@@ -16,10 +16,10 @@ object Effects {
  * Opens X at [place], where the person makes the change with X's own button. [todo] says what to press there. Nothing
  * here says that the change was made: once X is closed the page is read again, and [after] can ask for more of that.
  */
-fun App.onSite(place: Place, title: String, todo: String, after: () -> Unit = {}) = reveal(place, title, Handoff(todo, after))
+fun App.onSite(place: Place, title: String, todo: String, after: () -> Unit = {}) = reveal(place, title, Handoff(todo, after = after))
 
 /** The same for one post. */
 fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.author.handle, post.id), title, todo)
 
 /** What the person does on X's own page, and what to do here once that page is closed. */
-class Handoff(val todo: String, val after: () -> Unit)
+class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val after: () -> Unit)

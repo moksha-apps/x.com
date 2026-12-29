@@ -1,8 +1,10 @@
 import type { NetResponse, PageRuntime } from "@moksha/page";
 import { variable, type Area, type Json } from "../area.ts";
+import { articles } from "../dom.ts";
 import { author, bio, flag, https, number, string } from "../post.ts";
 import { setSelf } from "../self.ts";
 import { info } from "../store.ts";
+import { composing } from "./writing.ts";
 
 // Handles are written in any case, so lists and records are named by their lower case.
 
@@ -93,8 +95,8 @@ function highlights(doc: Document): string {
 const NAMED = /\/(status|lists|communities|spaces|trending|muted_keywords|chat)\/(?=[\w:-]*\d)([\w:-]+)/;
 
 /**
- * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 1 for a post it
- * has not drawn, and 2 for the right one. X may change the name in a post's address, but never its number.
+ * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 1 for a post or
+ * composer it has not drawn, and 2 for the right one. X may change the name in a post's address, but never its number.
  */
 function opened(doc: Document, address: string): number {
   const want = new URL(address, "https://x.com");
@@ -102,11 +104,16 @@ function opened(doc: Document, address: string): number {
   const [, kind, id] = NAMED.exec(want.pathname) ?? [];
   if (kind && !`${now.pathname}/`.includes(`/${kind}/${id}/`)) return 0;
   const asked = new URLSearchParams(now.search);
-  for (const [key, value] of want.searchParams) if (key.endsWith("_id") && asked.get(key) !== value) return 0;
+  const writes = want.pathname === "/compose/post";
+  if (writes && now.pathname !== want.pathname) return 0;
+  for (const [key, value] of want.searchParams) if ((writes || key.endsWith("_id")) && asked.get(key) !== value) return 0;
+  // An empty composer or one for another post stands at the same address.
+  if (writes) return composing(want) ? 2 : 1;
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
   if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
-  return doc.querySelector(`article a[href$="/status/${id}"], article a[href*="/status/${id}/"]`) ? 2 : 1;
+  // Another post can link to this one or quote it, so only the page's own article for it counts.
+  return articles(doc).has(id!) ? 2 : 1;
 }
 
 function look(page: PageRuntime) {

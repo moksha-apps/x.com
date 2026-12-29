@@ -176,6 +176,12 @@ class WebPage(private val session: Session, private val account: Account, privat
             }
             // Whoever is told to press something needs the very post in front of them.
             if (found < if (handoff == null) 1 else 2) { lost(); return Shown.GONE }
+            // Asking took a while. The person, the document and the place all have to be the same right before it shows.
+            if (!account.still(owner)) return Shown.NO
+            val proof = account.proof.value
+            val now = looked(place, handoff)
+            if (proof == 0L || account.proof.value != proof || account.self?.id != owner) return Shown.NO
+            if (now < found) { lost(); return Shown.GONE }
         }
         visits++
         handed = Handed(visits, owner, place, handoff)
@@ -191,13 +197,15 @@ class WebPage(private val session: Session, private val account: Account, privat
     private suspend fun opened(place: Place, handoff: Handoff?): Int {
         var found = 0
         for (turn in 0 until 32) {
-            found = actions.revision("selectTab", "opened ${place.path}").toIntOrNull() ?: 0
+            found = looked(place, handoff)
             // X may still be on its way for a while, and draws a post some time after its address.
             if (found == 2 || found == 1 && handoff == null || found == 0 && turn >= 12) break
             delay(250)
         }
         return found
     }
+
+    private suspend fun looked(place: Place, handoff: Handoff?) = actions.revision("selectTab", "opened ${place.path}${handoff?.about.orEmpty()}").toIntOrNull() ?: 0
 
     /** X went somewhere by itself, as it does once a post is sent. Call this inside [at]. */
     fun lost() {
