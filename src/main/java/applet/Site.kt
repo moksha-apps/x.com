@@ -88,6 +88,8 @@ object Site {
     fun note(id: String): Place { require(number.matches(id)); return Place("/i/birdwatch/n/$id") }
 
     fun quotes(handle: String, id: String) = Place(post(handle, id).path + "/quotes", "quotes:$id")
+    /** The same quotes with the newest first, which X shows as a search. */
+    fun newestQuotes(id: String): Place { require(number.matches(id)); return Place("/search?q=quoted_tweet_id%3A$id&f=live", "quotes:latest:$id") }
     fun reposts(handle: String, id: String) = Place(post(handle, id).path + "/retweets", "reposts:$id")
 
     /** X's composer, for a new post or for the one that is answered, quoted or opened again. */

@@ -110,7 +110,7 @@ fun PersonRow(app: App, live: Live, person: Person, from: Place) {
                     Label(author.name, Modifier.weight(1f, false), 15, colors.strong, FontWeight.Medium, 1)
                     Seals(author)
                 }
-                Label("@${author.handle}" + if (person.back && marked()) " · Follows you" else "", size = 13, color = colors.quiet, lines = 1)
+                Label("@${author.handle}" + if (person.back && marked()) (if (live.feeds.bond(author).follows) " · You follow each other" else " · Follows you") else "", size = 13, color = colors.quiet, lines = 1)
                 if (person.bio.text.isNotEmpty()) Linked(person.brief, 13.5, 19f, Modifier.padding(top = 3.dp), 2)
                 if (stacked) PersonEnd(app, live, author, from)
             }

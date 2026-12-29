@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,58 @@ class TimelinesScreen : Screen {
                 }
             }
             if (order.preference.isNotEmpty()) item("reset") { Line("Use X’s order", detail = "Forget the order kept on this phone", leads = false) { order.change(app, emptyList()) } }
+            item("find") { Line("Find a timeline", glyph = Icons.Search, detail = "Your lists, and every list X can find") { app.open(FindTimelineScreen()) }; Divider() }
             item("site") { Line("Pin a topic or list", detail = "Opens x.com, for every place you use X", out = true) { choose(app, live) } }
         }
+    }
+}
+
+/** Looks for something to pin: what is on Home already, the reader's own Lists, and the Lists X finds for the words. */
+@Stable
+class FindTimelineScreen : Screen {
+    override val key = "timelines:find"
+    override val bare = true
+    private var typed by mutableStateOf("")
+    private var own by mutableStateOf<Section?>(null)
+    private var found by mutableStateOf<Section?>(null)
+    override val place get() = (found ?: own)?.place
+
+    override suspend fun top(app: App) { app.live?.let { (found ?: own)?.top(app, it) } }
+    override fun back() = typed.isNotEmpty().also { typed = "" }
+    override fun close(live: Live) { for (section in listOfNotNull(own, found)) live.feeds.forget(section.place.list) }
+
+    @Composable
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        val self = live.account.self ?: return@Column
+        LaunchedEffect(self.handle) {
+            own = Section("Your lists", Site.lists(self.handle), "No lists yet", "Search for one above, or make your own on the Lists page.", art = Art.BANDS)
+        }
+        LaunchedEffect(typed) {
+            val words = typed.trim()
+            if (words.isNotEmpty()) delay(500)
+            if (words == found?.label.orEmpty()) return@LaunchedEffect
+            val old = found
+            found = if (words.isEmpty()) null else Section(words, Site.search(words, "list", "lists"), "No list called “$words”", "Try another name. X keeps its topics on Home.", art = Art.BANDS, head = { Here(app, words) })
+            old?.let { live.feeds.forget(it.place.list) }
+        }
+        TopBar(app, "Find a timeline")
+        SearchField(typed, "Search your tabs and X’s lists", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), WORDS_MAX) { typed = it }
+        val shown = found ?: own ?: return@Column
+        key(shown.label) { Sections(app, live, remember { PagerState { 1 } }) { listOf(shown) } }
+    }
+
+    /** The tabs of Home that have the words, above the Lists X finds. */
+    @Composable
+    private fun Here(app: App, words: String) = Column {
+        val tabs = app.pins.tabs.filter { it.contains(words, true) }
+        if (tabs.isNotEmpty()) {
+            Eyebrow("On Home already")
+            for (tab in tabs) { Line(tab, glyph = Icons.Pin) { app.timelines() }; Divider() }
+        }
+        Line("Look for a topic", detail = "X shows its topics on Home, behind the button at the end of the tabs", out = true) {
+            app.onSite(Place("/home"), "Topics", "Press the button at the end of the tabs, then look for “${words.points(40)}” and press the pin next to it.") { app.scope.launch { app.live?.web?.again(Place("/home")) } }
+        }
+        Divider()
+        Eyebrow("Lists")
     }
 }

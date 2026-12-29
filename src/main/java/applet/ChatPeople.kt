@@ -52,6 +52,12 @@ class FindChatScreen : Screen {
         }
         Chips(Modifier.padding(vertical = 4.dp)) { for (each in Among.entries) Chip(each.label, each == among) { among = each } }
         if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f))
+        Label(when (among) {
+            Among.MESSAGES -> "Searches the last message of each chat loaded here. X can search all of them."
+            Among.GROUPS -> "Searches the names of groups loaded here, and those X finds."
+            Among.PEOPLE -> "Searches the names of chats loaded here, and people X finds."
+            else -> "Searches names here and on X. Older messages are searched on X’s own page."
+        }, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), 13.5, colors.quiet)
         val words = typed.trim()
         val inbox = chats.inbox.rows.filter { it.key !in chats.inbox.gone }
         fun fits(path: String) = when (among) { Among.PEOPLE -> !several(path); Among.GROUPS -> several(path); else -> true }
@@ -62,7 +68,7 @@ class FindChatScreen : Screen {
             items(here, { it.key }, { "thread" }) { thread -> ThreadRow(thread, thread.unread, face = 44.dp) { open { app.talk(thread.path, thread.name, thread.avatar) } } }
             items(more, { "found ${it.path.ifEmpty { it.id }}" }, { "contact" }) { person -> ContactRow(person) { open { app.talk(person) } } }
             if (words.isNotEmpty() && here.isEmpty() && more.isEmpty()) {
-                if (among == Among.MESSAGES) item("none") { Note("No recent message here has these words. X can look through all of them.") }
+                if (among == Among.MESSAGES) item("none") { Note("None of the last messages loaded here has these words.") }
                 else if (answer != null) item("none") { Note("No chats for “$words”") }
                 else item("wait") { Bones(people = 44.dp, count = 2) }
             }

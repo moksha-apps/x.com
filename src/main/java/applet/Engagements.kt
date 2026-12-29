@@ -15,10 +15,11 @@ import androidx.compose.ui.unit.dp
 @Stable
 class EngagementsScreen(post: Post, reposts: Boolean) : Screen {
     override val key = "engagements:${post.id}"
-    private val parts = listOf(
-        section("Quotes", post.counts.quote, Site.quotes(post.author.handle, post.id), "Posts that quote this one show here."),
-        section("Reposts", post.counts.repost, Site.reposts(post.author.handle, post.id), "People who repost this show here.", true)
-    )
+    private val top = section("Quotes", post.counts.quote, Site.quotes(post.author.handle, post.id), "Posts that quote this one show here.")
+    private val newest = section("Recent quotes", post.counts.quote, Site.newestQuotes(post.id), "Posts that quote this one show here.")
+    private val people = section("Reposts", post.counts.repost, Site.reposts(post.author.handle, post.id), "People who repost this show here.", true)
+    private var recent by mutableStateOf(false)
+    private val parts get() = listOf(if (recent) newest else top, people)
     private val pager = PagerState(if (reposts) 1 else 0) { parts.size }
     override val place get() = parts[pager.settledPage].place
 
@@ -27,12 +28,20 @@ class EngagementsScreen(post: Post, reposts: Boolean) : Screen {
         if (count > 0) Section("$name ${short(count)}", place, "Nothing to show", "X counts these ${name.lowercase()} but doesn’t show them to you.", people = people)
         else Section(name, place, "No ${name.lowercase()} yet", soon, people = people)
 
-    override fun close(live: Live) { for (part in parts) live.feeds.forget(part.place.list) }
+    override fun close(live: Live) { for (part in listOf(top, newest, people)) live.feeds.forget(part.place.list) }
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app, "Who shared it")
-        Sections(app, live, pager) { parts }
+        TopBar(app, "Who shared it") {
+            if (pager.settledPage == 0) Box(Modifier.padding(end = 12.dp)) { Chip(if (recent) "Recent" else "Top", false, opens = true) { app.show { Sort(app) } } }
+        }
+        Sections(app, live, pager, names = listOf(top.label, people.label)) { parts }
+    }
+
+    @Composable
+    private fun ColumnScope.Sort(app: App) {
+        SheetTitle("Sort quotes by")
+        for ((label, on) in listOf("Top" to false, "Recent" to true)) Option(label, recent == on) { app.hide(); recent = on }
     }
 }
 

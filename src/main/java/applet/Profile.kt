@@ -201,7 +201,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null)
                 Label(author?.name ?: "@$handle", Modifier.weight(1f, false).semantics { heading() }, 22, colors.strong, FontWeight.Bold, 2, height = 29f)
                 if (author != null) Seals(author, 19.dp)
             }
-            if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) " · Follows you" else "", size = 14, color = colors.quiet, lines = 1)
+            if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
             if (profile?.person == null) Waiting() else Facts(app, live, profile, bond, own)
         }
     }
