@@ -157,6 +157,8 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     /** The applet runs in front and its window has the focus. Behind anything else no button here ends a sound. */
     var ahead by mutableStateOf(false)
         private set
+    /** The keyboard is on the screen. It can lie over the button that ends a sound. */
+    var typing by mutableStateOf(false)
     lateinit var palette: Palette
 
     init { touches.watch(life) }

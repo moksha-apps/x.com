@@ -9,7 +9,7 @@ val App.covered get() = sheet != null || question != null || drawer.targetValue 
  */
 val App.hearable: Boolean get() {
     val live = live ?: return false
-    if (!ahead || !live.account.open || away || apart || covered) return false
+    if (!ahead || !live.account.open || away || apart || covered || typing) return false
     val seat = playback.seat
     val held = small
     val post = when {

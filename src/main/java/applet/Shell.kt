@@ -46,6 +46,9 @@ fun Shell(app: App, reconnect: () -> Unit) {
         hearing?.addTouchExplorationStateChangeListener(watch)
         onDispose { hearing?.removeTouchExplorationStateChangeListener(watch) }
     }
+    val keys = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(keys, density) { snapshotFlow { keys.getBottom(density) > 0 }.collect { app.typing = it } }
     val live = app.live
     val online by connected(app.context)
     val guard = remember(live) { live?.let { Guard(it.account) } }

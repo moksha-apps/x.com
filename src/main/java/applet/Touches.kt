@@ -163,6 +163,9 @@ class Touches(private val app: App) : NestedScrollConnection {
     /** Heeds what an editor stands for, as long as it is there. The answer ends that. */
     fun heed(editor: () -> Any?): () -> Unit { editors += editor; return { editors -= editor } }
 
+    /** A field has the cursor, and the keyboard is on its way. */
+    fun writes() = app.playback.silence()
+
     /** Holding down a key that leads on takes the focus along, so for that one only the ground counts. */
     private fun press(code: Int) = if (code in LEADING) Press(ground(), 0, emptyList()) else Press(ground(), focus, editors.map { it() })
 

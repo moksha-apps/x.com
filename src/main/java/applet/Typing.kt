@@ -40,6 +40,7 @@ fun Typing(touches: Touches, ground: () -> Any?, content: @Composable () -> Unit
     DisposableEffect(touches) { onDispose(touches.heed { now() }) }
     val ties = remember {
         PlatformTextInputInterceptor { request, next ->
+            touches.writes()
             snapshotFlow { now() }.collectLatest { mine ->
                 if (mine == null) awaitCancellation()
                 var ended = false
