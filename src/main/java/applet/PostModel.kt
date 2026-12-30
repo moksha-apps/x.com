@@ -167,6 +167,8 @@ class Mark {
     /** The post by the newest answer, whichever list, quote or article it came in. */
     var post: Post? = null
         private set
+    /** When the latest question was asked that X has answered. It never goes back, also not with the clock of the phone. */
+    private var latest = 0L
     /** Whether anybody may read it by that answer. Null before X was asked. */
     var free by mutableStateOf<Boolean?>(null)
         private set
@@ -190,8 +192,9 @@ class Mark {
      */
     fun hear(post: Post) {
         val last = this.post
-        val even = last != null && (post.asked == last.asked || last.asked > System.currentTimeMillis())
-        if (last != null && post.asked < last.asked && !even) return
+        val even = last != null && (post.asked == latest || latest > System.currentTimeMillis())
+        if (last != null && post.asked < latest && !even) return
+        latest = maxOf(latest, post.asked)
         this.post = post
         free = post.free && (!even || free == true)
         files = post.own().let { if (even) it intersect files else it }
