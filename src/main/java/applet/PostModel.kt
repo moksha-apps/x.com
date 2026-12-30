@@ -126,7 +126,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false,
            val ai: Boolean = false,
            /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone,
-           /** Whom it answers, by their ID if X gave that. */ val replyToId: String = "") {
+           /** Whom it answers, by their ID if X gave that. */ val replyToId: String = "",
+           /** Why the quote is gone, "deleted" or "limited", where X says so. */ val quoteWhy: String = "") {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -272,7 +273,7 @@ object Read {
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
                 it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked") || !it.optBoolean("downloadable"), it.optString("stream")) },
-            quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
+            quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true, quoteWhy = quote?.optString("why").orEmpty(),
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
                 it.optDouble("ratio", 1.91).toFloat()) },
             poll = json.optJSONObject("poll")?.let { Ballot(it.optJSONArray("choices").items { one -> Ballot.Choice(one.optString("label"), one.optLong("count"), one.optString("image")) },

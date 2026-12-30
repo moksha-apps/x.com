@@ -222,7 +222,7 @@ private object Shape {
         .put("author", post.author.run { JSONObject().put("id", id).put("name", name).put("handle", handle).put("avatar", avatar).put("verified", verified).put("square", square).put("badge", badge).put("open", word.shut == false) })
         .put("counts", post.counts.run { JSONObject().put("reply", reply).put("repost", repost).put("like", like).put("quote", quote).put("bookmark", bookmark).put("view", view) })
         .put("media", list(post.media) { JSONObject().put("type", it.type).put("image", it.image).put("width", it.width).put("height", it.height).put("alt", it.alt).put("ms", it.ms) })
-        .put("quote", post.quote?.let(::post) ?: if (post.quoteGone) JSONObject().put("gone", true) else null)
+        .put("quote", post.quote?.let(::post) ?: if (post.quoteGone) JSONObject().put("gone", true).put("why", post.quoteWhy) else null)
         .put("card", post.card?.run { JSONObject().put("title", title).put("site", site).put("url", url).put("image", image).put("large", large).put("ratio", ratio.toDouble()) })
         .put("article", post.article?.run { JSONObject().put("title", title).put("image", image).put("preview", preview) })
         .put("note", post.note?.run { words(words).put("id", id) })

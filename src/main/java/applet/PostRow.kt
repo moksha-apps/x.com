@@ -89,14 +89,18 @@ private fun Reason(app: App, post: Post, pinned: Boolean) {
 
 @Composable
 private fun Gone(entry: Entry) = Column {
-    Unavailable(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    Unavailable(entry.data?.optString("why").orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
     if (!entry.below) Divider()
 }
 
-/** Stands for a post nobody can read here. The website does not say why. */
+/** Stands for a post nobody can read here, and says [why] where X does. */
 @Composable
-fun Unavailable(modifier: Modifier = Modifier) =
-    Label("This post is unavailable. It was deleted, or its author limits who can see it.", modifier.fillMaxWidth().boxed().padding(horizontal = 16.dp, vertical = 14.dp), 14.5, colors.quiet)
+fun Unavailable(why: String, modifier: Modifier = Modifier) =
+    Label(when (why) {
+        "deleted" -> "This post was deleted by its author."
+        "limited" -> "This post is from an account that limits who can see its posts."
+        else -> "This post is unavailable. It was deleted, or its author limits who can see it."
+    }, modifier.fillMaxWidth().boxed().padding(horizontal = 16.dp, vertical = 14.dp), 14.5, colors.quiet)
 
 /** The quiet box that quotes, links, notes and warnings share. */
 @Composable
@@ -162,7 +166,7 @@ fun Extras(app: App, live: Live?, post: Post, from: Place, whole: Boolean = fals
     post.card?.let { if (post.media.isEmpty()) LinkCard(it, room) { app.link(it.url, post) } else LinkLine(it) { app.link(it.url, post) } }
     post.poll?.let { if (live != null) PollBox(app, live, post, it, from, room) }
     post.quote?.let { QuoteCard(app, it, room) }
-    if (post.quoteGone) Unavailable(room)
+    if (post.quoteGone) Unavailable(post.quoteWhy, room)
     post.note?.let { NoteCard(app, it, room) }
 }
 

@@ -1,6 +1,6 @@
 import type { Json } from "./area.ts";
 import { all } from "./areas/index.ts";
-import { post, shut, type Author, type Post } from "./post.ts";
+import { lost, post, shut, type Author, type Post } from "./post.ts";
 
 /** One line of a timeline, in the website's order. `key` names the occurrence, not the post. */
 export interface Row {
@@ -77,7 +77,10 @@ function line(content: Json | undefined, key: string, group: string, focus: stri
   const met: Author[] = [];
   const value = post(result, { full: !!focus && (result?.rest_id ?? result?.tweet?.rest_id) === focus, met });
   const people = met.length ? { people: met } : {};
-  if (!value) return { key, kind: "gone", group, ...people };
+  if (!value) {
+    const { why } = lost(result);
+    return { key, kind: "gone", group, ...(why ? { data: { why } } : {}), ...people };
+  }
   if (content.promotedMetadata || content.promoted_metadata) value.ad = true;
   if (focus && (content.social_context || /recommend|suggest|promoted|related|who-to-follow/i.test(key + " " + group))) value.threadExcluded = true;
   const context = content.social_context;

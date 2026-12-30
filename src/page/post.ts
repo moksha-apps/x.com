@@ -65,6 +65,9 @@ export interface Poll {
   chosen: number;
 }
 
+/** A post nobody can read here. X can say that its author deleted it or limits who sees it. */
+export interface Lost { gone: true; why?: "deleted" | "limited" }
+
 export interface Post {
   id: string;
   author: Author;
@@ -82,7 +85,7 @@ export interface Post {
   editableUntil?: number;
   edited?: boolean;
   media: Media[];
-  quote?: Post | { gone: true };
+  quote?: Post | Lost;
   /** `ratio` is how much wider than high its picture is. */
   card?: { title: string; site: string; url: string; image: string; large: boolean; ratio: number };
   poll?: Poll;
@@ -135,6 +138,14 @@ const NAMED: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", 
 export function unwrap(result: any): Json | null {
   const tweet = result?.__typename === "TweetWithVisibilityResults" ? result.tweet : result;
   return tweet && typeof tweet.rest_id === "string" && /^\d{1,20}$/.test(tweet.rest_id) && tweet.details ? tweet : null;
+}
+
+/** Why there is no post in `result`. Only X's own word counts, and any other word leaves it open. */
+export function lost(result: any): Lost {
+  const words = string(result?.tombstone?.text?.text);
+  const why = result?.__typename === "TweetTombstone" && /\bdeleted by (the|its) (post |tweet )?author\b/i.test(words) ? "deleted"
+    : result?.__typename === "TweetTombstone" && /\blimits who can (view|see)\b/i.test(words) || result?.__typename === "TweetUnavailable" && result.reason === "Protected" ? "limited" : undefined;
+  return why ? { gone: true, why } : { gone: true };
 }
 
 /** Parts of a post that only some people get to read. */
@@ -375,7 +386,7 @@ function agree(value: Post): Post {
   const [closed, sensitive, silent] = [some(copy => !copy.anyone && !copy.free), some(copy => copy.sensitive), some(copy => copy.noReplies)];
   const [locked, blocking, blocked] = [some(copy => copy.author.locked), some(copy => copy.author.blocking), some(copy => copy.author.blocked)];
   const kept = new Set(value.media.map(each => each.image).filter(image => all.every(copy => copy.media.some(each => each.image === image && !each.downloadBlocked))));
-  const lost = some(copy => copy.quote && "gone" in copy.quote);
+  const gone = some(copy => copy.quote && "gone" in copy.quote);
   for (const copy of all) {
     if (closed) { delete copy.anyone; delete copy.free; }
     if (sensitive) copy.sensitive = true;
@@ -384,7 +395,7 @@ function agree(value: Post): Post {
     if (blocking) copy.author.blocking = true;
     if (blocked) copy.author.blocked = true;
     for (const each of copy.media) if (!kept.has(each.image)) { each.downloadBlocked = true; delete each.downloadable; }
-    if (lost && copy.quote && "author" in copy.quote) shut(copy.quote);
+    if (gone && copy.quote && "author" in copy.quote) shut(copy.quote);
   }
   return value;
 }
@@ -491,7 +502,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean; m
     if (inner) value.free = true;
     else value.anyone = true;
   }
-  if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
+  if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? lost(quoted);
   else if (!options.nested && quotedId) value.quote = { gone: true };
   if (article && string(article.title)) {
     const user = tweet.core.user_results.result;
