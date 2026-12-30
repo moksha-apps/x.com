@@ -182,7 +182,7 @@ class Showing(private val context: Context, private val main: Handler, private v
         hand.execute {
             volume = player.tried { setVolume(0f, 0f) }
             // It is paused here and not by what is wanted, because Play may be pressed again already.
-            if (rests) { pause = if (started) player.tried { pause() } else Call.DONE; started = false }
+            if (rests) { pause = if (started) player.tried { pause() } else Call.DONE; if (pause == Call.DONE) started = false }
             if (!quiet || past(from)) quit() else if (!over) { raised = false; unvoice(); tell { hushed(it) } }
         }
         watch.at(from + SECOND) { if (!quiet && since == from) quit() }

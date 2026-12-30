@@ -169,7 +169,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     fun play(): Boolean {
         if (current.isEmpty() || !allowed()) return false
         // Without the focus nobody says that the headphones were pulled out.
-        val back = chosen && outlets != null && outlets == outlets()
+        val back = chosen && !outlets.isNullOrEmpty() && outlets == outlets()
         chosen = false
         going = true
         ended = false
