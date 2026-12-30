@@ -223,7 +223,11 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     private fun letGo(from: Long) {
         release = player.tried { release() }
-        if (release == Call.DONE) { player = null; unvoice(); window?.release(); window = null } else stuck = true
+        if (release == Call.DONE) { player = null; unvoice(); window?.release(); window = null } else {
+            stuck = true
+            // It is paused at zero volume and never starts again, so it doesn't keep the sound from another one.
+            if (quiet) unvoice()
+        }
         if (stuck || past(from)) miss()
         tell { freed(it) }
     }

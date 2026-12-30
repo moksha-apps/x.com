@@ -169,7 +169,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     fun play(): Boolean {
         if (current.isEmpty() || !allowed()) return false
         // Without the focus nobody says that the headphones were pulled out.
-        val back = chosen && outlets == outlets()
+        val back = chosen && outlets != null && outlets == outlets()
         chosen = false
         going = true
         ended = false
@@ -186,8 +186,9 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** A pause ends the permission like anything else does. */
     private fun still() {
         muted = true
-        choose()
+        // The silence first. Asking where sound comes out may take a while.
         showing?.hush(rests = true)
+        choose()
         hear()
     }
 
@@ -239,9 +240,9 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** Headphones that are pulled out must not send the sound to the speaker. */
     private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = silence() }
     private var heard = false
-    /** Where sound came out when it was paused. */
-    private var outlets = emptyList<Int>()
-    private fun outlets() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }
+    /** Where sound came out when it was paused. Without an answer Play stays silent. */
+    private var outlets: List<Int>? = null
+    private fun outlets() = runCatching { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id } }.getOrNull()
 
     /** How often something took the sound or would have taken it. A press for sound that waits meanwhile is over, see [App.speaker]. */
     var breaks = 0
