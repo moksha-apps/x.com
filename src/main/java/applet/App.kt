@@ -171,8 +171,9 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         this.live = live
         live.account.start()
         live.web.start()
-        // Whatever takes the place, the proof or the way to end it from a video that can be heard ends that video.
-        life.launch { snapshotFlow { !playback.sounds || hearable }.collect { if (!it) playback.silence() } }
+        // Whatever takes the place, the proof or the way to end it from a video that can be heard ends that video. A press
+        // for sound that waits for the proof loses its place the same way.
+        life.launch { snapshotFlow { clear && (!playback.sounds || live.account.open) }.collect { if (!it) playback.silence() } }
         life.launch {
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
             // A page of many tabs has as many places. X's page goes back to one of them only when something there is asked for.

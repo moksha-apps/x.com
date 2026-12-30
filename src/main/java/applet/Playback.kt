@@ -243,8 +243,12 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private var outlets = emptyList<Int>()
     private fun outlets() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }
 
+    /** How often something took the sound or would have taken it. A press for sound that waits meanwhile is over, see [App.speaker]. */
+    var breaks = 0
+        private set
+
     /** Something took the sound, the place or the way to end it. A video that can be heard ends. */
-    fun silence() { chosen = false; if (!muted || showing?.voiced == true) stop() }
+    fun silence() { breaks++; chosen = false; if (!muted || showing?.voiced == true) stop() }
 
     /** Other sound on the phone stops while a video can be heard, and until its silence is confirmed. */
     private fun hear() {
