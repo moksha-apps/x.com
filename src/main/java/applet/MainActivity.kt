@@ -214,8 +214,13 @@ class MainActivity : ComponentActivity() {
         app.live?.account?.wake()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (ready) app.turning.front(true)
+    }
+
     override fun onPause() {
-        if (ready) app.hold()
+        if (ready) { app.hold(); app.turning.front(false) }
         super.onPause()
     }
 

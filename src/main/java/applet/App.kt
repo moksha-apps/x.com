@@ -125,6 +125,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     val saved = SavedHome(context.applicationContext, life)
     val bars = Bars(life)
     internal val waits = Waits(this)
+    internal val turning = Turning(context)
     /** Every touch on the applet, see [Touches]. */
     val touches = Touches(this)
     val sheetSeen = Faced({ sheet }) { live?.account?.proof?.value ?: 0L }

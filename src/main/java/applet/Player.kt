@@ -1,7 +1,5 @@
 package applet
 
-import android.app.Activity
-import android.content.pm.ActivityInfo
 import android.view.accessibility.AccessibilityManager
 import android.os.Build
 import androidx.compose.animation.core.Animatable
@@ -124,11 +122,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         val running = active && playback.going && !playback.failed
         DisposableEffect(running) { view.keepScreenOn = running; onDispose { view.keepScreenOn = false } }
         val sideways = wide && top
-        if (sideways) DisposableEffect(Unit) {
-            val activity = app.context as Activity
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-        }
+        if (sideways) DisposableEffect(Unit) { app.turning.side(); onDispose { app.turning.back() } }
         val stream = media(live).stream
         val words by produceState(emptyList<Cue>(), stream) { value = if (stream.isEmpty()) emptyList() else captions(stream) }
         // Somebody who hears the screen needs the buttons to stay.
@@ -151,7 +145,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                 onLongClickLabel = "Video settings", onLongClick = { app.show { Settings(app, live, words.isNotEmpty()) } }) { controls = !controls }) {
             val flat = maxWidth > maxHeight
             if (flat && top) DisposableEffect(Unit) {
-                val bars = WindowCompat.getInsetsController((app.context as Activity).window, view)
+                val bars = WindowCompat.getInsetsController(app.context.window, view)
                 bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 bars.hide(WindowInsetsCompat.Type.systemBars())
                 onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
