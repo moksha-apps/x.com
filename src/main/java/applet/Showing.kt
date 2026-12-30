@@ -11,6 +11,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** How a call that ends a video went. It says what the phone answered, not what can be heard. */
 enum class Call { OPEN, DONE, THREW }
@@ -39,7 +40,7 @@ interface Heard {
  * silence a call that hangs. It only makes this one [late] and asks for its end.
  */
 class Showing(private val context: Context, private val main: Handler, private val watch: Watch, private val positions: MutableMap<String, Int>,
-    private val spot: String, private val heard: Heard) {
+    private val spot: String, @Volatile private var heard: Heard?) {
     // What is wanted. The main thread sets it, and the player's thread makes it so.
     @Volatile var going = true
     @Volatile var loops = true
@@ -50,8 +51,7 @@ class Showing(private val context: Context, private val main: Handler, private v
         private set
 
     /** Sound was allowed, and since then neither silence nor the release is confirmed. */
-    @Volatile var voiced = false
-        private set
+    val voiced get() = voice.get() === this
     /** Its end took longer than a second or failed. Nothing else starts until the release is confirmed. */
     @Volatile var late = false
         private set
@@ -71,6 +71,7 @@ class Showing(private val context: Context, private val main: Handler, private v
     private val hand = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
     // Only the player's thread knows these.
     private var player: MediaPlayer? = null
+    private var window: Surface? = null
     private var ready = false
     private var started = false
     private var raised = false
@@ -86,7 +87,7 @@ class Showing(private val context: Context, private val main: Handler, private v
         // A new player is loud. If this fails, it never starts.
         next.setVolume(0f, 0f)
         if ("/tweet_video/" in url) next.setDataSource(Gif(url)) else next.setDataSource(context, Uri.parse(url))
-        next.setSurface(Surface(surface))
+        window(next, surface)
         next.isLooping = looped
         next.setOnVideoSizeChangedListener { _, width, height -> tell { size(it, width, height) } }
         next.setOnInfoListener { _, what, _ -> tell { info(it, what) }; false }
@@ -149,18 +150,24 @@ class Showing(private val context: Context, private val main: Handler, private v
     fun show(surface: SurfaceTexture?) = must {
         val player = player ?: return@must
         if (over) return@must
-        player.setSurface(surface?.let(::Surface))
+        window(player, surface)
         // A paused video has no next frame of its own for the new view.
         if (surface != null && ready && !started) player.seekTo(player.currentPosition.toLong(), MediaPlayer.SEEK_CLOSEST)
+    }
+
+    /** Its last window is let go once the player has the new one. */
+    private fun window(player: MediaPlayer, surface: SurfaceTexture?) {
+        val last = window
+        window = surface?.let(::Surface)
+        try { player.setSurface(window) } finally { last?.release() }
     }
 
     /** Runs [then] after everything that was asked of the player so far. */
     fun after(then: () -> Unit) = hand.execute(then)
 
-    /** Allows sound. Not while an earlier permission still waits for its silence. */
+    /** Allows sound. Not while an earlier permission still waits for its silence, on this screen or on one before it. */
     @Synchronized fun raise(): Boolean {
-        if (over || voiced) return false
-        voiced = true
+        if (over || !voice.compareAndSet(null, this)) return false
         loud = true
         settle()
         return true
@@ -176,7 +183,7 @@ class Showing(private val context: Context, private val main: Handler, private v
             volume = player.tried { setVolume(0f, 0f) }
             // It is paused here and not by what is wanted, because Play may be pressed again already.
             if (rests) { pause = if (started) player.tried { pause() } else Call.DONE; started = false }
-            if (!quiet || past(from)) quit() else if (!over) { raised = false; voiced = false; tell { hushed(it) } }
+            if (!quiet || past(from)) quit() else if (!over) { raised = false; unvoice(); tell { hushed(it) } }
         }
         watch.at(from + SECOND) { if (!quiet && since == from) quit() }
     }
@@ -188,6 +195,8 @@ class Showing(private val context: Context, private val main: Handler, private v
     private fun past(from: Long) = System.nanoTime() - from > SECOND
 
     private val quiet get() = volume == Call.DONE && pause == Call.DONE
+
+    private fun unvoice() { voice.compareAndSet(this, null) }
 
     private fun revoke() {
         loud = false
@@ -214,7 +223,7 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     private fun letGo(from: Long) {
         release = player.tried { release() }
-        if (release == Call.DONE) { player = null; voiced = false } else stuck = true
+        if (release == Call.DONE) { player = null; unvoice(); window?.release(); window = null } else stuck = true
         if (stuck || past(from)) miss()
         tell { freed(it) }
     }
@@ -238,7 +247,10 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     private fun note() = Log.w("Playback", "A video did not end in time: volume $volume, pause $pause, release $release")
 
-    private fun tell(what: Heard.(Showing) -> Unit) { main.post { heard.what(this) } }
+    private fun tell(what: Heard.(Showing) -> Unit) { main.post { heard?.what(this) } }
+
+    /** Its screen is gone for good. What is left of the end goes on, and holds on to nothing of that screen. */
+    fun leave() { heard = null }
 
     /** Does [what] on the player's thread. If that fails, the video ends. */
     private fun must(what: () -> Unit) = hand.execute { try { what() } catch (_: Exception) { if (!over) tell { broke(it) } } }
@@ -251,5 +263,9 @@ class Showing(private val context: Context, private val main: Handler, private v
         fun at(time: Long, then: () -> Unit) { clock.schedule(then, time - System.nanoTime(), TimeUnit.NANOSECONDS) }
     }
 
-    companion object { const val SECOND = 1_000_000_000L }
+    companion object {
+        const val SECOND = 1_000_000_000L
+        /** The only one of this app that may be heard. It outlives its screen until its silence is confirmed. */
+        private val voice = AtomicReference<Showing?>()
+    }
 }

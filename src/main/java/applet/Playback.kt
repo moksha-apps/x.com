@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
 
 /**
  * Plays one video at a time while that is [allowed]. Leaving a video keeps its position.
@@ -81,7 +81,10 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private var shown: Pair<TextureView, SurfaceTexture>? = null
     /** Which player last had a surface. It is given back after that player. */
     private val surfaces = HashMap<SurfaceTexture, Showing>()
-    private val positions = ConcurrentHashMap<String, Int>()
+    /** Of the last videos only. */
+    private val positions: MutableMap<String, Int> = Collections.synchronizedMap(object : LinkedHashMap<String, Int>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Int>) = size > 200
+    })
     private var size = 0 to 0
     private var loops = true
     /** Another view is about to take the video that plays, so losing this one does not end it. */
@@ -118,6 +121,14 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         failed = false
         ended = false
         passing = false
+    }
+
+    /** The screen goes for good. A player that hasn't ended yet does so alone. */
+    fun leave() {
+        stop()
+        leaving.forEach { it.leave() }
+        leaving.clear()
+        hear()
     }
 
     /** Ends a video that can be heard, and only pauses any other. */
@@ -286,7 +297,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         made.going = going
         made.loops = loops
         made.speed = pace
-        if (!muted) made.raise()
+        if (!muted && !made.raise()) { muted = true; hear() }
         made.open(url, surface)
     }
 

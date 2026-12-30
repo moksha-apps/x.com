@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (ready) app.playback.stop()
+        if (ready) app.playback.leave()
         scope.cancel()
         session?.close()
         super.onDestroy()
