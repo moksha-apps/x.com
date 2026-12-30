@@ -65,7 +65,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
     private val post get() = clip.post
     private val own get() = Site.post(post.author.handle, post.id)
 
-    private fun media(live: Live) = (if (own in renewed) live.feeds.post(post.id) else null)?.media?.getOrNull(clip.index) ?: clip.media
+    private fun media(live: Live) = (if (own in renewed) clip.now(live.feeds) else null) ?: clip.media
 
     private fun url(live: Live): String {
         val media = media(live)
@@ -263,11 +263,11 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             Switched("Play the next video", "", app.appearance.follows) { app.appearance.follow(it); playback.repeat(loops(app, live)) }
                         }
                         // Older phones let an app write to the shared videos only with a permission this app does not ask for.
-                        if (clip.saves(live.feeds) && Build.VERSION.SDK_INT >= 29) SheetRow("Save video", Icons.Download, detail = "When the author allows it") {
-                            val file = media(live).let { it.films.maxByOrNull { film -> film.size }?.url ?: it.video }
+                        if (Build.VERSION.SDK_INT >= 29 && clip.offers(live.feeds)) SheetRow("Save video", Icons.Download, detail = "When the author allows it") {
                             app.hide()
+                            val file = clip.file(live.feeds) ?: return@SheetRow app.tell("Video not saved. X changed this post, so open it again.")
                             app.tell("Saving the video…")
-                            val may = app.lends(clip.post, setOf(clip.media.image))
+                            val may = app.lends { clip.saves(it, file) }
                             app.scope.launch {
                                 var sure = true
                                 // The finished file stays hidden from other apps until the same person is proven once more.

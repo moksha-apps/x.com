@@ -15,13 +15,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 class PhotoProvider : FileProvider()
 
 /**
- * What says whether the [files] of the [post] may still leave the applet: the same person reads here, is proven now, and X
- * still lets everybody have them. It is asked again right before they go. What Android was given can't be taken back.
+ * What says whether files may still leave the applet: the same person reads here, is proven now, and X still [lets] everybody
+ * have them. It is asked again right before they go. What Android was given can't be taken back.
  */
-internal fun App.lends(post: Post, files: Set<String>): () -> Boolean {
+internal fun App.lends(lets: (Feeds) -> Boolean): () -> Boolean {
     val live = live
     val owner = live?.account?.self?.id
-    return { live != null && owner != null && this.live === live && live.account.self?.id == owner && live.account.open && live.feeds.lends(post, files) }
+    return { live != null && owner != null && this.live === live && live.account.self?.id == owner && live.account.open && lets(live.feeds) }
 }
 
 /**

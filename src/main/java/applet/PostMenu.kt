@@ -149,7 +149,7 @@ private fun PostPicture(app: App, post: Post) {
         busy = true
         scope.launch { try { run(layer.toImageBitmap()) } finally { busy = false } }
     }
-    val may = remember(post) { app.lends(post, post.files()) }
+    val may = remember(post) { app.lends { it.lends(post) } }
     SheetTitle("Save as a picture")
     Column(Modifier.padding(16.dp).border(1.dp, colors.line, corner(8.dp)).clip(corner(8.dp)).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
         .background(colors.page).clearAndSetSemantics { contentDescription = "Preview of the picture" }.padding(16.dp)) {

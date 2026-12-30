@@ -157,8 +157,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** This copy came as one that anybody may read, and the newest answer about the post does not take that back. */
     private fun free(post: Post) = post.free && marks[post.id]?.free != false
 
-    /** Whether the [files] of the [post] may leave the applet, by the newest that X said of the post and its authors. */
-    fun lends(post: Post, files: Set<String>): Boolean = public(post) && listOfNotNull(post, post.quote).flatMapTo(HashSet()) { marks[it.id]?.takeIf { now -> now.post != null }?.files ?: it.own() }.containsAll(files)
+    /** Whether the [files] of the [post] itself may leave the applet, by the newest that X said of the post and its authors. */
+    fun lends(post: Post, files: Set<String>): Boolean = public(post) && (marks[post.id]?.takeIf { it.post != null }?.files ?: post.own()).containsAll(files)
+
+    /** The same for a drawing of the whole [post]. Each picture in it goes by the post that it belongs to. */
+    fun lends(post: Post): Boolean = lends(post, post.own()) && post.quote.let { it == null || it.bare || lends(it, it.own()) }
 
     /**
      * The [post] may show to whoever holds the phone. It is public, and nothing between the reader and its authors speaks
