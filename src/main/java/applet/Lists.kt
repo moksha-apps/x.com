@@ -89,7 +89,7 @@ fun CoverBones(modifier: Modifier = Modifier, stood: Boolean = false) = Bones(mo
 
 /** One List, with what the reader can do about it at once: follow it, or pin one they already have. */
 @Composable
-fun ListRow(app: App, live: Live, data: JSONObject) {
+fun ListRow(app: App, live: Live, data: JSONObject, plain: Boolean = false) {
     val id = data.optString("id")
     val name = data.optString("name")
     val roll = remember(id, live) { live.rolls[id] }
@@ -103,7 +103,8 @@ fun ListRow(app: App, live: Live, data: JSONObject) {
             val handle = data.optJSONObject("owner")?.optString("handle").orEmpty()
             Label(joined(if (own || handle.isEmpty()) "" else "By @$handle", people, if (data.optBoolean("private")) "Private" else ""), Modifier.padding(top = 1.dp), 13.5, colors.quiet, lines = 2)
         }
-        if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet) { app.pinList(name, !roll.pinned) }
+        if (plain) Spacer(Modifier.width(12.dp))
+        else if (own || roll.follows) Tap(Icons.Pin, if (roll.pinned) "Unpin $name" else "Pin $name", tint = if (roll.pinned) colors.accent else colors.quiet) { app.pinList(name, !roll.pinned) }
         else Pill("Follow", Modifier.padding(start = 10.dp, end = 12.dp).semantics { contentDescription = "Follow $name" }, quiet = true, height = 44.dp) { app.followList(id, name, true) }
     }
     Divider()
