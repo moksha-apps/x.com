@@ -86,9 +86,10 @@ class ArticleScreen(private val post: Post) : Screen {
         val owner = live.account.self?.id
         val author = post.author
         val bond = live.feeds.bond(author)
-        val stranger = bond.free && bond.follows == false && bond.requested != true
+        // A place for the button stays while X only leaves out how the two stand. Then it leads to their page and promises nothing.
+        val stranger = bond.blocked != true && bond.stand().let { it == Stand.NONE || it == Stand.UNKNOWN }
         val follow: @Composable (Modifier) -> Unit = { modifier ->
-            if (stranger && live.account.open && !owner.isNullOrBlank() && owner != author.id && post.article?.canFollow == true &&
+            if (stranger && live.account.open && !owner.isNullOrBlank() && owner != author.id &&
                 author.id.matches(Regex("[1-9][0-9]{0,19}")) && author.handle.matches(Regex("[a-zA-Z0-9_]{1,15}"))) FollowButton(app, live, author, place, modifier)
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

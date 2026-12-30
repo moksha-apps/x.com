@@ -98,7 +98,7 @@ class Ballot(val choices: List<Choice>, val ends: Long, val final: Boolean, val 
 
 /** The front of an article: what a post shows of it. */
 @Immutable
-class Cover(val title: String, val image: String, val preview: String, val canFollow: Boolean = false)
+class Cover(val title: String, val image: String, val preview: String)
 
 /** What readers added to a post. [id] names it on X. */
 @Immutable
@@ -273,7 +273,7 @@ object Read {
                 it.optDouble("ratio", 1.91).toFloat()) },
             poll = json.optJSONObject("poll")?.let { Ballot(it.optJSONArray("choices").items { one -> Ballot.Choice(one.optString("label"), one.optLong("count"), one.optString("image")) },
                 it.optLong("ends"), it.optBoolean("final"), it.optInt("chosen")) },
-            article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview"), it.opt("canFollow") == true) },
+            article = json.optJSONObject("article")?.let { Cover(it.optString("title"), it.optString("image"), it.optString("preview")) },
             translation = json.optJSONObject("translation")?.let { Translation(it.optString("from"), words(it), it.optBoolean("more")) },
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
