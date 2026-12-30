@@ -1,5 +1,6 @@
 package applet
 
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.runtime.WebsiteSheet
@@ -46,6 +47,8 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** The profile X was sent to last, and when it set out for it. Another page of the same profile belongs to that visit. */
     private var whose = ""
     private var since = 0L
+    /** The same moment on the clock that nobody can set. */
+    private var went = 0L
 
     private val linked = MutableStateFlow(true)
     /**
@@ -159,7 +162,7 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     private fun leave(path: String) {
         val next = profile.matchEntire(path)?.groupValues?.get(1)?.lowercase().orEmpty()
-        if (next != whose || next.isEmpty()) since = System.currentTimeMillis()
+        if (next != whose || next.isEmpty()) { since = System.currentTimeMillis(); went = SystemClock.elapsedRealtime() }
         whose = next
     }
 
@@ -221,6 +224,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
         if ((account.here || account.phase == Phase.ASKED) && account.proof.value == 0L) lost()
         if (place.path != trail.last() && !move(place.path)) return Shown.NO
+        if (handoff?.until == 0L) handoff.until = went + WHOSE
         // A list is read below such a leftover just as well, but nobody can see it there.
         if (actions.revision("selectTab", "shell page") == "1") {
             account.moving = true
@@ -232,7 +236,7 @@ class WebPage(private val session: Session, private val account: Account, privat
             if (!account.still(owner)) return Shown.NO
             var found = opened(place, handoff)
             if (found < 0) return Shown.OTHER
-            if (found == 0) {
+            if (found == 0 && left(handoff) > 0) {
                 // The website left this address by itself, or never went there. It is loaded once more before anybody is told.
                 account.moving = true
                 try { recover(place.path) } finally { account.moving = false }
@@ -266,12 +270,16 @@ class WebPage(private val session: Session, private val account: Account, privat
         for (turn in 0 until 32) {
             found = looked(place, handoff)
             // X may still be on its way for a while, and draws a post some time after its address.
-            if (found == 2 || found < 0 || found == 1 && handoff?.loose != false || found == 0 && turn >= 12) break
-            if (found == 1 && handoff?.person == true && System.currentTimeMillis() - since > WHOSE) break
-            delay(250)
+            if (found == 2 || found < 0 || found == 1 && handoff?.loose != false || found == 0 && turn >= if (handoff?.person == true) 4 else 12) break
+            val left = left(handoff)
+            if (left <= 0) break
+            delay(minOf(250, left))
         }
         return found
     }
+
+    /** How long the page may still take to name its person, over all visits for the same press. Other pages have no such limit. */
+    private fun left(handoff: Handoff?) = if (handoff?.person == true) handoff.until - SystemClock.elapsedRealtime() else Long.MAX_VALUE
 
     private suspend fun looked(place: Place, handoff: Handoff?) = actions.revision("selectTab", "opened ${place.path}${handoff?.about.orEmpty()}${if (handoff?.person == true) "&since=$since" else ""}").toIntOrNull() ?: 0
 

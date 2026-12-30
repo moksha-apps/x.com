@@ -25,16 +25,21 @@ internal fun App.lends(lets: (Feeds) -> Boolean): () -> Boolean {
 }
 
 /**
- * Whether it still [may], for work that took minutes. Each new page takes the proof away for a moment, so this waits a little
- * for it to come back. While the applet is out of sight nothing can be proven, and that time does not count.
+ * Whether it still [may], for work that took minutes. Each new page takes the proof away for a moment, so this waits for it to
+ * come back, five seconds in all. While the applet is out of sight nothing can be proven, and that time alone does not count.
  */
 internal suspend fun App.proven(may: () -> Boolean): Boolean {
     val account = live?.account ?: return false
-    while (true) {
+    var left = 5_000L
+    while (left > 0) {
         snapshotFlow { account.asleep }.first { !it }
-        if (withTimeoutOrNull(5_000) { snapshotFlow(may).first { it } } == true) return true
-        if (!account.asleep) return false
+        val from = System.nanoTime()
+        val sure = withTimeoutOrNull(left) { snapshotFlow { may().takeIf { it || account.asleep } }.first { it != null } }
+        // Not false, which means that it went out of sight, but an answer or the end of the time.
+        if (sure != false) return sure == true
+        left -= (System.nanoTime() - from) / 1_000_000
     }
+    return false
 }
 
 /** Distinct from the post link. The receiver gets a read grant only for this public photo. */

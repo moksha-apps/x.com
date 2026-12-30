@@ -169,9 +169,7 @@ private fun App.person(author: Author, title: String, todo: String) {
     // X has said already that somebody else is there, so nobody waits for the page to say it again.
     if (live.feeds.clash(author.id, handle)) return doubt()
     val about = if (author.id.isEmpty()) "" else "?person=${author.id}"
-    reveal(place, title, Handoff(todo, about = about, other = doubt, instead = {
-        reveal(place, title, Handoff(todo, about = about, other = doubt) { }.guide(place, title, doubt))
-    }) { })
+    reveal(place, title, Handoff(todo, about = about, other = doubt, instead = { reveal(place, title, guide(place, title) { doubt() }) }) { })
 }
 
 /** X did not show the person who was meant, and nobody else is opened in their place. */
