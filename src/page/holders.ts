@@ -5,26 +5,14 @@
 
 /** When X was asked for what is being read now, or 0 outside an answer. */
 let moment = 0;
-/** Everything the answer being read has said of one thing, by its ID. */
-let said = new Map<string, unknown[]>();
 
 export const asked = () => moment;
 
 /** Reads one answer. Everybody it names is known to be who they were at that time, also when it is read late. */
 export function during<T>(at: number, read: () => T): T {
   const before = moment;
-  const other = said;
   moment = at;
-  said = new Map();
-  try { return read(); } finally { moment = before; said = other; }
-}
-
-/** All that this answer has said of the post with this [id], with what it says [now]. Outside an answer that is alone. */
-export function copies<T>(id: string, now: T): T[] {
-  const all = moment ? said.get(id) as T[] ?? [] : [];
-  all.push(now);
-  if (moment) said.set(id, all);
-  return all;
+  try { return read(); } finally { moment = before; }
 }
 
 interface Holder {

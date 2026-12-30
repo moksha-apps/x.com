@@ -1,4 +1,4 @@
-import { asked, copies, learn } from "./holders.ts";
+import { asked, learn } from "./holders.ts";
 
 /** Reads one post out of X's replies into the small record the screens draw. */
 type Json = Record<string, any>;
@@ -368,25 +368,40 @@ function unified(text: string): ReturnType<typeof attachment> {
 
 const validId = (id: unknown): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
 
-/** Nobody gets this copy to keep, and it shows only with a proof. */
-export function shut(post: Post) {
-  delete post.anyone;
-  delete post.free;
-  for (const each of post.media) { each.downloadBlocked = true; delete each.downloadable; }
-}
+/** Every copy of each post and quote in the answer being read, by its ID. Null for a post that is read alone. */
+let copies: Map<string, Post[]> | null = null;
 
 /**
- * X can send one post twice in an answer and say more against it in one place, and only one of them may stay in the list.
- * So whatever any copy keeps back holds for all of them, before anybody chooses between them.
+ * Reads one answer and then decides what holds for each post in it. X can send a post more than once and say more against
+ * it in one place, and only one of the copies may stay in the list. So it is for anybody only when every copy says so, a
+ * file may be kept only when every copy allows it, and what one copy keeps back holds for all. It makes no difference which
+ * came first. [gone] names the posts that X sent a notice in place of, which are for nobody.
  */
-function agree(value: Post): Post {
-  const all = copies(value.id, value);
-  if (all.length < 2) return value;
+export function together<T>(read: (gone: (id: string) => void) => T): T {
+  const before = copies;
+  const all = copies = new Map<string, Post[]>();
+  const away = new Set<string>();
+  try {
+    const answer = read(id => away.add(id));
+    // A notice in place of a quote names no post, but another copy of the post around it can.
+    for (const same of all.values()) if (same.some(copy => copy.quote && "gone" in copy.quote)) {
+      for (const { quote } of same) if (quote && "id" in quote) away.add(quote.id);
+    }
+    for (const [id, same] of all) agree(same, away.has(id));
+    return answer;
+  } finally { copies = before; }
+}
+
+function agree(all: Post[], gone: boolean) {
   const some = (test: (copy: Post) => unknown) => all.some(test);
-  const [closed, sensitive, silent] = [some(copy => !copy.anyone && !copy.free), some(copy => copy.sensitive), some(copy => copy.noReplies)];
+  const [closed, sensitive, silent] = [gone || some(copy => !copy.anyone && !copy.free), some(copy => copy.sensitive), some(copy => copy.noReplies)];
   const [locked, blocking, blocked] = [some(copy => copy.author.locked), some(copy => copy.author.blocking), some(copy => copy.author.blocked)];
-  const kept = new Set(value.media.map(each => each.image).filter(image => all.every(copy => copy.media.some(each => each.image === image && !each.downloadBlocked))));
-  const gone = some(copy => copy.quote && "gone" in copy.quote);
+  /** How many copies allow each file, and none that refuses or says nothing. */
+  const allowed = new Map<string, number>();
+  if (!gone) for (const copy of all) {
+    const refused = new Set(copy.media.filter(each => !each.downloadable).map(each => each.image));
+    for (const image of new Set(copy.media.map(each => each.image))) if (!refused.has(image)) allowed.set(image, (allowed.get(image) ?? 0) + 1);
+  }
   for (const copy of all) {
     if (closed) { delete copy.anyone; delete copy.free; }
     if (sensitive) copy.sensitive = true;
@@ -394,10 +409,8 @@ function agree(value: Post): Post {
     if (locked) Object.assign(copy.author, { locked, open: false });
     if (blocking) copy.author.blocking = true;
     if (blocked) copy.author.blocked = true;
-    for (const each of copy.media) if (!kept.has(each.image)) { each.downloadBlocked = true; delete each.downloadable; }
-    if (gone && copy.quote && "author" in copy.quote) shut(copy.quote);
+    for (const each of copy.media) if (allowed.get(each.image) !== all.length) { delete each.downloadable; each.downloadBlocked = true; }
   }
-  return value;
 }
 
 /** `full` keeps the whole of a long post, for its own page. `met` is given whoever the answer tells of and the post does not. */
@@ -517,5 +530,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean; m
   }
   if (extra.card) value.card = extra.card;
   if (extra.poll && !options.nested) value.poll = extra.poll;
-  return agree(value);
+  const same = copies?.get(value.id);
+  if (same) same.push(value); else copies?.set(value.id, [value]);
+  return value;
 }

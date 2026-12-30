@@ -1,6 +1,6 @@
 import type { Json } from "./area.ts";
 import { all } from "./areas/index.ts";
-import { lost, post, shut, type Author, type Post } from "./post.ts";
+import { lost, post, together, type Author, type Post } from "./post.ts";
 
 /** One line of a timeline, in the website's order. `key` names the occurrence, not the post. */
 export interface Row {
@@ -145,10 +145,19 @@ function entryRows(entry: Json, focus: string): Row[] {
   return rows;
 }
 
+/** One place in the list: the posts that X sent for it, and whether it sent a notice there as well. */
+interface Spot { posts: Set<string>; gone: boolean }
+
+/** The post that the name of an entry speaks of. In a module the name of each child ends with its own. */
+const named = (key: string) => /.*(?:^|-)(?:tweet|conversationthread)-(\d{1,20})(?!\d)/.exec(key)?.[1];
+
 /** Reads one timeline reply, or null when it is not one this version understands. */
 export function timeline(data: unknown, focus = ""): Batch | null {
   const steps = instructions(data);
-  if (!steps) return null;
+  return steps && together(gone => collect(steps, focus, gone));
+}
+
+function collect(steps: Json[], focus: string, gone: (id: string) => void): Batch | null {
   const rows: Row[] = [];
   const seen = new Map<string, Row>();
   let top = 0n;
@@ -160,13 +169,22 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   let into = "";
   let ended = false;
   let bottomEnded = false;
+  const spots = new Map<string, Spot>();
+  const note = (row: Row) => {
+    const spot = spots.get(row.key) ?? { posts: new Set(), gone: false };
+    spots.set(row.key, spot);
+    if (row.post) spot.posts.add(row.post.id);
+    if (row.kind === "gone") {
+      spot.gone = true;
+      const id = named(row.key);
+      if (id) spot.posts.add(id);
+    }
+  };
   /** One place in the list takes one row. The first one stays, and what a later one says of its post and people still counts. */
   const put = (row: Row) => {
+    note(row);
     const same = seen.get(row.key);
-    if (same) {
-      if (row.kind === "gone" && same.post) shut(same.post);
-      return leave(row, same);
-    }
+    if (same) return leave(row, same);
     seen.set(row.key, row);
     rows.push(row);
   };
@@ -194,6 +212,17 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     const at = rows.findIndex(row => row.key === old || row.group === old);
     const rest = rows.filter(row => row.key !== old && row.group !== old);
     for (const row of rows) if (!rest.includes(row)) leave(row, next[0]);
+    // One entry in place of another is the same place under a new name. The children of a module each have their own.
+    const single = old !== key && next.length === 1 && next[0].key === key;
+    if (single && next[0].kind === "gone") note({ ...next[0], key: old });
+    const spot = spots.get(old);
+    if (single && spot) {
+      const other = spots.get(key);
+      other?.posts.forEach(id => spot.posts.add(id));
+      if (other?.gone) spot.gone = true;
+      spots.set(key, spot);
+    }
+    next.forEach(note);
     rest.splice(at < 0 ? rest.length : at, 0, ...next);
     rows.splice(0, rows.length, ...rest);
     for (const row of next) seen.set(row.key, row);
@@ -231,6 +260,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
     // The end is all this reply holds.
     append = true;
   }
+  for (const spot of spots.values()) if (spot.gone) spot.posts.forEach(gone);
   // A reply with a cursor and no posts is how the website ends a list.
   if (rows.length === 0 || ended) more = false;
   return { rows, top, bottom, low, more, append, into, ended: bottomEnded };
