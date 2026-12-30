@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private var session: Session? = null
+    private var resumed = false
     /** The applet's view fills the window, so nothing shows the window's own background. */
     private var filled = false
         set(value) { field = value; back() }
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
         val appearance = Appearance(choices.appearance, resources.configuration.night)
         app = App(this, choices, appearance, scope)
         app.saved.open()
+        ahead()
         paint(appearance.palette())
         val screen = Glass(this, app.touches) {
             val palette = appearance.palette()
@@ -216,13 +218,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (ready) app.turning.front(true)
+        resumed = true
+        if (ready) { app.turning.front(true); ahead() }
     }
 
     override fun onPause() {
-        if (ready) { app.hold(); app.turning.front(false) }
+        resumed = false
+        if (ready) { ahead(); app.hold(); app.turning.front(false) }
         super.onPause()
     }
+
+    /** A panel of the phone or a window over this one takes the focus, often without any pause. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (ready) ahead()
+    }
+
+    private fun ahead() = app.ahead(resumed && hasWindowFocus())
 
     override fun onStop() {
         // A keyboard can still hand over its last word after the pause.

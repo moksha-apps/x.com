@@ -197,12 +197,15 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
-        .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) silence() }.build()
+        // Otherwise Android only turns a video down for a short sound, and says nothing.
+        .setWillPauseWhenDucked(true)
+        .setOnAudioFocusChangeListener { if (it < 0) silence() }.build()
     /** Headphones that are pulled out must not send the sound to the speaker. */
     private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = silence() }
     private var heard = false
 
-    private fun silence() { if (!muted) stop() }
+    /** Something took the sound, the place or the way to end it. A video that can be heard ends. */
+    fun silence() { if (!muted) stop() }
 
     /** Other sound on the phone stops while a video can be heard, and only then. */
     private fun hear() {

@@ -154,9 +154,15 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         private set
     /** The website layer is over the applet. */
     var away by mutableStateOf(false)
+    /** The applet runs in front and its window has the focus. Behind anything else no button here ends a sound. */
+    var ahead by mutableStateOf(false)
+        private set
     lateinit var palette: Palette
 
     init { touches.watch(life) }
+
+    /** Sound ends here at once, not with the next frame. */
+    fun ahead(now: Boolean) { ahead = now; if (!now) playback.silence() }
 
     fun begin(session: Session): Live {
         val live = Live(this, session, life)
