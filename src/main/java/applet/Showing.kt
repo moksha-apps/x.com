@@ -52,7 +52,7 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     /** Sound was allowed, and since then neither silence nor the release is confirmed. */
     val voiced get() = voice.get() === this
-    /** Its end took longer than a second or failed. Nothing else starts until the release is confirmed. */
+    /** Its end took longer than a second or failed. */
     @Volatile var late = false
         private set
     /** Nothing is expected of its release any more, unless it still comes by itself. */

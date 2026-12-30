@@ -288,8 +288,10 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private fun begin() {
         val url = next ?: return
         val surface = shown?.second ?: return
-        // One without sound may take its time. It keeps back only what needs its surface.
-        if (leaving.any { it.voiced || it.late || surfaces[surface] === it }) { if ('/' in current && leaving.any { it.stuck }) fail(); return }
+        // One without sound may take its time. It keeps back only what needs its surface, unless several of them hang.
+        val hung = leaving.count { it.late } >= 3
+        val before = leaving.filter { it.voiced || surfaces[surface] === it || hung && it.late }
+        if (before.isNotEmpty()) { if ('/' in current && before.any { it.stuck }) fail(); return }
         next = null
         val made = Showing(context, main, watch, positions, spot(current), this)
         showing = made
