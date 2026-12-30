@@ -30,21 +30,28 @@ private val Handles = Regex("[a-zA-Z0-9_]{1,15}")
 /** The menu of a profile. Reports have no native screen, so they open X. */
 @Composable
 fun PersonSheet(app: App, author: Author, bond: Bond?, own: Boolean) {
-    val place = Site.profile(author.handle)
-    val name = "@${author.handle}"
+    val live = app.live ?: return
+    val handle = live.feeds.handle(author.id, author.handle)
+    val name = "@$handle"
     SheetTitle(name)
-    SheetRow("Share profile", Icons.Share) { app.hide(); app.share(place) }
-    if (author.handle.matches(Handles)) SheetRow("Show QR code", Icons.QrCode) { app.open(CodeScreen(author.handle)) }
-    SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
-    SheetRow("Send via Chat", Icons.Chat) { app.live?.let { app.passOn(it, null, Site.address(place)) } }
+    // Each row asks again when it is pressed, since X can say otherwise in between.
+    Theirs(app, live, author.id, handle) { Rows(app, author, bond, own, name) }
+}
+
+@Composable
+private fun Rows(app: App, author: Author, bond: Bond?, own: Boolean, name: String) {
+    SheetRow("Share profile", Icons.Share) { app.hide(); app.named(author) { app.share(Site.profile(it)) } }
+    if (author.handle.matches(Handles)) SheetRow("Show QR code", Icons.QrCode) { app.named(author) { app.open(CodeScreen(it, author.id)) } }
+    SheetRow("Copy link", Icons.Link) { app.hide(); app.named(author) { app.copy(Site.address(Site.profile(it))) } }
+    SheetRow("Send via Chat", Icons.Chat) { app.named(author) { handle -> app.live?.let { app.passOn(it, null, Site.address(Site.profile(handle))) } } }
     if (own) {
         SheetRow("Drafts", Icons.File) { app.open(UnsentScreen()) }
-        SheetRow("Lists you’re on", Icons.Lists) { app.open(ListedScreen(author.handle)) }
+        SheetRow("Lists you’re on", Icons.Lists) { app.named(author) { app.open(ListedScreen(it, author.id)) } }
         SheetRow("Posts you liked", Icons.Heart) { app.open(OnXScreen(true)) }
         return
     }
     if (bond != null) SheetRow("Add to or remove from lists", Icons.Lists) { app.enlist(author) }
-    SheetRow("Their lists", Icons.Lists) { app.lists(author.handle) }
+    SheetRow("Their lists", Icons.Lists) { app.named(author) { app.lists(it, author.id) } }
     SheetRow("About this account", Icons.Info) { app.about(author) }
     if (bond == null) return
     if (bond.follows == true) SheetRow("Turn off their reposts", Icons.Repost) { app.reposts(author) }
@@ -62,9 +69,9 @@ fun App.copy(address: String) {
     if (Build.VERSION.SDK_INT < 33) tell("Link copied")
 }
 
-/** A code that opens a profile when another phone's camera sees it. */
+/** A code that opens a profile when another phone's camera sees it. It names a handle, so it is there only while that is still the person's with this [id]. */
 @Stable
-class CodeScreen(private val handle: String) : Screen {
+class CodeScreen(private val handle: String, private val id: String) : Screen {
     override val key = "code:${handle.lowercase()}"
     override val place: Place? = null
     override val address = Site.profile(handle)
@@ -75,7 +82,7 @@ class CodeScreen(private val handle: String) : Screen {
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
         TopBar(app, "QR code", close = true)
         val rows = remember { profileCode(Site.address(Site.profile(handle))) }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Theirs(app, live, id, handle) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             // Cameras read dark on light only, so the code keeps its colours in every theme.
             Canvas(Modifier.border(1.dp, colors.line, corner(12.dp)).background(Paper, corner(12.dp)).padding(24.dp).size(210.dp).semantics { contentDescription = "QR code of @$handle" }) {
                 val step = (size.minDimension / rows.size).toInt().toFloat()
@@ -85,9 +92,9 @@ class CodeScreen(private val handle: String) : Screen {
             Label("@$handle", size = 19, color = colors.strong, weight = FontWeight.Bold)
             Label("Point a camera at this to open the profile.", size = 14.5, color = colors.quiet, align = TextAlign.Center)
             FlowRow(Modifier, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
-                Pill("Share", quiet = true, height = 46.dp, glyph = Icons.Share) { app.shareCode(rows) }
+                Pill("Share", quiet = true, height = 46.dp, glyph = Icons.Share) { app.shareCode(rows) { !live.feeds.clash(id, handle) } }
             }
-        }
+        } }
     }
 
     private companion object {

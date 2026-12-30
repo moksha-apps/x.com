@@ -165,16 +165,7 @@ private fun App.person(author: Author, title: String, todo: String) {
     val live = live ?: return
     val handle = live.feeds.handle(author.id, author.handle)
     val place = Site.profile(handle, list = "posts")
-    val doubt = {
-        unsure {
-            val from = visits.top
-            scope.launch {
-                live.web.again(place)
-                withTimeoutOrNull(2_000) { snapshotFlow { live.feeds.clash(author.id, live.feeds.handle(author.id, author.handle)) }.first { !it } }
-                if (visits.top === from) person(author, title, todo)
-            }
-        }
-    }
+    val doubt = { unsure(author) { person(author, title, todo) } }
     // X has said already that somebody else is there, so nobody waits for the page to say it again.
     if (live.feeds.clash(author.id, handle)) return doubt()
     val about = if (author.id.isEmpty()) "" else "?person=${author.id}"
@@ -185,6 +176,29 @@ private fun App.person(author: Author, title: String, todo: String) {
 
 /** X did not show the person who was meant, and nobody else is opened in their place. */
 internal fun App.unsure(again: () -> Unit) = tell("Couldn’t confirm this profile", "Try again", run = again)
+
+/** The same, and X is asked once more who has the handle before [again] runs. */
+private fun App.unsure(author: Author, again: () -> Unit) = unsure {
+    val live = live ?: return@unsure
+    val from = visits.top
+    scope.launch {
+        live.web.again(Site.profile(live.feeds.handle(author.id, author.handle), list = "posts"))
+        withTimeoutOrNull(2_000) { snapshotFlow { live.feeds.clash(author.id, live.feeds.handle(author.id, author.handle)) }.first { !it } }
+        if (visits.top === from) again()
+    }
+}
+
+/** Runs [work] with the handle this person has now, unless somebody else has it. */
+internal fun App.named(author: Author, work: (String) -> Unit) {
+    val feeds = live?.feeds ?: return
+    val handle = feeds.handle(author.id, author.handle)
+    if (feeds.clash(author.id, handle)) unsure(author) { named(author, work) } else work(handle)
+}
+
+/** What a page shows about the person with this [id] under their [handle], for as long as nobody else has it. */
+@Composable
+internal fun Theirs(app: App, live: Live, id: String, handle: String, place: Place = Site.profile(handle), content: @Composable () -> Unit) =
+    if (live.feeds.clash(id, handle)) Unsure(handle) { app.scope.launch { live.web.again(place) } } else content()
 
 /** Stands where a profile would be when its handle is somebody else's by now. */
 @Composable

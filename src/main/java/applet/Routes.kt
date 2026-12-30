@@ -34,7 +34,7 @@ fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path
 
 fun App.about(author: Author) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(AboutScreen(handle, isSelf(handle), author.id)) }
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
-fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
+fun App.relations(author: Author, part: String) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(RelationsScreen(author.id, author.name, handle, isSelf(handle), part)) }
 /** A photo of a chat, which grows out of its bubble at [start]. */
 fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
     open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
@@ -86,7 +86,7 @@ fun App.explain(post: Post) = show { GrokSheet { onSite(post, "Grok", "To ask Gr
 // Places
 fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
-fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
+fun App.lists(handle: String, id: String = "") { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle), id)) } }
 fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
 fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
 /** The reader's Lists, to put this person on them or take them off. */

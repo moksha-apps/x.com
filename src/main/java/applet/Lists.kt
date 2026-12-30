@@ -113,7 +113,7 @@ private fun JSONObject.owned(live: Live) = optJSONObject("owner")?.optString("id
 
 /** The Lists of one account. The reader's own page also suggests new ones, as X does. */
 @Stable
-class ListsScreen(private val handle: String, private val own: Boolean) : Screen {
+class ListsScreen(private val handle: String, private val own: Boolean, private val id: String) : Screen {
     override val key = "lists:${handle.lowercase()}"
     override val place = Site.lists(handle)
     // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
@@ -158,7 +158,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
             if (live.feeds.follow(place.list).rows.isEmpty()) { snapshotFlow { app.visits.still }.first { it }; section(app, live).stood = true }
             withFrameNanos { settled = true }
         }
-        if (settled) Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } }
+        if (settled) Theirs(app, live, id, handle, place) { Veil(Modifier.fillMaxSize(), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section(app, live)) } } } }
         else CoverBones(Modifier.weight(1f))
     }
 
@@ -173,7 +173,7 @@ class ListsScreen(private val handle: String, private val own: Boolean) : Screen
 
 /** The Lists that other people put this account on. */
 @Stable
-class ListedScreen(handle: String) : Screen {
+class ListedScreen(private val handle: String, private val id: String) : Screen {
     override val key = "listed:${handle.lowercase()}"
     override val place = Site.listsOn(handle)
     // The bar says nothing about anybody, so it stands at once. The rows wait behind it.
@@ -186,7 +186,7 @@ class ListedScreen(handle: String) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar(app, "Lists you’re on")
-        Veil(Modifier.weight(1f), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section) } } }
+        Theirs(app, live, id, handle, place) { Veil(Modifier.fillMaxSize(), { CoverBones() }) { Column(Modifier.fillMaxSize()) { Sections(app, live, pager) { listOf(section) } } } }
     }
 }
 

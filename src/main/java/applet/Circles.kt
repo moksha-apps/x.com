@@ -11,10 +11,10 @@ import androidx.compose.ui.semantics.*
 
 /** Who follows an account and whom it follows. X decides which of the tabs an account has. */
 @Stable
-class RelationsScreen(private val author: Author, own: Boolean, opened: String) : Screen {
-    private val name = author.handle.lowercase()
+class RelationsScreen(private val id: String, private val title: String, private val handle: String, own: Boolean, opened: String) : Screen {
+    private val name = handle.lowercase()
     override val key = "relations:$name"
-    private val at = "@${author.handle}"
+    private val at = "@$handle"
     private val all = linkedMapOf(
         "followers" to Section("Followers", place("/followers", "followers"), if (own) "No followers yet" else "Nobody follows $at yet", if (own) "Whoever follows you shows up here." else "Whoever follows them shows up here.", people = true),
         "following" to Section("Following", place("/following", "following"), if (own) "You don’t follow anyone yet" else "$at doesn’t follow anyone yet", if (own) "Their posts show on your Home." else "Whom they follow shows up here.", people = true),
@@ -26,7 +26,7 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
     private val pager = PagerState(shown.indexOf(opened).coerceAtLeast(0)) { shown.size }
     override val place get() = all.getValue(shown[pager.settledPage.coerceAtMost(shown.lastIndex)]).place
 
-    private fun place(path: String, list: String) = Site.profile(author.handle, path, list)
+    private fun place(path: String, list: String) = Site.profile(handle, path, list)
 
     override fun close(live: Live) {
         for (circle in all.values) live.feeds.forget(circle.place.list)
@@ -42,8 +42,8 @@ class RelationsScreen(private val author: Author, own: Boolean, opened: String) 
             all.keys.filter { it in names }.takeIf { it.isNotEmpty() }?.let { shown = it }
         }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar(app, author.name) { Tap(Icons.PersonAdd, "Find people to follow") { app.suggestions() } }
-            Sections(app, live, pager) { shown.map(all::getValue) }
+            TopBar(app, title) { Tap(Icons.PersonAdd, "Find people to follow") { app.suggestions() } }
+            Theirs(app, live, id, handle, place) { Sections(app, live, pager) { shown.map(all::getValue) } }
         }
     }
 }

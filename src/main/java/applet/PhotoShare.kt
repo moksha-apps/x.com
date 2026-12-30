@@ -25,8 +25,8 @@ internal fun App.lends(post: Post, files: Set<String>, proof: Boolean = true): (
 internal fun App.sharePhoto(url: String, copy: Boolean, may: () -> Boolean) =
     shareImage("picture", copy, may) { images.shareFile(url) }
 
-internal fun App.shareCode(rows: Array<BooleanArray>) =
-    shareImage("QR image", false, { true }) { images.shareCodeFile(rows) }
+internal fun App.shareCode(rows: Array<BooleanArray>, may: () -> Boolean) =
+    shareImage("QR image", false, may) { images.shareCodeFile(rows) }
 
 /** A post drawn as a picture. */
 internal fun App.sharePicture(image: ImageBitmap, may: () -> Boolean) =
