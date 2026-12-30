@@ -34,8 +34,9 @@ interface Heard {
  * The player of one source, from its first call to its last. Every call on it runs one after the other on a thread of its
  * own, so none can hold up the screen or the player of another source.
  *
- * When sound ends, the order is volume, pause, release. A [Watch] on another thread counts one second from the moment the
- * permission ended and does not wait for the player. It can't silence anything. It only makes this one [late].
+ * When sound ends, the order is volume, pause, release, with no question to the player in between. A [Watch] on another
+ * thread counts one second from the moment the permission ended and does not wait for the player or the screen. It can't
+ * silence a call that hangs. It only makes this one [late] and asks for its end.
  */
 class Showing(private val context: Context, private val main: Handler, private val watch: Watch, private val positions: MutableMap<String, Int>,
     private val spot: String, private val heard: Heard) {
@@ -75,6 +76,7 @@ class Showing(private val context: Context, private val main: Handler, private v
     private var raised = false
     private var looped = true
     private var paced = 1f
+    private var followed = false
 
     fun open(url: String, surface: SurfaceTexture) = must {
         if (over) return@must
@@ -119,7 +121,7 @@ class Showing(private val context: Context, private val main: Handler, private v
         if (loops != looped) { looped = loops; player.isLooping = looped }
         if (over) return
         if (!goes) { if (started) player.pause(); started = false; return }
-        if (!started) { player.start(); started = true; paced = 1f }
+        if (!started) { player.start(); started = true; paced = 1f; follow() }
         // Setting the speed of a paused video would start it.
         if (speed != paced) { paced = speed; runCatching { player.playbackParams = player.playbackParams.setSpeed(paced) } }
     }
@@ -130,7 +132,18 @@ class Showing(private val context: Context, private val main: Handler, private v
     fun seek(to: Int) = must { if (!over && ready) player?.seekTo(to.toLong(), MediaPlayer.SEEK_CLOSEST) }
 
     /** Asks where it is. The answer comes by [Heard.at]. */
-    fun look() = hand.execute { if (!over && ready) runCatching { player?.currentPosition }.getOrNull()?.let { ms -> tell { at(it, ms) } } }
+    fun look() = hand.execute(::place)
+
+    private fun place() {
+        if (!over && ready) runCatching { player?.currentPosition }.getOrNull()?.let { ms -> positions[spot] = ms; tell { at(it, ms) } }
+    }
+
+    /** Twice a second while it plays, so that its end needs to ask for nothing. */
+    private fun follow() {
+        if (followed || over) return
+        followed = true
+        watch.at(System.nanoTime() + SECOND / 2) { hand.execute { followed = false; if (started) { place(); follow() } } }
+    }
 
     /** Plays on in another view, or in none for a moment. */
     fun show(surface: SurfaceTexture?) = must {
@@ -145,7 +158,7 @@ class Showing(private val context: Context, private val main: Handler, private v
     fun after(then: () -> Unit) = hand.execute(then)
 
     /** Allows sound. Not while an earlier permission still waits for its silence. */
-    fun raise(): Boolean {
+    @Synchronized fun raise(): Boolean {
         if (over || voiced) return false
         voiced = true
         loud = true
@@ -154,19 +167,25 @@ class Showing(private val context: Context, private val main: Handler, private v
     }
 
     /** Sound ends, and the picture goes on or [rests] with it. If that isn't confirmed within the second, the video ends. */
-    fun hush(rests: Boolean = false) {
+    @Synchronized fun hush(rests: Boolean = false) {
         if (over || !loud) return
         revoke()
         if (rests) going = false else pause = Call.DONE
+        val from = since
         hand.execute {
             volume = player.tried { setVolume(0f, 0f) }
             // It is paused here and not by what is wanted, because Play may be pressed again already.
             if (rests) { pause = if (started) player.tried { pause() } else Call.DONE; started = false }
-            if (quiet) { raised = false; voiced = false; tell { hushed(it) } } else tell { broke(it) }
+            if (!quiet || past(from)) quit() else if (!over) { raised = false; voiced = false; tell { hushed(it) } }
         }
-        val from = since
-        watch.at(from + SECOND) { if (!quiet && since == from) tell { broke(it) } }
+        watch.at(from + SECOND) { if (!quiet && since == from) quit() }
     }
+
+    /** Its silence failed or came too late. The screen hears of it, but the end doesn't wait for that. */
+    private fun quit() { if (!over) tell { broke(it) }; end() }
+
+    /** The second since [from] is over. A call can say that it is done before the watch looks. */
+    private fun past(from: Long) = System.nanoTime() - from > SECOND
 
     private val quiet get() = volume == Call.DONE && pause == Call.DONE
 
@@ -178,38 +197,43 @@ class Showing(private val context: Context, private val main: Handler, private v
     }
 
     /** Ends it. What follows here needs nobody who still waits for it. */
-    fun end() {
+    @Synchronized fun end() {
         if (over) return
         // A second that already runs goes on.
         if (loud || !voiced) revoke()
         over = true
         going = false
+        val from = since
         hand.execute {
             volume = player.tried { setVolume(0f, 0f) }
-            if (ready) runCatching { player?.currentPosition }.getOrNull()?.let { positions[spot] = it }
             pause = if (started) player.tried { pause() } else Call.DONE
-            letGo()
+            letGo(from)
         }
-        await(since)
+        await(from)
     }
 
-    private fun letGo() {
+    private fun letGo(from: Long) {
         release = player.tried { release() }
-        if (release == Call.DONE) { player = null; voiced = false } else { late = true; stuck = true; note() }
+        if (release == Call.DONE) { player = null; voiced = false } else stuck = true
+        if (stuck || past(from)) miss()
         tell { freed(it) }
     }
 
     private fun await(from: Long) = watch.at(from + SECOND) {
-        if (release == Call.OPEN) { late = true; stuck = true; note(); tell { freed(it) } }
+        if (release == Call.OPEN) { stuck = true; miss(); tell { freed(it) } }
     }
+
+    /** Whatever is confirmed after this, it was late. */
+    @Synchronized private fun miss() { if (!late) { late = true; note() } }
 
     /** Tries a release that failed once more. */
     fun again() {
         if (release != Call.THREW) return
         release = Call.OPEN
         stuck = false
-        hand.execute(::letGo)
-        await(System.nanoTime())
+        val from = System.nanoTime()
+        hand.execute { letGo(from) }
+        await(from)
     }
 
     private fun note() = Log.w("Playback", "A video did not end in time: volume $volume, pause $pause, release $release")
