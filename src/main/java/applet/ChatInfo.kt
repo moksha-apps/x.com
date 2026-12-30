@@ -33,7 +33,7 @@ class TalkInfoScreen(private val talk: Talk) : Screen {
                 if (talk.handle.isNotEmpty()) Label("@${talk.handle}", Modifier.padding(top = 2.dp), 13.5, colors.quiet, lines = 1)
                 if (group) Say("Edit name and people", Modifier.padding(top = 4.dp)) { onX("Change the name or the people here. A new photo needs your browser.") }
             }
-            if (!group && talk.handle.isNotEmpty()) { Line("View profile", glyph = Icons.Person, leads = false) { app.person(talk.handle) }; Divider() }
+            if (!group && talk.handle.isNotEmpty()) { Line("View profile", glyph = Icons.Person, leads = false) { app.person(talk) }; Divider() }
             Line("Photos, links and files", glyph = Icons.Photo, leads = false) { app.open(SharedScreen(talk)) }
             Divider()
             Line("Search this chat", glyph = Icons.Search, leads = false) { app.open(ChatSearch(talk)) }

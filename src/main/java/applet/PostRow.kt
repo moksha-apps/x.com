@@ -135,7 +135,7 @@ fun Seals(author: Author, size: Dp = 16.dp) {
 @Composable
 fun Body(app: App, live: Live?, entry: Entry, post: Post, from: Place) {
     // The line from the post above already says whom this answers.
-    if (post.replyTo.isNotEmpty() && !entry.above) Row(Modifier.padding(top = 3.dp).clickable(null, null, onClickLabel = "Open profile") { app.person(post.replyTo) }) {
+    if (post.replyTo.isNotEmpty() && !entry.above) Row(Modifier.padding(top = 3.dp).clickable(null, null, onClickLabel = "Open profile") { app.person(post.replyTo, post.replyToId) }) {
         Label("Replying to ", size = 13.5, color = colors.quiet)
         Label("@${post.replyTo}", size = 13.5, color = colors.link, weight = FontWeight.Medium, lines = 1)
     }

@@ -125,7 +125,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val edited: Boolean = false, val editableUntil: Long = 0L,
            val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false,
            val ai: Boolean = false,
-           /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone) {
+           /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone,
+           /** Whom it answers, by their ID if X gave that. */ val replyToId: String = "") {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -279,7 +280,7 @@ object Read {
             noReplies = json.optBoolean("noReplies"),
             quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), free = json.optBoolean("free", json.optBoolean("anyone")), asked = json.optLong("asked"),
             ai = json.opt("ai") == true, edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
-            parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"))
+            parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"), replyToId = json.optString("replyToId"))
     }
 
     /** Whether everything stored of a post has the type it is written with. [post] takes what comes near, and storing that again would change it. */

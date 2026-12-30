@@ -177,7 +177,7 @@ private fun Head(app: App, talk: Talk, item: Item) = Column(Modifier.fillMaxWidt
     if (talk.name.isNotEmpty()) Label(talk.name, Modifier.padding(top = 12.dp), 18, colors.strong, FontWeight.Bold, 2, TextAlign.Center)
     val about = item.words.text.lines().filter { it.isNotBlank() && it != talk.name && it != "@${talk.handle}" }.joinToString("\n")
     if (about.isNotEmpty()) Label(about, Modifier.padding(top = 3.dp), 13.5, colors.quiet, align = TextAlign.Center)
-    if (talk.handle.isNotEmpty()) Say("View profile", Modifier.padding(top = 2.dp)) { app.person(talk.handle) }
+    if (talk.handle.isNotEmpty()) Say("View profile", Modifier.padding(top = 2.dp)) { app.person(talk) }
 }
 
 /** X takes the answer to a request on its own page, where the conversation then opens. */

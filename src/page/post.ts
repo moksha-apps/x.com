@@ -87,6 +87,7 @@ export interface Post {
   card?: { title: string; site: string; url: string; image: string; large: boolean; ratio: number };
   poll?: Poll;
   replyTo?: string;
+  replyToId?: string;
   parent?: string;
   thread?: string;
   threadExcluded?: boolean;
@@ -424,8 +425,10 @@ export function post(result: any, options: { full?: boolean; nested?: boolean; m
   if ((parent != null && !validId(parent)) || (legacyParent != null && legacyParent !== parent) ||
       (conversation != null && !validId(conversation)) || tweet.legacy?.is_quote_status === true ||
       tweet.legacy?.quoted_status_id_str || outer.legacy?.retweeted_status_results) value.threadExcluded = true;
-  const replyTo = string(tweet.reply_to_user_results?.result?.core?.screen_name, 20);
+  const answers = tweet.reply_to_user_results?.result;
+  const replyTo = string(answers?.core?.screen_name, 20);
   if (replyTo) value.replyTo = replyTo;
+  if (replyTo && validId(answers.rest_id)) value.replyToId = answers.rest_id;
   if (tweet.legacy?.possibly_sensitive === true) value.sensitive = true;
   if (tweet.content_disclosure?.ai_generated_disclosure?.has_ai_generated_media === true) value.ai = true;
   const added = options.nested ? undefined : note(tweet);

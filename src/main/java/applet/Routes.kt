@@ -11,20 +11,22 @@ import org.json.JSONObject
  */
 
 // People
+/** Opens this very person. [face] is where on screen their picture is now. */
+fun App.person(author: Author, face: Rect? = null) = person(author.handle, author.id, face)
 /**
- * Opens this very person, under the handle they have now. Once somebody else has it, the page says so and shows nobody.
- * [face] is where on screen their picture is now.
+ * Opens the person with this [id], under the handle they have now. Once somebody else has it, the page says so and shows
+ * nobody. A typed name or a link has no ID, and then it is whoever has the handle now.
  */
-fun App.person(author: Author, face: Rect? = null) {
-    val live = live ?: return
-    val handle = live.feeds.handle(author.id, author.handle)
+fun App.person(came: String, id: String = "", face: Rect? = null) {
+    val feeds = live?.feeds
+    val handle = feeds?.handle(id, came) ?: came
     if (site { Site.profile(handle) } == null) return
-    val page = ProfileScreen(handle, face, author.id)
+    val page = ProfileScreen(handle, face, id)
     // The page of whoever has the handle now is open already.
-    if (visits.top.key == page.key && live.feeds.clash(author.id, handle)) unsure { person(author, face) } else open(page)
+    if (visits.top.key == page.key && feeds?.clash(id, handle) == true) unsure { person(came, id, face) } else open(page)
 }
-/** Opens whoever has this handle now, which is all that a typed name or a link says. */
-fun App.person(handle: String, face: Rect? = null) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle, face)) } }
+/** Opens the other person of a chat of two. */
+internal fun App.person(talk: Talk) = person(talk.handle, talk.person(live?.account?.self?.id)?.id.orEmpty())
 fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site.talk(self.id, author.id) }?.let { talk(it.path, author.name, author.avatar) } } }
 /** [name] and [avatar] stand at the top until X shows its own. */
