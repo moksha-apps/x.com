@@ -34,7 +34,8 @@ fun SmallHost(app: App, live: Live) {
     var last by remember { mutableStateOf(app.small) }
     app.small?.let { last = it }
     Box(Modifier.fillMaxSize().unreachable { app.covered }.imePadding().navigationBarsPadding().padding(end = 12.dp, bottom = NavHeight + 12.dp), Alignment.BottomEnd) {
-        Coming(app.small != null && !app.visits.top.alone,
+        val here = app.small != null && !app.visits.top.alone
+        Coming(here, Modifier.kept(app, here),
             enter = scaleIn(Motion.rise(), .6f, TransformOrigin(1f, 1f)) + fadeIn(Motion.quick()),
             exit = scaleOut(Motion.fall(), .8f, TransformOrigin(1f, 1f)) + fadeOut(Motion.fall())) {
             last?.let { SmallWindow(app, live, it) }

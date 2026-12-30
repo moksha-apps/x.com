@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import android.app.Activity
@@ -144,6 +145,8 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
         private set
     var toast by mutableStateOf<Toast?>(null)
         private set
+    /** Where the buttons are that end a sound, in the window. A message stands clear of them, see [kept]. */
+    val kept = mutableStateMapOf<Any, Rect>()
     /** How far a Back swipe has come, from 0 to 1. */
     var pulled by mutableFloatStateOf(0f)
         private set

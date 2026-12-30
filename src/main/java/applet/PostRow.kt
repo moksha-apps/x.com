@@ -234,7 +234,7 @@ private fun BoxScope.Video(app: App, post: Post, media: Media) {
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
         if (media.ms > 0) Tag(length(media.ms), Modifier.align(Alignment.BottomStart))
-        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(null, null, role = Role.Button) { app.speaker() }.then(if (playback.muted) Modifier else Modifier.steady(playback)), Alignment.Center) {
+        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).kept(app, !playback.muted).clickable(null, null, role = Role.Button) { app.speaker() }.then(if (playback.muted) Modifier else Modifier.steady(playback)), Alignment.Center) {
             Icon(if (!playback.sounds) Icons.SoundOff else Icons.SoundOn, OnShade, Modifier.background(Shade.copy(.88f), corner(14.dp)).padding(6.dp), 16.dp, if (!playback.sounds) "Turn sound on" else "Turn sound off")
         } else PlayMark(Modifier.align(Alignment.Center))
     }

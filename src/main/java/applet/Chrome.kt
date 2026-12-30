@@ -15,11 +15,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -30,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 val BarHeight = 56.dp
 val TabsHeight = 46.dp
@@ -154,6 +161,33 @@ fun Avatar(url: String, size: Dp, modifier: Modifier = Modifier, square: Boolean
     Picture(url, size.roundToPx(), modifier.size(size), if (square) corner(size / 8) else CircleShape, before = before.roundToPx())
 }
 
+/** No message stands over this while [on]. */
+@Composable
+fun Modifier.kept(app: App, on: Boolean = true): Modifier {
+    if (!on) return this
+    val key = remember { Any() }
+    DisposableEffect(app) { onDispose { app.kept -= key } }
+    return onGloballyPositioned { app.kept[key] = it.boundsInWindow() }
+}
+
+/** Moves a message down by [drop], and from there the shortest way off whatever is [kept]. It stays below [top]. */
+private fun Modifier.beside(app: App, top: Int, drop: () -> Float) = layout { inner, limits ->
+    val made = inner.measure(limits)
+    layout(made.width, made.height) {
+        val spot = coordinates?.positionInWindow() ?: Offset.Zero
+        val wide = coordinates?.findRootCoordinates()?.size?.width ?: 0
+        val base = Rect(spot + Offset(0f, drop()), Size(made.width.toFloat(), made.height.toFloat()))
+        val gap = 8.dp.toPx()
+        val taken = app.kept.values.filter { !it.isEmpty }
+        val to = if (taken.none(base::overlaps)) base else taken.flatMap { listOf(
+            base.translate(0f, it.top - gap - base.bottom), base.translate(0f, it.bottom + gap - base.top),
+            base.translate(it.left - gap - base.right, 0f), base.translate(it.right + gap - base.left, 0f)) }
+            .filter { place -> place.top >= top + gap && place.bottom <= base.bottom && place.left >= gap && place.right <= wide - gap && taken.none(place::overlaps) }
+            .minByOrNull { (it.topLeft - base.topLeft).getDistance() } ?: base
+        made.place((to.left - spot.x).roundToInt(), (to.top - spot.y).roundToInt())
+    }
+}
+
 /** The message above the bottom bar, with at most one next step. */
 @Composable
 fun ToastHost(app: App) {
@@ -179,7 +213,9 @@ fun ToastHost(app: App) {
     val bare = app.visits.top.bare
     Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = if (bare) app.visits.top.foot else NavHeight + 12.dp), Alignment.BottomCenter) {
         val shape = corner(14.dp)
-        Row(Modifier.passing { app.toast !== toast }.then(if (toast.owner == null) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 28.dp.toPx() + if (bare) 0f else app.bars.level * NavHeight.toPx() }
+        val drop = with(LocalDensity.current) { NavHeight.toPx() }
+        val top = WindowInsets.statusBars.getTop(LocalDensity.current)
+        Row(Modifier.beside(app, top) { if (bare) 0f else app.bars.level * drop }.passing { app.toast !== toast }.then(if (toast.owner == null) Modifier else Modifier.mine()).widthIn(max = 560.dp).fillMaxWidth().graphicsLayer { alpha = shown.value; translationY = if (app.kept.isEmpty()) (1f - shown.value) * 28.dp.toPx() else 0f }
             .shadow(8.dp, shape).clip(shape).background(colors.toast).pointerInput(toast) { detectVerticalDragGestures { _, by -> if (by > 6f) app.quiet(toast) } }
             .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toast.glyph?.let { Icon(it, colors.onToast, size = 19.dp) }

@@ -192,10 +192,10 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             // What can be heard can be silenced, so this button stays when the others go and the sound goes with it.
             val heard = active && !playback.muted
             LaunchedEffect(heard && faded) { if (heard && faded && app.small == null) playback.stop() }
-            if (heard && !controls && !faded) Speaker(app, Modifier.align(Alignment.BottomEnd).then(faint).navigationBarsPadding().displayCutoutPadding().padding(4.dp)) {}
+            if (heard && !controls && !faded) Speaker(app, Modifier.align(Alignment.BottomEnd).then(faint).navigationBarsPadding().displayCutoutPadding().padding(4.dp).kept(app)) {}
             if (!faded) Coming(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                 Box(Modifier.fillMaxSize().then(faint)) {
-                    if (flat) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (flat) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp).kept(app), verticalAlignment = Alignment.CenterVertically) {
                         Tap(if (running) Icons.Pause else Icons.Play, if (running) "Pause" else "Play", tint = OnShade) { turn() }
                         if (gif) Spacer(Modifier.weight(1f)) else {
                             Line(playback, clip.id, media.ms.toInt(), Modifier.weight(1f)) { touched++ }
@@ -210,7 +210,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             if (words.isNotEmpty()) Tap(Icons.Captions, if (playback.captions) "Turn captions off" else "Turn captions on", tint = if (playback.captions) Gold else OnShade) { touched++; playback.captions = !playback.captions }
                             Tap(Icons.Settings, "Video settings", tint = OnShade) { app.show { Settings(app, live, words.isNotEmpty()) } }
                         }
-                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().padding(top = 24.dp, bottom = 8.dp)) {
+                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().padding(top = 24.dp, bottom = 8.dp).kept(app)) {
                             Label(post.text.ifBlank { post.author.name }, Modifier.fillMaxWidth().clickable(onClickLabel = "Open post") { app.post(post) }.padding(horizontal = 16.dp, vertical = 4.dp), 14.5, OnShade, lines = 2)
                             if (!gif) Line(playback, clip.id, media.ms.toInt(), Modifier.padding(horizontal = 16.dp)) { touched++ }
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
