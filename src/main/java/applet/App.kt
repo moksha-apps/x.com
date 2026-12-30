@@ -336,6 +336,7 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
             when (live.web.reveal(owner, place, title, palette, handoff)) {
                 Shown.YES -> handoff?.shown?.invoke()
                 Shown.NO -> { handoff?.missed?.invoke(); say(if (online(context)) "Couldn’t open X" else "Connect to the internet to open X") }
+                Shown.OTHER -> handoff?.other?.invoke()
                 Shown.GONE -> when {
                     handoff?.instead != null -> handoff.instead.invoke()
                     handoff == null || handoff.loose -> { handoff?.missed?.invoke(); tell("X didn’t show this. It may be gone, or X is slow right now.") }

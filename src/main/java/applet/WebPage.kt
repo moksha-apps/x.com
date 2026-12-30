@@ -15,9 +15,13 @@ private const val LIGHT = "/settings"
 private const val FAR = 2
 /** How long X gets to answer for a page it was brought back to. */
 private const val ANSWER = 1_500L
+/** X asks who has a profile as it goes there. Without an answer by then it had one already. */
+private const val WHOSE = 2_500L
+/** The pages of one profile, by its handle. */
+private val profile = Regex("/(\\w{1,15})(?:/(?:with_replies|media|reposts))?")
 
-/** What came of opening the real website. GONE means X showed something else, or not the post that was asked for. */
-enum class Shown { YES, NO, GONE }
+/** What came of opening the real website. GONE means X showed something else, or not the post that was asked for, and OTHER that the page is somebody else's. */
+enum class Shown { YES, NO, GONE, OTHER }
 
 /**
  * The hidden website, which can be in one place at a time.
@@ -39,6 +43,9 @@ class WebPage(private val session: Session, private val account: Account, privat
     private var tab = ""
     /** The website's own back entries, oldest first. */
     private val trail = ArrayDeque(listOf(Site.forYou.path))
+    /** The profile X was sent to last, and when it set out for it. Another page of the same profile belongs to that visit. */
+    private var whose = ""
+    private var since = 0L
 
     private val linked = MutableStateFlow(true)
     /**
@@ -150,16 +157,24 @@ class WebPage(private val session: Session, private val account: Account, privat
         return tab == list
     }
 
+    private fun leave(path: String) {
+        val next = profile.matchEntire(path)?.groupValues?.get(1)?.lowercase().orEmpty()
+        if (next != whose || next.isEmpty()) since = System.currentTimeMillis()
+        whose = next
+    }
+
     private suspend fun move(path: String): Boolean {
         account.moving = true
         try {
             // Each step back is a move of its own, so a place far back is opened anew.
-            if (trail.lastIndexOf(path) in 0..trail.lastIndex - FAR) { if (session.openPath(PRIMARY, path)) { trail.addLast(path); return true } }
+            if (trail.lastIndexOf(path) in 0..trail.lastIndex - FAR) { leave(path); if (session.openPath(PRIMARY, path)) { trail.addLast(path); return true } }
             while (trail.size > 1 && path in trail && trail.last() != path) {
                 trail.removeLast()
+                leave(trail.last())
                 if (!session.openPath(PRIMARY, trail.last(), back = true)) return restart(path)
             }
             if (trail.last() == path) return true
+            leave(path)
             if (!session.openPath(PRIMARY, path)) return restart(path)
             trail.addLast(path)
             return true
@@ -178,6 +193,7 @@ class WebPage(private val session: Session, private val account: Account, privat
         if (path != "/home" && path != LIGHT) {
             // X hears of a move only once it has drawn itself, as the account proof shows.
             if (!recover(LIGHT) || !account.prove()) return false
+            leave(path)
             if (try { session.openPath(PRIMARY, path) } catch (_: ClientFailure) { false }) { trail.addLast(path); return true }
         }
         return recover(path)
@@ -189,6 +205,8 @@ class WebPage(private val session: Session, private val account: Account, privat
         tab = ""
         trail.clear()
         trail.addLast(path)
+        whose = ""
+        leave(path)
         account.lost()
         return try { session.loadPath(PRIMARY, path) } catch (_: ClientFailure) { false }
     }
@@ -213,12 +231,14 @@ class WebPage(private val session: Session, private val account: Account, privat
         if (owner != null) {
             if (!account.still(owner)) return Shown.NO
             var found = opened(place, handoff)
+            if (found < 0) return Shown.OTHER
             if (found == 0) {
                 // The website left this address by itself, or never went there. It is loaded once more before anybody is told.
                 account.moving = true
                 try { recover(place.path) } finally { account.moving = false }
                 if (!account.still(owner)) return Shown.NO
                 found = opened(place, handoff)
+                if (found < 0) return Shown.OTHER
             }
             // Whoever is told to press something needs the very post in front of them.
             if (found < if (handoff == null || handoff.loose) 1 else 2) { lost(); return Shown.GONE }
@@ -227,6 +247,7 @@ class WebPage(private val session: Session, private val account: Account, privat
             val proof = account.proof.value
             val now = looked(place, handoff)
             if (proof == 0L || account.proof.value != proof || account.self?.id != owner) return Shown.NO
+            if (now < 0) return Shown.OTHER
             if (now < found) { lost(); return Shown.GONE }
         }
         visits++
@@ -239,25 +260,27 @@ class WebPage(private val session: Session, private val account: Account, privat
         return if (shown) Shown.YES else Shown.NO
     }
 
-    /** How the page answers for [place] after X's redirects: 0 elsewhere, 1 there without its post, 2 as asked. */
+    /** How the page answers for [place] after X's redirects: 0 elsewhere, 1 there without its post or person, 2 as asked, and -1 for somebody else's page. */
     private suspend fun opened(place: Place, handoff: Handoff?): Int {
         var found = 0
         for (turn in 0 until 32) {
             found = looked(place, handoff)
             // X may still be on its way for a while, and draws a post some time after its address.
-            if (found == 2 || found == 1 && handoff?.loose != false || found == 0 && turn >= 12) break
+            if (found == 2 || found < 0 || found == 1 && handoff?.loose != false || found == 0 && turn >= 12) break
+            if (found == 1 && handoff?.person == true && System.currentTimeMillis() - since > WHOSE) break
             delay(250)
         }
         return found
     }
 
-    private suspend fun looked(place: Place, handoff: Handoff?) = actions.revision("selectTab", "opened ${place.path}${handoff?.about.orEmpty()}").toIntOrNull() ?: 0
+    private suspend fun looked(place: Place, handoff: Handoff?) = actions.revision("selectTab", "opened ${place.path}${handoff?.about.orEmpty()}${if (handoff?.person == true) "&since=$since" else ""}").toIntOrNull() ?: 0
 
     /** X went somewhere by itself, as it does once a post is sent. Call this inside [at]. */
     fun lost() {
         tab = ""
         trail.clear()
         trail.addLast("")
+        leave("")
     }
 
     private class Handed(val visit: Int, val owner: String?, val place: Place, val handoff: Handoff?)

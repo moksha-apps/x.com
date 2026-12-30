@@ -26,11 +26,13 @@ fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.
 /**
  * What the person does on X's own page, and what to do here once that page is closed. [todo] shows only at the very
  * place it is about. Otherwise [instead] runs, or [guide] takes over. [missed] runs when X never came up at all,
- * and [shown] as soon as it did.
+ * [shown] as soon as it did, and [other] instead of all that where the page is not the person's whom [about] names.
  */
-class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val after: () -> Unit) {
+class Handoff(val todo: String, val instead: (() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val other: (() -> Unit)? = null, val after: () -> Unit) {
+    val person get() = about.startsWith("?person=")
+
     /** The same visit for a page that is not proven to be the right one: it says what to check and not what to press. */
     fun guide(place: Place, title: String, instead: (() -> Unit)? = null) = Handoff(
         if (place.list.startsWith("post:")) "X may not show the right post here. Check it before you press anything." else "X may have opened another page. Look for “$title” here yourself.",
-        instead, about, loose = true, missed = missed, shown = shown, after = after)
+        instead, about, loose = true, missed = missed, shown = shown, other = other, after = after)
 }

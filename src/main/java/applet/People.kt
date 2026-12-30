@@ -10,6 +10,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Another person, how the reader stands to them, and what the reader can do about it.
 
@@ -159,10 +162,24 @@ fun App.alerts(author: Author) = person(author, "Alerts about @${author.handle}"
 
 /** What to press shows only where X says that this very person has the page. The handle alone may be somebody else's by now. */
 private fun App.person(author: Author, title: String, todo: String) {
-    val place = Site.profile(live?.feeds?.handle(author.id, author.handle) ?: return, list = "posts")
+    val live = live ?: return
+    val handle = live.feeds.handle(author.id, author.handle)
+    val place = Site.profile(handle, list = "posts")
+    val doubt = {
+        unsure {
+            val from = visits.top
+            scope.launch {
+                live.web.again(place)
+                withTimeoutOrNull(2_000) { snapshotFlow { live.feeds.clash(author.id, live.feeds.handle(author.id, author.handle)) }.first { !it } }
+                if (visits.top === from) person(author, title, todo)
+            }
+        }
+    }
+    // X has said already that somebody else is there, so nobody waits for the page to say it again.
+    if (live.feeds.clash(author.id, handle)) return doubt()
     val about = if (author.id.isEmpty()) "" else "?person=${author.id}"
-    reveal(place, title, Handoff(todo, about = about, instead = {
-        reveal(place, title, Handoff(todo, about = about) { }.guide(place, title) { unsure { person(author, title, todo) } })
+    reveal(place, title, Handoff(todo, about = about, other = doubt, instead = {
+        reveal(place, title, Handoff(todo, about = about, other = doubt) { }.guide(place, title, doubt))
     }) { })
 }
 

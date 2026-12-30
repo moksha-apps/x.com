@@ -54,23 +54,6 @@ function hold<T>(map: Map<string, T>, key: string, value: T) {
 
 /** Who X showed last on the page of each handle, and when it was asked. */
 const shown = new Map<string, { id: string; at: number }>();
-/** The handle whose pages X stands at, when it was last seen anywhere else, and when it was last looked at. */
-let visit = { handle: "", since: 0, looked: 0 };
-
-/** The first word of the address, if that is a handle. */
-const handleAt = (path: string) => { const word = /^\/(\w{1,15})(?:\/|$)/.exec(path)?.[1] ?? ""; return PAGES.test(word) ? "" : word.toLowerCase(); };
-
-function notice(path: string) {
-  const handle = handleAt(path);
-  visit = { handle, since: handle === visit.handle ? visit.since : visit.looked, looked: Date.now() };
-}
-
-/** X has answered who has [handle] since its page came to that profile. What was read before says nothing about this visit. */
-function answered(handle: string, id: string): boolean {
-  const last = shown.get(handle.toLowerCase());
-  return last?.id === id && visit.handle === handle.toLowerCase() && last.at >= visit.since;
-}
-
 /**
  * Each of [parts] is what the latest question that brought a word of it got, also when that word was empty. `stated` keeps
  * when that was asked, and what X has never sent stays named in `gaps`.
@@ -169,10 +152,17 @@ const NAMED = /\/(status|lists|communities|spaces|trending|muted_keywords|chat)\
 /** An address without what X may change by itself: the case of its letters, a last slash, and the name before a post's number. */
 const plainly = (path: string, kind?: string) => (kind ? path.slice(path.indexOf(`/${kind}/`)) : path).replace(/(.)\/+$/, "$1").toLowerCase();
 
+/** X has answered who has [handle] since then. What was read before says nothing about this visit. */
+function answered(handle: string, id: string, since: number): boolean {
+  const last = shown.get(handle.toLowerCase());
+  return since > 0 && last?.id === id && last.at >= since;
+}
+
 /**
  * Whether X stands at what [address] names, once it has followed its own redirects: 0 for anything else, 2 for exactly
  * that, and 1 where it cannot be told: a post, composer or person that is not proven, or a page X swapped for one of its
- * own. A handle can pass to somebody else, so `person` names who has to be the one X shows there.
+ * own. A handle can pass to somebody else, so `person` names who has to be the one X shows there, and -1 says that it is
+ * another. Only what X was asked after `since` counts for them, which is when the applet set out for that profile.
  */
 function opened(doc: Document, address: string): number {
   const want = new URL(address, "https://x.com");
@@ -187,12 +177,11 @@ function opened(doc: Document, address: string): number {
   if (writes) return composing(want) ? 2 : 1;
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(want.pathname) ?? [];
   if (handle && !PAGES.test(handle) && part in PARTS && now.pathname.split("/")[1]?.toLowerCase() !== handle.toLowerCase()) return 0;
-  notice(now.pathname);
   const person = want.searchParams.get("person");
   const shows = holder(handle)?.id;
-  if (person && shows && shows !== person) return 0;
+  if (person && shows && shows !== person) return -1;
   // X can answer a settings page with another one, and what the reader is told to press is not there.
-  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !(shows && answered(handle, person))) return 1;
+  if (plainly(now.pathname, kind) !== plainly(want.pathname, kind) || person && !answered(handle, person, Number(want.searchParams.get("since")))) return 1;
   if (kind !== "status" || !want.pathname.endsWith(`/${id}`)) return 2;
   // Another post can link to this one or quote it, so only the page's own article for it counts.
   return focal(doc, id!) ? 2 : 1;
@@ -203,7 +192,6 @@ const whose = (handle: string) => { const now = holder(handle); return { owner: 
 
 function look(page: PageRuntime) {
   const doc = page.document;
-  notice(doc.location.pathname);
   info("profileHighlights", { handle: highlights(doc) });
   const [, handle = "", part = ""] = /^\/(\w{1,15})(?:\/(\w+))?$/.exec(doc.location.pathname) ?? [];
   if (!handle || PAGES.test(handle)) return;
