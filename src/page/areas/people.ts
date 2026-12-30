@@ -4,7 +4,7 @@ import { focal } from "../dom.ts";
 import { author, bio, flag, https, missed, number, string, within } from "../post.ts";
 import { missing } from "../owner.ts";
 import { setSelf } from "../self.ts";
-import { asked, holder, learn } from "../holders.ts";
+import { asked, holder, learn, onMove } from "../holders.ts";
 import { info } from "../store.ts";
 import { composing } from "./writing.ts";
 
@@ -52,8 +52,10 @@ function hold<T>(map: Map<string, T>, key: string, value: T) {
   if (map.size > HELD_MAX) map.delete(map.keys().next().value!);
 }
 
-/** Who X showed last on the page of each handle, and when it was asked. */
+/** Who X showed last on the page of each handle, and when it was asked. It ends as soon as the handle has nobody or somebody else, also when they get it back. */
 const shown = new Map<string, { id: string; at: number }>();
+onMove(handle => shown.delete(handle));
+
 /**
  * Each of [parts] is what the latest question that brought a word of it got, also when that word was empty. `stated` keeps
  * when that was asked, and what X has never sent stays named in `gaps`.
@@ -86,7 +88,8 @@ function profile(data: Json, response: NetResponse) {
   const by = author(result);
   if (!by) return;
   setSelf(result);
-  if (asked() >= (shown.get(by.handle.toLowerCase())?.at ?? 0)) hold(shown, by.handle.toLowerCase(), { id: by.id, at: asked() });
+  // An answer that comes late says nothing about now if somebody else has the handle since, or nobody.
+  if (holder(by.handle)?.id === by.id && asked() >= (shown.get(by.handle.toLowerCase())?.at ?? 0)) hold(shown, by.handle.toLowerCase(), { id: by.id, at: asked() });
   const { relationship_counts: people, tweet_counts: posts } = result;
   // X can name somebody before it sends the rest. Even that says who may see them now, so no answer is passed over. A missing number is not zero.
   // Each detail is looked for where it is kept itself. That the part around it came says nothing about it.
@@ -155,7 +158,7 @@ const plainly = (path: string, kind?: string) => (kind ? path.slice(path.indexOf
 /** X has answered who has [handle] since then. What was read before says nothing about this visit. */
 function answered(handle: string, id: string, since: number): boolean {
   const last = shown.get(handle.toLowerCase());
-  return since > 0 && last?.id === id && last.at >= since;
+  return since > 0 && holder(handle)?.id === id && last?.id === id && last.at >= since;
 }
 
 /**

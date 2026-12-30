@@ -41,10 +41,10 @@ const HOLDERS_MAX = 1_000;
 const claims = new Map<string, Holder>();
 /** The handle each person had last, by their ID. */
 const names = new Map<string, { handle: string; at: number }>();
-let moved: (handle: string, now?: Holder) => void = () => {};
+const acts: ((handle: string, now?: Holder) => void)[] = [];
 
 /** Tells [act] of each handle that has a new holder, or none. */
-export function onMove(act: typeof moved) { moved = act; }
+export function onMove(act: typeof acts[number]) { acts.push(act); }
 
 function keep<T>(map: Map<string, T>, key: string, value: T) {
   map.delete(key);
@@ -84,7 +84,7 @@ export function learn(id: string, handle: string, at = moment) {
   // An answer that comes late can still say that somebody else had it in between.
   const late = !!last && at < last.at && last.id !== id && (!last.passed || at >= last.from);
   if (late) keep(claims, name, { ...last, passed: true, from: at >= last.from ? last.at : last.from });
-  for (const [each, was] of before) if (late && each === name || holder(each)?.id !== was) moved(each, holder(each));
+  for (const [each, was] of before) if (late && each === name || holder(each)?.id !== was) acts.forEach(act => act(each, holder(each)));
 }
 
 export function forgetHolders() {
