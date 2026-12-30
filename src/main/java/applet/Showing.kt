@@ -24,6 +24,8 @@ interface Heard {
     fun at(showing: Showing, ms: Int)
     /** It can't play, or a call failed that must not. */
     fun broke(showing: Showing)
+    /** Its silence is confirmed. */
+    fun hushed(showing: Showing)
     /** Something is known about its release. */
     fun freed(showing: Showing)
 }
@@ -107,6 +109,8 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     private fun settle(player: MediaPlayer) {
         if (over || !ready) return
+        // The permission ends before the pause that comes with it, so a pause that is seen here never overtakes the volume.
+        val goes = going
         val up = loud
         if (up != raised) {
             player.setVolume(if (up) 1f else 0f, if (up) 1f else 0f)
@@ -114,7 +118,7 @@ class Showing(private val context: Context, private val main: Handler, private v
         }
         if (loops != looped) { looped = loops; player.isLooping = looped }
         if (over) return
-        if (!going) { if (started) player.pause(); started = false; return }
+        if (!goes) { if (started) player.pause(); started = false; return }
         if (!started) { player.start(); started = true; paced = 1f }
         // Setting the speed of a paused video would start it.
         if (speed != paced) { paced = speed; runCatching { player.playbackParams = player.playbackParams.setSpeed(paced) } }
@@ -149,21 +153,27 @@ class Showing(private val context: Context, private val main: Handler, private v
         return true
     }
 
-    /** Sound ends and the picture goes on, which it may only while the silence is confirmed within the second. */
-    fun hush() {
+    /** Sound ends, and the picture goes on or [rests] with it. If that isn't confirmed within the second, the video ends. */
+    fun hush(rests: Boolean = false) {
         if (over || !loud) return
         revoke()
+        if (rests) going = false else pause = Call.DONE
         hand.execute {
             volume = player.tried { setVolume(0f, 0f) }
-            if (volume == Call.DONE) { raised = false; voiced = false } else tell { broke(it) }
+            // It is paused here and not by what is wanted, because Play may be pressed again already.
+            if (rests) { pause = if (started) player.tried { pause() } else Call.DONE; started = false }
+            if (quiet) { raised = false; voiced = false; tell { hushed(it) } } else tell { broke(it) }
         }
         val from = since
-        watch.at(from + SECOND) { if (volume != Call.DONE && since == from) tell { broke(it) } }
+        watch.at(from + SECOND) { if (!quiet && since == from) tell { broke(it) } }
     }
+
+    private val quiet get() = volume == Call.DONE && pause == Call.DONE
 
     private fun revoke() {
         loud = false
         volume = Call.OPEN
+        pause = Call.OPEN
         since = System.nanoTime()
     }
 

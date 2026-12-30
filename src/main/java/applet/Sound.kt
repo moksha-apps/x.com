@@ -23,9 +23,12 @@ val App.hearable: Boolean get() {
 
 /** The speaker button. The sound is for the video and the place it was pressed on, also after a wait for the account. */
 fun App.speaker() {
-    if (!playback.muted) return playback.sound(false)
+    if (playback.sounds) return playback.sound(false)
     val turn = playback.turn
     fun place() = playback.seat?.let { listOf(it, it.list.firstVisibleItemIndex, it.list.firstVisibleItemScrollOffset) }
     val place = place()
     sure { if (playback.turn == turn && place() == place && hearable) playback.sound(true) }
 }
+
+/** The Play button of an open video. Sound that its Pause took comes back as if the speaker was pressed. */
+fun App.resume() { if (playback.play()) speaker() }

@@ -39,6 +39,14 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** No sound is allowed. */
     var muted by mutableStateOf(true)
         private set
+    /**
+     * A pause or the end came while it was heard, or the speaker was pressed meanwhile. The Play button may then bring the
+     * sound, unless anything else happened in between. Nothing is allowed to be heard until then.
+     */
+    var chosen by mutableStateOf(false)
+        private set
+    /** What the speaker shows. */
+    val sounds get() = !muted || chosen
     /** It plays, or will once enough of it is here. */
     var going by mutableStateOf(false)
         private set
@@ -113,7 +121,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     }
 
     /** Ends a video that can be heard, and only pauses any other. */
-    fun rest() { if (muted) pause() else stop() }
+    fun rest() { chosen = false; if (muted) pause() else stop() }
 
     /**
      * The player and the small window hand one video to each other, and it plays on meanwhile. Only a [heard] one keeps its
@@ -121,6 +129,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
      */
     fun pass(heard: Boolean = false) {
         if (current.isEmpty() || failed) return
+        chosen = false
         if (!muted && !heard) return stop()
         passing = true
         val pass = ++passes
@@ -138,26 +147,40 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         showing = null
         next = null
         muted = true
+        chosen = false
         hear()
         drawn = false
         waiting = false
         length = 0
     }
 
-    fun play() {
-        if (current.isEmpty() || !allowed()) return
+    /** It goes on without sound. Says whether the person who presses Play may have the sound back, see [chosen]. */
+    fun play(): Boolean {
+        if (current.isEmpty() || !allowed()) return false
+        // Without the focus nobody says that the headphones were pulled out.
+        val back = chosen && outlets == outlets()
+        chosen = false
         going = true
         ended = false
-        hear()
         showing?.let { it.going = true; it.settle() }
+        return back
     }
 
     fun pause() {
         if (current.isEmpty()) return
         going = false
-        showing?.let { it.going = false; it.settle() }
+        if (muted) showing?.let { it.going = false; it.settle() } else still()
+    }
+
+    /** A pause ends the permission like anything else does. */
+    private fun still() {
+        muted = true
+        choose()
+        showing?.hush(rests = true)
         hear()
     }
+
+    private fun choose() { chosen = true; outlets = outlets() }
 
     fun seek(to: Int) {
         if (length == 0) return
@@ -186,7 +209,9 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
 
     /** The speaker button. Nothing else turns sound on. */
     fun sound(on: Boolean) {
+        chosen = false
         if (on == !muted || on && (current.isEmpty() || failed)) return
+        if (on && !going) return choose()
         muted = !on
         if (muted) showing?.hush()
         // Other sound on the phone ends before this one begins.
@@ -203,13 +228,16 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** Headphones that are pulled out must not send the sound to the speaker. */
     private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = silence() }
     private var heard = false
+    /** Where sound came out when it was paused. */
+    private var outlets = emptyList<Int>()
+    private fun outlets() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }
 
     /** Something took the sound, the place or the way to end it. A video that can be heard ends. */
-    fun silence() { if (!muted) stop() }
+    fun silence() { chosen = false; if (!muted || showing?.voiced == true) stop() }
 
-    /** Other sound on the phone stops while a video can be heard, and only then. */
+    /** Other sound on the phone stops while a video can be heard, and until its silence is confirmed. */
     private fun hear() {
-        val hears = going && !muted && current.isNotEmpty() && !failed
+        val hears = !muted && current.isNotEmpty() && !failed || showing?.voiced == true || leaving.any { it.voiced }
         if (hears == heard) return
         heard = hears
         if (hears) {
@@ -279,10 +307,11 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
             MediaPlayer.MEDIA_INFO_BUFFERING_END -> waiting = false
         }
     }
-    override fun ended(showing: Showing) { if (showing === this.showing) { showing.rest(); going = false; ended = true; hear() } }
+    override fun ended(showing: Showing) { if (showing === this.showing) { showing.rest(); going = false; ended = true; if (!muted) still() } }
     override fun at(showing: Showing, ms: Int) { if (showing === this.showing) at = ms }
     override fun broke(showing: Showing) { if (showing === this.showing) fail() }
-    override fun freed(showing: Showing) { if (showing.release == Call.DONE) leaving -= showing; begin() }
+    override fun hushed(showing: Showing) = hear()
+    override fun freed(showing: Showing) { if (showing.release == Call.DONE) leaving -= showing; hear(); begin() }
 
     internal fun release(id: String, surface: SurfaceTexture) {
         if (id == current && shown?.second === surface) {

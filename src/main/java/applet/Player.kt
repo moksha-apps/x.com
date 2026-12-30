@@ -135,7 +135,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         }
         fun turn() {
             touched++
-            if (running) playback.pause() else if (active && !playback.failed) playback.play() else playback.want(clip.id, loops(app, live))
+            if (running) playback.pause() else if (active && !playback.failed) app.resume() else playback.want(clip.id, loops(app, live))
         }
         var drag by remember { mutableFloatStateOf(0f) }
         BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Night, alpha = (1f - abs(drag) / this.size.height * 1.4f).coerceIn(0f, 1f) * grown.value) }
@@ -291,7 +291,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
 
 @Composable
 private fun Speaker(app: App, modifier: Modifier = Modifier, press: () -> Unit) {
-    val muted = app.playback.muted
+    val muted = !app.playback.sounds
     Tap(if (muted) Icons.SoundOff else Icons.SoundOn, if (muted) "Turn sound on" else "Turn sound off", modifier, OnShade) { press(); app.speaker() }
 }
 
