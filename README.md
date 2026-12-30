@@ -1,6 +1,6 @@
 # X for Android
 
-Save a post with a private note, then find it later by searching for your own words. **Saved** keeps your folders and notes on this phone for the signed-in account. **Bookmark on X** is a separate action.
+Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. **More** in the post menu reveals **Add to X bookmarks**. It opens X for a separate action.
 
 <p>
   <a href="docs/screenshots/saved.png"><img src="docs/screenshots/saved.png" width="238" alt="Saved posts with a private note about a river print and two folders under the printmaking post"></a>
@@ -8,24 +8,26 @@ Save a post with a private note, then find it later by searching for your own wo
   <a href="docs/screenshots/welcome.png"><img src="docs/screenshots/welcome.png" width="238" alt="Welcome screen with Moksha theme selected, Classic Light and Classic Dark options, and Sign in on x.com"></a>
 </p>
 
-*Android Layoutlib rendered these app screens in the Moksha theme using sample data. Tap an image to see it full size.*
+*These earlier Layoutlib examples use sample data. The current app calls folders categories. Choose a theme after sign-in under Settings, Accessibility and display, Theme. The launch background can appear before that choice loads.*
 
 ## Save a post and find it again
 
-1. Tap **Sign in on x.com**. Find a post you want to keep on your Home timeline.
-2. Hold the bookmark icon under a post. Choose one or more folders, add a note like "Try this with the river print" and tap **Done**.
-3. On Home, tap your avatar and open **Saved and likes**. On the **Saved** tab, search for "river print" to find the post, even if those words only appear in your note.
+1. Tap **Sign in on x.com** and open Home.
+2. Hold the Save icon under a post. Pick or create categories, choose **Add a note**, type a reminder and tap **Save note**. Confirm the category selection to store the post.
+3. Tap your avatar and open **Saved**. Search for words in the note, the post or the author's name.
 
-A tap on an empty bookmark icon saves the post on this phone. For public posts, the local copy can include a text excerpt and a link. It leaves out video. To choose a folder every time, turn on **Ask where to save** in **Save preferences**.
+Tap an empty Save icon for a one-tap save. **Saved settings** lets you set a usual category, ask for a category every time or offer to add the bookmark on X. Notes stay here unless you include them in an exported file.
 
-## Organize a thread or a group of posts
+- Open an eligible post, expand **More** in its menu and choose **Save the whole thread**. Review the loaded public posts connected by the author's replies. There can be gaps. Select posts and a category, then confirm the count. Review an interrupted save in Saved.
+- Hold a saved row or choose **Select more** in its menu. Pick the posts, choose **Change categories** and tap **Done**. Removing a category keeps its posts. Removing a saved copy also removes its note.
 
-- In a post's menu, choose **Save posts from this thread** when available. You can review the author's public posts linked by direct replies. Only loaded posts appear, so the list can have gaps. Pick the posts and a folder, then tap **Save selected**. If the save stops, open **Saved**, choose **All** and review the unfinished selection.
-- To file several loaded posts together, open a saved post's menu and choose **Select several**. Pick the posts, tap **Edit selected** and choose a folder. Tap **Undo** to take just the newly added posts out of that folder.
+## Reading and writing
 
-## Get back to your place on Home
-
-If a refresh moves you past a post you were reading, tap **Undo refresh** before the button disappears. This restores the previous order and reading position without undoing any likes.
+- Swipe between Home timelines. Following can sort the rows loaded so far. Tap **Undo refresh** while available to return to the previous order and reading position. If a pin loses its posts after conflicting replies, reopen the tab or reload Home.
+- Searching a loaded timeline stays local. General search can send words to X for suggestions before you submit. Saved searches stay on this phone. In a post draft, tapping the lookup row sends one name or hashtag.
+- Save a draft before leaving. Startup can reopen interrupted work. Text still in the keyboard or awaiting storage can be lost. **Copy and open X** puts text on the clipboard. Check the account and target, paste and finish on the website. Keep the draft if you are unsure whether it went through.
+- Likes, follows, bookmarks on X and other website changes need your action on X. Opening a page can itself affect read status. Returning does not confirm success. Uploads require a capable browser.
+- Videos start muted. The speaker can turn sound on. After an interruption, scroll or tap for silent list playback. In the player press Play, then Speaker if needed. An explicitly opened small player can continue across tabs. A download can stay pending until the last permission check. See [known playback issues](TODO.md#1-keep-playback-safe-and-recoverable).
 
 ## For developers
 
@@ -33,19 +35,19 @@ If a refresh moves you past a post you were reading, tap **Undo refresh** before
 
 ### What a bookmark saves
 
-Local saves belong to the signed-in account. Deleting a folder keeps the saved posts. If a save stops partway through, the applet offers to resume it.
+Local saves belong to the signed-in account. Deleting a category keeps the saved posts. If a save stops partway through, the applet offers to resume it.
 
-- [Bookmark actions](src/main/java/applet/BookmarkActions.kt) coordinate the website action and local filing.
+- [Bookmark actions](src/main/java/applet/BookmarkActions.kt) separate local filing from the optional website visit.
 - [Library](src/main/java/applet/Library.kt) checks account ownership and calls the bundled `library` service.
 - [The page adapter](src/page/module.ts) supplies data to the [native screens](src/main/java/applet/).
 
 ### Home and account changes
 
-[Saved Home](src/main/java/applet/SavedHome.kt) stores a bounded preview of the last settled For you or Following list. Only eligible public posts among the first 20 qualify. The encrypted file stays out of backups and expires within a day. Keep this preview separate from private feeds. A pending Like can change the displayed heart, but it must wait for a matching owner and fresh target before dispatch. Discard pending taps on account mismatch.
+[Saved Home](src/main/java/applet/SavedHome.kt) stores a bounded preview of the last settled For you or Following list. Only eligible public posts among the first 20 qualify. The encrypted file stays out of backups and expires within a day. Keep this preview separate from private feeds. Hide private rows and personal marks when account proof lapses.
 
 Undo refresh restores the previous order and the visible occurrence with its offset. Keep the latest content, deletions and confirmed actions. Hold newer arrivals for the next refresh. A late response must respect the current list and generation. Undo never reverses a website action.
 
-See [site observations](docs/site.md) for route availability and [SPEC.md](SPEC.md) for the intended journeys.
+See [site observations](docs/site.md) for route availability and [SPEC.md](SPEC.md) for current behavior.
 
 ## Build the Dev APK
 

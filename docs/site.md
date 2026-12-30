@@ -1,71 +1,62 @@
-# Which features the X website allows
+# What the applet can read and change on X
 
-Problem ID: x-applet
-Problem: Build a new X applet from scratch on the Moksha platform
-Spirit animal: 🦜 Parrot
+A signed-in mobile browser visit on 24 December 2026 established the original route inventory. The bookmark observation below came later. A route can redirect, show different controls or require eligibility. The [product guide](../SPEC.md) describes the current applet. The [checklist](../TODO.md) separates implemented screens, manual steps and unverified outcomes.
 
-These observations come from a signed-in mobile browser on 24 December 2026. The tables record the routes available then. Use the [spec](../SPEC.md) for current intent and the [checklist](../TODO.md) for open questions. A missing control in this sample does not rule out future support.
+## Bookmark evidence
 
-**Native** means the applet draws the screen. **Site** means the applet opens the website's own page. **Drop** means the control was missing in this sample.
+On **29 December 2026**, a read-only check of one ordinary post found a wrapper marked `data-engagement-action=bookmark` with one direct child button. The button had `aria-pressed=false` and a label with a count and the Bookmark action. The article's links identified one post. The signed-in identity indicators agreed. The button, wrapper and action group carried no post ID.
 
-## Reading
+That sample did not establish the bookmarked state, the write request or response, removal, or the control layout on a quote or video. No press was made. The applet opens the post and asks the reader to use X's control. It cannot promise a second confirmation or infer success on return. **Offer to add on X too** only offers this visit after a local save.
 
-| Feature | Website route or operation | Decision |
+## What a website visit does
+
+[The Kotlin switch](../src/main/java/applet/Effects.kt) disables automated website changes. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) `setLiked`, `setSaved` and `sendPost`. Declarations in the [manifest](../moksha.json) and older action recovery code do not enable those writes.
+
+[Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. In Chat, even a direct conversation link leaves the reader to find a specific message. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
+
+The embedded browser has no SDK file chooser. Uploads need a capable external browser, which can be signed in differently. The Android file picker for local backups is independent.
+
+## Reading routes
+
+The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../src/page/areas/) describe requests. A path here identifies a destination. It does not certify that a particular control appeared on a live visit.
+
+| Area | Destination or source | What happens |
 | --- | --- | --- |
-| For you, Following | `/home`; HomeTimeline, HomeLatestTimelineQuery | Native |
-| Pinned topics and lists as Home tabs | pinnedTimelinesQuery | Native |
-| Manage timelines | Sheet on `/home`: Pinned, Topics, Lists, Communities | Native |
-| Post and replies, reply sort (Relevant, Recent, Likes) | TweetDetail | Native |
-| Quotes and reposts of a post | `/<handle>/status/<id>/quotes`, tabs Quotes and Reposts | Native |
-| Explore: Explore, Trending, News, Sports | `/explore/tabs/{for_you,trending,news,sports}`; explorePageQuery, genericTimelineQuery | Native |
-| News story | `/i/trending/<id>` | Native |
-| Search: Top, Latest, People, Media, Lists | `/search?q=…&f={live,user,media,list}`; SearchByRawQuery | Native |
-| Search filters, Advanced search | `/search-advanced` | Native form that builds the query |
-| Notifications: All, Mentions | `/notifications`, `/notifications/mentions`; NotificationsTimeline | Native |
-| Bookmarks, bookmark search, Likes | `/i/history`, `/i/history/likes`; BookmarkTimeline, likesQuery | Native |
-| Articles inside a post | Post detail | Native, falling back to the site for unknown blocks |
-| Following Sort menu | Not found | Drop |
-| Vertical video feed, video tab, auto-advance | None | Drop |
-| Offline video | None | Drop |
-| Spaces page | Only settings | Drop; a Space card opens its site page |
+| Home | `/home`, HomeTimeline and HomeLatestTimelineQuery | Read For you and Following. Latest and Trending reorder loaded Following rows locally. |
+| Pins | Home tabs and requests for lists, topics and communities | Read attributed rows and keep a local display order. Change site pins on X. |
+| Post | TweetDetail and the post page | Read replies, sort, expand branches and inspect hidden replies. X handles moderation. |
+| Engagements | Post paths ending in `/quotes` or `/retweets` | Read quotes and reposts. Recent quotes use a latest search by quoted post ID. |
+| Articles | Article blocks and separate post responses | Render supported blocks. Open X for content the reader cannot draw. |
+| Explore | `/explore/tabs/for_you`, `trending`, `news`, `sports` and `/i/trending/<id>` | Read trends, stories and events. Trend feedback uses X. |
+| Search | `/search` and SearchByRawQuery | Build a query here and read Top, Latest, People, Media or Lists. Recent and saved searches are local. |
+| Alerts | `/notifications` and `/notifications/mentions` | Read All and Mentions. Derive Verified from available participants. Reduce kinds locally. |
+| History | `/i/history` and `/i/history/likes` | Read bookmarks, bookmark search and likes. Import copies into Saved without modifying X. |
+| Profiles | Profile, replies, reposts, media, About and relationship pages | Read available tabs, photos, header, followers, following and affiliates. Use X for Highlights and edits. |
+| People | `/i/connect_people` | Browse suggestions and creators. Follow on X. |
+| Lists | Profile lists and `/i/lists/<id>` | Browse, search and inspect people. Create, edit, pin and change membership on X. |
+| Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Join, post and leave on X. |
+| Spaces | Latest search for `filter:spaces` and `/i/spaces/<id>` | Discover some Spaces through posts. X handles listening and hosting. |
 
-## People
+## Limits on returned data
 
-| Feature | Website route or operation | Decision |
+- [Home attribution](../src/page/areas/feed.ts) uses the selected tab at request time. The first match can be a guess. Early responses can match by visible post IDs. Without a request time, a known mapping can still work, but the reader cannot reconstruct a new selection from timing. Two IDs claiming one tab or one ID claiming two tabs withdraw the affected rows. Revisiting or reselecting a withdrawn tab can trigger a full [Home reload](../src/main/java/applet/Home.kt) if the tab is still active and empty. Reloading clears the in-page mapping. Repeated selection alone cannot guarantee a match.
+- [Handle history](../src/page/holders.ts) records ownership, vacancy and reassignment. [Network timing](../src/page/network.ts) falls back to processing time when the request time is missing. A late answer then has weaker ordering evidence. The latest known handle for an ID and a typed handle can lead to different results. A polling delay budget cannot stop an in-progress lookup.
+- [Timeline parsing](../src/page/timeline.ts) collects restrictions before choosing a row. It bounds traversal at 4,000 nodes and retains up to 20 associated people in a merged row. Reposter identity can be incomplete. A notice without a matching copy in the answer can leave an earlier card visible.
+- [Post parsing](../src/page/post.ts) combines matching copies before granting file access. A missing grant cannot authorize a download. [Native feeds](../src/main/java/applet/Feeds.kt) distinguish public reading, personal marks, text that may be retained and individual files that may be exported. Old saved text does not establish present media permission.
+- [Article parsing](../src/page/article.ts) keeps up to four recent answers **per embedded post**. Each embedded post needs its own evidence. Public article text does not establish that every embed can be shown or saved.
+
+## Where the reader finishes
+
+| Task | Applet | Website or browser |
 | --- | --- | --- |
-| Profile: Posts, Replies, Reposts, Media | `/<handle>`, `/with_replies`, `/reposts`, `/media`; UserByScreenName and one timeline operation per tab | Native |
-| Profile photo and header | `/<handle>/photo`, `/header_photo` | Native viewer |
-| About this account | `/<handle>/about`; AboutAccountQuery | Native |
-| Followers, Verified, Followers you know, Following, Affiliates | One route each; followersQuery, verifiedFollowersQuery, userFollowersQuery, followingQuery, affiliatesQuery | Native |
-| Edit profile | `/settings/profile` | Native |
-| Follow suggestions, Creators for you | `/i/connect_people`; connectQuery | Native |
-| Follow, mute, block | Buttons on posts and profiles | Native |
+| Post actions | Show the current marks, menus and counts. Copy a link or share through Android. | Like, repost, bookmark, undo, vote, follow, mute, block, report, request context and manage lists. |
+| Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
+| Writing | Prepare text, threads, quotes and replies. Save local drafts and guide copying. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
+| Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
+| Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |
+| Account | Choose a known handle or manage local order and removal. | Switch on `/account/switch` or sign out through `/logout`. X handles authentication and verification. |
+| Settings | Search settings, adjust phone choices, inspect available values, muted words and muted or blocked accounts. | Change website preferences and security through `/settings` and its subpages. |
+| Paid tools | Open the relevant destination. | X owns Creator Studio, Premium, payments, business, advertising and article publishing. |
 
-## Acting and writing
-
-| Feature | Website route or operation | Decision |
-| --- | --- | --- |
-| Like, repost, bookmark, and undoing each | Post buttons | Native |
-| Not interested, mute conversation, add to Lists, activity | Post menu | Native |
-| Report, Community Note, embed, analytics | Post menu | Site |
-| Delete, pin, highlight, change who can reply | Own post menu | Native |
-| Explain this post | Post button | Native if the answer can be read; site otherwise |
-| Post, reply, quote, thread | `/compose/post` | Native |
-| Photos, video, GIF, descriptions, tagging | Composer | Native; the photo editor is the site's |
-| Poll, schedule, who can reply | Composer | Native |
-| Drafts and scheduled posts | `/compose/post/unsent/drafts`; draftPostsQuery, scheduledPostsQuery | Native |
-| Share: copy link, share through Android | Share menu | Native |
-
-## Places
-
-| Feature | Website route or operation | Decision |
-| --- | --- | --- |
-| Lists: yours, discover, search, one list, create, edit, members | `/<handle>/lists`, `/i/lists/<id>`, `/i/lists/create`; listsManagementQuery | Native |
-| Communities: home, explore, topics, one community, join and leave | `/<handle>/communities`, `/communities/explore`, `/i/communities/<id>`; four communities queries | Native |
-| Chat | `/i/chat` | X asks for the account holder's recovery PIN |
-| Grok | `/i/grok`, which redirects | Site |
-| Settings | `/settings` | Native root and applet settings; blocked, muted accounts and muted words native; every other page is the site's |
-| Premium, Creator Studio, Business, Ads | Drawer links | Site |
-| Article editor | `/compose/articles` | Site |
-| Account switching, Log out | `/account/switch`, `/logout` | Site |
-| Calls, dock | None | Drop |
+The website sample did not establish a vertical video feed, offline video library, universal Spaces directory or call dock. The applet's player can advance through clips in a list and save an explicitly permitted file. Neither depends on a separate site video tab.

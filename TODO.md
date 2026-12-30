@@ -1,254 +1,725 @@
-# X tasks
+# X delivery checklist
 
-Match each section to the [product specification](SPEC.md). A checkmark covers the named implementation, host test or observation only. Where a task says the app opens X, the check covers the link or action in the source. Account eligibility and available controls still need live verification.
+The [product guide](SPEC.md) describes the current build. This inventory covers ten groups of screens and sixteen groups of flows at `d4ea973`. A reader can save a post here, for example, but still has to press Bookmark on X to change the website.
 
-Use controlled fixtures for changes to posts, accounts, messages and saved data. [Earlier site observations](docs/site.md) describe one browser session.
+| Inventory | Done | Partial | Target | Guide | Blocked | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Screens](#screen-inventory) | 158 | 17 | 97 | 11 | 50 | 333 |
+| [Flows](#flow-inventory) | 45 | 1 | 43 | 10 | 32 | 131 |
 
-## 1. Identity
+Each ID counts once in its table. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
-- [x] ✅ [Account](src/main/java/applet/Account.kt) handles sign-in through X, waits for identity proof and cancels the previous account's work on a switch. The composer and chat display the posting or sending handle.
-- [x] ✅ Holding the avatar or opening Settings leads to [Accounts](src/main/java/applet/Accounts.kt). Switch, add and reconnect open X. Local account order has Undo and reset.
-- [x] ✅ [Page fixtures](src/test/page/accounts.test.mjs) reject ambiguous handles and withdraw choices on proof loss or leaving the switcher. [Order tests](src/test/java/applet/PhoneOrderTest.kt) cover duplicate, missing and new entries.
-- [ ] Decide which account opens incoming links and alerts. Define what sign-out retains and how removing an account from this phone differs. Provide a removal path with a clear description of what it clears.
-- [ ] Verify first sign-in, verification and locked account recovery on X. Add, reorder, restart, undo, reset, switch, sign out and reconnect with test accounts. Check that private timelines, messages, drafts, folders and settings never cross accounts.
+- **Done** covers the main designed behavior, including sign-in pages meant to run on X. Exceptions and checks appear beside the row.
+- **Partial** means part works here. The last column identifies the gap.
+- **Target** requests a specific item or form on X. The reader finishes there. A redirect, missing proof or different account can turn this into guidance. A result such as Sent describes the intended website outcome, never a local receipt.
+- **Guide** opens a wider page or an unconfirmed destination. The reader must find the control.
+- **Blocked** means a required part depends on X, account eligibility, a missing platform capability or a product decision. Some rows can still be completed on X.
 
-## 2. Home
+## Work in priority order
 
-- [x] ✅ [Home](src/main/java/applet/Home.kt) supports swiping between For you, Following and pinned timelines with separate scroll positions. New posts wait behind a button. Undo refresh restores the previous order and place.
-- [x] ✅ [Timeline search](src/main/java/applet/TimelineSearch.kt) searches loaded posts and offers a wider X search. [Manage timelines](src/main/java/applet/Timelines.kt) supports pins for the topics, Lists and Communities X offers. Local tab order has Undo and reset.
-- [x] ✅ Tapping Following again offers X's order, Latest and Trending. Trending ranks loaded groups by engagement. Tapping For you again offers seven-day word and hashtag snoozes. Both changes have Undo. [Host tests](src/test/java/applet/HomeOptionsTest.kt) cover grouping, literal matches and expiry.
-- [x] ✅ [Post rows](src/main/java/applet/PostRow.kt) and [cards](src/main/java/applet/Cards.kt) show pins, reposts, replies, quotes, ads, verification, links, articles, galleries, GIFs, video, sensitive covers, descriptions, supplied translations and original text. Polls show choices, voting, time left and results. Community notes show context.
-- [x] ✅ Find people opens follow suggestions. [Saved Home](src/main/java/applet/SavedHome.kt) limits the encrypted startup preview to eligible public rows among the first 20, for less than a day.
-- [x] ✅ [Home](src/main/java/applet/Feeds.kt) shows “You’re caught up” only when X explicitly ends the bottom of the current list and there are no pending, failed or waiting pages. [Page tests](src/test/page/post.test.mjs) distinguish a repeated cursor from an explicit end.
-- [ ] Reach the end of For you and Following on a phone. Confirm which responses X supplies and check the marker after refresh, an error and Undo.
-- [ ] Verify swipes, tab positions, search, pins, unpinning on X and local reordering after restart. Check sorting and snoozes across paging, refresh, expiry, autoplay and account changes.
-- [ ] Verify suggestions, sensitive media, translations, poll votes and fresh content on a slow connection. See the [startup and refresh cases](#home-timeline).
+### 1. Keep playback safe and recoverable
 
-## 3. Post actions
+- [x] [Playback](src/main/java/applet/Playback.kt) requests silence before checking outputs. Play can restore prior sound only with matching, nonempty outputs and continuing permission. [Showing](src/main/java/applet/Showing.kt) retries a failed pause during cleanup. [Sound](src/main/java/applet/Sound.kt) invalidates interrupted speaker requests.
+- [ ] **F1.** Keep sound verification on hold. If mute succeeds but both pause attempts and release fail, destroying the activity can discard the only retry list. Sound then stays off until process restart. This rare failure is safe but prevents recovery. Preserve a cleanup retry across activities. Allow another player to use sound only after confirmed silence or release.
+- [ ] **F2 from recheck 15.** Three slow player retirements on different surfaces in one Playback can make a healthy next video require Retry. The player labels the button Try again. Keep the request pending at the limit. When one slot opens, start it once without renewing a valid URL or requiring a tap.
+- [ ] [Messages](src/main/java/applet/Chrome.kt) avoid the [small player](src/main/java/applet/SmallVideo.kt) when space permits. A message can still cover a silent list video's speaker or stay put if no space fits. Defer or reposition it so every control remains reachable. Check landscape, large text and the keyboard together.
 
-- [x] ✅ The [action handler](src/main/java/applet/Actions.kt) updates like and repost counts locally, checks the website state and reports failed or uncertain changes. Confirmed repost changes offer Undo.
-- [x] ✅ [Post options](src/main/java/applet/PostMenu.kt) include quote, copy link, Send via Chat, follow or unfollow, List membership, mute, block and Home recommendation feedback. The share button opens Android sharing. Undo is available for account and conversation mutes and Not interested.
-- [x] ✅ Reports for posts, ads and people and requests for a Community Note continue on X.
-- [ ] Verify likes and unlikes, repeated taps, refusal, count rollback, repost reversal after confirmation, recommendation feedback and mutes. Check the author, List, Chat recipient, shared link and report targets before acting.
+### 2. Reconcile identity and content
 
-## 4. Reading conversations
+- [x] [Timeline intake](src/page/timeline.ts) gathers notices before selecting rows. [Post parsing](src/page/post.ts) applies restrictions across matching copies and requires explicit download grants.
+- [ ] A post unavailable notice without a copy of that post in the same answer leaves an existing card open. Carry the notice by ID into [Feeds](src/main/java/applet/Feeds.kt). Close stale cards, embeds and export actions without deleting a deliberate local save. Check both arrival orders and a later refresh.
+- [ ] Check [profile ownership](src/page/holders.ts), reposts, article embeds, a renamed handle and a vacant handle. Require known IDs to agree before opening a person. Confirm a late response cannot revive restricted content. Check missing request times and more than four answers for the same embedded post.
+- [ ] In [media renewal](src/main/java/applet/WebPage.kt), distinguish a moved clip or changed poster from a different file before accepting a new URL. Current checks can refuse the same media. Bound a slow lookup itself as well as the delay between attempts. Verify one complete permitted file and no published partial file on cancellation or proof loss.
+- [ ] In [thread saves](src/main/java/applet/ThreadSaves.kt), avoid rescanning up to 100 posts per item while preserving eligibility checks. Interrupt and resume a long selection without changing earlier notes or duplicating entries.
 
-- [x] ✅ [Post detail](src/main/java/applet/PostScreen.kt) shows the focal post, date, supplied views and interaction counts with ancestors and replies. It offers relevant, recent and most-liked order, nested reply expansion and an [inline reply](src/main/java/applet/ReplyBox.kt) with a restricted state.
-- [x] ✅ [Activity](src/main/java/applet/Engagements.kt) opens quotes, reposts and hidden replies. Note ratings open X. [Explain this post](src/main/java/applet/Routes.kt) warns about reliability before opening Grok on X.
-- [ ] Verify long-press access to post activity and participant lists. Check a long thread with missing parents, restricted replies, inline and full-page replies and hidden replies. Compare totals with X and check the note and Grok destinations.
+### 3. Keep website changes deliberate
 
-## 5. Author controls
+- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) keep automated website writes off. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Start with the [bookmark evidence](docs/site.md#bookmark-evidence). Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
+- [ ] Five posting page tests fail with writes disabled. Reconcile the cases for expiry, a changed choice or composer, excessive deadline, invalid community or oversized input, and duplicate refusal. Require all 22 page checks to pass while the disabled commands still refuse writes.
+- [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
 
-- [x] ✅ [Edit fixtures](src/test/page/post.test.mjs) check explicit eligibility, remaining edits, a deadline and distinct history IDs. The [post menu](src/main/java/applet/PostMenu.kt) checks the owner and deadline again before Edit on X. Edited posts link to history.
-- [x] ✅ [Author actions](src/main/java/applet/PostActions.kt) confirm profile pin, unpin and delete, change who can reply and restore a post after failed deletion. Highlight and analytics open X.
-- [ ] Add author controls for hiding and restoring replies. Viewing hidden replies and dismissing a Home recommendation do not moderate a reply.
-- [ ] Provide posting and editing paths for ad and AI disclosures. Define the return after editing labels.
-- [x] ✅ The [post model](src/main/java/applet/PostModel.kt) carries X’s AI media disclosure into post rows, post detail, quotes and eligible Home previews. Page tests keep a quoted disclosure separate from the outer post.
-- [ ] Compare disclosed and undisclosed posts and quotes with X on a phone, including a sensitive photo before and after reveal.
-- [ ] Confirm X's promotion destination and add an explicit handoff. Check whether analytics shows views, interactions, opens, profile visits, follows and replies, including delayed counts.
-- [ ] Verify eligible and expired edit windows, history, actual menu text, conflicting edits, pin replacement and reversal, reply audience changes and confirmed deletion on disposable posts.
+### 4. Resolve dependencies and partial rows
 
-## 6. Media and articles
+- [ ] **Developer decision.** What may remain visible during a sign-in re-check? [Guard](src/main/java/applet/Guard.kt) hides private content at once. Preserve this default pending a decision. Verify expiry, same-owner recovery, account change and cold offline launch separately.
+- [ ] **SDK.** The embedded browser lacks a file chooser. Keep upload and image search separate from native backup file selection. Verify selection, cancellation and return to the right account before offering embedded uploads. The platform link panel also controls reading, errors and page actions.
+- [ ] **Site and account state.** Check live pin identity, unread counts, restricted replies, creator and organization tabs, Chat unlock, download grants and Spaces eligibility where available. Show a value only when X ties it to the current item. Keep unavailable controls out of the applet.
+- [ ] **Local gaps.** Use the implementation links above each table to finish Partial rows. Verify every missing field or interaction in the last column. For blocked rows retain a working exit and clear explanation until the required capability exists. Recount after a status changes.
 
-- [x] ✅ The [viewer](src/main/java/applet/Viewer.kt) supports paging, pinch and double-tap zoom, drag to dismiss, position indicators, post actions and alt text. Eligible public post photos offer full resolution, copy and share. Saving to the gallery also requires Android 10 or later.
-- [x] ✅ [Photo tests](src/test/java/applet/PhotoTest.kt) check original image paths and byte limits. Page fixtures keep download restrictions with the relevant photo.
-- [x] ✅ The [player](src/main/java/applet/Player.kt) offers playback, seeking, sound, speed, available quality levels and full screen. The app keeps the playback position in memory when leaving a video.
-- [x] ✅ [Link preferences](src/main/java/applet/ReadingPreferences.kt) can attach a public, non-sensitive source excerpt to a link card. The shared WebView sheet shortens the header on scroll and offers return, share, copy, an external browser and Reader on eligible pages.
-- [x] ✅ [Articles](src/main/java/applet/Article.kt) show the author, date and available reading time. The byline opens the profile. Unsupported blocks can open on X.
-- [x] ✅ The article header offers the shared Follow action for a different author when X supplies the relationship and privacy fields and neither account blocks the other. A current follow or pending request hides the control.
-- [ ] Check which public and protected article authors provide all fields. Verify Follow, a request, a refused change and account switching with fixtures on a phone.
-- [ ] Add image search with an explicit destination that respects photo restrictions. Offer captions when a video provides a supported track.
-- [ ] Verify the selected photo, controls, copy and share, refused downloads, expired recipient grants and absence of export actions on private post photos. Check autoplay, quality changes and return from full screen.
-- [ ] Verify scroll and pull gestures on linked pages, including return to discussion when opened from a timeline. Check Reader, page actions, failed links and long articles.
+## Evidence and checks still due
 
-## 7. Composition and drafts
+Earlier phone builds showed silent Home scrolling, Following, tabs, Lists, Alerts, a post and Back, the drawer, a profile, a photo and search. A disposable draft survived saving, reopening and editing. After discard it stayed gone on restart. On `5abd3ea` the feed video remained silent. A tap where a hidden bar used to be reached a reply editor. Scroll up to reveal the bar first. These observations do not verify the final build.
 
-- [x] ✅ The [composer](src/main/java/applet/Composer.kt) supports posts, full-page replies, quotes, threads, mention suggestions, reply permissions and scheduling. It marks text above the weighted limit of 280 and limits input to 4,000 UTF-16 units per field.
-- [x] ✅ Pick photos or video, attach a GIF, tag people and add descriptions up to 1,000 code points. Reorder pending files and movable posts before Attach. Uploaded media and GIFs keep their positions.
-- [x] ✅ The [still editor](src/main/java/applet/PhotoEditor.kt) crops and adjusts position and exposure on a preview. Reset selects the original. [Host tests](src/test/java/applet/PhotoEditorTest.kt) cover bounds, reset and ordering around uploaded media.
-- [x] ✅ [Polls](src/main/java/applet/Draft.kt) start with two choices and allow four. Choices must be nonblank and at most 25 code points. Duration is five minutes to seven days. Custom times use quarter-hour confirmation. [Host](src/test/java/applet/SearchAndPollTest.kt) and [page](src/test/page/writing.test.mjs) fixtures cover boundaries, changed choices, expired confirmation and a replaced composer.
-- [x] ✅ [Sending](src/main/java/applet/Sending.kt) requires a local draft before submission and keeps uncertain or partly sent threads for review. [Drafts and scheduled posts](src/main/java/applet/UnsentScreen.kt) support reopening, changing and deleting. Complex website drafts open on X.
-- [x] ✅ Typing `#` in the full composer offers up to eight matching hashtags from eligible public posts in the first 100 loaded For you rows. [Composer tests](src/test/java/applet/ComposerTest.kt) cover duplicate tags, cursor position and keeping the original text after an oversized paste or completion.
-- [x] ✅ The full composer and [expanded quick reply](src/main/java/applet/ReplyBox.kt) show the posting handle and warn when an edit exceeds 4,000 UTF-16 units. [Drafts](src/main/java/applet/Draft.kt) identify a Community reply by the source post's Community ID. Public and protected labels require the account's privacy flag. New Community posts still open on X.
-- [x] ✅ [Page fixtures](src/test/page/writing.test.mjs) verify that switching accounts clears the prior privacy flag and that an unexpected Community blocks submission. The [adapter](src/page/areas/writing.ts) reports a duplicate only for a matching refusal with no result, no confirmed posts and code 187 on every error. In the fixtures, the adapter ignored stale responses and treated mixed codes as a general refusal.
-- [ ] On a phone, check the handle and audience after switching accounts and when privacy is unknown. Check Community replies, hashtag and mention selection, and recovery after a long paste in both fields. Use controlled responses to compare duplicate, rejected, partial and uncertain sends.
-- [ ] Provide location, sensitive media and optional Grok assistance. See [author controls](#5-author-controls) for disclosures.
-- [ ] Verify weighted length warnings, quotes, thread order, scheduling changes, interrupted sends, draft recovery and deletion. Reconcile uncertain results before another send.
-- [ ] Verify crop and exposure on an uploaded still, preview limits, Reset, tags, video, GIFs, five-minute attachment expiry, dismissal and partial transfer. Check description reminders, Describe, dismissal and posting without a description across accounts and restarts.
-- [ ] Verify both poll duration boundaries against X, including the displayed end time and emoji lengths.
+The earlier `05d632c` run reported 48 passing unit tests, clean type checks, 17 passing and five failing page checks, and lint with 19 warnings and eight hints. Only 247 of 729 shell touch checks ran in that round. **482 touch checks did not run on the final build.** Do not carry earlier passes forward as final results.
 
-## 8. Explore and search
+- [ ] Run the full touch set on the final build. Repeat article, repost, embed, delayed response, gap, rotation, storage and preference checks. Compare every Done screen with its design at normal and large text sizes.
+- [ ] Repeat silent navigation with warm and cold Home, delayed refresh and Undo, tabs, drawer identity, pin conflicts, post targets, photo return, and unavailable saved items. Check account separation after switch and sign-out. Verify a late refresh preserves position and current counts.
+- [ ] Exercise real keyboard composition, selection, newlines, Back, rotation, process interruption, storage failure and recovery of a separate copy. Check category drag cancellation, multi-select, move, note focus, interrupted import, export and restoration.
+- [ ] Check TalkBack labels, focus order and return through menus, sheets, Accessibility and Moksha Settings. With disposable data verify diagnostic timer, Stop, preview and deletion. Repeat for the shared renderer only during distribution verification.
+- [ ] After sound clearance, verify Pause, remute, loss of focus, keyboard, Home, tab change, explicit shrink, drag, audio route changes and interrupted permission waits. Verify Pictures and Movies separately on permitted fixtures.
+- [ ] Measure comparable cold starts and scroll journeys. Separate first display, responsive sign-in, first live Home and late frames. Earlier signed-out samples measured 2,082 ms with 31 of 35 janky frames and 2,199 ms with 12 of 14 over ten seconds. Network conditions differed.
 
-- [x] ✅ [Explore](src/main/java/applet/Explore.kt) includes personalized stories, trends, News and Sports. Stories have Top and Latest results. Trend options and Explore settings open X.
-- [x] ✅ [Search](src/main/java/applet/Search.kt) combines recent and saved queries, clearing, suggestions, direct handles, profile search and sharing. Results include Top, Latest, People, Media and Lists.
-- [x] ✅ [Filters](src/main/java/applet/Filters.kt) build queries for relationships, place, media, words, phrases, exclusions, hashtags, authors, mentions, dates, language, replies and minimum engagement. Host fixtures cover query encoding and reopening searches with place and threshold fields.
-- [x] ✅ For events without a promotion, the [event reader](src/page/areas/discover.ts) checks for a score, then a start label or timestamp on the same card. [Page fixtures](src/test/page/discovery.test.mjs) cover a draw, missing fields and a replacement that removes the old score without changing the next event.
-- [ ] Compare Sports cards with X on a phone before and during an event. Verify the field names, time zone and a score change after refresh. Confirm where X exposes topic, place, sports and summary preferences.
-- [ ] Verify stories, trend tuning, suggestions, finding people, all result types and active filter totals after edit and reset. Check saved searches across restart, sharing, clearing recents and account changes.
+### Acceptance checks by journey
 
-## 9. Alerts
+Use disposable content for changes. For a website handoff, check where the reader lands, what X offers and what the applet shows after Back. Keep missing evidence distinct from a refused action.
 
-- [x] ✅ The [Alerts screen](src/main/java/applet/Notifications.kt) shows grouped activity, unread marks and source links. The navigation bar shows supplied counts. All and Mentions come from X. Verified filters loaded activity by the actors X supplies.
-- [x] ✅ Local collapse and Undo cover likes, reposts, new followers, recommendations and milestones. Security alerts stay outside that list. Notification settings open X.
-- [x] ✅ [Page fixtures](src/test/page/notifications.test.mjs) cover a verified actor beyond the eight displayed faces and independent unread boundaries. Host tests exclude unknown badges.
-- [ ] Add an explicit phone notification opt-in, permission request and delivery path with account routing. The X settings link alone cannot deliver Android notifications.
-- [ ] Compare all three views, counts, summaries, retry, paging, omitted actors and opening the source. Check collapse and Undo with security alerts present.
+- [ ] **Accounts.** Check a first sign-in, locked and expired states, adding, reordering, restarting and switching. Check removal with changed counts, partial deletion and a still-signed-in website. Require a fresh owner before showing private data. Confirm ordinary sign-out preserves local work.
+- [ ] **Home.** Reach the end of both main lists. Check the caught-up marker after paging, errors and Undo. Reopen reordered pins, expire a snooze and compare Following sort after loading another page. Ensure timeline search sends nothing before Search all of X.
+- [ ] **Posts.** Hold Repost, open quote participants, follow missing thread parents and compare limited, hidden and nested replies. Check translations, sensitive reveals, poll status, note ratings and ad disclosures. On own posts check expired edits, pin replacement, reply moderation, deletion, promotion and delayed analytics. Do not infer a successful change from Back.
+- [ ] **Media and links.** Switch gallery items before export. Check captions, quality changes, next clip, full screen and expired share access. Deny export on restricted or changed media. Verify linked-page failure, article fallback and the originating scroll position on return.
+- [ ] **Composer.** Paste a long multiline draft. Check weighted overflow, thread order, mentions, quote and reply targets, community audience and interrupted handoffs. Check scheduled entries and attachment recovery. Verify the original draft survives an uncertain return and that removal preserves newer text.
+- [ ] **Discovery and Alerts.** Check a changing sports score, time zone, expanded story, local search history after restart, all result tabs, filter totals and reset. Compare grouped counts with omitted actors, Verified paging, reduction and Undo. Keep security notices visible.
+- [ ] **Chat.** Check locked and unlocked views, requests, group roles, recipient selection, message selection and Back. Compare shared-item paging and attachment types. Check saved text through process loss, expiry, deletion and sign-out. Require proof before restoring it or showing a clipboard preview.
+- [ ] **People and places.** Check profile restrictions, follow requests, QR sharing and cancellation, organization affiliates and return from Highlights. Verify private list visibility, member counts, community approval and leaving, and planned versus live Spaces. Check Grok history, limits and attachment handoff. Verify creator and plan destinations without purchasing.
+- [ ] **Library.** Check notes at 280 and 1,000 code points, old notes, duplicate names, overlapping category moves, sorting across pages and bulk edits of 100 copies. Resume a thread subset and a partial import after restart. Confirm counts, no duplicate copies and unchanged X bookmarks. Export each format with and without notes. Restore a backup twice, interrupt a file and check revision conflicts before clearing disposable data.
+- [ ] **Settings.** Restart with each theme and initial timeline. Check the signed-out cover, all link choices, text sizes and reduced motion. Verify search, account labels, shared roles, contact controls, alert choices and website values after Back. Check text reporting without a receiving app. Compare offline license notices with [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
 
-## 10. Chat and calls
+## Screen inventory
 
-- [x] ✅ [Chat](src/main/java/applet/Chat.kt) leaves passcode setup and unlock on X. The inbox supports All, Unread, Direct and Groups, search, read and unread changes, pins, confirmed deletion and request review. Answering requests and creating groups continue on X.
-- [x] ✅ [Conversations](src/main/java/applet/Conversation.kt) show X's supplied status line on the latest message or an edit. They support text, photos, video, GIFs, reactions, quoted replies, editing, copy, forwarding text and Delete for me. The voice message option opens X. Holding a message opens its actions.
-- [x] ✅ [Search within a chat](src/main/java/applet/ChatSearch.kt) filters loaded text, media, links and posts, and other attachments. It can load older messages and open a result in context.
-- [x] ✅ [Host tests](src/test/java/applet/ChatNavigationTest.kt) cover existing conversation paths, rejected malformed destinations, appending forwarded text to a draft, edited and deleted messages, attachment filters and returning to a message by key.
-- [x] ✅ [Conversation info](src/main/java/applet/ChatInfo.kt) uses mute and screenshot switches supplied by X. Archive, safety number and disappearing messages open X's info page. Calls on X opens the conversation to check availability.
-- [x] ✅ Holding a message opens [details and selection](src/main/java/applet/MessageSelection.kt). Details show available sender, time, type, status line and attachment count. Copy uses the selected text in conversation order and marks the clipboard content as sensitive.
-- [ ] Verify multi-selection, Back, long text, attachments, clipboard previews, edits, deletion and lost account proof on a phone. Check the details against X, including a message with no status.
-- [ ] Support message pins where X permits them. The current pin controls apply to whole conversations.
-- [ ] Show encryption and receipt status only when X provides evidence for that conversation.
-- [x] ✅ The composer’s plus menu offers [Save text draft](src/main/java/applet/ChatDraft.kt) for a verified, unlocked conversation. One encrypted copy per account and chat can be restored for 24 hours. The reader chooses whether to save, replace, restore or discard it. Restore requires an empty composer and never sends. The copy excludes attachments, quotes and message metadata.
-- [x] ✅ [Draft fixtures](src/test/java/applet/ChatDraftTest.kt) check text recovery with a temporary JVM key, account and conversation isolation, expiry, size limits, confirmation after a reload and refusal to replace a draft or retry an uncertain send. A failed text message can return to the composer through Write again.
-- [ ] Test Android Keystore and file recovery across a process stop, interrupted save, expiry, confirmation, conversation deletion, lock, sign-out and account change. Unsaved edits, attachment handles and pending bubbles remain in memory. Decide whether to offer automatic recovery before retaining more private text.
-- [ ] Identify supported destinations for group membership, adding people, roles, background and blocking. Establish where X exposes call history and voice or video callbacks before offering those actions.
-- [ ] Verify long-press options, locked and unlocked inboxes, direct and group destinations, requests, search, read states, mute, pins and removal. Check older results, return position, forwarding a link into an existing draft and message edits or deletion. Exercise attachments, voice and calls only where X supports them.
+### 01 Start and accounts
 
-## 11. Profiles
+[Shell](src/main/java/applet/Shell.kt), [Accounts](src/main/java/applet/Accounts.kt), [Drawer](src/main/java/applet/Drawer.kt), [Guard](src/main/java/applet/Guard.kt)
 
-- [x] ✅ [Profiles](src/main/java/applet/Profile.kt) show Posts, Replies, Reposts and Media. They distinguish protected, blocked, blocked-by, missing and suspended states. [Connections](src/main/java/applet/Circles.kt) include affiliates when X returns that tab.
-- [x] ✅ [Profile options](src/main/java/applet/ProfileMenu.kt) include account details, Lists, follow controls, mute, block, reporting, sharing and a QR code. My likes and Edit profile appear for the owner. Alerts and repost preferences open the followed account on X.
-- [x] ✅ [Edit profile](src/main/java/applet/EditProfile.kt) covers name, bio, location, website and photos. Birth date opens X. [Host fixtures](src/test/java/applet/ProfileCodeTest.kt) compare generated QR grids for three profile links.
-- [x] ✅ [Share QR image](src/main/java/applet/PhotoShare.kt) exports a temporary PNG through a read-only Android content URI. A host test compares the pixels and white border with the displayed grid.
-- [ ] Share a QR image into a test receiver, scan it, cancel sharing and check expiry and account changes on a phone.
-- [x] ✅ The [profile header](src/main/java/applet/Profile.kt) offers Highlights on X only for a visible tab on that profile. It rechecks the link on tap. [Page fixtures](src/test/page/discovery.test.mjs) reject another profile's link, a hidden tab, a changed page and other origins.
-- [ ] On a phone, open Highlights on an eligible profile and return to the same tab and scroll position. Check that the link disappears when X withdraws the tab or the account changes.
-- [ ] Verify protected and mutually restricted accounts, follow requests, unfollowing, alerts, disabling reposts, affiliate visibility, follower lists, account details and profile edits. Open My likes and return. Scan the QR code in each theme and check the exact profile link.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 01/01 | Welcome | Done |  |
+| 01/02 | X sign-in | Done | X hosts the form. |
+| 01/03 | Security check | Done | X handles the challenge. |
+| 01/04 | First load | Done | Neutral placeholders until identity returns. |
+| 01/05 | Signed out | Done |  |
+| 01/06 | Menu | Blocked | No Calls entry. No known call directory or embedded microphone support. |
+| 01/07 | Switch account | Partial | Other accounts have handles only. Names, photos and counts need site data. |
+| 01/08 | Switching | Blocked | X performs the switch on its own page. |
+| 01/09 | Add an account | Done | Finish adding on X. |
+| 01/10 | Manage accounts | Blocked | Local order works. No incoming link routing or phone alerts for switching rules. |
+| 01/11 | Account options | Partial | Removal and order work. Link and notification rules need platform support. |
+| 01/12 | Remove account | Done | Current account only. Switch first for another account. |
+| 01/13 | Offline | Partial | Warm Home can retain rows. Cold start needs proof before showing posts. |
+| 01/14 | Couldn't load | Done |  |
+| 01/15 | Session ended | Partial | Private content disappears immediately. Retention decision pending. |
+| 01/16 | Slow down | Done |  |
+| 01/17 | Account locked | Done |  |
+| 01/18 | Applet needs an update | Partial | Retry and original page work. No built-in update check. |
+| 01/19 | Original page | Done | Moksha supplies the header. |
 
-## 12. Lists
+### 02 Home
 
-- [x] ✅ The [Lists screen](src/main/java/applet/Lists.kt) includes discovery, follow, unfollow, Home pins and membership changes. [List forms](src/main/java/applet/ListForm.kt) support creation, privacy, cover, metadata and confirmed deletion for owned Lists.
-- [x] ✅ The [adapter](src/page/areas/lists.ts) flags explicit public visibility. [List detail](src/main/java/applet/ListScreen.kt) requires that flag for Share and Copy link and shows members and followers.
-- [ ] Verify public and private creation, discovery, follow, pinning, adding and removing members, edits and deletion. Confirm private and unknown visibility never offer link sharing.
+[Home](src/main/java/applet/Home.kt), [HomeOptions](src/main/java/applet/HomeOptions.kt), [Timelines](src/main/java/applet/Timelines.kt), [PostRow](src/main/java/applet/PostRow.kt), [PostMenu](src/main/java/applet/PostMenu.kt)
 
-## 13. Communities and Spaces
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 02/01 | For you | Done | Check clipped tabs, ALT badge and counts after Back. |
+| 02/02 | Following | Done | Order applies to loaded rows. |
+| 02/03 | Sort Following | Done |  |
+| 02/04 | A pinned list | Partial | Missing kind, link and member count. X must tie these to this tab. |
+| 02/05 | New posts waiting | Done |  |
+| 02/06 | Caught up | Done |  |
+| 02/07 | People to follow | Target |  |
+| 02/08 | Following, empty | Done |  |
+| 02/09 | Timelines | Partial | Separate search, local order, limited type information. Pin changes use X. |
+| 02/10 | Find a timeline | Guide | Search tabs and lists here. Find topics on X. |
+| 02/11 | Edit pinned | Guide | Change local order here. Use Home on X for site pins. |
+| 02/12 | Snooze topics | Partial | Word and hashtag matching only. X supplies no reliable topic per post. |
+| 02/13 | Repost, pin, reply, long text | Done |  |
+| 02/14 | Quote, link, thread | Done | Check scroll restoration after opening each target. |
+| 02/15 | Photos, GIF, article | Done |  |
+| 02/16 | Notes, warnings, limits | Done | Specific English removal and audience notices where recognized. Other reasons can share a generic message. |
+| 02/17 | Ad, translation, community, labels | Done |  |
+| 02/18 | Poll, before voting | Target |  |
+| 02/19 | Poll, after voting | Done |  |
+| 02/20 | Liked, reposted, saved | Target | X controls its marks. Saved on this phone is independent. |
+| 02/21 | Repost | Target |  |
+| 02/22 | Reposted | Target |  |
+| 02/23 | Undo repost | Target |  |
+| 02/24 | Share | Done |  |
+| 02/25 | Send in Chat | Target |  |
+| 02/26 | Sent | Target |  |
+| 02/27 | Link copied | Done |  |
+| 02/28 | Post menu | Done |  |
+| 02/29 | Not interested | Target |  |
+| 02/30 | Followed | Target |  |
+| 02/31 | Muted | Target |  |
+| 02/32 | Block | Target |  |
+| 02/33 | Report | Blocked | Choose the report reason and submit on X. |
+| 02/34 | Ad menu | Target |  |
+| 02/35 | Add to lists | Guide | Find membership controls on X. |
+| 02/36 | Action refused | Target | X reports refusal. Returning alone proves nothing. |
 
-- [x] ✅ The [Communities screen](src/main/java/applet/Communities.kt) supports discovery and search. [Community detail](src/main/java/applet/CommunityScreen.kt) offers Top, Latest, Media, About, rules, members, moderators, joining, leaving, pins and sharing. Requests for moderator approval, posting, invitations, notifications and reports continue on X.
-- [x] ✅ [Spaces in the menu](src/main/java/applet/Drawer.kt) opens Latest search results for Spaces. Links can continue on X.
-- [ ] Add a way to distinguish live and planned Spaces and reach hosting where X offers it. Search results alone do not establish a schedule or participant roles.
-- [ ] Verify membership counts across joining, approval and leaving, community search, pinning, posting, sharing and notification changes. Check live links, listening and host, speaker and listener roles on X.
+### 03 Reading a post
 
-## 14. Grok and paid tools
+[PostScreen](src/main/java/applet/PostScreen.kt), [Engagements](src/main/java/applet/Engagements.kt), [Viewer](src/main/java/applet/Viewer.kt), [Player](src/main/java/applet/Player.kt), [Article](src/main/java/applet/Article.kt)
 
-- [x] ✅ The [Grok tab](src/main/java/applet/App.kt) opens X. The [menu](src/main/java/applet/Drawer.kt) links to Premium, Creator Studio, Business and Ads. Their account and payment steps remain with the site.
-- [ ] Verify suggestions, questions, attachments, conversation history, source counts, copy, regeneration, feedback and usage-limit explanations on X. Identify missing controls or unsupported accounts.
-- [ ] Check that the intended creator metrics, earnings, uploads and plan pages are reachable without completing a purchase.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 03/01 | Post | Done |  |
+| 03/02 | Sort replies | Done |  |
+| 03/03 | Reply in place | Target |  |
+| 03/04 | Reply sent | Target |  |
+| 03/05 | A thread | Done | More of a thread appears when X supplies it. |
+| 03/06 | Replies to replies | Done |  |
+| 03/07 | Reposts and quotes | Done | Recent quotes use search. Check live ordering. |
+| 03/08 | Reposted by | Done |  |
+| 03/09 | Hidden replies | Done |  |
+| 03/10 | Replies limited | Done | Unknown rules use a generic restriction. |
+| 03/11 | Loading replies | Done |  |
+| 03/12 | Post unavailable | Done |  |
+| 03/13 | Ask about a post | Blocked | X supplies the answer. |
+| 03/14 | Community note | Target |  |
+| 03/15 | Your post | Done |  |
+| 03/16 | Your post menu | Target |  |
+| 03/17 | Delete post | Target |  |
+| 03/18 | Post deleted | Target | Check deletion on X. No guaranteed profile return or success message. |
+| 03/19 | Pinned | Target |  |
+| 03/20 | Change who can reply | Target |  |
+| 03/21 | Reply to you, menu | Target | Broader author menu. X handles moderation. |
+| 03/22 | How it's doing | Blocked | X owns the detailed metrics. |
+| 03/23 | Edit history | Blocked | X lists prior versions. |
+| 03/24 | Photo | Done | Verify close after swiping to another picture. |
+| 03/25 | Photo options | Blocked | Image search needs the missing browser file chooser. |
+| 03/26 | Photo saved | Done | Requires an explicit grant. Check live photo eligibility. |
+| 03/27 | Picture description | Done |  |
+| 03/28 | Video | Done | Full screen requires a wide video. |
+| 03/29 | Full screen video | Done |  |
+| 03/30 | Small window | Done | Explicit in-app continuation only. |
+| 03/31 | Video settings | Done | Quality and captions depend on the clip. Saving requires permission. |
+| 03/32 | Link with the post | Blocked | Moksha owns the link panel. |
+| 03/33 | Post pulled up | Blocked | No draggable discussion above the panel. |
+| 03/34 | Tucked while reading | Blocked | No custom collapse on scroll. |
+| 03/35 | Page options | Blocked | Moksha supplies page options. |
+| 03/36 | Link won't open | Blocked | Moksha handles in-panel errors. |
+| 03/37 | Liked from the page | Blocked | No Like control in the panel. |
+| 03/38 | Reader view | Blocked | No applet reader controls over the panel. |
+| 03/39 | Article | Done |  |
 
-## 15. Local saves
+### 04 Writing a post
 
-### Copies, notes and folders
+[Composer](src/main/java/applet/Composer.kt), [ComposerPage](src/main/java/applet/ComposerPage.kt), [Draft](src/main/java/applet/Draft.kt), [Sending](src/main/java/applet/Sending.kt), [UnsentScreen](src/main/java/applet/UnsentScreen.kt)
 
-- [x] ✅ [Save](src/main/java/applet/BookmarkActions.kt) writes a local copy first. The [library](src/main/java/applet/Library.kt) stores author, time and link information with an excerpt of up to 3,200 bytes for public authors. It omits video. Bookmark on X is separate and sends no private note.
-- [x] ✅ [Holding Save](src/main/java/applet/PostRow.kt) opens the folder picker. The post menu also opens it. [Save preferences](src/main/java/applet/SavePreferences.kt) offers a default folder, a prompt and an optional X bookmark shortcut. The normal save confirmation uses a [five-second timer](src/main/java/applet/Chrome.kt).
-- [x] ✅ [Folders and note](src/main/java/applet/Folders.kt) supports creating a folder while saving, choosing multiple folders and editing one private note up to 1,000 code points. Longer notes use the local snapshot beyond the service's 280-character field. The app indexes the note for local search.
-- [x] ✅ [Folder management](src/main/java/applet/FoldersScreen.kt) offers six colors, dragging between visible rows and Move up or down. The service rejects duplicate names ignoring case. The menu offers Rename, Move everything and Delete folder. Deleting a folder keeps its posts and notes.
-- [x] ✅ [Saved and likes](src/main/java/applet/HistoryScreen.kt) separates local copies, On X and Likes. Browse All, No folder, named folders and Notes. Search locally and sort loaded copies by save time, post date, stored likes or author. A saved excerpt remains available without a live post.
-- [x] ✅ The [row menu](src/main/java/applet/Shelves.kt) starts selection for up to 100 loaded copies. Add to a new or existing folder or remove membership. Undo targets just the confirmed changes. Removing copies requires separate confirmation. Single-copy removal offers Undo.
-- [x] ✅ [Host tests](src/test/java/applet/LocalChoicesTest.kt) cover whole code points, mixed folder selections, reversing only new memberships and CSV escaping.
-- [ ] Sort across the whole filtered library. Currently each newly loaded page can change the order of earlier results.
-- [ ] Verify save feedback and opening the picker before it closes. Restart and check the filled icon, unavailable posts, default folder, account isolation and separate website action. Confirm a failed X bookmark leaves the local copy and note intact.
-- [ ] Verify edits and searches across 280 and 1,000 code points, legacy notes and local query privacy. Check duplicate names, colors, drag and arrow order, rename, deletion and interrupted moves with overlapping folders. Retry a partial move and compare counts.
-- [ ] Check all three tabs, paging and loaded sort order. Select 100 disposable copies, create a folder, undo mixed changes, introduce a revision conflict and confirm removal.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 04/01 | New post, empty | Done |  |
+| 04/02 | New post, written | Target |  |
+| 04/03 | Nearly full | Target |  |
+| 04/04 | Too long | Target |  |
+| 04/05 | Mention someone | Done | Local candidates first. A tap requests one name. |
+| 04/06 | Add a topic | Done | Local matches depend on prior content. A tap requests one topic. |
+| 04/07 | Who sees it | Target |  |
+| 04/08 | Who can reply | Target |  |
+| 04/09 | Post from | Blocked | Switch accounts before composing. |
+| 04/10 | Choose photos | Blocked | No custom gallery. Use the browser for website uploads. |
+| 04/11 | With photos | Target |  |
+| 04/12 | Describe a photo | Target |  |
+| 04/13 | Edit a photo | Target |  |
+| 04/14 | Tag people | Target |  |
+| 04/15 | GIFs | Target |  |
+| 04/16 | Poll | Target |  |
+| 04/17 | Poll length | Target |  |
+| 04/18 | Schedule | Target |  |
+| 04/19 | Ready to schedule | Target |  |
+| 04/20 | Add a place | Blocked | Choose location on X. |
+| 04/21 | More to add | Target |  |
+| 04/22 | Say what this is | Blocked | Apply disclosures on X. |
+| 04/23 | Thread | Target |  |
+| 04/24 | Quote | Target |  |
+| 04/25 | Reply, full page | Target | Check reply target and eligibility on X. |
+| 04/26 | Edit a post | Blocked | Use X's post editor. |
+| 04/27 | Sending | Target |  |
+| 04/28 | Sent | Target |  |
+| 04/29 | Didn't send | Target |  |
+| 04/30 | Already said | Target |  |
+| 04/31 | Scheduled | Target |  |
+| 04/32 | Leave the composer | Done | Unchanged saved drafts can close directly. |
+| 04/33 | Draft saved | Done | Wait for storage acknowledgement. Failure leaves the editor open. |
+| 04/34 | Drafts | Done | Unreadable records or missing attachments limit recovery. |
+| 04/35 | Scheduled | Guide | Find scheduled entries on X. |
+| 04/36 | Scheduled post | Guide | The composer cannot prove which scheduled post it holds. |
+| 04/37 | Select drafts | Done |  |
+| 04/38 | Delete drafts | Done |  |
+| 04/39 | No drafts | Done |  |
 
-### Thread selection
+### 05 Explore and search
 
-- [x] ✅ [Thread review](src/main/java/applet/ThreadReview.kt) starts with the opened post selected. It follows eligible loaded public replies by the same author, stops at gaps or ambiguous branches and allows a folder choice. The selection does not promise a complete thread.
-- [x] ✅ [Thread saves](src/main/java/applet/ThreadSaves.kt) keep an account-specific checkpoint of up to 100 posts within 32 KiB. Saved offers review or discard of the remainder. Existing copies can gain a folder without replacing their notes or changing X bookmarks.
-- [x] ✅ [Synthetic cases](src/test/java/applet/ThreadSaveTest.kt) cover exclusions, missing links, branches, duplicates, proof loss and a failed checkpoint. Page fixtures reject malformed IDs, ads and recommended replies.
-- [ ] Verify Save posts from this thread, a subset, creating a folder, stopping and reopening Saved after restart. Check account changes, existing notes and unchanged X bookmarks.
+[Explore](src/main/java/applet/Explore.kt), [Search](src/main/java/applet/Search.kt), [Filters](src/main/java/applet/Filters.kt), [People](src/main/java/applet/People.kt)
 
-### Import, export and clearing
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 05/01 | Explore | Done |  |
+| 05/02 | Trending | Done | Trend changes use X. |
+| 05/03 | News | Done |  |
+| 05/04 | Sport | Done |  |
+| 05/05 | A story | Done |  |
+| 05/06 | Trend options | Guide | Locate the trend in X's list. |
+| 05/07 | Search, before typing | Done |  |
+| 05/08 | Clear recent | Done | Keep recent entries until storage confirms removal. |
+| 05/09 | Nothing recent | Done |  |
+| 05/10 | While typing | Done |  |
+| 05/11 | Results, Top | Done |  |
+| 05/12 | Results, Latest | Done |  |
+| 05/13 | Results, People | Done |  |
+| 05/14 | Results, Media | Done |  |
+| 05/15 | Results, Lists | Done |  |
+| 05/16 | No results | Done | Spellings depend on X. |
+| 05/17 | Search options | Done |  |
+| 05/18 | Filters | Done | Check poll searches live and scroll for extra fields. |
+| 05/19 | Date range | Done |  |
+| 05/20 | Filtered results | Done |  |
+| 05/21 | Find people | Target |  |
+| 05/22 | Find people by topic | Blocked | Creators replaces unavailable topic discovery. |
+| 05/23 | People you may know | Target |  |
 
-- [x] ✅ [Import](src/main/java/applet/BookmarkImport.kt) offers No folder or an existing folder. It pages through X bookmarks, counts new and duplicate items, leaves existing copies and notes untouched and keeps partial copies. Stop and Resume use the current screen's progress. The opt-in launch check offers review of the first page without importing.
-- [x] ✅ [Export](src/main/java/applet/SavedFiles.kt) offers HTML, CSV and JSON through the system picker. Private notes default to off. [JSON restore](src/main/java/applet/Restore.kt) recreates missing folders by name and skips existing or pending items. The picker checks the owner on return.
-- [x] ✅ Clear saved library describes the account's local copies, notes and folders, confirms permanent removal and checks for pending work and a changed revision. X bookmarks stay separate.
-- [ ] Verify paging, duplicate counts, pause, resume, partial failure and opt-in launch checks. After leaving the screen, verify a fresh run skips existing copies.
-- [ ] Verify each export with and without notes, restore twice and interrupt a partial file. Check missing notes, duplicate folders and owner changes. Test library clearing and conflicts only on disposable data.
+### 06 Notifications
 
-## 16. Settings and help
+[Notifications](src/main/java/applet/Notifications.kt)
 
-- [x] ✅ [Settings](src/main/java/applet/Settings.kt) searches names, keywords and descriptions. Its main rows show the account handle, initial timeline, appearance and browser. About shows the app version and opens X, site help or Moksha diagnostics and problem reports.
-- [x] ✅ Account information, password, security and access, archive download, deactivation and sign-out open X pages. Account information is the entry point for username, phone, email and country.
-- [x] ✅ On the emulator, Moksha Settings opened while signed out. It showed WebView selected and explained the missing GeckoView companion. The default appearance was Moksha theme with Classic Light and Classic Dark available.
-- [x] ✅ An earlier Samsung check showed Settings and sign-in on the welcome screen. The Dev update for X `10d2bf4` with the Moksha SDK at `b996e3f` matched the installed app's signature and opened Welcome while signed out.
-- [x] ✅ On `10d2bf4`, the Samsung phone saved each [appearance choice](src/main/java/applet/Appearance.kt) in turn. The stored value matched Classic Dark, then Classic Light, then Moksha theme.
-- [x] ✅ The Samsung phone accepted an in-place update to the signed Dev build of `fd12585`, version code 2. Welcome showed Sign in and Appearance while signed out. The check included no X account actions.
-- [x] ✅ The Dev APK for `10d2bf4` included the shared license viewer. The package check for `fd12585` matched the bundled Reader script, trust asset, Zen Maru Gothic weights, IBM Plex Mono and both font licenses to their sources.
-- [x] ✅ The 1170 × 2748 [Layoutlib samples](README.md) showed the welcome heading, saved notes and folder controls in the Moksha theme.
-- [x] ✅ The [welcome screen](src/main/java/applet/Shell.kt) clips the Waves artwork above the heading. Appearance scrolls with the introduction and sign-in stays at the bottom. The [type styles](src/main/java/applet/Kit.kt) use Zen Maru Gothic for reading and IBM Plex Mono for labels.
-- [ ] Open Licenses in Moksha Settings offline. Scroll to the end of each notice and compare it with the bundled text for [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
-- [ ] Provide a verified app update destination. The browser companion update is separate.
-- [ ] Check account labels, identity verification, linked sessions, delegated access, roles and parental controls on X. Add a discoverable route for any supported option missing from Settings.
-- [ ] Verify settings search, changes to current values, Back, recovery from connection failure and browser switching with an already compatible companion. Check problem reporting without sharing private data.
-- [ ] Check the signed-out Waves cover, sign-in and theme controls at narrow widths and large text sizes. Verify the floating action in every theme.
-- [ ] Restart after selecting each of the three themes. Check that Welcome shows the saved selection and uses its colors before sign-in.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 06/01 | All | Done |  |
+| 06/02 | Mentions | Done |  |
+| 06/03 | Verified | Done | Derived from returned participants. Omitted members can hide a match. |
+| 06/04 | All, empty | Done |  |
+| 06/05 | See less often | Done | Local reduction only. |
+| 06/06 | Seeing fewer | Done | No change to X preferences. |
+| 06/07 | New followers | Target |  |
+| 06/08 | Allow phone alerts | Blocked | No phone notification delivery. |
 
-## Interaction and library details
+### 07 Chat
 
-[Post actions](#3-post-actions), [media](#6-media-and-articles), [composition](#7-composition-and-drafts) and [local saves](#15-local-saves) track their own controls and limits.
+[Chat](src/main/java/applet/Chat.kt), [Conversation](src/main/java/applet/Conversation.kt), [ChatInfo](src/main/java/applet/ChatInfo.kt), [ChatActions](src/main/java/applet/ChatActions.kt)
 
-- [x] ✅ [The action journal](src/main/java/applet/Journal.kt) records submissions by owner. [Website evidence](src/page/evidence.ts) distinguishes acceptance from refusal. The app can roll back a rejected toggle or ask the reader to check X when the result is uncertain.
-- [ ] Extend Undo to reversible settings, timeline pins, chat pins and individual folder or note edits that lack it. Recheck the owner and current value before reversal. Preserve confirmation for destructive actions.
-- [ ] Verify rejected and stale changes show a useful explanation without undoing a later successful change. Check post actions after moving between photos.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 07/01 | Chat passcode | Blocked | Set the passcode on X. |
+| 07/02 | Enter passcode | Blocked | Enter it on X. |
+| 07/03 | Inbox | Partial | Unread dots lack per-chat totals. |
+| 07/04 | Inbox, empty | Done |  |
+| 07/05 | Filter | Partial | Four filters work. Mark all read requires X. |
+| 07/06 | Filtered to unread | Partial | No per-chat totals. |
+| 07/07 | Hold a chat | Guide | Locate the chat in X's inbox. |
+| 07/08 | Delete chat | Guide | Check the conversation before deleting on X. |
+| 07/09 | Search chats | Blocked | Search names locally. Older message text needs X. |
+| 07/10 | Requests | Done |  |
+| 07/11 | One request | Blocked | Read here. Accept or delete on X. |
+| 07/12 | New message | Blocked | X does not establish recipient eligibility in advance. |
+| 07/13 | New group | Blocked | X creates the group. |
+| 07/14 | Conversation | Partial | Read and prepare text here. No proven encryption label. Send and attach elsewhere. |
+| 07/15 | Writing | Target |  |
+| 07/16 | Didn't send | Target |  |
+| 07/17 | Hold a message | Target | Find the message in the requested conversation. |
+| 07/18 | Reply to a message | Target | Find the message in the requested conversation. |
+| 07/19 | Delete message | Target | Find the message in the requested conversation. |
+| 07/20 | Add to a message | Target | Find the message in the requested conversation. |
+| 07/21 | Voice message | Blocked | Recording requires a capable browser. |
+| 07/22 | Group | Partial | Same limits as direct messages. |
+| 07/23 | Chat details | Target |  |
+| 07/24 | Group details | Blocked | Manage participants and membership on X. |
+| 07/25 | Photos, links and files | Done | Automatic and manual paging. Oldest boundary unverified. |
+| 07/26 | Mute | Target |  |
+| 07/27 | Disappearing messages | Blocked | X controls expiry. |
+| 07/28 | Calls | Blocked | No native call history or confirmed directory. |
+| 07/29 | A call | Blocked | A capable external browser and site support are required. |
 
-## Privacy, notifications and device preferences
+### 08 Profiles, lists and places
 
-- [x] ✅ [Mute and block](src/main/java/applet/Muted.kt) lists accounts and muted words. Words show Home and notification scope, sender filter and expiry. Adding, editing and unmuting words continue on X.
-- [x] ✅ Privacy links open X's audience and tagging, post, content, account region, contact and personalization pages. Settings also links to notifications, advanced filters, direct messages, Explore, Sports, Spaces, languages and data usage on X.
-- [x] ✅ [Timeline and links](src/main/java/applet/ReadingPreferences.kt) stores Last timeline, For you or Following, the link destination and the source post switch by account. Link options are In this app, In browser and Ask every time. Image description reminders and reduced alerts are also account-specific.
-- [x] ✅ [Appearance](src/main/java/applet/Appearance.kt) stores theme, text size, reduced motion and autoplay on this phone. Host tests cover first launch and legacy theme choices. [Accessibility](src/main/java/applet/Display.kt) links to X for more options.
-- [ ] Show separate usage for media, local notes, drafts and website storage. Define what freeing space or resetting chat clears before offering either action.
-- [ ] Verify protected posts and videos, photo tagging, sensitivity labels and display, location removal, region, blocked accounts, unblocking and muted terms by source, duration and destination.
-- [ ] Check the X controls for email and phone discovery, uploading and removing contacts, ad personalization, partner sharing, link history and Grok training. Identify missing destinations.
-- [ ] Verify push and email topics, frequency, sender and quality filters, message and call eligibility, read receipts, call address privacy, download networks and upload quality on X.
-- [ ] Check tailored trends, Spaces visibility and schedules, contrast, sounds, languages and translation. Verify text size, motion and autoplay locally.
-- [ ] Restart on each initial timeline. Test all three link choices, public card excerpts, sensitive cards without excerpts and switching accounts.
+[Profile](src/main/java/applet/Profile.kt), [Lists](src/main/java/applet/Lists.kt), [CommunityScreen](src/main/java/applet/CommunityScreen.kt), [Spaces](src/main/java/applet/Spaces.kt), [Grok](src/main/java/applet/Grok.kt)
 
-## Recovery and decisions
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 08/01 | Profile | Done | Highlights opens X. |
+| 08/02 | Following them | Target |  |
+| 08/03 | Unfollow | Target |  |
+| 08/04 | Alerts for an account | Blocked | Set alerts on X. |
+| 08/05 | Replies | Done |  |
+| 08/06 | Media | Done |  |
+| 08/07 | Highlights | Blocked | X supplies highlighted posts. |
+| 08/08 | Profile menu | Target |  |
+| 08/09 | About this account | Done |  |
+| 08/10 | Muted account | Target |  |
+| 08/11 | Blocked by you | Target |  |
+| 08/12 | They blocked you | Done |  |
+| 08/13 | Protected account | Done |  |
+| 08/14 | Follow requested | Target |  |
+| 08/15 | Organisation with affiliates | Done | Verify affiliates and Back on a device. |
+| 08/16 | No such account | Done |  |
+| 08/17 | Suspended account | Done |  |
+| 08/18 | Your profile | Done |  |
+| 08/19 | Your profile menu | Done |  |
+| 08/20 | Your profile, no posts | Done |  |
+| 08/21 | Edit profile | Target |  |
+| 08/22 | QR code | Blocked | Show and share work. No image decoder for scanning codes. |
+| 08/23 | Followers | Done |  |
+| 08/24 | Following | Done |  |
+| 08/25 | Likes | Done |  |
+| 08/26 | Likes, empty | Done |  |
+| 08/27 | Lists | Done |  |
+| 08/28 | No lists | Done |  |
+| 08/29 | One list | Done |  |
+| 08/30 | List menu | Target |  |
+| 08/31 | People on a list | Target |  |
+| 08/32 | New list | Target |  |
+| 08/33 | Add people | Target |  |
+| 08/34 | Edit list | Target |  |
+| 08/35 | Delete list | Target |  |
+| 08/36 | Communities | Done |  |
+| 08/37 | Explore communities | Done |  |
+| 08/38 | Search communities | Done |  |
+| 08/39 | A community | Target |  |
+| 08/40 | About a community | Done |  |
+| 08/41 | Join | Target |  |
+| 08/42 | Community menu | Target |  |
+| 08/43 | Spaces | Partial | Derived from recent posts. No complete directory. Reminders use X. |
+| 08/44 | Listening to a Space | Blocked | X handles listening and speaking. |
+| 08/45 | Start a Space | Blocked | X hosts the start control where eligible. |
+| 08/46 | Grok | Target |  |
+| 08/47 | An answer | Blocked | Write here. X generates the answer. |
+| 08/48 | Past chats | Blocked | X keeps chat history. |
+| 08/49 | Limit reached | Blocked | X explains usage limits. |
+| 08/50 | Creator Studio | Blocked | X owns creator tools. |
+| 08/51 | Premium | Blocked | X owns plans and payment. |
 
-- [x] ✅ The [page adapter](src/page/network.ts) distinguishes rate limits, changed responses and failures. Screens include loading, empty, retry, unavailable post, sign-in and reconnect states. The [posting path](src/main/java/applet/Sending.kt) preserves local text on refusal or uncertainty.
-- [ ] Distinguish offline, expired session, locked account and changed-site failures where the app still shows a generic retry. Check slow loads and vanished content against controlled responses.
-- [ ] Verify consequential actions with controlled data, including late responses and changes to eligibility. Check whether pending work recovers after an account switch without resending.
+### 09 Saved and categories
 
-## Remaining verification
+[BookmarkActions](src/main/java/applet/BookmarkActions.kt), [Categories](src/main/java/applet/Categories.kt), [Shelves](src/main/java/applet/Shelves.kt), [BringOver](src/main/java/applet/BringOver.kt), [SavedFiles](src/main/java/applet/SavedFiles.kt)
 
-- [ ] Open Settings and privacy, Accessibility, then Moksha Settings with TalkBack enabled. Check the spoken labels, focus order and focus after closing the dialog.
-- [ ] With test data, start a diagnostic recording. Confirm the timer and Stop control stay visible across navigation, then stop and preview the report.
-- [ ] Delete the test report and reopen the menu. Confirm the report actions disappear.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 09/01 | Saved | Done |  |
+| 09/02 | Save to categories | Done | Usual category starts selected. |
+| 09/03 | Two chosen | Done |  |
+| 09/04 | Find or make one | Done |  |
+| 09/05 | New category | Done |  |
+| 09/06 | Ready to make | Done |  |
+| 09/07 | Name in use | Done |  |
+| 09/08 | Add a note | Done | Check keyboard clearance and focus return. |
+| 09/09 | Saved to two | Done | Optional Add on X can replace Change. |
+| 09/10 | Remove a saved post | Done |  |
+| 09/11 | Saved | Done |  |
+| 09/12 | All saved | Done |  |
+| 09/13 | Sort | Done |  |
+| 09/14 | List options | Done |  |
+| 09/15 | No category | Done |  |
+| 09/16 | Loading | Done | Check intermediate loading with a slow library. |
+| 09/17 | Nothing saved | Done |  |
+| 09/18 | Trains and maps | Done |  |
+| 09/19 | Empty category | Done |  |
+| 09/20 | Category menu | Done |  |
+| 09/21 | Rename and recolour | Done |  |
+| 09/22 | New category | Done |  |
+| 09/23 | Reorder | Done | Verify drag cancellation and the delete target. |
+| 09/24 | Move everything | Done | Verify return to Saved after a successful move. |
+| 09/25 | Delete category | Done |  |
+| 09/26 | Category deleted | Done |  |
+| 09/27 | Saved item menu | Done |  |
+| 09/28 | Change categories | Done |  |
+| 09/29 | Edit note | Done |  |
+| 09/30 | Taken out | Done |  |
+| 09/31 | Removed | Done | Feedback waits for account proof. |
+| 09/32 | Select several | Done |  |
+| 09/33 | Sort several | Done |  |
+| 09/34 | Remove several | Done |  |
+| 09/35 | Deleted on X | Done | Check lookup by post ID and fallback on a device. |
+| 09/36 | Search saved | Done |  |
+| 09/37 | Results | Done |  |
+| 09/38 | No results | Done |  |
+| 09/39 | Saved settings | Partial | The switch offers a site visit. It cannot add the bookmark. |
+| 09/40 | Bring over | Done |  |
+| 09/41 | Bringing over | Done |  |
+| 09/42 | Brought over | Done |  |
+| 09/43 | Stopped part way | Done |  |
+| 09/44 | Save a copy | Done |  |
+| 09/45 | Changed twice | Done |  |
+| 09/46 | Delete everything | Done |  |
 
-### Signed-out startup
+### 10 Settings
 
-Each sample covers one cold launch of a debuggable Dev build on the Samsung phone. Network conditions varied. These samples cannot establish a performance trend or measure when Sign in responds or Home first shows live posts.
+[Settings](src/main/java/applet/Settings.kt), [OwnSettings](src/main/java/applet/OwnSettings.kt), [Display](src/main/java/applet/Display.kt), [Muted](src/main/java/applet/Muted.kt)
 
-- [x] ✅ In the earlier sample, Android reported first display at 2,082 ms and marked 31 of 35 frames as janky over 10 seconds.
-- [x] ✅ On `fd12585`, Android reported first display at 2,199 ms and marked 12 of 14 frames as janky in the first 10 seconds.
-- [ ] Repeat the same launch on the same phone under comparable network conditions. Separate the first launch after an update from later cold launches. Record the compilation and diagnostics settings, first display, time until sign-in responds and janky frames out of the total over 10 seconds. Measure first live Home content separately.
+| ID | Screen | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 10/01 | Settings | Done |  |
+| 10/02 | Search settings | Done | Check results and scrolling with the keyboard open. |
+| 10/03 | Your account | Done |  |
+| 10/04 | Change username | Blocked | X owns the username form. |
+| 10/05 | Username taken | Blocked | X checks availability. |
+| 10/06 | Label this account | Target |  |
+| 10/07 | Sign out | Guide | No proof of an intermediate confirmation. |
+| 10/08 | Security and access | Target |  |
+| 10/09 | Shared access | Blocked | Manage delegates on X. |
+| 10/10 | Privacy and safety | Done | Values require a recent reading in this session. |
+| 10/11 | Who sees your posts | Target |  |
+| 10/12 | Protect posts | Guide | Find the switch on the audience page. |
+| 10/13 | Photo tagging | Target |  |
+| 10/14 | Your posts | Target |  |
+| 10/15 | Sensitive media | Target |  |
+| 10/16 | Muted accounts | Target |  |
+| 10/17 | Muted accounts, empty | Done |  |
+| 10/18 | Muted words | Guide | Find the term on X. |
+| 10/19 | Mute a word | Target |  |
+| 10/20 | Blocked accounts | Target |  |
+| 10/21 | Being found | Target |  |
+| 10/22 | Remove contacts | Target |  |
+| 10/23 | About your account | Target |  |
+| 10/24 | Ads, partners and Grok | Target |  |
+| 10/25 | Notifications | Target |  |
+| 10/26 | What to alert me about | Target |  |
+| 10/27 | Email | Target |  |
+| 10/28 | Hide from certain people | Target |  |
+| 10/29 | Chat | Target |  |
+| 10/30 | Who can message you | Target |  |
+| 10/31 | Calls | Target |  |
+| 10/32 | Chat storage | Blocked | No separate chat file cache. Opens phone storage. |
+| 10/33 | Reset chat | Blocked | No local copy of the website's decrypted chat store to reset. |
+| 10/34 | Timeline and links | Done |  |
+| 10/35 | Explore | Target | X supplies Explore and sports controls. |
+| 10/36 | Places | Target |  |
+| 10/37 | Spaces | Target |  |
+| 10/38 | Accessibility and display | Partial | No Spaces sounds preference without native playback. |
+| 10/39 | Play videos | Done |  |
+| 10/40 | Languages | Blocked | Cannot reconstruct all language selections. Continue on X. |
+| 10/41 | Storage | Done |  |
+| 10/42 | About and help | Partial | No applet update check. |
+| 10/43 | Report a problem | Blocked | Share text only. Screen capture stays protected. |
 
-### Home timeline
+## Flow inventory
 
-- [ ] Restart with a saved timeline and a slow connection. Check the last posts and reading position before and after refresh.
-- [ ] Switch test accounts and sign out. Confirm saved posts never appear under another account.
-- [ ] Delay a refresh response and undo the refresh. Confirm a late response cannot replace the restored timeline.
-- [ ] With test posts, check that a delayed like response preserves the correct heart and count. Delete a test post and confirm it disappears from every tab and stays gone after restart.
+### 1. Start and accounts
 
-### Distribution
+[Accounts](src/main/java/applet/Accounts.kt), [Account](src/main/java/applet/Account.kt)
 
-- [ ] When verifying Lite for distribution, repeat the menu and recording checks with the shared renderer.
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 1.1 | Sign in for the first time | Done |  |
+| 1.2 | Add another account | Done | Adding ends on X's page by design. |
+| 1.3 | Switch account | Blocked | Choose the account on X. |
+| 1.4 | Reorder accounts and set switching rules | Blocked | Local order works. No link routing or phone alerts. |
+| 1.5 | Remove an account from this phone | Target |  |
+| 1.6 | Sign out, and sign in again | Guide | Check sign-out on X. No guaranteed confirmation step. |
+| 1.7 | Unlock an account X has locked | Blocked | X decides whether to unlock. |
 
-### Host checks
+### 2. Home and timelines
 
-- [x] ✅ An earlier strict TypeScript check covered the page adapter against the workspace SDK and ES2023 libraries.
-- [x] ✅ At `fd12585`, the page adapter passed strict TypeScript checks against the workspace SDK. All 22 synthetic page tests and 48 JVM tests passed. The bookmark service passed 90 local checks.
+[Home](src/main/java/applet/Home.kt), [Timelines](src/main/java/applet/Timelines.kt)
 
-### Interrupted actions
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 2.1 | Read and move between timelines | Done |  |
+| 2.2 | Change the order of Following | Done |  |
+| 2.3 | Pin a topic or list to Home | Guide | Find the pin control on Home. |
+| 2.4 | Reorder or unpin timelines | Guide | Local order is available. Change site pins on Home. |
+| 2.5 | Snooze topics | Partial | Match typed terms and loaded trends by words. No topic ID per post. |
+| 2.6 | Vote in a poll | Target |  |
+| 2.7 | Follow suggested people | Target |  |
+| 2.8 | See a sensitive photo or the original language | Done |  |
 
-- [ ] Restart with a pending poll and more than 40 unrelated receipts on a fixture. Verify the uncertain vote remains visible until reconciled and cannot be sent twice.
-- [ ] Leave a List form while its roster loads. Verify the late result cannot reopen the form or replace the current tab.
-- [ ] Compare simultaneous matching chat photos from two controlled clients. If the sender cannot distinguish them, keep the outcome uncertain.
+### 3. Acting on a post
+
+[PostActions](src/main/java/applet/PostActions.kt), [PostMenu](src/main/java/applet/PostMenu.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 3.1 | Like or unlike a post | Target |  |
+| 3.2 | Repost | Target |  |
+| 3.3 | Undo a repost | Target |  |
+| 3.4 | Send a post in Chat | Target |  |
+| 3.5 | Copy a link or share outside the applet | Done |  |
+| 3.6 | Say you're not interested | Target |  |
+| 3.7 | Follow the author from a post | Target |  |
+| 3.8 | Mute an account | Target |  |
+| 3.9 | Block an account | Target |  |
+| 3.10 | Report a post, ad or account | Blocked | Choose a reason and submit on X. |
+| 3.11 | Put someone on lists | Guide | Choose memberships on X. |
+
+### 4. Reading a post
+
+[PostScreen](src/main/java/applet/PostScreen.kt), [Engagements](src/main/java/applet/Engagements.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 4.1 | Open a post and read the replies | Done |  |
+| 4.2 | Read a thread | Done | The row for more of the thread appears only when X sends one. |
+| 4.3 | Reply in place | Target |  |
+| 4.4 | See who quoted or reposted | Done | Recent quotes use X's search. Verify live. |
+| 4.5 | Read hidden replies | Done |  |
+| 4.6 | Ask Grok about a post | Blocked | X generates the explanation. |
+| 4.7 | Rate a community note | Blocked | Rate on the note page. |
+
+### 5. Your own posts
+
+[PostMenu](src/main/java/applet/PostMenu.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 5.1 | Edit a post | Blocked | X determines edit eligibility. |
+| 5.2 | Pin a post to your profile | Target |  |
+| 5.3 | Change who can reply after posting | Target |  |
+| 5.4 | See how a post is doing | Blocked | X provides the analytics. |
+| 5.5 | Hide a reply, or act on the person | Target |  |
+| 5.6 | Delete a post | Target |  |
+
+### 6. Photos, video, links and articles
+
+[Viewer](src/main/java/applet/Viewer.kt), [Player](src/main/java/applet/Player.kt), [ReadingPreferences](src/main/java/applet/ReadingPreferences.kt), [Article](src/main/java/applet/Article.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 6.1 | Look at photos | Done |  |
+| 6.2 | Save or reuse a photo | Blocked | Export needs permission. Image search needs a browser file chooser. |
+| 6.3 | Watch a video | Done |  |
+| 6.4 | Open a link and keep the post | Blocked | The link opens in Moksha without a draggable post. |
+| 6.5 | Use a page's options | Blocked | Only the platform panel's controls are available. |
+| 6.6 | Read an article | Done |  |
+
+### 7. Writing a post
+
+[Composer](src/main/java/applet/Composer.kt), [Draft](src/main/java/applet/Draft.kt), [Sending](src/main/java/applet/Sending.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 7.1 | Write and send a post | Target |  |
+| 7.2 | Mention someone or add a topic | Done | Asks X for a name or topic only when pressed. Verify live. |
+| 7.3 | Post from another account | Blocked | Cannot post from another account without switching. |
+| 7.4 | Add photos or video | Target |  |
+| 7.5 | Add a GIF | Target |  |
+| 7.6 | Add a poll | Target |  |
+| 7.7 | Write a thread | Target |  |
+| 7.8 | Quote a post | Target |  |
+| 7.9 | Reply on a full page | Target | Poll, time and who can reply open X, which may not offer them for a reply. |
+| 7.10 | Add a place, a label or Grok's help | Blocked | Finish in X's composer or Grok. |
+| 7.11 | Schedule a post | Target |  |
+| 7.12 | Change a scheduled post | Guide | Check the entry in the scheduled list. |
+| 7.13 | Leave the composer and keep a draft | Done | Leaves only after the phone has stored the draft. |
+| 7.14 | Open or delete drafts | Done |  |
+
+### 8. Explore and search
+
+[Search](src/main/java/applet/Search.kt), [Explore](src/main/java/applet/Explore.kt), [Filters](src/main/java/applet/Filters.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 8.1 | Browse what's happening | Done |  |
+| 8.2 | Tune a trend | Guide | Find the trend and open its menu. |
+| 8.3 | Search X | Done | Check spelling suggestions when X supplies them. |
+| 8.4 | Filter results | Done | Finds polls with words, pictures or video. Verify live. |
+| 8.5 | Save or share a search | Done |  |
+| 8.6 | Clear recent searches | Done |  |
+| 8.7 | Search one person's posts | Done |  |
+| 8.8 | Find people to follow | Target |  |
+
+### 9. Alerts
+
+[Notifications](src/main/java/applet/Notifications.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 9.1 | Read notifications | Done |  |
+| 9.2 | See fewer of one kind | Done | On this phone only. |
+| 9.3 | Allow alerts on the phone | Blocked | The applet cannot deliver alerts to the phone. |
+
+### 10. Chat and calls
+
+[Chat](src/main/java/applet/Chat.kt), [Conversation](src/main/java/applet/Conversation.kt), [ChatInfo](src/main/java/applet/ChatInfo.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 10.1 | Unlock chat | Blocked | X handles the passcode. |
+| 10.2 | Filter and tidy the inbox | Guide | Filter locally. Manage rows on X. |
+| 10.3 | Delete a chat | Guide | Find the chat in the inbox before deletion. |
+| 10.4 | Search chats | Blocked | Search chat names here and older message text on X. |
+| 10.5 | Answer a message request | Blocked | Accept or delete on X. |
+| 10.6 | Start a chat | Blocked | Starting works. X's page gives no sign of people who can't be messaged. |
+| 10.7 | Make a group | Blocked | Create the group on X. |
+| 10.8 | Send a message | Target |  |
+| 10.9 | Send a voice message | Blocked | Record in a capable browser. |
+| 10.10 | React to, reply to or manage a message | Target | Find the message in the requested conversation. |
+| 10.11 | Delete a message | Target | Find the message in the requested conversation. |
+| 10.12 | Change a chat's settings | Target |  |
+| 10.13 | See what was shared in a chat | Done | Older batches load. Verify the earliest boundary. |
+| 10.14 | Manage a group | Blocked | Change group roles and membership on X. |
+| 10.15 | Make a call | Blocked | Calls need external browser support. |
+
+### 11. Profiles
+
+[Profile](src/main/java/applet/Profile.kt), [ProfileMenu](src/main/java/applet/ProfileMenu.kt), [ProfileCode](src/main/java/applet/ProfileCode.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 11.1 | Follow someone | Target |  |
+| 11.2 | Unfollow someone | Target |  |
+| 11.3 | Get alerts for one account | Blocked | Choose account alerts on X. |
+| 11.4 | Look at a blocked account, or unblock it | Target |  |
+| 11.5 | Edit your profile | Target |  |
+| 11.6 | Share a profile or its QR code | Blocked | Sharing works. Reading a code from a picture is missing. |
+| 11.7 | See followers and following | Done |  |
+| 11.8 | Look back at liked posts | Done |  |
+
+### 12. Lists
+
+[Lists](src/main/java/applet/Lists.kt), [ListScreen](src/main/java/applet/ListScreen.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 12.1 | Make a list | Target |  |
+| 12.2 | Find and follow a list | Target |  |
+| 12.3 | Pin a list to Home | Guide | Find the list and its pin in X's Lists page. |
+| 12.4 | Change who is on a list | Target |  |
+| 12.5 | Edit or delete a list | Target |  |
+
+### 13. Communities and Spaces
+
+[Communities](src/main/java/applet/Communities.kt), [CommunityScreen](src/main/java/applet/CommunityScreen.kt), [Spaces](src/main/java/applet/Spaces.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 13.1 | Find a community | Done | Join opens x.com. |
+| 13.2 | Join a community | Target |  |
+| 13.3 | Post in a community | Blocked | Choose the community on X before posting. |
+| 13.4 | Leave, pin or share a community | Target | Share locally. Use X for membership and pins. |
+| 13.5 | Listen to a Space | Blocked | X supplies the audio. |
+| 13.6 | Start a Space | Blocked | X controls hosting eligibility. |
+
+### 14. Grok, Creator Studio and Premium
+
+[Grok](src/main/java/applet/Grok.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 14.1 | Ask Grok | Blocked | X answers after the reader sends the question. |
+| 14.2 | Return to a past chat | Blocked | Open history on X. |
+
+### 15. Saved and categories
+
+[SavedScreen](src/main/java/applet/SavedScreen.kt), [Categories](src/main/java/applet/Categories.kt), [BringOver](src/main/java/applet/BringOver.kt), [SavedFiles](src/main/java/applet/SavedFiles.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 15.1 | Save a post | Done |  |
+| 15.2 | Save to categories | Done |  |
+| 15.3 | Make a category while saving | Done |  |
+| 15.4 | Open and browse the library | Done |  |
+| 15.5 | Make a category in the library | Done |  |
+| 15.6 | Rename or recolour a category | Done |  |
+| 15.7 | Reorder categories | Done |  |
+| 15.8 | Move everything to another category | Done |  |
+| 15.9 | Delete a category | Done |  |
+| 15.10 | Change one saved post | Done |  |
+| 15.11 | Remove a post from saved | Done |  |
+| 15.12 | Work on several posts at once | Done |  |
+| 15.13 | Open a saved post that X no longer has | Done |  |
+| 15.14 | Search saved posts | Done |  |
+| 15.15 | Bring over X bookmarks | Done |  |
+| 15.16 | Save a copy as a file | Done | Restore JSON only. HTML and CSV are for reading. |
+| 15.17 | Delete everything saved | Done |  |
+
+### 16. Settings
+
+[Settings](src/main/java/applet/Settings.kt), [OwnSettings](src/main/java/applet/OwnSettings.kt), [SiteSettings](src/main/java/applet/SiteSettings.kt)
+
+| ID | Flow | Status | Scope or remaining step |
+| --- | --- | --- | --- |
+| 16.1 | Find and change a setting | Target |  |
+| 16.2 | Change your username | Blocked | X checks the new username. |
+| 16.3 | Protect your posts | Guide | Find the switch on the audience page. |
+| 16.4 | Mute a word | Target |  |
+| 16.5 | Unmute or unblock someone | Target |  |
+| 16.6 | Take back contacts sent to X | Target |  |
+| 16.7 | Free up space | Blocked | Clear pictures or inspect draft counts. No independent Chat cache or reset. |
+| 16.8 | Report a problem with the applet | Blocked | Text sharing works. Capture protection prevents screenshots. |
