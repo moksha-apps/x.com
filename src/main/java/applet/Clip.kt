@@ -12,7 +12,7 @@ class Clip(val post: Post, val index: Int) {
     val short = gif || media.ms in 1..60_000
     val ratio = if (media.width > 0 && media.height > 0) media.width.toFloat() / media.height else 16 / 9f
     /** X lets anybody have the file, so a copy may lie on the phone. */
-    fun saves(feeds: Feeds) = !gif && !media.downloadBlocked && media.video.isNotEmpty() && feeds.public(post) && !post.sensitive
+    fun saves(feeds: Feeds) = !gif && media.video.isNotEmpty() && feeds.lends(post, setOf(media.image))
 
     /** The video after this one: in the same post, or else in the list that [from] shows. */
     fun next(live: Live, from: Place?): Clip? {

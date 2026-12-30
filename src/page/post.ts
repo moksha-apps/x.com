@@ -399,6 +399,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean; m
   const value: Post = {
     id: tweet.rest_id,
     author: by,
+    asked: asked() || undefined,
     at: number(details.created_at_ms),
     text: composed.text,
     spans: composed.spans.slice(0, 40),

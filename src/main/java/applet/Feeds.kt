@@ -89,7 +89,6 @@ class Feeds(private val session: Session, private val account: Account) {
     private val watches = HashMap<String, Job>()
     private val infos = HashMap<String, Info>()
     private val marks = HashMap<String, Mark>()
-    private val posts = HashMap<String, Post>()
     private val bonds = HashMap<String, Bond>()
     private val claims = HashMap<String, Claim>()
     private val reading = Semaphore(2)
@@ -104,7 +103,7 @@ class Feeds(private val session: Session, private val account: Account) {
     fun mark(post: Post): Mark = marks.getOrPut(post.id) { Mark().apply { take(post) } }
 
     /** A post read since the applet started, whichever list it came from. */
-    fun post(id: String): Post? = posts[id]
+    fun post(id: String): Post? = marks[id]?.post
 
     /** All that is known of this person now. Everything that asks about them shares it. */
     fun bond(author: Author): Bond = (if (author.id.isEmpty()) Bond("") else bonds.getOrPut(author.id) { Bond(author.id) }).apply { draw(author) }
@@ -150,10 +149,13 @@ class Feeds(private val session: Session, private val account: Account) {
     fun offers(author: Author): Boolean = bonds[author.id].let { it != null && it.shut == false && !it.apart && owner(author.handle) === it }
 
     /** Anybody can read all of the [post], also what it quotes, by what is known of its authors now. Whatever X did not say counts as no. */
-    fun public(post: Post): Boolean = post.free && bonds[post.author.id]?.shut == false && post.quote.let { it == null || it.bare || public(it) }
+    fun public(post: Post): Boolean = free(post) && bonds[post.author.id]?.shut == false && post.quote.let { it == null || it.bare || public(it) }
+
+    /** This copy came as one that anybody may read, and the newest answer about the post does not take that back. */
+    private fun free(post: Post) = post.free && marks[post.id]?.free != false
 
     /** Whether the [files] of the [post] may leave the applet, by the newest that X said of the post and its authors. */
-    fun lends(post: Post, files: Set<String>): Boolean = (posts[post.id] ?: post).let { now -> public(post) && public(now) && now.files().containsAll(files) }
+    fun lends(post: Post, files: Set<String>): Boolean = public(post) && listOfNotNull(post, post.quote).flatMapTo(HashSet()) { marks[it.id]?.takeIf { now -> now.post != null }?.files ?: it.own() }.containsAll(files)
 
     /**
      * The [post] may show to whoever holds the phone. It is public, and nothing between the reader and its authors speaks
@@ -161,14 +163,20 @@ class Feeds(private val session: Session, private val account: Account) {
      */
     fun open(post: Post): Boolean {
         val bond = bonds[post.author.id] ?: return false
-        return post.free && bond.shut == false && !bond.apart && (post.author.word.shut == false || bond.free) && post.quote.let { it == null || it.bare || open(it) }
+        return free(post) && bond.shut == false && !bond.apart && (post.author.word.shut == false || bond.free) && post.quote.let { it == null || it.bare || open(it) }
     }
 
     /** Whether anything speaks against taking the post with this [id] into a thread that is saved. */
-    fun closed(id: String) = posts[id]?.let(::public) != true
+    fun closed(id: String) = post(id)?.let(::public) != true
 
     /** Whether the words of the [post] may be stored. One that X has not told of since the applet started has only itself to say so. */
     fun keeps(post: Post): Boolean = post.author.word.shut == false && bonds[post.author.id].let { it == null || it.shut == false }
+
+    /** Takes a post as X answered it, for everything that shows it or asks what may be done with it. */
+    fun take(post: Post) {
+        for (each in listOfNotNull(post, post.quote)) mark(each).hear(each)
+        meet(post)
+    }
 
     /** Takes what a post says of its author and of whom it quotes. Nothing may draw a post before that. */
     fun meet(post: Post) { meet(post.author, post.asked); post.quote?.let(::meet) }
@@ -284,7 +292,7 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** Starts a Home list with what an earlier run kept of it. The website's first answer joins it as any later one does. */
     fun start(saved: Lately) {
-        for (post in saved.rows.flatMap { listOfNotNull(it.post, it.post?.quote) }) { posts[post.id] = post; mark(post); meet(post) }
+        for (row in saved.rows) row.post?.let(::take)
         kept = saved.list
         follow(saved.list).let { it.rows = saved.rows; it.saved = Front(saved.list, saved.at, saved.rows) }
     }
@@ -302,7 +310,6 @@ class Feeds(private val session: Session, private val account: Account) {
         bonds.clear()
         sizes.clear()
         claims.clear()
-        posts.clear()
         kept = ""
     }
 
@@ -548,11 +555,7 @@ class Feeds(private val session: Session, private val account: Account) {
                 (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
             }
         } ?: throw ClientFailure(FailureCode.unavailable)
-        for (row in rows) for (post in listOfNotNull(row.post, row.post?.quote)) {
-            posts[post.id] = post
-            mark(post).take(post)
-        }
-        for (row in rows) { row.post?.let(::meet); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet) }
+        for (row in rows) { row.post?.let(::take); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet) }
         rows
     }
 

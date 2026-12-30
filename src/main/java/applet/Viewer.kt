@@ -44,16 +44,19 @@ fun Modifier.spot(spot: Spot) = onPlaced { spot.at = it }
 
 /** One picture in a viewer. [ratio] is how much wider than high it is, and [film] says it opens the player. */
 @Immutable
-class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false, val downloadBlocked: Boolean = false,
+class Frame(val url: String, val label: String, val ratio: Float, val alt: String = "", val film: Boolean = false,
             /** A picture of a chat. It is in memory only, so nothing offers to save or share it. */
             val image: ImageBitmap? = null)
 
 /** The pictures of it and of what it quotes that X lets anybody save. A video goes by its first picture. */
-fun Post.files() = listOfNotNull(this, quote).filter { !it.sensitive }.flatMap { it.media }.filter { !it.downloadBlocked }.mapTo(HashSet()) { it.image }
+fun Post.files(): Set<String> = own() + quote?.own().orEmpty()
+
+/** The same without those of the post it quotes. */
+fun Post.own(): Set<String> = if (sensitive || media.isEmpty()) emptySet() else media.filter { !it.downloadBlocked }.mapTo(HashSet()) { it.image }
 
 fun Post.frames() = media.mapIndexed { index, it ->
     Frame(it.image, it.alt.ifEmpty { if (it.type != "photo") "Video" else if (media.size > 1) "Photo ${index + 1} of ${media.size}" else "Photo" },
-        if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1.5f, it.alt, it.type != "photo", it.downloadBlocked)
+        if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 1.5f, it.alt, it.type != "photo")
 }
 
 /**
@@ -292,9 +295,9 @@ private fun AltSheet(alt: String) {
 private fun PictureMenu(app: App, frame: Frame, post: Post?, full: () -> Unit) {
     val photo = originalPhoto(frame.url)
     val open = post != null && app.live?.feeds?.public(post) == true
-    val original = if (!frame.film && !frame.downloadBlocked && open && !post.sensitive) photo else null
+    val original = photo?.takeIf { !frame.film && open && app.live?.feeds?.lends(post, setOf(frame.url)) == true }
     // Older phones let an app write to the shared pictures only with a permission this app does not ask for.
-    if (!frame.film && !frame.downloadBlocked && original != null && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
+    if (original != null && android.os.Build.VERSION.SDK_INT >= 29) SheetRow("Save to this phone", Icons.Download) {
         app.hide()
         val may = app.lends(post!!, setOf(frame.url))
         app.scope.launch { app.tell(if (app.images.keep(frame.url, may)) "Saved to Pictures" else "Couldn’t save the picture") }

@@ -36,8 +36,14 @@ function inset(entity: Json | undefined, pictures: Map<string, Json>): Json[] {
   }
 }
 
-/** The posts inside an article, by the article they belong to. X asks for each on its own. */
-const inside = new Map<string, Map<string, Json | null>>();
+/** How many answers about one post are told together. */
+const COPIES = 4;
+
+/**
+ * The posts inside an article, by the article they belong to. X asks for each on its own, and answers can come in another
+ * order. So the applet gets the last few of them with their times, and chooses as it does for posts from anywhere else.
+ */
+const inside = new Map<string, Map<string, Json[]>>();
 const telling = new Map<string, number>();
 export const forgetArticles = () => { inside.clear(); telling.clear(); };
 
@@ -46,7 +52,7 @@ function tell(id: string) {
   clearTimeout(telling.get(id));
   telling.set(id, window.setTimeout(() => {
     telling.delete(id);
-    info(`embeds:${id}`, { posts: [...inside.get(id)?.values() ?? []].filter(Boolean) });
+    info(`embeds:${id}`, { posts: [...inside.get(id)?.values() ?? []].flat() });
   }, 250));
 }
 
@@ -83,7 +89,7 @@ export function article(id: string, result: any) {
   // Read again, X does not send the posts it still has.
   const known = inside.get(id);
   inside.delete(id);
-  inside.set(id, new Map(parts.flatMap((part: Json) => (part.type === "post" ? [[part.id, known?.get(part.id) ?? null]] : []))));
+  inside.set(id, new Map(parts.flatMap((part: Json) => (part.type === "post" ? [[part.id, known?.get(part.id) ?? []]] : []))));
   tell(id);
   if (inside.size > 6) inside.delete(inside.keys().next().value!);
   const cover = picture(content.cover_media_results?.result?.media_info);
@@ -102,8 +108,9 @@ export function embed(result: any) {
   const shown = post(result, { nested: true });
   if (!shown) return;
   for (const [id, posts] of inside) {
-    if (!posts.has(shown.id)) continue;
-    posts.set(shown.id, shown);
+    const told = posts.get(shown.id);
+    if (!told) continue;
+    posts.set(shown.id, [...told, shown].sort((one, other) => (one.asked ?? 0) - (other.asked ?? 0)).slice(-COPIES));
     tell(id);
   }
 }

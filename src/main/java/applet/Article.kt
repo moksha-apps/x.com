@@ -46,7 +46,7 @@ class ArticleScreen(private val post: Post) : Screen {
         val shown = remember(live, live.account.self?.id) { live.feeds.info("embeds:${post.id}") }
         val posts by produceState(emptyMap<String, Post>(), shown.value) {
             val found = shown.value?.optJSONArray("posts") ?: return@produceState
-            value = withContext(Dispatchers.Default) { found.items(Read::post) }.onEach(live.feeds::meet).associateBy { it.id }
+            value = withContext(Dispatchers.Default) { found.items(Read::post).sortedBy { it.asked } }.onEach(live.feeds::take).associateBy { it.id }
         }
         // Without a connection the website never answers at all.
         Overdue(app, !listing.known && listing.problem.isEmpty(), 20_000, listing) { listing.problem = "failed" }

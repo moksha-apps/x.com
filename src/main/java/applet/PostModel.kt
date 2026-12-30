@@ -162,6 +162,15 @@ class Mark {
     private val heard = HashSet<Long>()
     /** The newest that X said while something was [busy]. */
     private var held: Post? = null
+    /** The post by the newest answer, whichever list, quote or article it came in. */
+    var post: Post? = null
+        private set
+    /** Whether anybody may read it by that answer. Null before X was asked. */
+    var free by mutableStateOf<Boolean?>(null)
+        private set
+    /** Its pictures and videos that may leave the applet by that answer. */
+    var files: Set<String> = emptySet()
+        private set
     var quieted by mutableStateOf(false)
     var kept by mutableStateOf(false)
     /** Who can reply, in X's words. Empty when X uses a name this version does not know. */
@@ -172,6 +181,20 @@ class Mark {
     var original by mutableStateOf(false)
 
     fun said(on: Boolean) { saved = on; known = true }
+
+    /**
+     * Takes what X says of the post itself. Only the answer to the latest question counts. Of two to the same question both
+     * have to allow a thing, and so they do when the clock was set back, since then nobody can tell which one is newer.
+     */
+    fun hear(post: Post) {
+        val last = this.post
+        val even = last != null && (post.asked == last.asked || last.asked > System.currentTimeMillis())
+        if (last != null && post.asked < last.asked && !even) return
+        this.post = post
+        free = post.free && (!even || free == true)
+        files = post.own().let { if (even) it intersect files else it }
+        take(post)
+    }
 
     /** When it is over and nothing [changed] on X, what X said in the meantime holds. */
     fun busy(command: String, on: Boolean, changed: Boolean = true) {
