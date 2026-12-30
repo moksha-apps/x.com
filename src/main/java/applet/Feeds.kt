@@ -178,8 +178,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Whether anything speaks against taking the post with this [id] into a thread that is saved. */
     fun closed(id: String) = post(id)?.let(::public) != true
 
-    /** Whether the words of the [post] may be stored. One that X has not told of since the applet started has only itself to say so. */
-    fun keeps(post: Post): Boolean = post.author.word.shut == false && bonds[post.author.id].let { it == null || it.shut == false }
+    /**
+     * Whether the words of the [post] may be stored. Neither its author nor the post itself may be closed to anybody by the
+     * newest that X said. One that X has not told of since the applet started has only itself to say so.
+     */
+    fun keeps(post: Post): Boolean = post.author.word.shut == false && marks[post.id]?.free != false && bonds[post.author.id].let { it == null || it.shut == false }
 
     /** Takes a post as X answered it, for everything that shows it or asks what may be done with it. */
     fun take(post: Post) {

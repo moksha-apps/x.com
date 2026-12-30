@@ -100,7 +100,7 @@ class Live(app: App, val session: Session, life: CoroutineScope) {
     val feeds = Feeds(session, account)
     val journal = Journal(session)
     val recents = Recents(session, account)
-    val drafts = Drafts(session, account, life) { app.tell(it) }
+    val drafts = Drafts(session, account, life, feeds::keeps) { app.tell(it) }
     val actions = Actions(session, account, web, feeds, journal, { text, action, run -> app.tell(text, action, run = run) }, { app.reveal(Site.post(it.author.handle, it.id), "Post") }) { app.open(UnconfirmedScreen()) }
     val library = Library(session, account)
     val bookmarks = Bookmarks(app, session, account, library, actions)

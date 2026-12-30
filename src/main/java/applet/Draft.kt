@@ -270,8 +270,14 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         it.stage = if (stage == Stage.UNSURE) stage else Stage.KEPT
     }
 
-    /** All of it as it is at this moment. Later changes to the draft don't reach it, so it can wait to be stored. */
-    internal fun snapshot() = Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo, quote, source, lent)
+    /**
+     * All of it as it is at this moment. Later changes to the draft don't reach it, so it can wait to be stored. Of a post
+     * that this doesn't [keep][keeps] the words of, only the address goes in.
+     */
+    internal fun snapshot(keeps: (Post) -> Boolean = { true }): Snapshot {
+        fun Post.held() = if (bare || keeps(this)) this else Read.post(address(id, at, author.handle))
+        return Snapshot(token, content(), stage, attempt, doubt, sent, unsent, scheduled, changed, active, replyTo?.held(), quote?.held(), source, lent)
+    }
 
     fun json(): JSONObject = snapshot().json()
 
@@ -634,7 +640,7 @@ internal class Records(private val session: Session, private val owner: String) 
  * X's. Here stay the open one, those X cannot keep, and those whose sending did not work out.
  */
 @Stable
-class Drafts(private val session: Session, private val account: Account, private val life: CoroutineScope, private val tell: (String) -> Unit) {
+class Drafts(private val session: Session, private val account: Account, private val life: CoroutineScope, private val keeps: (Post) -> Boolean, private val tell: (String) -> Unit) {
     val list = mutableStateListOf<Draft>()
     private val records = HashMap<String, Records>()
     private var owner = ""
@@ -736,7 +742,7 @@ class Drafts(private val session: Session, private val account: Account, private
         val at = list.indexOfFirst { it.token == draft.token }
         draft.past = true
         if (at >= 0) list[at] = again else list.add(0, again)
-        store(again, again.snapshot())
+        store(again, again.snapshot(keeps))
     }
 
     /**
@@ -753,13 +759,13 @@ class Drafts(private val session: Session, private val account: Account, private
         if (stage == Stage.OPEN && draft.empty && before == null) return if (draft.asked == null && draft.owner.isEmpty()) CompletableDeferred(true) else clear(draft)
         draft.own()
         draft.stage = stage
-        val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent, draft.lent)
+        val now = listOf(draft.content(), stage, draft.attempt, draft.doubt, draft.sent, draft.lent, listOfNotNull(draft.replyTo, draft.quote).map { !it.bare && keeps(it) })
         val last = draft.answer
         // Nothing is new since it was last given to be stored, and that has not failed.
         if (last != null && draft.asked == now && !(last.isCompleted && !draft.kept)) return last
         draft.changed = System.currentTimeMillis()
         if (list.firstOrNull() !== draft) { list.removeAll { it.token == draft.token }; list.add(0, draft) }
-        return store(draft, (before ?: draft).snapshot()).also { draft.asked = now; draft.answer = it }
+        return store(draft, (before ?: draft).snapshot(keeps)).also { draft.asked = now; draft.answer = it }
     }
 
     /** Stores of each draft that was open when the applet ended, and is closed now, that it no longer opens by itself. */

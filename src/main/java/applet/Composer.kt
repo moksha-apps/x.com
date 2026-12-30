@@ -56,9 +56,10 @@ class ComposerScreen(val draft: Draft) : Screen {
         LaunchedEffect(live) {
             (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.feeds.post(it.id) }?.let(draft::fill)
         }
-        // The words of a post that is not for everybody any more stay out of what is stored. Its address is enough to answer it.
+        // The words of a post that X keeps from somebody now stay out of what is stored. Its address is enough to answer it.
         LaunchedEffect(live) {
-            snapshotFlow { listOfNotNull(draft.replyTo, draft.quote).filter { !it.bare && !live.feeds.keeps(it) } }.collect { shut -> for (post in shut) draft.fill(Read.post(Draft.address(post.id, post.at, post.author.handle))) }
+            listOfNotNull(draft.replyTo, draft.quote).forEach { live.feeds.mark(it) }
+            snapshotFlow { listOfNotNull(draft.replyTo, draft.quote).filter { !it.bare && !live.feeds.keeps(it) } }.collect { shut -> for (post in shut) draft.fill(Read.post(Draft.address(post.id, post.at, post.author.handle))); hold(live) }
         }
         // A draft that was only opened again is stored already, so nothing is written before the first change.
         LaunchedEffect(live) { snapshotFlow { draft.content() }.collect { hold(live) } }

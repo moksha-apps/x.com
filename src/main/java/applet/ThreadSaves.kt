@@ -18,9 +18,10 @@ internal fun copyResult(folders: List<String>?, folder: String) = when {
 }
 
 internal class ThreadBatch(val posts: List<Post>, val folder: String) {
-    fun document(): JSONObject {
+    /** Of a post that is not among the [open] ones only the address goes in. */
+    fun document(open: Set<String>): JSONObject {
         val rows = JSONArray()
-        posts.forEach { rows.put(Library.snapshot(it)) }
+        posts.forEach { rows.put(Library.snapshot(it, it.id in open)) }
         return JSONObject().put("posts", rows).put("folder", folder)
     }
 }
@@ -95,10 +96,10 @@ internal class ThreadSaves(
         } catch (_: ClientFailure) { failed = true }
     }
 
-    private suspend fun write(batch: ThreadBatch?) {
+    private suspend fun write(batch: ThreadBatch?, open: Set<String> = emptySet()) {
         if (batch != null && batch.posts.size > 100) throw LibraryError("TOO_MUCH_TEXT")
         val value = withContext(Dispatchers.Default) {
-            (batch?.document() ?: JSONObject()).also { if (it.toString().toByteArray().size > 32_768) throw LibraryError("TOO_MUCH_TEXT") }
+            (batch?.document(open) ?: JSONObject()).also { if (it.toString().toByteArray().size > 32_768) throw LibraryError("TOO_MUCH_TEXT") }
         }
         if (!mine) throw LibraryError("PAUSED")
         val last = stored.lastOrNull()
@@ -126,16 +127,17 @@ internal class ThreadSaves(
         screen.stopped = false
         ids = posts.mapTo(hashSetOf()) { it.id }
         active = true
+        fun open() = posts.filter { app.live?.feeds?.keeps(it) == true }.mapTo(hashSetOf()) { it.id }
         scope.launch {
             try {
                 guard()
                 if (batch != null && batch.folder.isNotEmpty() && library.name(batch.folder) == null) throw LibraryError("FOLDER_NOT_FOUND")
-                write(batch)
+                write(batch, open())
                 if (batch != null) {
                     saveInOrder(posts, { guard() }, { post ->
-                        library.collect(Library.snapshot(post, app.live?.feeds?.keeps(post) == true), batch.folder, ::guard)
+                        library.collect(Library.snapshot(post, post.id in open()), batch.folder, ::guard)
                     }, { rest ->
-                        write(if (rest.isEmpty()) null else ThreadBatch(rest, batch.folder))
+                        write(if (rest.isEmpty()) null else ThreadBatch(rest, batch.folder), open())
                     }, screen::confirmed)
                 }
                 if (visible() && app.visits.top === screen) {
