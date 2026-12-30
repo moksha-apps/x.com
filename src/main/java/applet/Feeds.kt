@@ -561,7 +561,7 @@ class Feeds(private val session: Session, private val account: Account) {
                 (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
             }
         } ?: throw ClientFailure(FailureCode.unavailable)
-        for (row in rows) { row.post?.let(::take); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet) }
+        for (row in rows) { row.post?.let(::take); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet); row.posts.forEach(::take) }
         rows
     }
 

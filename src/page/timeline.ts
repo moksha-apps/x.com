@@ -1,6 +1,6 @@
 import type { Json } from "./area.ts";
 import { all } from "./areas/index.ts";
-import { post, type Author, type Post } from "./post.ts";
+import { post, shut, type Author, type Post } from "./post.ts";
 
 /** One line of a timeline, in the website's order. `key` names the occurrence, not the post. */
 export interface Row {
@@ -12,6 +12,8 @@ export interface Row {
   data?: Json;
   /** Whom X described along with this row and the row does not show, such as who reposted the post. It counts for what may show of them elsewhere. */
   people?: Author[];
+  /** Other posts that X sent for this place. They do not show, but what X said of them counts as well. */
+  posts?: Post[];
   /** The row continues the conversation above or below it, so their avatars are joined. */
   above?: boolean;
   below?: boolean;
@@ -91,6 +93,8 @@ function leave(row: Row, to: Row) {
   const quote = row.post?.quote;
   const said = [...row.people ?? [], ...(row.post ? [row.post.author] : []), ...(quote && "author" in quote ? [quote.author] : [])];
   if (said.length) to.people = [...to.people ?? [], ...said].slice(0, PEOPLE_MAX);
+  const posts = [...row.posts ?? [], ...(row.post && row.post.id !== to.post?.id ? [row.post] : [])];
+  if (posts.length) to.posts = [...to.posts ?? [], ...posts];
 }
 
 const text = (value: unknown, max = 160) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -153,6 +157,16 @@ export function timeline(data: unknown, focus = ""): Batch | null {
   let into = "";
   let ended = false;
   let bottomEnded = false;
+  /** One place in the list takes one row. The first one stays, and what a later one says of its post and people still counts. */
+  const put = (row: Row) => {
+    const same = seen.get(row.key);
+    if (same) {
+      if (row.kind === "gone" && same.post) shut(same.post);
+      return leave(row, same);
+    }
+    seen.set(row.key, row);
+    rows.push(row);
+  };
   const add = (entry: Json) => {
     const at = position(entry.sort_index);
     if (at > top) top = at;
@@ -166,12 +180,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
       return;
     }
     if (!low || at < low) low = at;
-    for (const row of entryRows(entry, focus)) {
-      const same = seen.get(row.key);
-      if (same) { leave(row, same); continue; }
-      seen.set(row.key, row);
-      rows.push(row);
-    }
+    entryRows(entry, focus).forEach(put);
   };
   const replace = (entry: Json, old: string) => {
     if (entry.content?.__typename === "TimelineTimelineCursor") return add(entry);
@@ -201,7 +210,7 @@ export function timeline(data: unknown, focus = ""): Batch | null {
       case "TimelineAddToModule":
         known = append = true;
         into = String(step.module_entry_id ?? "");
-        rows.push(...joined(moduleRows(step.module_items, into, focus)));
+        joined(moduleRows(step.module_items, into, focus)).forEach(put);
         if (rows[0]) rows[0].above = true;
         break;
       case "TimelineReplaceEntry":

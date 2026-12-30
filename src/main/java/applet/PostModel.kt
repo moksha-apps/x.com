@@ -135,7 +135,8 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
 @Immutable
 class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String, val data: JSONObject? = null,
             val person: Person? = null, /** The key or group of the rows it stands in for. */ val instead: String = "",
-            /** Whom X described along with the row, such as who reposted the post. */ val people: List<Author> = emptyList())
+            /** Whom X described along with the row, such as who reposted the post. */ val people: List<Author> = emptyList(),
+            /** Posts that X sent for this place as well and that do not show. */ val posts: List<Post> = emptyList())
 
 /**
  * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
@@ -252,7 +253,7 @@ object Read {
         val kind = value.optString("kind")
         val data = value.optJSONObject("data")
         Entry(id, kind, value.optJSONObject("post")?.let(::post), value.optBoolean("above"), value.optBoolean("below"), value.optString("group"),
-            data, if (kind == "person") data?.let(::person) else null, value.optString("instead"), value.optJSONArray("people").items(::author))
+            data, if (kind == "person") data?.let(::person) else null, value.optString("instead"), value.optJSONArray("people").items(::author), value.optJSONArray("posts").items(::post))
     }
 
     fun post(json: JSONObject): Post {

@@ -1,4 +1,4 @@
-import { asked, learn } from "./holders.ts";
+import { asked, copies, learn } from "./holders.ts";
 
 /** Reads one post out of X's replies into the small record the screens draw. */
 type Json = Record<string, any>;
@@ -357,6 +357,38 @@ function unified(text: string): ReturnType<typeof attachment> {
 
 const validId = (id: unknown): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
 
+/** Nobody gets this copy to keep, and it shows only with a proof. */
+export function shut(post: Post) {
+  delete post.anyone;
+  delete post.free;
+  for (const each of post.media) { each.downloadBlocked = true; delete each.downloadable; }
+}
+
+/**
+ * X can send one post twice in an answer and say more against it in one place, and only one of them may stay in the list.
+ * So whatever any copy keeps back holds for all of them, before anybody chooses between them.
+ */
+function agree(value: Post): Post {
+  const all = copies(value.id, value);
+  if (all.length < 2) return value;
+  const some = (test: (copy: Post) => unknown) => all.some(test);
+  const [closed, sensitive, silent] = [some(copy => !copy.anyone && !copy.free), some(copy => copy.sensitive), some(copy => copy.noReplies)];
+  const [locked, blocking, blocked] = [some(copy => copy.author.locked), some(copy => copy.author.blocking), some(copy => copy.author.blocked)];
+  const kept = new Set(value.media.map(each => each.image).filter(image => all.every(copy => copy.media.some(each => each.image === image && !each.downloadBlocked))));
+  const lost = some(copy => copy.quote && "gone" in copy.quote);
+  for (const copy of all) {
+    if (closed) { delete copy.anyone; delete copy.free; }
+    if (sensitive) copy.sensitive = true;
+    if (silent) copy.noReplies = true;
+    if (locked) Object.assign(copy.author, { locked, open: false });
+    if (blocking) copy.author.blocking = true;
+    if (blocked) copy.author.blocked = true;
+    for (const each of copy.media) if (!kept.has(each.image)) { each.downloadBlocked = true; delete each.downloadable; }
+    if (lost && copy.quote && "author" in copy.quote) shut(copy.quote);
+  }
+  return value;
+}
+
 /** `full` keeps the whole of a long post, for its own page. `met` is given whoever the answer tells of and the post does not. */
 export function post(result: any, options: { full?: boolean; nested?: boolean; met?: Author[] } = {}): Post | null {
   const outer = unwrap(result);
@@ -474,5 +506,5 @@ export function post(result: any, options: { full?: boolean; nested?: boolean; m
   }
   if (extra.card) value.card = extra.card;
   if (extra.poll && !options.nested) value.poll = extra.poll;
-  return value;
+  return agree(value);
 }
