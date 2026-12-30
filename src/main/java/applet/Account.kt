@@ -59,7 +59,8 @@ class Account(private val app: App, private val session: Session, private val li
     /** Since when there is no proof. */
     private var since = SystemClock.elapsedRealtime()
     /** The applet is out of sight, where X's page may stand still. No wait counts then. */
-    private var asleep by mutableStateOf(false)
+    var asleep by mutableStateOf(false)
+        private set
 
     /**
      * Everything done for the person who is signed in runs here. It ends with them, so what they tapped can neither be

@@ -3,11 +3,14 @@ package applet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class PhotoProvider : FileProvider()
 
@@ -15,10 +18,23 @@ class PhotoProvider : FileProvider()
  * What says whether the [files] of the [post] may still leave the applet: the same person reads here, is proven now, and X
  * still lets everybody have them. It is asked again right before they go. What Android was given can't be taken back.
  */
-internal fun App.lends(post: Post, files: Set<String>, proof: Boolean = true): () -> Boolean {
+internal fun App.lends(post: Post, files: Set<String>): () -> Boolean {
     val live = live
     val owner = live?.account?.self?.id
-    return { live != null && owner != null && this.live === live && live.account.self?.id == owner && (if (proof) live.account.open else live.account.here) && live.feeds.lends(post, files) }
+    return { live != null && owner != null && this.live === live && live.account.self?.id == owner && live.account.open && live.feeds.lends(post, files) }
+}
+
+/**
+ * Whether it still [may], for work that took minutes. Each new page takes the proof away for a moment, so this waits a little
+ * for it to come back. While the applet is out of sight nothing can be proven, and that time does not count.
+ */
+internal suspend fun App.proven(may: () -> Boolean): Boolean {
+    val account = live?.account ?: return false
+    while (true) {
+        snapshotFlow { account.asleep }.first { !it }
+        if (withTimeoutOrNull(5_000) { snapshotFlow(may).first { it } } == true) return true
+        if (!account.asleep) return false
+    }
 }
 
 /** Distinct from the post link. The receiver gets a read grant only for this public photo. */

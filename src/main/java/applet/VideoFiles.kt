@@ -11,7 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Puts a video among the phone's own videos. Other apps see it only once all of it is there and it still [may] leave. Android 10 and later. */
-suspend fun keepVideo(context: Context, url: String, may: () -> Boolean): Boolean = withContext(Dispatchers.IO) {
+suspend fun keepVideo(context: Context, url: String, may: suspend () -> Boolean): Boolean = withContext(Dispatchers.IO) {
     if (!url.startsWith(VIDEOS)) return@withContext false
     val resolver = context.contentResolver
     val place = runCatching {
