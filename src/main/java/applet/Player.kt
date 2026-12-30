@@ -297,8 +297,9 @@ private fun Spoken(playback: Playback, words: List<Cue>, modifier: Modifier) {
 
 /** Asks where the video is a few times a second, only while its line or its time is on screen. */
 @Composable
-private fun moment(playback: Playback): State<Int> = produceState(playback.at, playback.going, playback.current) {
-    while (true) { value = playback.at; delay(if (playback.going) 200 else 400) }
+private fun moment(playback: Playback): State<Int> {
+    LaunchedEffect(playback.going, playback.current) { while (true) { playback.look(); delay(if (playback.going) 200 else 400) } }
+    return remember(playback) { derivedStateOf { playback.at } }
 }
 
 @Composable

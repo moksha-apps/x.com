@@ -11,27 +11,32 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaDataSource
 import android.media.MediaPlayer
-import android.net.Uri
-import android.view.Surface
+import android.os.Handler
+import android.os.Looper
 import android.view.TextureView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
-/** Plays one video at a time while that is [allowed], each one muted until the reader turns its sound on. Leaving a video keeps its position. */
+/**
+ * Plays one video at a time while that is [allowed]. Leaving a video keeps its position.
+ *
+ * Each one is muted. Only [sound] makes it heard, which only the speaker button asks for, and only for this video in this
+ * place. Whatever ends that ends the video, see [Showing], and it starts again without sound. After a video that was heard
+ * nothing starts until its release is confirmed.
+ */
 @Stable
-class Playback(private val context: Context, private val allowed: () -> Boolean) {
+class Playback(private val context: Context, private val allowed: () -> Boolean) : Heard {
     /** What has the screen: the post of a video in a list, or the post and the number of the one in the player. */
     var current by mutableStateOf("")
         private set
     /** The first frame is drawn, so the still picture can go. */
     var drawn by mutableStateOf(false)
         private set
+    /** No sound is allowed. */
     var muted by mutableStateOf(true)
         private set
     /** It plays, or will once enough of it is here. */
@@ -50,23 +55,30 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** Stays for the next videos in the player. A list always plays at 1. */
     var speed by mutableFloatStateOf(1f)
         private set
-    /** Where it is and how long it takes, in milliseconds. */
-    val at get() = if (ready) runCatching { player?.currentPosition }.getOrNull() ?: 0 else positions[spot(current)] ?: 0
+    /** Where it is and how long it takes, in milliseconds. [look] asks for the first. */
+    var at by mutableIntStateOf(0)
+        private set
     var length by mutableIntStateOf(0)
         private set
-    /** Counts the starts, so that a video that failed gets a new surface when it is tried again. */
+    /** Counts the starts, so that each one gets a view of its own. */
     var turn by mutableIntStateOf(0)
         private set
-    private var ready = false
-    private var player: MediaPlayer? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val watch = Showing.Watch()
+    private var showing: Showing? = null
+    /** Those whose release isn't confirmed yet. */
+    private val leaving = ArrayList<Showing>()
+    /** The address that starts once nothing keeps it back. */
+    private var next: String? = null
     private var shown: Pair<TextureView, SurfaceTexture>? = null
-    /** One after the other, on a thread that ends when it has nothing left to do. */
-    private val closing = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
-    private val positions = HashMap<String, Int>()
+    /** Which player last had a surface. It is given back after that player. */
+    private val surfaces = HashMap<SurfaceTexture, Showing>()
+    private val positions = ConcurrentHashMap<String, Int>()
     private var size = 0 to 0
     private var loops = true
     /** Another view is about to take the video that plays, so losing this one does not end it. */
     private var passing = false
+    private var passes = 0
 
     /** The player goes on where the list was, and the other way round. */
     private fun spot(id: String) = if ('/' in id) id else "$id/0"
@@ -76,16 +88,19 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         private set
 
     fun want(id: String, loop: Boolean = true, seat: Seat? = null) {
-        if (id == current && seat == this.seat && !failed || !allowed()) return
+        if (!allowed()) return
+        // A lost proof pauses what plays in a list, and there is no button there to go on.
+        if (id == current && seat == this.seat && !failed) { if (seat != null && !going && !ended) play(); return }
         stop()
-        muted = true
         loops = loop
         going = true
         turn++
         current = id
+        at = positions[spot(id)] ?: 0
         this.seat = seat
     }
 
+    /** Sound and picture end. */
     fun stop() {
         close()
         shown = null
@@ -95,24 +110,35 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         failed = false
         ended = false
         passing = false
-        hear()
     }
 
-    /** The player and the small window hand one video to each other, and it plays on meanwhile. */
-    fun pass() { passing = current.isNotEmpty() && !failed }
+    /** Ends a video that can be heard, and only pauses any other. */
+    fun rest() { if (muted) pause() else stop() }
+
+    /**
+     * The player and the small window hand one video to each other, and it plays on meanwhile. Only a [heard] one keeps its
+     * sound. If the other place doesn't take it within a second, it ends.
+     */
+    fun pass(heard: Boolean = false) {
+        if (current.isEmpty() || failed) return
+        if (!muted && !heard) return stop()
+        passing = true
+        val pass = ++passes
+        main.postDelayed({ if (passing && pass == passes) stop() }, 1_000)
+    }
 
     fun repeat(on: Boolean) {
         loops = on
-        runCatching { player?.isLooping = on }
+        showing?.let { it.loops = on; it.settle() }
     }
 
-    private fun close(then: () -> Unit = {}) {
-        val old = player
-        if (old != null && ready) runCatching { positions[spot(current)] = old.currentPosition }
-        // Letting go of a video takes up to 150 ms, which would show as a stop in the scrolling.
-        closing.execute { old?.release(); then() }
-        player = null
-        ready = false
+    private fun close() {
+        // First of all the sound.
+        showing?.let { leaving += it; it.end() }
+        showing = null
+        next = null
+        muted = true
+        hear()
         drawn = false
         waiting = false
         length = 0
@@ -122,52 +148,61 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         if (current.isEmpty() || !allowed()) return
         going = true
         ended = false
-        player?.let { if (ready) runCatching { it.start(); pace(it) } }
         hear()
+        showing?.let { it.going = true; it.settle() }
     }
 
     fun pause() {
         if (current.isEmpty()) return
         going = false
-        if (ready) runCatching { player?.pause() }
+        showing?.let { it.going = false; it.settle() }
         hear()
     }
 
     fun seek(to: Int) {
-        val within = to.coerceIn(0, maxOf(0, length))
+        if (length == 0) return
+        val within = to.coerceIn(0, length)
         ended = false
+        at = within
         positions[spot(current)] = within
-        if (ready) runCatching { player?.seekTo(within.toLong(), MediaPlayer.SEEK_CLOSEST) }
+        showing?.seek(within)
     }
+
+    fun look() { showing?.look() }
 
     fun quicken(to: Float) {
         speed = to
-        // Setting the speed of a paused video would start it.
-        if (going && ready) player?.let(::pace)
+        showing?.let { it.speed = pace; it.settle() }
     }
 
-    private fun pace(player: MediaPlayer) { runCatching { player.playbackParams = player.playbackParams.setSpeed(if ('/' in current) speed else 1f) } }
+    private val pace get() = if ('/' in current) speed else 1f
 
-    /** Shows the same video in another size, from the same moment. */
+    /** Shows the same video in another size, from the same moment and muted. */
     fun swap(url: String) {
-        val id = current
         val (view, surface) = shown ?: return
-        close { view.post { if (current == id) start(id, url, view, surface) } }
+        close()
+        start(current, url, view, surface)
     }
 
-    fun sound(on: Boolean = muted) {
+    /** The speaker button. Nothing else turns sound on. */
+    fun sound(on: Boolean) {
+        if (on == !muted || on && (current.isEmpty() || failed)) return
         muted = !on
-        runCatching { player?.setVolume(if (on) 1f else 0f, if (on) 1f else 0f) }
+        if (muted) showing?.hush()
+        // Other sound on the phone ends before this one begins.
         hear()
+        if (!muted && showing?.raise() == false) { muted = true; hear() }
     }
 
     private val audio = context.getSystemService(AudioManager::class.java)
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
-        .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }.build()
+        .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) silence() }.build()
     /** Headphones that are pulled out must not send the sound to the speaker. */
-    private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = pause() }
+    private val unplugged = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = silence() }
     private var heard = false
+
+    private fun silence() { if (!muted) stop() }
 
     /** Other sound on the phone stops while a video can be heard, and only then. */
     private fun hear() {
@@ -186,53 +221,42 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
 
     internal fun start(id: String, url: String, view: TextureView, surface: SurfaceTexture) {
         if (id != current) return
-        player?.let { held ->
+        val held = showing
+        if (held != null) {
             if ('/' in id && shown?.second !== surface) {
-                passing = false
                 shown = view to surface
-                runCatching {
-                    held.setSurface(Surface(surface))
-                    // A paused video has no next frame of its own for the new view.
-                    if (ready && !going) held.seekTo(held.currentPosition.toLong(), MediaPlayer.SEEK_CLOSEST)
-                }
+                surfaces[surface] = held
+                held.show(surface)
                 fill(view)
+                passing = false
             }
             return
         }
         passing = false
         shown = view to surface
         if (!url.startsWith(VIDEOS)) { failed = true; return }
-        val next = MediaPlayer()
-        player = next
         failed = false
         waiting = true
-        runCatching {
-            if ("/tweet_video/" in url) next.setDataSource(Gif(url)) else next.setDataSource(context, Uri.parse(url))
-            next.setSurface(Surface(surface))
-            next.isLooping = loops
-            next.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
-            next.setOnVideoSizeChangedListener { _, width, height -> size = width to height; fill(view) }
-            next.setOnInfoListener { _, what, _ ->
-                if (player === next) when (what) {
-                    MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> { drawn = true; waiting = false }
-                    MediaPlayer.MEDIA_INFO_BUFFERING_START -> waiting = true
-                    MediaPlayer.MEDIA_INFO_BUFFERING_END -> waiting = false
-                }
-                false
-            }
-            next.setOnErrorListener { _, _, _ -> if (player === next) fail(); true }
-            next.setOnCompletionListener { if (player === next) { going = false; ended = true; hear() } }
-            next.setOnPreparedListener {
-                if (player !== next) return@setOnPreparedListener
-                ready = true
-                length = next.duration.coerceAtLeast(0)
-                // From its last moment there is nothing left to see.
-                positions[spot(id)]?.let { if (it < length - 1_000) next.seekTo(it.toLong(), MediaPlayer.SEEK_CLOSEST) }
-                if (going) { next.start(); pace(next) } else waiting = false
-                hear()
-            }
-            next.prepareAsync()
-        }.onFailure { if (player === next) fail() }
+        next = url
+        leaving.forEach { it.again() }
+        begin()
+    }
+
+    /** Starts what waits, unless the end of an earlier one keeps it back. */
+    private fun begin() {
+        val url = next ?: return
+        val surface = shown?.second ?: return
+        // One without sound may take its time. It keeps back only what needs its surface.
+        if (leaving.any { it.voiced || it.late || surfaces[surface] === it }) { if ('/' in current && leaving.any { it.stuck }) fail(); return }
+        next = null
+        val made = Showing(context, main, watch, positions, spot(current), this)
+        showing = made
+        surfaces[surface] = made
+        made.going = going
+        made.loops = loops
+        made.speed = pace
+        if (!muted) made.raise()
+        made.open(url, surface)
     }
 
     /** In a list the still picture comes back, and the player says that it stopped. */
@@ -240,14 +264,28 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         if ('/' !in current) return stop()
         close()
         failed = true
-        hear()
     }
+
+    // What an earlier player still says changes nothing on the screen.
+    override fun ready(showing: Showing, length: Int) { if (showing === this.showing) { this.length = length; if (!going) waiting = false } }
+    override fun size(showing: Showing, width: Int, height: Int) { if (showing === this.showing) { size = width to height; shown?.let { fill(it.first) } } }
+    override fun info(showing: Showing, what: Int) {
+        if (showing === this.showing) when (what) {
+            MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> { drawn = true; waiting = false }
+            MediaPlayer.MEDIA_INFO_BUFFERING_START -> waiting = true
+            MediaPlayer.MEDIA_INFO_BUFFERING_END -> waiting = false
+        }
+    }
+    override fun ended(showing: Showing) { if (showing === this.showing) { showing.rest(); going = false; ended = true; hear() } }
+    override fun at(showing: Showing, ms: Int) { if (showing === this.showing) at = ms }
+    override fun broke(showing: Showing) { if (showing === this.showing) fail() }
+    override fun freed(showing: Showing) { if (showing.release == Call.DONE) leaving -= showing; begin() }
 
     internal fun release(id: String, surface: SurfaceTexture) {
         if (id == current && shown?.second === surface) {
-            if (passing) { shown = null; runCatching { player?.setSurface(null) } } else stop()
+            if (passing) { shown = null; showing?.show(null) } else stop()
         }
-        closing.execute { surface.release() }
+        surfaces.remove(surface)?.after { surface.release() } ?: surface.release()
     }
 
     /** The picture fills its frame and is cut at the edges, like the still picture before it. */
@@ -264,7 +302,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
  * Android refuse the whole video, so the file is loaded first and the flag is cleared. The player reads it on its own
  * thread.
  */
-private class Gif(private val url: String) : MediaDataSource() {
+internal class Gif(private val url: String) : MediaDataSource() {
     private val bytes by lazy {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 8_000

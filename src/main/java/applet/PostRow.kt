@@ -224,7 +224,7 @@ fun PlayMark(modifier: Modifier = Modifier, size: Dp = 56.dp) =
 private fun BoxScope.Video(app: App, post: Post, media: Media) {
     val playback = app.playback
     val active = playback.current == post.id && playback.seat == LocalSeat.current
-    if (active) Film(playback, post.id, media.video, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f })
+    if (active) key(playback.turn) { Film(playback, post.id, media.video, Modifier.fillMaxSize().graphicsLayer { alpha = if (playback.drawn) 1f else 0f }) }
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
         if (media.ms > 0) Tag(length(media.ms), Modifier.align(Alignment.BottomStart))

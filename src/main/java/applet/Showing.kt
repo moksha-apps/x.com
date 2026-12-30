@@ -1,0 +1,221 @@
+package applet
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Handler
+import android.util.Log
+import android.view.Surface
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/** How a call that ends a video went. It says what the phone answered, not what can be heard. */
+enum class Call { OPEN, DONE, THREW }
+
+/** What the player tells the screen, always on the main thread. */
+interface Heard {
+    fun ready(showing: Showing, length: Int)
+    fun size(showing: Showing, width: Int, height: Int)
+    fun info(showing: Showing, what: Int)
+    fun ended(showing: Showing)
+    fun at(showing: Showing, ms: Int)
+    /** It can't play, or a call failed that must not. */
+    fun broke(showing: Showing)
+    /** Something is known about its release. */
+    fun freed(showing: Showing)
+}
+
+/**
+ * The player of one source, from its first call to its last. Every call on it runs one after the other on a thread of its
+ * own, so none can hold up the screen or the player of another source.
+ *
+ * When sound ends, the order is volume, pause, release. A [Watch] on another thread counts one second from the moment the
+ * permission ended and does not wait for the player. It can't silence anything. It only makes this one [late].
+ */
+class Showing(private val context: Context, private val main: Handler, private val watch: Watch, private val positions: MutableMap<String, Int>,
+    private val spot: String, private val heard: Heard) {
+    // What is wanted. The main thread sets it, and the player's thread makes it so.
+    @Volatile var going = true
+    @Volatile var loops = true
+    @Volatile var speed = 1f
+    @Volatile private var loud = false
+    /** Nothing more is wanted of it than its end. */
+    @Volatile var over = false
+        private set
+
+    /** Sound was allowed, and since then neither silence nor the release is confirmed. */
+    @Volatile var voiced = false
+        private set
+    /** Its end took longer than a second or failed. Nothing else starts until the release is confirmed. */
+    @Volatile var late = false
+        private set
+    /** Nothing is expected of its release any more, unless it still comes by itself. */
+    @Volatile var stuck = false
+        private set
+    @Volatile var volume = Call.DONE
+        private set
+    @Volatile var pause = Call.OPEN
+        private set
+    @Volatile var release = Call.OPEN
+        private set
+    /** When the permission ended, while its silence isn't confirmed. */
+    @Volatile private var since = 0L
+
+    /** Ends when it has nothing left to do. */
+    private val hand = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }
+    // Only the player's thread knows these.
+    private var player: MediaPlayer? = null
+    private var ready = false
+    private var started = false
+    private var raised = false
+    private var looped = true
+    private var paced = 1f
+
+    fun open(url: String, surface: SurfaceTexture) = must {
+        if (over) return@must
+        val next = MediaPlayer()
+        player = next
+        looped = loops
+        // A new player is loud. If this fails, it never starts.
+        next.setVolume(0f, 0f)
+        if ("/tweet_video/" in url) next.setDataSource(Gif(url)) else next.setDataSource(context, Uri.parse(url))
+        next.setSurface(Surface(surface))
+        next.isLooping = looped
+        next.setOnVideoSizeChangedListener { _, width, height -> tell { size(it, width, height) } }
+        next.setOnInfoListener { _, what, _ -> tell { info(it, what) }; false }
+        next.setOnErrorListener { _, _, _ -> tell { broke(it) }; true }
+        next.setOnCompletionListener { tell { ended(it) } }
+        next.setOnPreparedListener { must { prepared(next) } }
+        next.prepareAsync()
+    }
+
+    private fun prepared(next: MediaPlayer) {
+        if (over) return
+        ready = true
+        val length = next.duration.coerceAtLeast(0)
+        tell { ready(it, length) }
+        // From its last moment there is nothing left to see.
+        positions[spot]?.let { if (it < length - 1_000) next.seekTo(it.toLong(), MediaPlayer.SEEK_CLOSEST) }
+        settle(next)
+    }
+
+    /** Makes the player what is wanted now, however many wishes came since the last time. */
+    fun settle() = must { player?.let(::settle) }
+
+    private fun settle(player: MediaPlayer) {
+        if (over || !ready) return
+        val up = loud
+        if (up != raised) {
+            player.setVolume(if (up) 1f else 0f, if (up) 1f else 0f)
+            raised = up
+        }
+        if (loops != looped) { looped = loops; player.isLooping = looped }
+        if (over) return
+        if (!going) { if (started) player.pause(); started = false; return }
+        if (!started) { player.start(); started = true; paced = 1f }
+        // Setting the speed of a paused video would start it.
+        if (speed != paced) { paced = speed; runCatching { player.playbackParams = player.playbackParams.setSpeed(paced) } }
+    }
+
+    /** It came to its end. To go on it is started anew. */
+    fun rest() { going = false; hand.execute { started = false } }
+
+    fun seek(to: Int) = must { if (!over && ready) player?.seekTo(to.toLong(), MediaPlayer.SEEK_CLOSEST) }
+
+    /** Asks where it is. The answer comes by [Heard.at]. */
+    fun look() = hand.execute { if (!over && ready) runCatching { player?.currentPosition }.getOrNull()?.let { ms -> tell { at(it, ms) } } }
+
+    /** Plays on in another view, or in none for a moment. */
+    fun show(surface: SurfaceTexture?) = must {
+        val player = player ?: return@must
+        if (over) return@must
+        player.setSurface(surface?.let(::Surface))
+        // A paused video has no next frame of its own for the new view.
+        if (surface != null && ready && !started) player.seekTo(player.currentPosition.toLong(), MediaPlayer.SEEK_CLOSEST)
+    }
+
+    /** Runs [then] after everything that was asked of the player so far. */
+    fun after(then: () -> Unit) = hand.execute(then)
+
+    /** Allows sound. Not while an earlier permission still waits for its silence. */
+    fun raise(): Boolean {
+        if (over || voiced) return false
+        voiced = true
+        loud = true
+        settle()
+        return true
+    }
+
+    /** Sound ends and the picture goes on, which it may only while the silence is confirmed within the second. */
+    fun hush() {
+        if (over || !loud) return
+        revoke()
+        hand.execute {
+            volume = player.tried { setVolume(0f, 0f) }
+            if (volume == Call.DONE) { raised = false; voiced = false } else tell { broke(it) }
+        }
+        val from = since
+        watch.at(from + SECOND) { if (volume != Call.DONE && since == from) tell { broke(it) } }
+    }
+
+    private fun revoke() {
+        loud = false
+        volume = Call.OPEN
+        since = System.nanoTime()
+    }
+
+    /** Ends it. What follows here needs nobody who still waits for it. */
+    fun end() {
+        if (over) return
+        // A second that already runs goes on.
+        if (loud || !voiced) revoke()
+        over = true
+        going = false
+        hand.execute {
+            volume = player.tried { setVolume(0f, 0f) }
+            if (ready) runCatching { player?.currentPosition }.getOrNull()?.let { positions[spot] = it }
+            pause = if (started) player.tried { pause() } else Call.DONE
+            letGo()
+        }
+        await(since)
+    }
+
+    private fun letGo() {
+        release = player.tried { release() }
+        if (release == Call.DONE) { player = null; voiced = false } else { late = true; stuck = true; note() }
+        tell { freed(it) }
+    }
+
+    private fun await(from: Long) = watch.at(from + SECOND) {
+        if (release == Call.OPEN) { late = true; stuck = true; note(); tell { freed(it) } }
+    }
+
+    /** Tries a release that failed once more. */
+    fun again() {
+        if (release != Call.THREW) return
+        release = Call.OPEN
+        stuck = false
+        hand.execute(::letGo)
+        await(System.nanoTime())
+    }
+
+    private fun note() = Log.w("Playback", "A video did not end in time: volume $volume, pause $pause, release $release")
+
+    private fun tell(what: Heard.(Showing) -> Unit) { main.post { heard.what(this) } }
+
+    /** Does [what] on the player's thread. If that fails, the video ends. */
+    private fun must(what: () -> Unit) = hand.execute { try { what() } catch (_: Exception) { if (!over) tell { broke(it) } } }
+
+    private inline fun MediaPlayer?.tried(what: MediaPlayer.() -> Unit) = try { this?.what(); Call.DONE } catch (_: Exception) { Call.THREW }
+
+    /** A clock that waits for no player. */
+    class Watch {
+        private val clock = ScheduledThreadPoolExecutor(1).apply { setKeepAliveTime(5, TimeUnit.SECONDS); allowCoreThreadTimeOut(true) }
+        fun at(time: Long, then: () -> Unit) { clock.schedule(then, time - System.nanoTime(), TimeUnit.NANOSECONDS) }
+    }
+
+    companion object { const val SECOND = 1_000_000_000L }
+}
