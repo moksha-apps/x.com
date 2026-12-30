@@ -32,9 +32,9 @@ fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site
 /** [name] and [avatar] stand at the top until X shows its own. */
 fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path) }?.let { live?.chats?.talk(path)?.introduce(name, avatar); open(TalkScreen(it)) } }
 
-fun App.about(author: Author) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(AboutScreen(handle, isSelf(handle), author.id)) }
+fun App.about(author: Author) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(AboutScreen(handle, live?.feeds?.own(handle, author.id) == true, author.id)) }
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
-fun App.relations(author: Author, part: String) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(RelationsScreen(author.id, author.name, handle, isSelf(handle), part)) }
+fun App.relations(author: Author, part: String) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(RelationsScreen(author.id, author.name, handle, live?.feeds?.own(handle, author.id) == true, part)) }
 /** A photo of a chat, which grows out of its bubble at [start]. */
 fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
     open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
@@ -86,9 +86,15 @@ fun App.explain(post: Post) = show { GrokSheet { onSite(post, "Grok", "To ask Gr
 // Places
 fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
-fun App.lists(handle: String, id: String = "") { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle), id)) } }
+fun App.lists(came: String, id: String = "") {
+    val live = live ?: return
+    val handle = live.feeds.handle(id, came)
+    if (site { Site.lists(handle) } == null) return
+    val own = live.feeds.own(handle, id)
+    open(ListsScreen(handle, own, if (own) live.account.self?.id.orEmpty() else id))
+}
 fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
-fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
+fun App.communities() { live?.account?.self?.let { named(it.author) { handle -> open(CommunitiesScreen(handle)) } } }
 /** The reader's Lists, to put this person on them or take them off. */
 fun App.enlist(author: Author) = open(EnlistScreen(author))
 
@@ -130,5 +136,4 @@ fun App.more(address: String) = if (address.startsWith("twitter://connect_people
 private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
 private val COMMUNITY = Regex("https://(?:x|twitter)\\.com/i/communities/([0-9]{1,20})")
 private val LISTS = Regex("https://(?:x|twitter)\\.com/(\\w{2,15})/lists")
-private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()

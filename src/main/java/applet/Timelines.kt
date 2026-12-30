@@ -81,8 +81,9 @@ class FindTimelineScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val self = live.account.self ?: return@Column
-        LaunchedEffect(self.handle) {
-            own = Section("Your lists", Site.lists(self.handle), "No lists yet", "Search for one above, or make your own on the Lists page.", art = Art.BANDS, covers = true)
+        val handle = live.feeds.handle(self.id, self.handle)
+        LaunchedEffect(handle) {
+            own = Section("Your lists", Site.lists(handle), "No lists yet", "Search for one above, or make your own on the Lists page.", art = Art.BANDS, covers = true)
         }
         LaunchedEffect(typed) {
             val words = typed.trim()
@@ -95,7 +96,8 @@ class FindTimelineScreen : Screen {
         TopBar(app, "Find a timeline")
         SearchField(typed, "Search your tabs and X’s lists", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), WORDS_MAX) { typed = it }
         val shown = found ?: own ?: return@Column
-        key(shown.label) { Sections(app, live, remember { PagerState { 1 } }) { listOf(shown) } }
+        val rows = @Composable { key(shown.label) { Sections(app, live, remember { PagerState { 1 } }) { listOf(shown) } } }
+        if (shown === own) Theirs(app, live, self.id, handle, shown.place, rows) else rows()
     }
 
     /** The tabs of Home that have the words, above the Lists X finds. */

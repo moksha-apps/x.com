@@ -24,10 +24,10 @@ private fun site(label: String, glyph: Glyph, place: Place) = DrawerRow(label, g
 
 /** What the menu leads to. Each opens a native screen, or X while there is none. */
 private val rows = listOf(
-    DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.handle) },
+    DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.author) },
     DrawerRow("Saved", Icons.Bookmark) { app, _ -> app.open(SavedScreen()) },
     DrawerRow("Likes", Icons.Heart) { app, _ -> app.open(OnXScreen(true)) },
-    DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
+    DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle, self.id) },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
     DrawerRow("Spaces", Icons.Mic) { app, _ -> app.open(SpacesScreen()) },
     DrawerRow(DRAFTS, Icons.File) { app, _ -> app.unsent() },
@@ -40,7 +40,7 @@ private const val DRAFTS = "Drafts"
 
 private fun App.relations(self: Self, kind: String) {
     closeMenu()
-    relations(Author(self.id, self.name, self.handle, self.avatar, "", false, "", false, false), kind)
+    relations(self.author, kind)
 }
 
 /**
@@ -74,7 +74,7 @@ fun Drawer(app: App, self: Self?) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).systemBarsPadding().padding(bottom = 12.dp)) {
                 if (!known) Nobody() else Veil(stand = { Nobody() }) { Column {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
-                        Avatar(self.avatar, 52.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); app.person(self.handle) })
+                        Avatar(self.avatar, 52.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); app.person(self.author) })
                         Spacer(Modifier.weight(1f))
                         Tap(Icons.Switch, "Switch account", tint = colors.link) { app.closeMenu(); app.accounts() }
                     }

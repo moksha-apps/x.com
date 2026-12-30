@@ -83,7 +83,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
     private val name = handle.lowercase()
     override val key = "profile:$name"
     /** Only a page X shows to anybody stays in sight. Who was blocked or muted, and the reader's own page, are the account's. */
-    override fun personal(feeds: Feeds?) = feeds?.own(name) != false || feeds?.owner(name)?.clear != true
+    override fun personal(feeds: Feeds?) = feeds?.own(name, id) != false || feeds?.owner(name)?.clear != true
     private val made = HashMap<Part, Section>()
     private var parts by mutableStateOf(listOf(Part.POSTS, Part.REPLIES, Part.MEDIA, Part.REPOSTS))
     private val pager = PagerState { parts.size }
@@ -146,10 +146,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
         val info = remember(live, live.account.self?.id) { live.feeds.info("profile:$name") }
         val read = remember(info.value) { info.value?.let(::Profile) }
         val self = live.account.self
-        val own = self?.handle.equals(handle, true)
+        val own = live.feeds.own(handle, id)
         val other = live.feeds.clash(id, name)
-        val author = if (other) null else remember(live, live.account.self?.id) { live.feeds }.owner(name)?.author ?: self?.takeIf { own }
-            ?.let { Author(it.id, it.name, it.handle, it.avatar, "", false, "", false, false) }
+        val author = if (other) null else remember(live, live.account.self?.id) { live.feeds }.owner(name)?.author ?: self?.takeIf { own }?.author
         // The handle can pass to somebody else, and what was read of the one before says nothing about them.
         val profile = read?.takeIf { it.person == null || it.person.author.id == author?.id }
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }

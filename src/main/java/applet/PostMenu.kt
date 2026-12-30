@@ -84,7 +84,7 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
     // X hides it from its own menu, where the reader sees what becomes of the reply.
-    if (post.replyTo.isNotEmpty() && post.replyTo.equals(live.account.self?.handle, true)) row("Hide this reply", Icons.Hidden) { app.reveal(Site.post(post.author.handle, post.id), "Hide this reply") }
+    if (post.replyTo.isNotEmpty() && live.feeds.own(post.replyTo, post.replyToId)) row("Hide this reply", Icons.Hidden) { app.reveal(Site.post(post.author.handle, post.id), "Hide this reply") }
     val muting = bond.muting == true
     val blocking = stood == Stand.BLOCKED
     row(if (muting) "Unmute $name" else "Mute $name", if (muting) Icons.SoundOn else Icons.SoundOff) { app.mute(post.author, !muting) }

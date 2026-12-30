@@ -136,8 +136,11 @@ class Feeds(private val session: Session, private val account: Account) {
 
     private fun claim(name: String) = claims.getOrPut(name) { Claim() }
 
-    /** Whether this is the handle of the reader, as far as X has proven who that is. */
-    fun own(handle: String) = account.self?.handle.equals(handle, true)
+    /** Whether this is the reader, by the [id] where it is known. A typed name has none, and then whoever X last said has the [handle] counts. */
+    fun own(handle: String, id: String = ""): Boolean {
+        val self = account.self ?: return false
+        return if (id.isNotEmpty()) id == self.id else !clash(self.id, handle) && (handle.equals(self.handle, true) || owner(handle)?.id == self.id)
+    }
 
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
     fun person(handle: String): Author? = owner(handle)?.author

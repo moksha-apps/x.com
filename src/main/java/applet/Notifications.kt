@@ -86,7 +86,7 @@ fun NoticeRow(app: App, data: JSONObject, place: Place) {
     Column(Modifier.fillMaxWidth().clickable {
         val self = app.live?.account?.self
         when {
-            icon == "person_icon" && people.size > 1 && self != null -> app.open(NewFollowersScreen(self.handle))
+            icon == "person_icon" && people.size > 1 && self != null -> app.named(self.author) { app.open(NewFollowersScreen(it)) }
             icon == "person_icon" && people.size == 1 -> app.person(people[0])
             to.isEmpty() -> app.reveal(place, "Notifications")
             else -> app.link(to)

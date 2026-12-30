@@ -20,7 +20,10 @@ import org.json.JSONObject
 
 @Immutable
 data class Self(val id: String, val handle: String, val name: String, val avatar: String, val following: Long,
-                val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null, /** When X was asked for [protectedPosts], or 0. */ val asked: Long = 0L)
+                val followers: Long, val notifications: Int, val messages: Int, val protectedPosts: Boolean? = null, /** When X was asked for [protectedPosts], or 0. */ val asked: Long = 0L) {
+    /** The same person, for what takes anybody. */
+    val author get() = Author(id, name, handle, avatar, "", false, "", false, false)
+}
 
 /** In ASKED the person is proven, but was removed here before, or nobody can tell. Nothing of theirs is built or shown until they say what happens. */
 enum class Phase { STARTING, SIGN_IN, READY, ASKED, STUCK, LOCKED }

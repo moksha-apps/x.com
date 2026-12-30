@@ -69,8 +69,8 @@ fun App.followList(id: String, name: String, on: Boolean) = onSite(Site.list(id)
     if (on) "To follow this list, press Follow on this page." else "To stop following this list, press Following on this page.") { live?.let { it.rolls.changes++ } }
 
 fun App.pinList(name: String, on: Boolean) {
-    val handle = live?.account?.self?.handle ?: return
-    onSite(Site.lists(handle), "Lists", "Look for “${name.points(40)}” in this list, then press the pin next to it to ${if (on) "pin" else "unpin"} it.") { live?.let { it.rolls.changes++ } }
+    val self = live?.account?.self ?: return
+    named(self.author) { handle -> onSite(Site.lists(handle), "Lists", "Look for “${name.points(40)}” in this list, then press the pin next to it to ${if (on) "pin" else "unpin"} it.") { live?.let { it.rolls.changes++ } } }
 }
 
 /** Puts [person] on one of the reader's Lists, or takes them off. X shows them all on one page. */
@@ -148,7 +148,7 @@ class ListsScreen(private val handle: String, private val own: Boolean, private 
             if (own && top && read != changes) { delay(400); read = changes; live.reload(place) }
         }
         TopBar(app, "Lists", if (own) "" else "@$handle") {
-            if (!own) return@TopBar
+            if (!own || live.feeds.clash(id, handle)) return@TopBar
             Tap(Icons.Search, "Search lists") { app.open(SearchScreen(opened = 4)) }
             Tap(Icons.Plus, "New list") { app.newList() }
         }

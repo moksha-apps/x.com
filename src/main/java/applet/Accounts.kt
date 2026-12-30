@@ -85,7 +85,7 @@ internal class AccountsScreen : Screen {
         LaunchedEffect(keys) { if (moves.held == null) moves.order = keys }
         LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = NavHeight + 24.dp)) {
             item("eyebrow") { Eyebrow("On this phone") }
-            if (all == null) item("self") { Who(self.name, self.handle, self.avatar, true, end = {}) { app.person(self.handle) }; Divider() }
+            if (all == null) item("self") { Who(self.name, self.handle, self.avatar, true, end = {}) { app.person(self.author) }; Divider() }
             else items(moves.order.filter { it in all }, { it }) { id ->
                 val handle = all.getValue(id)
                 val mine = handle.equals(self.handle, true)
@@ -93,7 +93,7 @@ internal class AccountsScreen : Screen {
                     Who(if (mine) self.name else "@$handle", if (mine) self.handle else "", if (mine) self.avatar else "", mine, end = {
                         if (all.size > 1) Handle(moves, id, "@$handle")
                         Tap(Icons.More, "Options for @$handle") { app.show { Choices(app, handle, mine) } }
-                    }) { if (mine) app.person(handle) else app.reveal(place, "Choose @$handle") }
+                    }) { if (mine) app.person(self.author) else app.reveal(place, "Choose @$handle") }
                     Divider()
                 }
             }
