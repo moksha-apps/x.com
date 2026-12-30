@@ -203,9 +203,10 @@ class Account(private val app: App, private val session: Session, private val li
         app.playback.stop()
     }
 
-    /** X's page moved or was loaded again, which ends the proof. What is private hides at once, and a private video stops with it. */
+    /** X's page moved or was loaded again, which ends the proof. What is private hides at once. A private video pauses with it, and one that can be heard ends. */
     fun lost() {
-        if (app.visits.top.personal(app.live?.feeds) || !moving && !app.playback.muted) app.playback.pause()
+        val feeds = app.live?.feeds
+        if (!app.playback.muted || (app.small?.let { feeds?.open(it.clip.post) != true } ?: app.visits.top.personal(feeds))) app.playback.rest()
         note(0)
         if (!visiting && !moving && met) life.launch { prove() }
     }

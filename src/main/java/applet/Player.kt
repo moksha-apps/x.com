@@ -46,7 +46,8 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
     override val tall = true
     override val clear = true
     override val alone = true
-    private var clip by mutableStateOf(first)
+    internal var clip by mutableStateOf(first)
+        private set
     private var controls by mutableStateOf(true)
     /** Turned on its side by the button, whichever way the phone is held. */
     private var wide by mutableStateOf(false)
@@ -87,7 +88,8 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
     /** The video goes on in a corner of the page below. */
     private fun shrink(app: App, live: Live) {
         wide = false
-        if (app.playback.current == clip.id) app.playback.pass()
+        // Nothing else takes the sound to another place.
+        if (app.playback.current == clip.id) app.playback.pass(heard = true)
         app.small = Small(clip, from, url(live))
         app.back()
     }
@@ -117,8 +119,8 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             // It has no place on the page below to go back to.
             clip.next(live, from)?.let { start = null; size = 0; clip = it }
         }
-        DisposableEffect(Unit) { onDispose { if (app.small == null) { if (playback.current == clip.id) playback.stop(); playback.sound(false) } } }
-        LaunchedEffect(top) { if (!top && app.small == null && playback.current == clip.id) playback.pause() }
+        DisposableEffect(Unit) { onDispose { if (app.small == null && playback.current == clip.id) playback.stop() } }
+        LaunchedEffect(top) { if (!top && app.small == null && playback.current == clip.id) playback.rest() }
         val running = active && playback.going && !playback.failed
         DisposableEffect(running) { view.keepScreenOn = running; onDispose { view.keepScreenOn = false } }
         val sideways = wide && top
@@ -187,6 +189,10 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
             }
             if (playback.captions && active && words.isNotEmpty())
                 Spoken(playback, words, Modifier.align(Alignment.BottomCenter).then(faint).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (!controls) 24.dp else if (flat) 64.dp else 150.dp))
+            // What can be heard can be silenced, so this button stays when the others go and the sound goes with it.
+            val heard = active && !playback.muted
+            LaunchedEffect(heard && faded) { if (heard && faded && app.small == null) playback.stop() }
+            if (heard && !controls && !faded) Speaker(app, Modifier.align(Alignment.BottomEnd).then(faint).navigationBarsPadding().displayCutoutPadding().padding(4.dp)) {}
             if (!faded) Coming(controls, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {
                 Box(Modifier.fillMaxSize().then(faint)) {
                     if (flat) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().shade().navigationBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -194,6 +200,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                         if (gif) Spacer(Modifier.weight(1f)) else {
                             Line(playback, clip.id, media.ms.toInt(), Modifier.weight(1f)) { touched++ }
                             Clock(playback, clip.id, media.ms.toInt(), Modifier.padding(start = 12.dp))
+                            Speaker(app) { touched++ }
                         }
                         Tap(Icons.Close, "Leave full screen", tint = OnShade) { if (wide) wide = false else app.back() }
                     } else {
@@ -209,7 +216,7 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!gif) Clock(playback, clip.id, media.ms.toInt())
                                 Spacer(Modifier.weight(1f))
-                                if (!gif) Tap(if (playback.muted) Icons.SoundOff else Icons.SoundOn, if (playback.muted) "Turn sound on" else "Turn sound off", tint = OnShade) { touched++; if (playback.muted) app.sure { if (playback.current == clip.id) playback.sound(true) } else playback.sound(false) }
+                                if (!gif) Speaker(app) { touched++ }
                                 Tap(Icons.Minus, "Keep playing in a small window", tint = OnShade) { shrink(app, live) }
                                 if (clip.ratio > 1f) Tap(Icons.Full, "Full screen", tint = OnShade) { touched++; wide = true }
                             }
@@ -280,6 +287,12 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
     private fun Choice(name: String, value: String, open: () -> Unit) = SheetRow(name, end = {
         Row(verticalAlignment = Alignment.CenterVertically) { Label(value, Modifier.padding(end = 6.dp), 13.5, colors.quiet); Icon(Icons.Right, colors.quiet, size = 16.dp) }
     }, action = open)
+}
+
+@Composable
+private fun Speaker(app: App, modifier: Modifier = Modifier, press: () -> Unit) {
+    val muted = app.playback.muted
+    Tap(if (muted) Icons.SoundOff else Icons.SoundOn, if (muted) "Turn sound on" else "Turn sound off", modifier, OnShade) { press(); app.speaker() }
 }
 
 private val Gold = Color(0xffecc6a0)

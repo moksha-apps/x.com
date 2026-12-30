@@ -173,9 +173,11 @@ fun AutoPlay(app: App, scroll: LazyListState, post: (Any) -> Post?) {
         var mine: Seat? = null
         // Which rows are there says nothing while the list moves, and asking would begin all of this anew with every row. At
         // rest others can take their place without the list moving at all, and a row can get another film or lose the one it had.
-        try { snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) null else scroll.layoutInfo.visibleItemsInfo.map { item -> item.key to playable(item.key)?.let { it.id + " " + it.media[0].video } }, app.visits.top === page && settled(), app.live?.account?.here, app.small) } }.collectLatest { (moving, _, top) ->
+        try { snapshotFlow { scroll.isScrollInProgress.let { moving -> listOf(moving, if (moving) null else scroll.layoutInfo.visibleItemsInfo.map { item -> item.key to playable(item.key)?.let { it.id + " " + it.media[0].video } }, app.visits.top === page && settled(), app.live?.account?.open, app.covered, app.small) } }.collectLatest { (moving, _, top) ->
             // Under another page or beside the tab that is read nothing plays. What plays there is not this list's to stop.
             if (top == false) { if (mine != null && app.playback.seat == mine) app.playback.stop(); mine = null; return@collectLatest }
+            // Nothing begins behind a sheet or on a page that hides. It does once that is over, also in place of a video that was heard.
+            if (app.covered || app.live?.account?.open != true && page?.personal(app.live?.feeds) != false) return@collectLatest
             // The small window keeps what it plays.
             if (app.small != null || moving == true || !app.autoplays()) return@collectLatest
             delay(180)

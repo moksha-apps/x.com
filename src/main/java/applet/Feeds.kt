@@ -166,6 +166,9 @@ class Feeds(private val session: Session, private val account: Account) {
         return free(post) && bond.shut == false && !bond.apart && (post.author.word.shut == false || bond.free) && post.quote.let { it == null || it.bare || open(it) }
     }
 
+    /** Whether X last said that the person with this [id] blocks the reader, or the other way round. */
+    fun apart(id: String) = bonds[id]?.apart == true
+
     /** Whether anything speaks against taking the post with this [id] into a thread that is saved. */
     fun closed(id: String) = post(id)?.let(::public) != true
 

@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
@@ -228,9 +230,19 @@ private fun BoxScope.Video(app: App, post: Post, media: Media) {
     if (media.type == "gif") Tag("GIF", Modifier.align(Alignment.BottomStart))
     else {
         if (media.ms > 0) Tag(length(media.ms), Modifier.align(Alignment.BottomStart))
-        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(null, null, role = Role.Button) { if (playback.muted) app.sure { if (playback.current == post.id) playback.sound(true) } else playback.sound(false) }, Alignment.Center) {
+        if (active) Box(Modifier.align(Alignment.BottomEnd).size(48.dp).clickable(null, null, role = Role.Button) { app.speaker() }.then(if (playback.muted) Modifier else Modifier.steady(playback)), Alignment.Center) {
             Icon(if (playback.muted) Icons.SoundOff else Icons.SoundOn, OnShade, Modifier.background(Shade.copy(.88f), corner(14.dp)).padding(6.dp), 16.dp, if (playback.muted) "Turn sound on" else "Turn sound off")
         } else PlayMark(Modifier.align(Alignment.Center))
+    }
+}
+
+/** Ends a video that can be heard once it moves on the screen, whatever moved it. */
+@Composable
+private fun Modifier.steady(playback: Playback): Modifier {
+    val first = remember(playback.turn) { arrayOfNulls<Offset>(1) }
+    return onGloballyPositioned {
+        val now = it.positionInWindow()
+        if ((now - (first[0] ?: now.also { first[0] = now })).getDistance() > 1f) playback.stop()
     }
 }
 
