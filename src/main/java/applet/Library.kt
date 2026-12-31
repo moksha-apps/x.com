@@ -138,11 +138,23 @@ class Library(private val session: Session, private val account: Account) {
         return ids
     }
 
-    /** The same as [batch], for any number of posts. Says how many it changed. */
-    suspend fun change(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false): Int {
-        var changed = 0
-        for (part in ids.chunked(100)) changed += batch(part.toSet(), add, remove, erase)
-        return changed
+    /** Check the selection once under the same lock used for each service write. */
+    suspend fun change(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false,
+                       expected: Long = revision): Int = gate.withLock {
+        if (revision != expected) throw LibraryError("REVISION_CONFLICT")
+        val changes = Memberships(listOfNotNull(add).toSet(), listOfNotNull(remove).toSet())
+        ids.chunked(100).sumOf { batch(it, changes, erase) }
+    }
+
+    /** One revision covers the selection the person reviewed. Never apply Undo over someone else's edits. */
+    internal suspend fun file(groups: List<Filing>, expected: Long, undo: Boolean = false): Long = gate.withLock {
+        if (revision != expected) throw LibraryError("REVISION_CONFLICT")
+        for ((ids, changes) in filingBatches(groups, undo)) {
+            for (part in ids.chunked(100)) {
+                if (batch(part, changes, false) != part.size) throw LibraryError("REVISION_CONFLICT")
+            }
+        }
+        revision
     }
 
     /**
@@ -208,7 +220,8 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    suspend fun create(name: String, color: String = ""): Folder = gate.withLock {
+    suspend fun create(name: String, color: String = "", expected: Long? = null): Folder = gate.withLock {
+        if (expected != null && expected != revision) throw LibraryError("REVISION_CONFLICT")
         // The whole folder list has to fit in one answer.
         if (railSize > RAIL_MAX) throw LibraryError("FOLDER_LIMIT")
         val made = folder(request("POST", "/folders", JSONObject().put("id", UUID.randomUUID().toString()).put("name", clean(name)).put("color", color))!!)
@@ -238,10 +251,11 @@ class Library(private val session: Session, private val account: Account) {
         changed()
     }
 
-    suspend fun batch(ids: Set<String>, add: String? = null, remove: String? = null, erase: Boolean = false,
-                      expected: Long = revision): Int = gate.withLock {
+    /** Called with [gate] held across every chunk of this edit. */
+    private suspend fun batch(ids: List<String>, changes: Memberships, erase: Boolean): Int {
+        val expected = revision
         if (ids.isEmpty() || ids.size > 100) throw LibraryError("INVALID_BODY")
-        if (revision != expected || restoring) throw LibraryError("REVISION_CONFLICT")
+        if (restoring) throw LibraryError("REVISION_CONFLICT")
         // An earlier response may have been lost after storage committed the change.
         val latest = request("GET", "")!!
         if (latest.getJSONObject("namespace").getLong("revision") != expected) {
@@ -252,13 +266,13 @@ class Library(private val session: Session, private val account: Account) {
         val body = JSONObject().put("itemIds", JSONArray(ids))
         if (erase) body.put("remove", true)
         else {
-            if (add != null) body.put("addFolderIds", JSONArray(listOf(add)))
-            if (remove != null) body.put("removeFolderIds", JSONArray(listOf(remove)))
+            if (changes.add.isNotEmpty()) body.put("addFolderIds", JSONArray(changes.add))
+            if (changes.remove.isNotEmpty()) body.put("removeFolderIds", JSONArray(changes.remove))
         }
         val count = request("POST", "/bookmarks/batch", body)!!.getInt("changed")
         if (erase) ids.forEach { savedIds.remove(it) }
         changed()
-        count
+        return count
     }
 
     /** Reads the counts and the revision again, as they stand now. False when that fails. */

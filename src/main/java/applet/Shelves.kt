@@ -194,16 +194,20 @@ private fun SavedMenu(app: App, live: Live, item: Saved, list: Shelved, folder: 
     SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(Site.address(place)) }
     SheetRow("Share", Icons.Share) { app.hide(); app.share(place) }
     SheetRow("Select more", Icons.Check) { app.hide(); list.toggle(item.post.id) }
-    if (folder != null) SheetRow("Take out of ${folder.name}", Icons.Minus) { app.sure { app.hide(); app.takeOut(live.library, item, folder) } }
+    if (folder != null) SheetRow("Take out of ${folder.name}", Icons.Minus) { app.sure { app.hide(); app.takeOut(live.library, item, folder, list.loadedAt) } }
     SheetRow("Remove from saved", Icons.Trash, colors.danger) { app.sure { app.hide(); live.bookmarks.removeCopy(item) } }
 }
 
-private fun App.takeOut(library: Library, item: Saved, folder: Folder) {
+private fun App.takeOut(library: Library, item: Saved, folder: Folder, expected: Long) {
     val ids = setOf(item.post.id)
     scope.launch {
-        val problem = said { library.change(ids, remove = folder.id) }
+        val groups = listOf(Filing(ids, Memberships(emptySet(), setOf(folder.id))))
+        var updated = 0L
+        val problem = said { updated = library.file(groups, expected) }
         if (problem.isNotEmpty()) tell(problem)
-        else tell("Taken out of ${folder.name}. Still in saved.", "Undo") { scope.launch { said { library.change(ids, add = folder.id) }.let { if (it.isNotEmpty()) tell(it) } } }
+        else tell("Taken out of ${folder.name}. Still in saved.", "Undo") {
+            sure { scope.launch { said { library.file(groups, updated, undo = true) }.let { if (it.isNotEmpty()) tell(it) } } }
+        }
     }
 }
 
@@ -211,15 +215,24 @@ private fun App.takeOut(library: Library, item: Saved, folder: Folder) {
 @Composable
 fun SelectionBar(app: App, live: Live, list: Shelved) {
     val picked = list.selected
-    val some = picked.isNotEmpty()
+    val expected = list.loadedAt
+    val some = picked.isNotEmpty() && expected == live.library.revision
     TopBar(app, if (some) "${picked.size} selected" else "Select posts", close = true, leave = list::cancel) {
-        Tap(Icons.Folder, "Change categories", enabled = some) { app.show { SortSheet(app, live.library, live.bookmarks, picked, list::cancel) } }
-        Tap(Icons.Share, "Share links", enabled = some) { app.shareWords(picked.joinToString("\n") { Site.address(Site.post(it.post.author.handle, it.post.id)) }) }
+        Tap(Icons.Folder, "Change categories", enabled = some) { app.show { SortSheet(app, live.library, live.bookmarks, picked, expected, list::cancel) } }
+        Tap(Icons.Share, "Share links", enabled = some) {
+            app.sure {
+                if (live.library.revision == expected && picked == list.selected)
+                    app.shareWords(picked.joinToString("\n") { Site.address(Site.post(it.post.author.handle, it.post.id)) })
+            }
+        }
         Tap(Icons.Trash, "Remove from saved", tint = colors.danger, enabled = some) {
             val one = picked.size == 1
             app.ask("Remove ${posts(picked.size)}?", if (one) "It leaves your saved list and every category. Its note goes too." else "They leave your saved list and every category. Notes go too.", "Remove") {
                 app.scope.launch {
-                    val problem = said { live.library.change(picked.mapTo(linkedSetOf()) { it.post.id }, erase = true) }
+                    val problem = said {
+                        val ids = picked.mapTo(linkedSetOf()) { it.post.id }
+                        if (live.library.change(ids, erase = true, expected = expected) != ids.size) throw LibraryError("REVISION_CONFLICT")
+                    }
                     if (problem.isEmpty()) list.cancel()
                     app.tell(problem.ifEmpty { "Removed ${posts(picked.size)} from saved" })
                 }

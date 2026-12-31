@@ -430,7 +430,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 09/36 | Search saved | Done |  |
 | 09/37 | Results | Done |  |
 | 09/38 | No results | Done |  |
-| 09/39 | Saved settings | Partial | The switch offers a site visit. It cannot add the bookmark. |
+| 09/39 | Saved settings | Partial | The switch offers Add on X after a local save. It needs a separate tap to change the X bookmark. |
 | 09/40 | Bring over | Done |  |
 | 09/41 | Bringing over | Done |  |
 | 09/42 | Brought over | Done |  |
@@ -708,11 +708,11 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 15.5 | Make a category in the library | Done |  |
 | 15.6 | Rename or recolour a category | Done |  |
 | 15.7 | Reorder categories | Done |  |
-| 15.8 | Move everything to another category | Done |  |
+| 15.8 | Move everything to another category | Done | [Undo](src/main/java/applet/Filing.kt) keeps existing destination memberships. Verify return on a device. |
 | 15.9 | Delete a category | Done |  |
 | 15.10 | Change one saved post | Done |  |
 | 15.11 | Remove a post from saved | Done |  |
-| 15.12 | Work on several posts at once | Done |  |
+| 15.12 | Work on several posts at once | Done | [Bulk swaps](src/main/java/applet/Filing.kt) check the final count before filing. A changed selection needs review. |
 | 15.13 | Open a saved post that X no longer has | Done |  |
 | 15.14 | Search saved posts | Done |  |
 | 15.15 | Bring over X bookmarks | Done |  |
