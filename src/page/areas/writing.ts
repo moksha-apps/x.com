@@ -70,60 +70,74 @@ const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 /** The exact control that sends, once one is recorded. A button is never found by its words, so without this nothing is sent. */
 const SEND: string = "";
 
-const sendPost: Command<Send> = (_, args) => {
-  const { texts, media, reply, quote, at } = args;
-  const token = aim(args.target).name;
+/** Recheck the same live form after a wait, even if the replacement has identical text. */
+export function postGuard(args: Send) {
+  const { texts, media, at } = args;
+  const initial = form();
   const label = (start: string) => all(inside("button")).map(words).find(name => name.startsWith(start)) ?? "";
-  const fits = () => {
+  return () => {
+    if (!initial || initial !== form()) return false;
     const held = fields();
+    if (!held.length || held.some(field => field.form !== initial || !seen(field))) return false;
     if (args.pollEnd) {
       const remaining = args.pollEnd - Date.now();
       if (!args.poll.length || remaining < 300_000 || remaining > 604_800_000) return false;
     }
     return location.pathname + location.search === args.path && about(args) && destination(args)
-      && texts.every(text => text.length <= 4_000)
+      && texts.length === media.length && texts.every(text => text.length <= 4_000)
       && held.length === texts.length && texts.every((text, index) => held[index]!.value === text
         && names(index).join() === media[index]!.join() && tiles(index).every(tile => state(tile) === "ready"))
       && choices().join("\n") === args.poll.join("\n")
       && (at ? Math.abs(Date.parse(label(SENDS).slice(SENDS.length).replace(" at ", " ")) / 1000 - at) < 60 : !label(SENDS))
       && (!args.audience || document.querySelector(inside(WHO))?.getAttribute("aria-label") === `Who can reply: ${args.audience}`);
   };
+}
+
+const sendPost: Command<Send> = (_, args) => {
+  const fits = postGuard(args);
   if (!fits()) throw new Error("X's composer holds something else");
   if (!SEND) throw new Error("The control that sends a post is not known");
   return {
     steps: [{ op: "click", target: { css: inside(SEND) }, timeoutMs: 6_000 }],
     guard: (element: Element | null) => {
       if (!element || !fits()) return false;
-      sent = { token, ids: [], posts: [], whole: false, refusal: 0 };
-      begin({
-        ...pick(args), lasts: LASTS,
-        by: at === 0 ? "/CreateTweet" : args.scheduled ? "/scheduleTweetUpdateMutation" : "/scheduleTweetCreateMutation",
-        names: asked => at > 0
-          ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
-          : typeof asked.tweet_text === "string" && plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
-            && (!quote || sent.ids.length > 0 || String(asked.attachment_url).endsWith(`/status/${quote}`)),
-        refused: errors => {
-          if (sent.token !== token || sent.ids.length) return;
-          sent.refusal = errors.every(error => (error as Json | null)?.code === 187) ? 2 : 1;
-        },
-        proof: data => {
-          const id = args.scheduled && data?.scheduledtweet_put === "Done" ? args.scheduled
-            : string(at > 0 ? data?.scheduledtweet_v2_insert?.rest_id : data?.create_tweet?.tweet_results?.rest_id, 20);
-          if (!id) return false;
-          sent.ids.push(id);
-          sent.whole = sent.ids.length === (at > 0 ? 1 : texts.length);
-          const made = at ? null : post(data.create_tweet.tweet_results.result);
-          if (made) sent.posts.push(made);
-          info("sent", { token, posts: sent.posts });
-          return sent.whole;
-        },
-      });
+      beginPost(args);
       return true;
     },
     until: () => settled(args.submissionId),
     deadlineMs: LASTS,
   };
 };
+
+/** Observe only the request that matches this draft. A refusal explains uncertainty but never proves a send. */
+export function beginPost(args: Send) {
+  const { texts, reply, quote, at } = args;
+  const token = aim(args.target).name;
+  sent = { token, ids: [], posts: [], whole: false, refusal: 0 };
+  begin({
+    ...pick(args), lasts: LASTS,
+    by: at === 0 ? "/CreateTweet" : args.scheduled ? "/scheduleTweetUpdateMutation" : "/scheduleTweetCreateMutation",
+    names: asked => at > 0
+      ? plain(asked.post_tweet_request?.status) === plain(texts[0]) && Math.abs(Number(asked.execute_at) - at) < 60 && (asked.scheduled_tweet_id ?? "") === args.scheduled
+      : typeof asked.tweet_text === "string" && plain(asked.tweet_text) === plain(texts[sent.ids.length]) && (asked.reply?.in_reply_to_tweet_id ?? "") === (sent.ids.at(-1) ?? reply)
+        && (!quote || sent.ids.length > 0 || String(asked.attachment_url).endsWith(`/status/${quote}`)),
+    refused: errors => {
+      if (sent.token !== token || sent.ids.length) return;
+      sent.refusal = errors.every(error => (error as Json | null)?.code === 187) ? 2 : 1;
+    },
+    proof: data => {
+      const id = args.scheduled && data?.scheduledtweet_put === "Done" ? args.scheduled
+        : string(at > 0 ? data?.scheduledtweet_v2_insert?.rest_id : data?.create_tweet?.tweet_results?.rest_id, 20);
+      if (!id) return false;
+      sent.ids.push(id);
+      sent.whole = sent.ids.length === (at > 0 ? 1 : texts.length);
+      const made = at ? null : post(data.create_tweet.tweet_results.result);
+      if (made) sent.posts.push(made);
+      info("sent", { token, posts: sent.posts });
+      return sent.whole;
+    },
+  });
+}
 
 /** The one composer a person can see. With two of them nobody can tell which one X would send. */
 function form(): Element | null {

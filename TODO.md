@@ -36,7 +36,7 @@ Each ID counts once in its table. A screen can show the right content while a se
 
 - [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) keep automated website writes off. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
 - [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Start with the [bookmark evidence](docs/site.md#bookmark-evidence). Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
-- [ ] Five posting page tests fail with writes disabled. Reconcile the cases for expiry, a changed choice or composer, excessive deadline, invalid community or oversized input, and duplicate refusal. Require all 22 page checks to pass while the disabled commands still refuse writes.
+- [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
 
 ### 4. Resolve dependencies and partial rows
@@ -52,7 +52,7 @@ The applet now accepts feed batches under the same proof and list generation, re
 
 Opening Search this timeline now filters loaded posts without demanding a website move. In two warm trials the editor was present on the first observation. A cold start can still cover private rows until identity is known. Retest the editor when a website action interrupts a timeline change.
 
-The page suite has five failing composer cases. Its fixtures expect a send step while the adapter cannot identify the exact control. Reconcile the fixtures with a verified selector before enabling submission. Do not match a send button by label alone.
+The composer checks exercise the form guard and response matcher separately. Verify the actual submit control and target on X before enabling submission.
 
 ## Evidence and checks still due
 
