@@ -133,3 +133,25 @@ test("missing model IDs and conflicting quote previews never fall back to the ad
   assert.throws(plan);
   assert.throws(() => commands.sendPost({}, args), /made on X/);
 });
+
+test("readiness reports late audience and occupied fields without entering or posting text", t => {
+  const { doc, field, who, inputs, plan } = editor(t, "12");
+  const state = () => viewEvidence(doc, { target: "editorState 1" }).revision;
+  assert.equal(state(), "1");
+  assert.equal(viewEvidence(doc, { target: "editorState 2" }).revision, "0");
+  const label = who.getAttribute;
+  who.getAttribute = () => "";
+  assert.equal(state(), "5");
+  assert.throws(plan);
+  who.getAttribute = label;
+  inputs.push({ ...field });
+  assert.equal(state(), "3");
+  inputs.pop();
+  field.value = "Prior draft";
+  assert.equal(state(), "4");
+  assert.throws(plan);
+  assert.equal(field.value, "Prior draft");
+  field.value = "";
+  assert.equal(state(), "1");
+  assert.deepEqual(plan().steps.map(step => step.op), ["fill"]);
+});

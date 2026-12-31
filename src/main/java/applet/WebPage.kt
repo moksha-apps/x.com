@@ -76,6 +76,11 @@ class WebPage(private val session: Session, private val account: Account, privat
     /** With [read] the rows of [place] are in already. Every move ends the proof, so X's page stays where it is until something there is asked for. */
     fun withdraw() { demand.value = demand.value.copy(read = true) }
 
+    /** A recipient lookup need not navigate back to history when the verified list is already complete. */
+    internal fun keepHistory(place: Place) {
+        if (place == target && (place == Site.likes || place == Site.bookmarks) && account.open) withdraw()
+    }
+
     fun want(place: Place, read: Boolean = false) {
         if (place != target) reread = false
         demand.value = Demand(place, read)

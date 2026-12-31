@@ -68,7 +68,10 @@ internal fun SendSheet(app: App, live: Live, words: String, link: Boolean = fals
     var typed by remember { mutableStateOf("") }
     var again by remember { mutableIntStateOf(0) }
     val sheet = app.sheet
-    val search = findRecipients(live, { typed }, again) { app.sheet === sheet }
+    val screen = app.visits.top
+    val search = findRecipients(live, { typed }, again, shareFrom = screen.place) {
+        app.sheet === sheet && app.visits.top === screen
+    }
     DisposableEffect(chats) {
         val opened = chats.scope
         onDispose { chats.people = null; chats.tidy("nobody", opened) }
@@ -100,7 +103,7 @@ internal fun SendSheet(app: App, live: Live, words: String, link: Boolean = fals
     when {
         search.failed -> Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again") { again++ }
         asked.isNotEmpty() && search.people == null -> Bones(people = 44.dp, count = 1)
-        size == 0 && results.isEmpty() -> Label(if (asked.isEmpty()) "Choose a chat or search for someone." else "Nobody found for “$asked”",
+        size == 0 && results.isEmpty() -> Label(if (asked.isEmpty()) "Search may require unlocking Chat on X." else "No matches for “$asked”. You may need to unlock Chat on X.",
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 14, colors.quiet)
     }
     Divider()

@@ -138,7 +138,7 @@ internal class RecipientSearch(val people: List<Contact>?, val failed: Boolean)
 
 /** Never reuse an earlier search for the same spelling. The page echoes the attempt after X accepts the input. */
 @Composable
-internal fun findRecipients(live: Live, words: () -> String, again: Int, inbox: Boolean = false, showing: () -> Boolean): RecipientSearch {
+internal fun findRecipients(live: Live, words: () -> String, again: Int, inbox: Boolean = false, shareFrom: Place? = null, showing: () -> Boolean): RecipientSearch {
     val chats = live.chats
     val owner = live.account.self?.id
     fun results() = if (inbox) chats.results else chats.people
@@ -153,6 +153,8 @@ internal fun findRecipients(live: Live, words: () -> String, again: Int, inbox: 
             wanted = { query -> query.isNotEmpty() && active() && query == typed().trim() },
             read = { query, current ->
                 val attempt = UUID.randomUUID().toString()
+                if (shareFrom != null && current() && live.account.open && shareFrom.list !in live.feeds.changed &&
+                    live.feeds.whole(shareFrom.list)) live.web.keepHistory(shareFrom)
                 if (chats.view(Site.chat, if (inbox) "find" else "people", attempt, query, current) && current() &&
                     withTimeoutOrNull(8_000) {
                         snapshotFlow { results()?.matches(query, attempt) }.first { it == true }

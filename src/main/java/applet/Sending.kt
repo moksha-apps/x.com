@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -130,22 +131,50 @@ private fun App.reviewDraft(live: Live, owner: String, draft: Draft, posted: () 
         !draft.going && !draft.fixed && SystemClock.elapsedRealtime() < end
     scope.launch {
         if (!lent(live, draft, given, turn, ::mine)) return@launch
-        fun failed() = missed(draft, turn)
-        if (!current()) return@launch failed()
+        var problem = "X couldn’t confirm the account or the intended post."
+        fun failed() {
+            if (draft.turn !== turn || draft.hold.isEmpty()) return
+            missed(draft, turn)
+            if (this@reviewDraft.live === live && live.account.self?.id == owner && visits.top === screen && !covered && !away) {
+                notice("Your draft is still here", "$problem Check the composer on X before pasting. To finish manually, choose Copy and open X.", "Back to draft")
+            }
+        }
+        if (!current()) {
+            problem = "The draft, account or screen changed before X opened."
+            return@launch failed()
+        }
         val target = "prepared ${UUID.randomUUID()}"
         val args = JSONObject().put("path", place.path).put("text", given.words).put("handle", handle)
             .put("reply", given.replyTo.orEmpty()).put("quote", given.quote.orEmpty())
         reveal(place, "Review on X", Handoff(
             "Check the account, text and audience. Press Post yourself when you’re ready.",
-            instead = {
-                failed()
-                tell("X couldn’t verify the empty composer or your text. Your draft is here. Check X before pasting.")
-            },
+            instead = { failed() },
+            other = ::failed,
             prepare = {
                 val proof = live.account.proof.value
                 fun valid() = current() && proof != 0L && proof == live.account.proof.value
-                live.actions.view("preparePost", target, args, ::valid) && valid() &&
-                    live.actions.revision("selectTab", target) == "1" && valid()
+                // X can attach the target before it finishes drawing the field and audience. Only reads can repeat.
+                var state = ""
+                for (attempt in 0..15) {
+                    if (!valid()) break
+                    state = live.actions.revision("selectTab", "editorState $owner")
+                    if (state !in setOf("2", "3", "5") || attempt == 15) break
+                    delay(140)
+                }
+                problem = when (state) {
+                    "2" -> "X didn’t show a single visible composer."
+                    "3" -> "X didn’t show one editable text field."
+                    "4" -> "The field on X already contains text. It was left alone."
+                    "5" -> "X didn’t show Everyone as the reply audience."
+                    "6" -> "X showed an attachment or another draft setting."
+                    "1" -> "X couldn’t confirm the target or the text transfer."
+                    else -> "X couldn’t confirm your account."
+                }
+                if (state != "1" || !valid() || !live.actions.view("preparePost", target, args, ::valid)) false
+                else {
+                    problem = "X didn’t keep the same verified composer and text."
+                    valid() && live.actions.revision("selectTab", target) == "1" && valid()
+                }
             },
             missed = ::failed,
             shown = { draft.release(turn) },

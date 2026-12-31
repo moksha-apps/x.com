@@ -167,6 +167,27 @@ function intended(args: Preparation) {
   return (!shown || shown === reply) && (!preview || preview.author.handle.toLowerCase() === handle.toLowerCase());
 }
 
+/** Readiness only. The transfer separately verifies the exact route, target and original elements on every step. */
+function editorState(doc: Document, owner: string, value = ""): number {
+  if (doc !== document || !owner || account(doc) !== owner) return 0;
+  const initial = form();
+  const dialog = initial?.closest(DIALOG);
+  if (!initial || initial.ownerDocument !== doc || !initial.isConnected || !dialog ||
+      !seen(dialog) || all(DIALOG).filter(seen).length !== 1) return 2;
+  const inputs = fields();
+  const field = inputs[0];
+  if (!field || inputs.length !== 1 || field.form !== initial || field.closest("form") !== initial ||
+      !initial.contains(field) || !seen(field) || !field.isConnected || field.ownerDocument !== doc ||
+      field.readOnly || field.closest(':disabled,[aria-disabled="true"]')) return 3;
+  if (field.value !== value) return 4;
+  const audience = all(inside(WHO)).filter(seen);
+  if (audience.length !== 1 || audience[0]!.closest(DIALOG) !== dialog ||
+      audience[0]!.getAttribute("aria-label") !== "Who can reply: Everyone") return 5;
+  if (source(initial, p => p.communityId || p.scheduledTweetId || p.draftTweetId ? true : null) ||
+      all(TILE, dialog).length || choices().length || all("button", dialog).some(button => words(button).startsWith(SENDS))) return 6;
+  return 1;
+}
+
 /** Transfer one plain draft into an empty textarea for the person to review. No button is pressed. */
 const preparePost: Command<Preparation> = ({ document: doc }, request) => {
   const args = { ...request };
@@ -175,21 +196,8 @@ const preparePost: Command<Preparation> = ({ document: doc }, request) => {
   const initial = form();
   const field = fields()[0];
   const dialog = initial?.closest(DIALOG);
-  const matches = (value: string) => {
-    if (doc !== document || !owner || account(doc) !== owner || !initial || initial !== form() ||
-        initial.ownerDocument !== doc || !initial.isConnected || !dialog || initial.closest(DIALOG) !== dialog ||
-        !seen(dialog) || all(DIALOG).filter(seen).length !== 1 || !intended(args)) return false;
-    const inputs = fields();
-    if (!field || inputs.length !== 1 || inputs[0] !== field || field.form !== initial ||
-        field.closest("form") !== initial || !initial.contains(field) || !seen(field) || !field.isConnected ||
-        field.ownerDocument !== doc || field.readOnly || field.closest(':disabled,[aria-disabled="true"]') ||
-        field.value !== value) return false;
-    const audience = all(inside(WHO)).filter(seen);
-    return audience.length === 1 && audience[0]!.closest(DIALOG) === dialog &&
-      audience[0]!.getAttribute("aria-label") === "Who can reply: Everyone" &&
-      !source(initial, p => p.communityId || p.scheduledTweetId || p.draftTweetId ? true : null) &&
-      !all(TILE, dialog).length && !choices().length && !all("button", dialog).some(button => words(button).startsWith(SENDS));
-  };
+  const matches = (value: string) => !!initial && !!dialog && !!field && initial === form() &&
+    initial.closest(DIALOG) === dialog && fields()[0] === field && editorState(doc, owner, value) === 1 && intended(args);
   if (kind !== "prepared" || !/^[a-f\d-]{36}$/.test(token) ||
       typeof text !== "string" || !text.trim() || text.length > 4_000 || text.includes("\r") ||
       !matches("")) throw new Error("X did not show the requested empty composer");
@@ -296,6 +304,7 @@ export const writing: Area = {
   },
   writes: ["/CreateTweet", "/scheduleTweetCreateMutation", "/scheduleTweetUpdateMutation", "/deleteScheduledTweetMutation", "/saveDraftTweetCreateMutation", "/saveDraftTweetUpdateMutation", "/deleteDraftTweetsMutation"],
   views: {
+    editorState: (doc, owner) => editorState(doc, owner),
     prepared: (_, token) => Number(prepared?.token === token && prepared.matches()),
     /** 1 for rejection, 2 for a duplicate, 0 when no single refusal is proven. */
     postRefusal: (_, token) => sent.token === token ? sent.refusal : 0,

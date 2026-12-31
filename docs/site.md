@@ -2,6 +2,10 @@
 
 A signed-in mobile browser visit on 24 December 2026 established the original route inventory. The bookmark observation below came later. A route can redirect, show different controls or require eligibility. The [product guide](../SPEC.md) describes the current applet. The [checklist](../TODO.md) separates implemented screens, manual steps and unverified outcomes.
 
+## Composer readiness
+
+The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and show the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. Check X before trying a manual paste.
+
 ## Profile QR images
 
 [Scan one](../src/main/java/applet/ProfileScan.kt) reads one temporary Android image grant. It caps input at 1 MiB, checks PNG dimensions before decoding and accepts only the exact black and white export size. The [profile reader](../src/main/java/applet/ProfileCode.kt) checks the margin and every module against a new symbol for the decoded X profile. The picture stays local. The applet drops results after a change of account, proof or screen. Opening the handle requires a separate tap and can resolve to a new owner.
