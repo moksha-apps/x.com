@@ -407,9 +407,9 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     fun like(post: Post, from: Place, liked: Boolean) {
         val live = live ?: return
         if (!live.account.open || live.feeds.mark(post).liked != liked) return
-        if (!Effects.on("setLiked")) return onSite(post, if (liked) "Unlike" else "Like", if (liked) "To take your like back, press the heart below this post." else "To like this post, press the heart below it.")
+        if ("setLiked" in live.feeds.mark(post).busy) return
         if (!liked) tick()
-        live.actions.like(post, from)
+        live.actions.toggle(post, PostToggle.LIKE, !liked, from)
     }
     /** [saved] is what the button showed. A press on Save never removes a copy, and one on Saved never makes one. */
     fun save(post: Post, from: Place, saved: Boolean) {

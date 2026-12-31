@@ -6,6 +6,7 @@ import { areas } from "./areas/index.ts";
 import { images, release, startNetwork, still } from "./network.ts";
 import { forgetSelf, publishSelf } from "./self.ts";
 import { missing, onMissing, release as deliver, replaces } from "./owner.ts";
+import { forgetEvidence } from "./evidence.ts";
 import { forgetArticles } from "./article.ts";
 import { connect, forgetLists } from "./store.ts";
 import { forgetHolders } from "./holders.ts";
@@ -44,6 +45,7 @@ export function start(page: PageRuntime) {
       forgetLists();
       forgetHolders();
       forgetArticles();
+      forgetEvidence();
       for (const area of areas) area.forget?.();
       // The applet has to prove the new person before anything more is told.
       page.feed("session").set({ phase: phase = "pending" });

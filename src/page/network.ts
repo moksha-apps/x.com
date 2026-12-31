@@ -78,7 +78,7 @@ export function startNetwork(page: PageRuntime) {
   });
   // Only these operations carry their request here, to tell what they changed.
   page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet",
-    "/CreateRetweet", "/retweetButtonUnretweetMutation", "/DeleteRetweet",
+    "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete", "/DeleteBookmark",
     ...areas.flatMap(area => area.writes ?? [])], response => during(response.sentAt ?? Date.now(), () => settle(response)), { requestBody: true });
 }
 

@@ -61,16 +61,21 @@ export function articles(doc: Document): Map<string, Element> {
 
 const CONTROL = '[data-engagement-action="';
 
-/** The button for `action` in the article of post `id`, never one of a quoted post. */
+/** Bind a marked button to the one visible article with exactly this permalink. */
 export function control(doc: Document, id: string, action: string): HTMLButtonElement | null {
-  const article = articles(doc).get(id);
+  if (!/^[1-9]\d{0,19}$/.test(id)) return null;
+  const article = focal(doc, id);
   if (!article) return null;
-  const holders = [...article.querySelectorAll(`${CONTROL}${action}"]`)].filter(node => node.closest("article") === article);
+  const holders = [...article.querySelectorAll(`${CONTROL}${action}"]`)].filter(node =>
+    node.closest("article") === article && !node.closest('[role="link"]'));
   if (holders.length !== 1) return null;
   const holder = holders[0]!;
-  if (holder instanceof HTMLButtonElement) return holder;
-  const inner = holder.querySelectorAll("button");
-  return inner.length === 1 ? inner[0]! : null;
+  const inner = holder instanceof HTMLButtonElement ? [holder] : [...holder.querySelectorAll("button")];
+  const button = inner[0];
+  if (!button || inner.length !== 1 || button.ownerDocument !== doc || !button.isConnected || !seen(button) ||
+      button.closest("article") !== article || button.closest(':disabled,[aria-disabled="true"],[role="link"]') ||
+      button.closest("[data-engagement-action]") !== holder || holder !== button && button.parentElement !== holder) return null;
+  return button;
 }
 
 /** The middle of `element` is on screen but under one of X's bars, so a click would not reach it. */
@@ -119,7 +124,10 @@ export function locate(doc: Document, action: string, button: Element) {
 }
 
 export const pressed = (button: Element) => {
-  const value = button.getAttribute("aria-pressed") ?? button.closest("[aria-pressed]")?.getAttribute("aria-pressed");
+  const own = button.getAttribute("aria-pressed");
+  const wrapper = button.closest("[data-engagement-action]")?.getAttribute("aria-pressed");
+  if (own != null && wrapper != null && own !== wrapper) return null;
+  const value = own ?? wrapper;
   return value === "true" ? true : value === "false" ? false : null;
 };
 

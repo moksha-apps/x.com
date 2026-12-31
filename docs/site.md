@@ -6,11 +6,26 @@ A signed-in mobile browser visit on 24 December 2026 established the original ro
 
 On **29 December 2026**, a read-only check of one ordinary post found a wrapper marked `data-engagement-action=bookmark` with one direct child button. The button had `aria-pressed=false` and a label with a count and the Bookmark action. The article's links identified one post. The signed-in identity indicators agreed. The button, wrapper and action group carried no post ID.
 
-That sample did not establish the bookmarked state, the write request or response, removal, or the control layout on a quote or video. No press was made. The applet opens the post and asks the reader to use X's control. It cannot promise a second confirmation or infer success on return. **Offer to add on X too** only offers this visit after a local save.
+That sample did not establish the bookmarked state, the write request or response, removal, or the control layout on a quote or video. No press was made in that visit. **Offer to add on X too** only offers a separate button after a local save. A local save never submits a website change.
+
+## Post toggles
+
+The [control reader](../src/page/dom.ts) requires one visible outer article with an exact permalink and no conflicting post ID. The article must own a unique marked action button, directly or through its wrapper. The signed-in owner, action, post, button and pressed state must still agree immediately before input. Missing or conflicting evidence stops the press.
+
+The [page commands](../src/page/commands.ts) match a fresh POST, the same post ID and an explicit result for the requested direction. The operation names come from the applet's website adapter. [Synthetic checks](../src/test/page/engagement.test.mjs) cover these shapes. Verify current website behavior separately.
+
+| Gesture | Operation | Required result |
+| --- | --- | --- |
+| Like | `FavoriteTweet` | `favorite_tweet` equals `Done` |
+| Unlike | `UnfavoriteTweet` or `likeButtonControlUnfavoriteMutation` | `unfavorite_tweet` equals `Done` |
+| Add to X bookmarks | `BookmarkAdd` or `CreateBookmark` | `tweet_bookmark_put` equals `Done` |
+| Remove from X bookmarks | `BookmarkDelete` or `DeleteBookmark` | `tweet_bookmark_delete` equals `Done` |
+
+A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
 
 ## What a website visit does
 
-[The Kotlin switch](../src/main/java/applet/Effects.kt) disables automated website changes. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) `setLiked`, `setSaved` and `sendPost`. Declarations in the [manifest](../moksha.json) and older action recovery code do not enable those writes.
+[The Kotlin switch](../src/main/java/applet/Effects.kt) permits only the two post toggles. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
 
 [Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. In Chat, even a direct conversation link leaves the reader to find a specific message. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
 
@@ -49,7 +64,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 
 | Task | Applet | Website or browser |
 | --- | --- | --- |
-| Post actions | Show the current marks, menus and counts. Copy a link or share through Android. | Like, repost, bookmark, undo, vote, follow, mute, block, report, request context and manage lists. |
+| Post actions | Like, unlike and change X bookmarks on verified posts. Copy a link or share through Android. | Repost, undo repost, vote, follow, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
 | Writing | Prepare text, threads, quotes and replies. Save local drafts and guide copying. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |

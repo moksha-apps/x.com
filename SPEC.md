@@ -1,6 +1,6 @@
 # X on Android
 
-Read Home, open a conversation and keep a post with a private note. The saved copy belongs to the signed-in account on this phone. To bookmark the same post on X, open its menu, expand **More**, choose **Add to X bookmarks** and press the bookmark on X.
+Read Home, open a conversation and keep a post with a private note. The saved copy belongs to the signed-in account on this phone. To bookmark the same post on X, open its menu, expand **More**, and choose **Add to X bookmarks**.
 
 The applet draws the reading screens, keeps local work and guides the reader to the website for account changes. This guide describes the available paths. The [checklist](TODO.md) lists each design screen and flow, including missing controls and device checks.
 
@@ -39,7 +39,9 @@ A row can show a pin, repost, reply, thread connector, ad, affiliation, verifica
 
 Open the post for its date, views, interaction totals, reply rules and conversation. Follow parent posts and continuations, expand nested replies or open hidden replies. Choose relevant, recent or most liked replies. Hold Repost to open engagement details for top or recent quotes and people who reposted. Recent quotes use search. Loading, no replies, a restricted audience and an unavailable post have separate presentations. Some reasons share a generic message. A notice received without its post can leave an old card showing.
 
-Reply inline or expand the editor. Like, unlike, repost, undo repost, vote, follow and moderation actions require the reader's final press on X. Quote opens a draft. From the menu, tune recommendations, open list membership, mute, block, report an ad or post, request context or open a community note. Rating and Grok explanations continue on X. Own-post and reply menus point to editing, history, pinning, visibility, reply controls, moderation, metrics or deletion when applicable. Edit can disappear when its time window expires. More exposes conversation mute, eligible highlights, earlier versions, thread saving, X bookmarks, embedding and the original page. X decides eligibility and reports any refusal.
+Tap the heart to like or unlike. A dim heart means the change is pending across all views of that post. The bookmark in **More** changes X bookmarks only. Both actions require a verified button on the exact post. When a press cannot start, the previous mark returns. If X leaves the result unclear, open **Not confirmed by X** in Settings. **Check again** reads the current button. **Review post** opens the post. Acknowledging review permits a new gesture without repeating or confirming the old one.
+
+Reply inline or expand the editor. Repost, undo repost, vote, follow and moderation actions require the reader's final press on X. Quote opens a draft. From the menu, tune recommendations, open list membership, mute, block, report an ad or post, request context or open a community note. Rating and Grok explanations continue on X. Own-post and reply menus point to editing, history, pinning, visibility, reply controls, moderation, metrics or deletion when applicable. Edit can disappear when its time window expires. More exposes conversation mute, eligible highlights, earlier versions, thread saving, X bookmarks, embedding and the original page. X decides eligibility and reports any refusal.
 
 Share offers recent chats when available, a chat picker, Copy link, Android sharing and local categories. A public post can offer a picture preview. The preview can omit media without permission. Inspect it before saving or sharing. Links and files passed to another app leave the applet's private storage.
 
@@ -101,7 +103,7 @@ Spaces collects recent posts that mention a Space. Live rooms sort by listener c
 
 ## Saved, categories and backups
 
-Tap an empty Save icon for a local copy. Hold it or use the share menu to choose categories and add a private note of up to 1,000 characters. A usual category can start selected. Ask for a category every time replaces one-tap filing. Search categories or create one as you save. Select up to 20 per post. A confirmation can offer Change, Add to category, thread review or Add on X. The optional X offer still requires a separate press on the website.
+Tap an empty Save icon for a local copy. Hold it or use the share menu to choose categories and add a private note of up to 1,000 characters. A usual category can start selected. Ask for a category every time replaces one-tap filing. Search categories or create one as you save. Select up to 20 per post. A confirmation can offer Change, Add to category, thread review or Add on X. The optional X offer takes a separate tap in the applet.
 
 Saved can retain an eligible excerpt, author, dates and link without storing video. Restricted material can have less detail. Open the live post when available. If X no longer has it, inspect the retained copy and decide whether to keep it. A local note stays private unless included in a file you share.
 

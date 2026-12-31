@@ -357,15 +357,19 @@ fun Save(app: App, live: Live, post: Post, mark: Mark, from: Place, modifier: Mo
 fun Heart(mark: Mark, modifier: Modifier = Modifier, size: Dp = 19.dp, rest: Color = colors.quiet, action: (Boolean) -> Unit) {
     val known = marked()
     val liked = mark.liked && known
+    val pending = known && "setLiked" in mark.busy
     val tint = if (liked) colors.like else rest
     val seen = remember(mark) { mark.burst }
     val ring = remember(mark) { mutableFloatStateOf(1f) }
     if (mark.burst != seen) LaunchedEffect(mark, mark.burst) { if (known) animate(0f, 1f, animationSpec = Motion.rise()) { value, _ -> ring.floatValue = value } }
     val burst = colors.like
-    Row(modifier.acts().heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(role = Role.Button) { action(liked) }
-        .semantics(mergeDescendants = true) { contentDescription = (if (liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else "" }.padding(horizontal = 8.dp),
+    Row(modifier.acts().heightIn(min = 44.dp).widthIn(min = 44.dp).clip(corner(22.dp)).clickable(enabled = known && !pending, role = Role.Button) { action(liked) }
+        .semantics(mergeDescendants = true) {
+            contentDescription = (if (liked) "Liked" else "Like") + if (mark.likes > 0) ", ${short(mark.likes)}" else ""
+            if (pending) stateDescription = if (liked) "Liking on X" else "Removing like on X"
+        }.padding(horizontal = 8.dp),
         Arrangement.spacedBy(6.dp, if (mark.likes > 0) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Icon(if (liked) Icons.HeartFill else Icons.Heart, tint, Modifier.drawBehind {
+        Icon(if (liked) Icons.HeartFill else Icons.Heart, if (pending) tint.copy(alpha = .55f) else tint, Modifier.drawBehind {
             val grown = ring.floatValue
             if (grown < 1f) drawCircle(burst, this.size.width * (.3f + grown * .7f), alpha = 1f - grown, style = Stroke(this.size.width * .16f * (1f - grown)))
         }.springs(liked, known), size)

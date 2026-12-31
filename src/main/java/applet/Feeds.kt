@@ -94,6 +94,12 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
     val changed = HashSet<String>()
 
+    /** A confirmed removal can leave its history immediately. X supplies ordering and membership on the next visit. */
+    fun changed(place: Place, id: String, on: Boolean) {
+        changed += place.list
+        if (!on) listings[place.list]?.let { list -> list.rows = list.rows.filterNot { it.post?.id == id } }
+    }
+
     /** New Home posts are waiting, for the dot on the Home tab. */
     val waiting: Boolean get() = home.any { it.waiting.isNotEmpty() }
     private val home = androidx.compose.runtime.mutableStateListOf<Listing>()
@@ -320,6 +326,7 @@ class Feeds(private val session: Session, private val account: Account) {
         bonds.clear()
         sizes.clear()
         claims.clear()
+        changed.clear()
         kept = ""
     }
 

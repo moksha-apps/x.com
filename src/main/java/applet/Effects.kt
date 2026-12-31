@@ -1,17 +1,19 @@
 package applet
 
-/**
- * What this applet may change on X by itself. Every other change is made by the person on X: its button opens X at that
- * very thing with [onSite].
- */
-object Effects {
-    /**
-     * Whether a new bookmark on X can be made from here. X puts no post number on its button or on anything around it, so
-     * nothing proves which post a press would change. It stays off, and `src/page/effects.ts` refuses it as well.
-     */
-    private const val NEW_BOOKMARK = false
+/** Each website change needs its own page command, target and confirmation. */
+enum class PostToggle(val command: String, val button: String, val history: Place) {
+    LIKE("setLiked", "like", Site.likes),
+    BOOKMARK("setSaved", "bookmark", Site.bookmarks);
 
-    fun on(command: String) = NEW_BOOKMARK && command == "setSaved"
+    fun target(id: String) = "$button $id"
+
+    fun postId(target: String): String? = target.substringAfter(' ', "").takeIf {
+        it.matches(Regex("[1-9][0-9]{0,19}")) && target == this.target(it)
+    }
+}
+
+object Effects {
+    fun on(command: String) = PostToggle.entries.any { it.command == command }
 }
 
 /**

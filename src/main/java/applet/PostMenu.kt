@@ -107,7 +107,7 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
     if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect() && live.feeds.public(post)) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
-    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !saved) }
+    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Your saved copy here stays separate") { live.bookmarks.website(post, !saved, from) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }

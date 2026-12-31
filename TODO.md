@@ -1,11 +1,11 @@
 # X delivery checklist
 
-The [product guide](SPEC.md) describes the current build. This inventory covers ten groups of screens and sixteen groups of flows at `d4ea973`. A reader can save a post here, for example, but still has to press Bookmark on X to change the website.
+The [product guide](SPEC.md) describes the current build. This inventory covers ten groups of screens and sixteen groups of flows in this checkout. A local save keeps the post here. Changing X bookmarks takes a separate gesture.
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 17 | 97 | 11 | 50 | 333 |
-| [Flows](#flow-inventory) | 45 | 1 | 43 | 10 | 32 | 131 |
+| [Screens](#screen-inventory) | 158 | 19 | 95 | 11 | 50 | 333 |
+| [Flows](#flow-inventory) | 46 | 1 | 42 | 10 | 32 | 131 |
 
 Each ID counts once in its table. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -34,8 +34,8 @@ Each ID counts once in its table. A screen can show the right content while a se
 
 ### 3. Keep website changes deliberate
 
-- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) keep automated website writes off. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
-- [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Start with the [bookmark evidence](docs/site.md#bookmark-evidence). Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
+- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) allow only the guarded like and X bookmark toggles. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Check [toggle evidence](docs/site.md#post-toggles) on ordinary posts, quotes and video. Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
 - [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
 
@@ -135,7 +135,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/17 | Ad, translation, community, labels | Done |  |
 | 02/18 | Poll, before voting | Target |  |
 | 02/19 | Poll, after voting | Done |  |
-| 02/20 | Liked, reposted, saved | Target | X controls its marks. Saved on this phone is independent. |
+| 02/20 | Liked, reposted, saved | Partial | Like and Save update here. Repost still needs X. |
 | 02/21 | Repost | Target |  |
 | 02/22 | Reposted | Target |  |
 | 02/23 | Undo repost | Target |  |
@@ -151,7 +151,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/33 | Report | Blocked | Choose the report reason and submit on X. |
 | 02/34 | Ad menu | Target |  |
 | 02/35 | Add to lists | Guide | Find membership controls on X. |
-| 02/36 | Action refused | Target | X reports refusal. Returning alone proves nothing. |
+| 02/36 | Action refused | Partial | Likes and X bookmarks roll back. Missing confirmation requires review. Other actions use X. |
 
 ### 03 Reading a post
 
@@ -524,7 +524,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 3.1 | Like or unlike a post | Target |  |
+| 3.1 | Like or unlike a post | Done | [Guarded press](src/page/commands.ts), shared pending state and recovery. Verify both directions on the live site. |
 | 3.2 | Repost | Target |  |
 | 3.3 | Undo a repost | Target |  |
 | 3.4 | Send a post in Chat | Target |  |

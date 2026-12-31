@@ -4,8 +4,10 @@ import { begin, settled, type Attempt } from "./evidence.ts";
 import { pick, type Call } from "./area.ts";
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
+import { account } from "./identity.ts";
 
 interface Toggle extends Call {
+  owner: string;
   id: string;
   on: boolean;
 }
@@ -13,16 +15,23 @@ interface Toggle extends Call {
 /** Clicks one control of one post, and records the attempt only at the moment of the click. */
 function toggle(action: string, ways: Record<"on" | "off", Pick<Attempt, "by" | "proof">>): Command<Toggle> {
   return ({ document }: CommandContext, args: Toggle) => {
+    const { id, on, owner } = args;
+    const valid = () => typeof on === "boolean" && typeof id === "string" && args.id === id && args.on === on &&
+      args.target === `${action} ${id}` && typeof owner === "string" && args.owner === owner && account(document) === owner;
+    if (!valid()) throw new Error("The account or post changed");
     const button = control(document, args.id, action);
     if (!button) throw new Error("The post is not on the page");
     const now = pressed(button);
     if (now === null) throw new Error("The control does not say its state");
     if (now === args.on) return { satisfied: true };
+    const direction = args.on ? ways.on : ways.off;
+    let used = false;
     return {
       steps: [{ op: "click", target: locate(document, action, button), timeoutMs: 1_000 }],
       guard: (element: Element | null) => {
-        if (element !== control(document, args.id, action) || !element || pressed(element) !== now) return false;
-        begin({ ...pick(args), names: args.id, ...(args.on ? ways.on : ways.off) });
+        if (used || element !== button || !valid() || button !== control(document, args.id, action) || pressed(button) !== now) return false;
+        used = true;
+        begin({ ...pick(args), names: args.id, ...direction });
         return true;
       },
       until: answered(document, action, args),
@@ -56,6 +65,11 @@ export const commands: Record<string, Command> = {
   setLiked: toggle("like", {
     on: { by: "/FavoriteTweet", proof: data => data?.favorite_tweet === "Done" },
     off: { by: ["/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet"], proof: data => data?.unfavorite_tweet === "Done" },
+  }),
+
+  setSaved: toggle("bookmark", {
+    on: { by: ["/BookmarkAdd", "/CreateBookmark"], proof: data => data?.tweet_bookmark_put === "Done" },
+    off: { by: ["/BookmarkDelete", "/DeleteBookmark"], proof: data => data?.tweet_bookmark_delete === "Done" },
   }),
 
   /** Brings a post back that the website has removed from the page, or that lies under one of its bars. */

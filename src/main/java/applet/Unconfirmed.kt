@@ -30,17 +30,43 @@ class UnconfirmedScreen : Screen {
 
     @Composable
     private fun Entry(app: App, live: Live, left: Left) {
-        val target = left.identity.target
-        val post = target.substringAfterLast(' ').takeIf { it.length in 1..20 && it.all { digit -> digit in '0'..'9' } && left.identity.command in setOf("setLiked", "setSaved") }
+        val action = PostToggle.entries.find { it.command == left.identity.command }
+        val post = action?.postId(left.identity.target)
+        var seen by remember(left) { mutableStateOf(false) }
+        var state by remember(left) { mutableStateOf<Boolean?>(null) }
+        var busy by remember(left) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
             Label(name(left.identity.command), size = 16, color = colors.strong)
             Label("Not confirmed · ${date("EEEdMMMjmm", left.at)}", size = 13.5, color = colors.quiet)
+            state?.let { on ->
+                val now = if (action == PostToggle.LIKE) {
+                    if (on) "Liked" else "Not liked"
+                } else if (on) "Bookmarked" else "Not bookmarked"
+                Label("Last check on X · $now", size = 14, color = colors.text)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Say("Check on X") {
-                    if (post != null) app.reveal(Site.post("i", post), "Post")
-                    else live.account.self?.let { app.reveal(Site.profile(it.handle), "@${it.handle}") }
+                if (post != null && !left.away) Say(if (busy) "Checking…" else "Check again", enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            state = live.actions.checkToggle(left)
+                            if (state == null) app.tell("X couldn’t verify the button on this post")
+                        } finally { busy = false }
+                    }
                 }
-                if (!left.away) Say("I’ve checked") { app.scope.launch { if (!live.actions.putAway(left)) app.tell("Couldn’t store that. Try again.") } }
+                Say(if (post == null) "Check on X" else "Review post", enabled = !busy) {
+                    if (post != null) {
+                        app.reveal(Site.post("i", post), "Review post", Handoff(
+                            "Check this post’s ${if (action == PostToggle.LIKE) "heart" else "bookmark"}. Returning won’t repeat the change.",
+                            instead = { app.tell("X couldn’t verify this post") },
+                            after = { seen = true },
+                        ))
+                    } else live.account.self?.let { app.reveal(Site.profile(it.handle), "@${it.handle}") }
+                }
+                if (!left.away && (seen || action == null)) Say("I’ve checked", enabled = !busy) {
+                    app.scope.launch { if (!live.actions.putAway(left)) app.tell("Couldn’t store that. Try again.") }
+                }
             }
         }
         Divider()
