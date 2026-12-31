@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
 import computer.nirvana.moksha.runtime.WebsiteSheet
 import computer.nirvana.moksha.sdk.Session
+import computer.nirvana.moksha.sdk.PageDemand
+import computer.nirvana.moksha.sdk.bindPages
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -181,11 +184,18 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
             // X's page moves once the screen has stopped moving, so neither takes frames from the other. An animation that was cut short holds nothing up for long.
             // A page of many tabs has as many places. X's page goes back to one of them only when something there is asked for.
             val been = java.util.WeakHashMap<Screen, HashSet<Place>>()
-            snapshotFlow { Triple(visits.top, visits.top.place, visits.still) }.collectLatest { (page, place, still) ->
-                if (place == null) return@collectLatest
-                if (!still) delay(700)
-                live.web.want(place, !been.getOrPut(page, ::HashSet).add(place) && live.feeds.whole(place.list))
-            }
+            snapshotFlow {
+                val page = visits.top
+                PageDemand(page.place?.let { page to it }, waitForLayout = true)
+            }.bindPages(
+                withdraw = live.web::withdraw,
+                awaitLayout = { snapshotFlow { visits.still }.first { it } },
+                current = { (page, place) -> visits.top === page && page.place == place },
+                request = { (page, place) ->
+                    val returning = !been.getOrPut(page, ::HashSet).add(place)
+                    live.web.want(place, returning && live.feeds.whole(place.list))
+                }
+            )
         }
         life.launch {
             snapshotFlow { live.account.self?.id?.takeIf { live.account.open }?.let { it to live.feeds.front() } }.collectLatest { now ->

@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.contracts.Bounds
-import computer.nirvana.moksha.contracts.FailureCode
 import computer.nirvana.moksha.contracts.Query
 import computer.nirvana.moksha.sdk.FeedState
 import computer.nirvana.moksha.sdk.Session

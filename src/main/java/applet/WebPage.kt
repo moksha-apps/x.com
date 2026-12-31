@@ -74,6 +74,8 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     /** With [read] the rows of [place] are in already. Every move ends the proof, so X's page stays where it is until something there is asked for. */
+    fun withdraw() { demand.value = demand.value.copy(read = true) }
+
     fun want(place: Place, read: Boolean = false) {
         if (place != target) reread = false
         demand.value = Demand(place, read)
@@ -86,7 +88,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     fun missed() {
         life.launch {
             alone {
-                if (reread || cut || account.visiting || !account.open || actions.revision("selectTab", "missed page") != "1") return@launch
+                if (demand.value.read || reread || cut || account.visiting || !account.open || actions.revision("selectTab", "missed page") != "1") return@launch
                 reread = true
                 if (renew()) go(target)
             }

@@ -50,6 +50,8 @@ Each ID counts once in its table. A screen can show the right content while a se
 
 The applet now accepts feed batches under the same proof and list generation, restores a document only while still wanted and stops offering results for old text. Verified Home, Explore, Search, Following, Saved and Settings on the upgraded default Dev app. Recheck interrupted suggestions, refresh undo, switching during decode and bookmark recovery with controlled fixtures. A neutral cover can still hide private results during a site move.
 
+Opening Search this timeline now filters loaded posts without demanding a website move. In two warm trials the editor was present on the first observation. A cold start can still cover private rows until identity is known. Retest the editor when a website action interrupts a timeline change.
+
 The page suite has five failing composer cases. Its fixtures expect a send step while the adapter cannot identify the exact control. Reconcile the fixtures with a verified selector before enabling submission. Do not match a send button by label alone.
 
 ## Evidence and checks still due

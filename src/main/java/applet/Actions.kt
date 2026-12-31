@@ -253,19 +253,22 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Set apart at each start, so that a view an earlier run left without an answer cannot hold back the same one now. */
     private val run = " ~" + System.currentTimeMillis().toString(36)
 
-    /** Moves the website without changing anything there, so a lost answer needs no care. */
+    /** A navigation can also leave a receipt. Record it before handing work to the page. */
     suspend fun view(command: String, name: String, args: JSONObject): Boolean {
         val owner = account.self?.id ?: return false
         val target = name + run
         held[target]?.let { if (!clear(owner, it)) return false }
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
-        // Noted beside the work, so that the next start can clear it.
-        val noted = scope.launch { journal.open(owner, identity, view = true) }
+        if (!journal.open(owner, identity, view = true)) return false
+        if (account.self?.id != owner) {
+            journal.close(owner, identity)
+            return false
+        }
+        currentCoroutineContext().ensureActive()
         val status = perform(identity, args.put("owner", owner))
-        // Moksha keeps a finished one until it is cleared, and takes no more once it holds too many.
-        if (status == "confirmed") scope.launch { noted.join(); clear(owner, identity) }
-        else { noted.join(); clear(owner, identity) }
+        if (status == "confirmed") scope.launch { clear(owner, identity) }
+        else clear(owner, identity)
         return status == "confirmed"
     }
 
