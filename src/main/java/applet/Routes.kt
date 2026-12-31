@@ -1,10 +1,8 @@
 package applet
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Rect
-import computer.nirvana.moksha.client.ClientFailure
-import computer.nirvana.moksha.runtime.WebsiteSheet
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /*
@@ -13,18 +11,36 @@ import org.json.JSONObject
  */
 
 // People
-fun App.person(handle: String) { site { Site.profile(handle) }?.let { open(ProfileScreen(handle)) } }
+/** Opens this very person. [face] is where on screen their picture is now. */
+fun App.person(author: Author, face: Rect? = null) = person(author.handle, author.id, face)
+/**
+ * Opens the person with this [id], under the handle they have now. Once somebody else has it, the page says so and shows
+ * nobody. A typed name or a link has no ID, and then it is whoever has the handle now.
+ */
+fun App.person(came: String, id: String = "", face: Rect? = null) {
+    val feeds = live?.feeds
+    val handle = feeds?.handle(id, came) ?: came
+    if (site { Site.profile(handle) } == null) return
+    val page = ProfileScreen(handle, face, id)
+    // The page of whoever has the handle now is open already.
+    if (visits.top.key == page.key && feeds?.clash(id, handle) == true) unsure { person(came, id, face) } else open(page)
+}
+/** Opens the other person of a chat of two. */
+internal fun App.person(talk: Talk) = person(talk.handle, talk.person(live?.account?.self?.id)?.id.orEmpty())
 fun App.suggestions() = open(SuggestionsScreen())
 fun App.message(author: Author) { live?.account?.self?.let { self -> site { Site.talk(self.id, author.id) }?.let { talk(it.path, author.name, author.avatar) } } }
 /** [name] and [avatar] stand at the top until X shows its own. */
 fun App.talk(path: String, name: String, avatar: String) { site { Site.talk(path) }?.let { live?.chats?.talk(path)?.introduce(name, avatar); open(TalkScreen(it)) } }
 
-fun App.about(handle: String) = open(AboutScreen(handle, isSelf(handle)))
+fun App.about(author: Author) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(AboutScreen(handle, live?.feeds?.own(handle, author.id) == true, author.id)) }
 /** [part] is "verified", "known", "followers", "following" or "affiliates". */
-fun App.relations(author: Author, part: String) = open(RelationsScreen(author, isSelf(author.handle), part))
+fun App.relations(author: Author, part: String) { val handle = live?.feeds?.handle(author.id, author.handle) ?: return; open(RelationsScreen(author.id, author.name, handle, live?.feeds?.own(handle, author.id) == true, part)) }
+/** A photo of a chat, which grows out of its bubble at [start]. */
+fun App.picture(id: String, image: ImageBitmap, label: String, start: Rect?) =
+    open(ViewerScreen(listOf(Frame("chat:$id", label.ifEmpty { "Photo" }, image.width.toFloat() / image.height, image = image)), 0, null, null, start))
 /** [ratio] is how much wider than high the picture is. */
 fun App.picture(url: String, label: String, ratio: Float) = open(ViewerScreen(listOf(Frame(url, label, ratio)), 0, null, null, null))
-fun App.editProfile() { live?.account?.self?.let { open(EditProfileScreen(it)) } }
+fun App.editProfile() = onSite(Place("/settings/profile"), "Edit profile", "Change your profile here, then press Save. A new photo or header needs your browser.")
 
 // Discover
 fun App.search(words: String) = open(SearchScreen(words))
@@ -33,6 +49,7 @@ fun App.story(id: String, name: String) { site { Site.story(id, "top") }?.let { 
 // Actions
 fun App.options(post: Post, from: Place) = live?.let { live -> show { PostSheet(this@options, live, post, from) } }
 fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
+fun App.sharing(post: Post, from: Place) { val live = live ?: return; show { ShareSheet(this@sharing, live, post, from) } }
 /** Who quoted and who reposted a post. It opens on the reposts when there are only those. */
 fun App.engagements(post: Post, reposts: Boolean = post.counts.quote == 0L && post.counts.repost > 0) = open(EngagementsScreen(post, reposts))
 fun App.hiddenReplies(post: Post) = open(HiddenScreen(post))
@@ -43,9 +60,15 @@ fun App.media(post: Post, index: Int, start: Rect? = null) = when {
     post.media[index].type == "photo" -> open(ViewerScreen(post.frames(), index, post, visits.top.place, start))
     // A post from an earlier run is kept without the address of its video.
     post.media[index].video.isEmpty() -> post(post)
-    else -> play(post, index)
+    else -> play(post, index, start)
 }
-fun App.play(post: Post, index: Int) = open(PlayerScreen(post, index, visits.top.place))
+/** [from] is the list whose next video follows. */
+fun App.play(post: Post, index: Int, start: Rect? = null, from: Place? = visits.top.place) {
+    // The one in the small window goes on in the player.
+    if (small?.id == "${post.id}/$index") playback.pass()
+    small = null
+    open(PlayerScreen(Clip(post, index), from, start))
+}
 
 // Writing
 fun App.compose() = open(ComposerScreen(Draft()))
@@ -56,22 +79,22 @@ fun App.unsent() = open(UnsentScreen())
 // Feed
 fun App.timelines() = open(TimelinesScreen())
 fun App.article(post: Post) = open(ArticleScreen(post))
-fun App.note(id: String) = reveal(Site.note(id), "Community Note")
-/** X asks the reader to link their account to Grok before it answers, so its own button is pressed and the rest stays there. */
-fun App.explain(post: Post) = reveal(Site.post(post.author.handle, post.id), "Grok") {
-    val actions = live?.actions ?: return@reveal
-    repeat(12) {
-        if (actions.view("showExplain", "grok ${post.id}", JSONObject().put("id", post.id))) return@reveal
-        delay(200)
-    }
-}
+fun App.note(note: Note) = open(NoteScreen(note))
+/** X asks the reader to link their account to Grok before it answers, so its own button on the post is the one to press. */
+fun App.explain(post: Post) = show { GrokSheet { onSite(post, "Grok", "To ask Grok about this post, press Grok’s button on it.") } }
 
 // Places
 fun App.settings() = open(SettingsScreen())
 fun App.list(id: String) { site { Site.list(id) }?.let { open(ListScreen(id)) } }
-fun App.lists(handle: String) { site { Site.lists(handle) }?.let { open(ListsScreen(handle, isSelf(handle))) } }
+fun App.lists(came: String, id: String = "") {
+    val live = live ?: return
+    val handle = live.feeds.handle(id, came)
+    if (site { Site.lists(handle) } == null) return
+    val own = live.feeds.own(handle, id)
+    open(ListsScreen(handle, own, if (own) live.account.self?.id.orEmpty() else id))
+}
 fun App.community(id: String) { site { Site.community(id) }?.let { open(CommunityScreen(id)) } }
-fun App.communities() { live?.account?.self?.let { open(CommunitiesScreen(it.handle)) } }
+fun App.communities() { live?.account?.self?.let { named(it.author) { handle -> open(CommunitiesScreen(handle)) } } }
 /** The reader's Lists, to put this person on them or take them off. */
 fun App.enlist(author: Author) = open(EnlistScreen(author))
 
@@ -82,7 +105,7 @@ fun App.link(span: Span) = when (span.kind) {
     else -> link(span.to)
 }
 
-fun App.link(address: String) {
+fun App.link(address: String, source: Post? = null) {
     val inside = Site.inside(address)
     val post = inside?.list?.substringAfter("post:", "").orEmpty()
     when {
@@ -92,18 +115,25 @@ fun App.link(address: String) {
         address.endsWith("/i/lists/suggested") -> open(MoreListsScreen())
         COMMUNITY.matches(address) -> community(COMMUNITY.find(address)!!.groupValues[1])
         LISTS.matches(address) -> lists(LISTS.find(address)!!.groupValues[1])
-        address.startsWith("https://") -> {
-            val session = live?.session ?: return
-            scope.launch { try { session.openLink(PRIMARY, address, WebsiteSheet("", color = palette.page.argb(), accent = palette.accent.argb())) } catch (_: ClientFailure) { tell("Couldn’t open the link") } }
+        webAddress(address) -> {
+            when (reading.destination) {
+                Destination.BROWSER -> external(address)
+                Destination.APP -> embedded(address, source)
+                Destination.ASK -> show {
+                    SheetTitle("Open link")
+                    SheetRow("Open in this app", Icons.Globe) { hide(); embedded(address, source) }
+                    SheetRow("Open in browser", Icons.Link) { hide(); external(address) }
+                }
+            }
         }
+        else -> tell("This link is unavailable")
     }
 }
 
 /** The link below a group of rows. X names some of its own screens in a way only its app understands. */
-fun App.more(address: String) = if (address.startsWith("twitter://connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
+fun App.more(address: String) = if (address.startsWith("twitter://connect_people") || address.substringBefore('?').endsWith("/i/connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
 
 private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
 private val COMMUNITY = Regex("https://(?:x|twitter)\\.com/i/communities/([0-9]{1,20})")
 private val LISTS = Regex("https://(?:x|twitter)\\.com/(\\w{2,15})/lists")
-private fun App.isSelf(handle: String) = live?.account?.self?.handle.equals(handle, true)
 private fun site(find: () -> Place) = runCatching(find).getOrNull()

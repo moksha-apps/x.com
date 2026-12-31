@@ -2,27 +2,21 @@ package applet
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
 // What a post carries besides its words and pictures.
-
-private val Corners = RoundedCornerShape(12.dp)
 
 /** The words to show: X's translation when there is one, until the reader asks for the author's own. */
 @Composable
@@ -41,13 +35,10 @@ fun clipped(mark: Mark, post: Post): Boolean {
 @Composable
 fun Translated(mark: Mark, translation: Translation) {
     val language = remember(translation) { Locale.forLanguageTag(translation.from).displayLanguage.takeIf { it != translation.from } }
-    FlowRow(Modifier.padding(end = 12.dp).fillMaxWidth().clickable(role = Role.Button) { mark.original = !mark.original }.semantics(mergeDescendants = true) { }.padding(vertical = 4.dp),
-        Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        if (!mark.original) {
-            Icon(Icons.Grok, colors.quiet, size = 14.dp)
-            Label(if (language == null) "Translated" else "Translated from $language", size = 14, color = colors.quiet)
-        }
-        Label(if (mark.original) "Show translation" else "Show original", size = 14, color = colors.link)
+    Row(Modifier.clickable(null, null, role = Role.Button) { mark.original = !mark.original }.semantics(mergeDescendants = true) { }.heightIn(min = 36.dp).padding(vertical = 6.dp),
+        Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        Icon(Icons.Translate, colors.link, size = 16.dp)
+        Label(if (mark.original) "Show translation" else (if (language == null) "Translated" else "Translated from $language") + " · Show original", size = 13, color = colors.link, weight = FontWeight.Bold)
     }
 }
 
@@ -55,42 +46,46 @@ fun Translated(mark: Mark, translation: Translation) {
 @Composable
 fun PollBox(app: App, live: Live, post: Post, poll: Ballot, from: Place, modifier: Modifier) {
     val mark = live.feeds.mark(post)
+    val known = marked()
     val over = poll.final || poll.ends in 1..System.currentTimeMillis()
-    val counts = poll.choices.mapIndexed { index, choice -> choice.count + if (mark.vote == index + 1 && poll.chosen != mark.vote) 1 else 0 }
+    val counts = poll.choices.mapIndexed { index, choice -> choice.count + if (known && mark.vote == index + 1 && poll.chosen != mark.vote) 1 else 0 }
     val total = counts.sum()
     val open = !over && mark.vote == 0 && post.author.id != live.account.self?.id
     // The bars grow for a vote made here, and simply stand there otherwise.
     val growth = remember(post.id) { Animatable(if (open) 0f else 1f) }
     LaunchedEffect(open) { if (open) growth.snapTo(0f) else growth.animateTo(1f, Motion.page()) }
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    // While it runs, choices to press or results already tell whether the reader voted. Afterwards only their own mark does.
+    Column((if (over) modifier else modifier.mine()).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         poll.choices.forEachIndexed { index, choice ->
-            if (open) Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).border(1.dp, colors.accent, CircleShape)
-                .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post, index + 1, from) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
+            if (open) Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(corner(24.dp)).background(colors.field).border(1.dp, colors.accent, corner(24.dp))
+                .clickable(onClickLabel = "Vote", role = Role.RadioButton) { app.vote(post) }.padding(horizontal = 16.dp, vertical = 6.dp), Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Portrait(choice); Label(choice.label, size = 15, color = colors.link, weight = FontWeight.Bold, lines = 2) }
             } else {
                 val share = if (total > 0) counts[index].toFloat() / total else 0f
                 val leads = total > 0 && counts[index] == counts.max()
-                val bar = if (leads) colors.accent.copy(.4f) else colors.line.copy(.6f)
-                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).drawBehind {
-                    drawRoundRect(bar, size = Size((size.width * share * growth.value).coerceAtLeast(6.dp.toPx()), size.height), cornerRadius = CornerRadius(6.dp.toPx()))
-                }.semantics(mergeDescendants = true) { if (mark.vote == index + 1) stateDescription = "Your vote" }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val mine = known && mark.vote == index + 1
+                val (track, bar) = colors.soft to if (mine) colors.key[1].copy(.5f) else if (leads) colors.accent.copy(.26f) else colors.line
+                Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(corner(6.dp)).drawBehind {
+                    drawRect(track)
+                    drawRect(bar, size = Size(size.width * share * growth.value, size.height))
+                }.semantics(mergeDescendants = true) { if (mine) stateDescription = "Your vote" }.padding(horizontal = 13.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Portrait(choice)
-                    val weight = if (leads) FontWeight.Bold else FontWeight.Normal
+                    val weight = if (mine || leads) FontWeight.Bold else FontWeight.Medium
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Label(choice.label, Modifier.weight(1f, false), 15, colors.strong, weight, 2)
-                        if (mark.vote == index + 1) Icon(Icons.Check, colors.strong, Modifier.padding(start = 6.dp), 16.dp)
+                        if (mine) Icon(Icons.Check, colors.strong, Modifier.padding(start = 6.dp), 16.dp)
                     }
-                    Label("${(share * 100).roundToInt()}%", Modifier.padding(start = 8.dp), 15, colors.strong, weight)
+                    Label("${(share * 100).roundToInt()}%", Modifier.padding(start = 8.dp), 14.5, colors.strong, FontWeight.Bold)
                 }
             }
         }
-        Label("${NumberFormat.getIntegerInstance().format(total)} ${if (total == 1L) "vote" else "votes"} · ${if (over) "Final results" else left(poll.ends)}", size = 14, color = colors.quiet)
+        Label("${NumberFormat.getIntegerInstance().format(total)} ${if (total == 1L) "vote" else "votes"} · ${if (over) "Final results" else left(poll.ends)}", size = 13, color = colors.quiet)
     }
 }
 
 @Composable
 private fun Portrait(choice: Ballot.Choice) {
-    if (choice.image.isNotEmpty()) Picture(choice.image, 96, Modifier.padding(end = 8.dp).size(32.dp), RoundedCornerShape(6.dp))
+    if (choice.image.isNotEmpty()) Picture(choice.image, 96, Modifier.padding(end = 8.dp).size(32.dp), corner(6.dp))
 }
 
 /** "6 days left", and below a day "5 hours 12 minutes left". */
@@ -107,62 +102,69 @@ private fun left(ends: Long): String {
 
 @Composable
 fun ArticleCard(article: Cover, modifier: Modifier, open: () -> Unit) =
-    Column(modifier.fillMaxWidth().clip(Corners).border(1.dp, colors.divider, Corners).clickable(onClickLabel = "Read article", onClick = open)) {
-        if (article.image.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2.5f)) { Picture(article.image, constraints.maxWidth, Modifier.fillMaxSize()) }
-        Column(Modifier.padding(12.dp)) {
-            Label(article.title, size = 17, color = colors.strong, weight = FontWeight.Bold, lines = 3)
-            if (article.preview.isNotEmpty()) Label(article.preview, Modifier.padding(top = 4.dp), 16, height = 21f, lines = 4)
+    Column(modifier.fillMaxWidth().boxed().clickable(onClickLabel = "Read article", onClick = open)) {
+        if (article.image.isNotEmpty()) Wideshot(article.image, 2.7f)
+        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
+            Label("ARTICLE", size = 11, color = colors.danger, family = Mono, tracking = .08.em)
+            Label(article.title, Modifier.padding(top = 4.dp), 17, colors.strong, FontWeight.Bold, 3, height = 22f)
+            if (article.preview.isNotEmpty()) Label(article.preview, Modifier.padding(top = 3.dp), 14, colors.quiet, lines = 3)
         }
     }
 
-/** A large picture with the page's title on it, or a small one beside the title. */
+@Composable
+private fun Wideshot(url: String, ratio: Float) = BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(ratio)) { Picture(url, constraints.maxWidth, Modifier.fillMaxSize()) }
+
+/** The page's picture with its site and title below it, or a small one beside them. */
 @Composable
 fun LinkCard(card: Card, modifier: Modifier, open: () -> Unit) {
-    if (card.large && card.image.isNotEmpty()) Column(modifier.clickable(remember { MutableInteractionSource() }, null, onClick = open)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(card.ratio.coerceIn(1f, 2.6f)).clip(Corners).border(1.dp, colors.divider, Corners)) {
-            Picture(card.image, constraints.maxWidth, Modifier.fillMaxSize())
-            if (card.title.isNotEmpty()) Label(card.title, Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(.72f), RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp), 14, Color.White, lines = 1)
+    val large = card.large && card.image.isNotEmpty()
+    val words: @Composable (Modifier) -> Unit = { room ->
+        Column(room.padding(horizontal = 13.dp, vertical = 11.dp)) {
+            if (card.site.isNotEmpty()) Label(card.site, size = 12.5, color = colors.quiet, lines = 1)
+            if (card.title.isNotEmpty()) Label(card.title, Modifier.padding(top = 2.dp), 15, colors.strong, FontWeight.Bold, 2, height = 20f)
         }
-        if (card.site.isNotEmpty()) Label("From ${card.site}", Modifier.padding(top = 4.dp), 13, colors.quiet, lines = 1)
-    } else Row(modifier.fillMaxWidth().heightIn(min = 88.dp).height(IntrinsicSize.Min).clip(Corners).border(1.dp, colors.divider, Corners).clickable(onClick = open), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(88.dp).fillMaxHeight().background(colors.field), Alignment.Center) {
+    }
+    if (large) Column(modifier.fillMaxWidth().boxed().clickable(onClickLabel = "Open link", onClick = open)) {
+        Wideshot(card.image, card.ratio.coerceIn(1.4f, 2.6f))
+        words(Modifier)
+    } else Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).boxed().clickable(onClickLabel = "Open link", onClick = open), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(84.dp).fillMaxHeight().heightIn(min = 84.dp).background(colors.soft), Alignment.Center) {
             if (card.image.isNotEmpty()) Picture(card.image, 240, Modifier.fillMaxSize()) else Icon(Icons.Link, colors.quiet)
         }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (card.site.isNotEmpty()) Label(card.site, size = 14, color = colors.quiet, lines = 1)
-            if (card.title.isNotEmpty()) Label(card.title, size = 15, color = colors.strong, lines = 2)
-        }
+        words(Modifier.weight(1f))
     }
 }
 
 /** Where a video leads, below the video itself. */
 @Composable
-fun LinkLine(card: Card, modifier: Modifier, open: () -> Unit) =
-    Column(modifier.fillMaxWidth().clickable(onClick = open).padding(vertical = 6.dp)) {
-        if (card.title.isNotEmpty()) Label(card.title, size = 15, color = colors.strong, lines = 2)
-        if (card.site.isNotEmpty()) Label("From ${card.site}", size = 13, color = colors.quiet, lines = 1)
+fun LinkLine(card: Card, open: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open link", onClick = open).heightIn(min = 44.dp).padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            if (card.title.isNotEmpty()) Label(card.title, size = 15, color = colors.strong, weight = FontWeight.Bold, lines = 2)
+            if (card.site.isNotEmpty()) Label(card.site, size = 12.5, color = colors.quiet, lines = 1)
+        }
+        Icon(Icons.Right, colors.quiet, size = 18.dp)
     }
 
 @Composable
-fun QuoteCard(app: App, post: Post, modifier: Modifier) =
-    Column(modifier.fillMaxWidth().clip(Corners).border(1.dp, colors.divider, Corners).clickable(onClickLabel = "Open quoted post") { app.post(post) }) {
+fun QuoteCard(app: App?, post: Post, modifier: Modifier, pictures: Boolean = true) =
+    Column(modifier.fillMaxWidth().boxed().then(if (app == null) Modifier else Modifier.clickable(onClickLabel = "Open quoted post") { app.post(post) })) {
         val media = post.media.firstOrNull()
-        val beside = media != null && post.text.isNotEmpty()
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.author.avatar, 20.dp, square = post.author.square)
-                Byline(post, Modifier.padding(start = 6.dp).weight(1f), small = true)
+                Avatar(post.author.avatar, 22.dp, square = post.author.square)
+                Label(post.author.name, Modifier.padding(start = 8.dp).weight(1f, false), 14.5, colors.strong, FontWeight.Bold, 1)
+                Seals(post.author, 14.dp)
+                if (post.at > 0) Label(ago(post.at), Modifier.padding(start = 8.dp), 12.5, colors.quiet, lines = 1)
             }
+            if (post.ai) MediaDisclosure()
             if (post.bare) Unread(Modifier)
-            if (post.text.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
-                if (media != null) Glimpse(post, media, Modifier.padding(top = 4.dp, end = 10.dp).size(92.dp).clip(RoundedCornerShape(8.dp)))
-                Linked(post.words, 16, 21f, lines = 5)
-            }
+            if (post.text.isNotEmpty()) Linked(post.words, 14.5, 21f, Modifier.padding(top = 5.dp), lines = 5)
         }
-        if (media != null && !beside) Glimpse(post, media, Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.1f, 2.4f)))
+        if (media != null && pictures) Glimpse(post, media, Modifier.fillMaxWidth().aspectRatio((if (media.height > 0) media.width.toFloat() / media.height else 1.6f).coerceIn(1.4f, 2.4f)))
         val image = post.article?.image ?: post.card?.takeIf { it.large }?.image.orEmpty()
-        if (media == null && image.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2.5f)) { Picture(image, constraints.maxWidth, Modifier.fillMaxSize()) }
-        (post.article?.title ?: post.card?.title)?.takeIf { it.isNotEmpty() }?.let { Label(it, Modifier.padding(12.dp), 15, colors.strong, FontWeight.Bold, 2) }
+        if (media == null && image.isNotEmpty()) Wideshot(image, 2.5f)
+        (post.article?.title ?: post.card?.title)?.takeIf { it.isNotEmpty() }?.let { Label(it, Modifier.padding(horizontal = 13.dp, vertical = 11.dp), 15, colors.strong, FontWeight.Bold, 2) }
     }
 
 /** Stands for a post that this phone only knows the address of. */
@@ -171,30 +173,21 @@ fun Unread(modifier: Modifier) = Label("Open the post to read it", modifier.padd
 
 /** The first picture of a quoted post. */
 @Composable
-private fun Glimpse(post: Post, media: Media, modifier: Modifier) = BoxWithConstraints(modifier.background(colors.field), Alignment.Center) {
-    if (post.sensitive) Label("Sensitive content", Modifier.padding(6.dp), 13, colors.quiet)
+private fun Glimpse(post: Post, media: Media, modifier: Modifier) = BoxWithConstraints(modifier.background(colors.soft), Alignment.Center) {
+    if (post.sensitive) Label("Marked as sensitive", Modifier.padding(6.dp), 13, colors.quiet)
     else {
-        Picture(media.image, constraints.maxWidth, Modifier.fillMaxSize(), label = media.alt)
-        if (media.type != "photo") Icon(Icons.Play, Color.White, Modifier.background(colors.accent, CircleShape).padding(9.dp), 16.dp, "Video")
+        Picture(media.image, constraints.maxWidth, Modifier.fillMaxSize(), label = media.alt, again = media.type == "photo")
+        if (media.type != "photo") PlayMark(size = 44.dp)
     }
 }
 
-/** What readers added. X's own page takes the reader's opinion of it. */
+/** What readers added. It opens the note's own page. */
 @Composable
-fun NoteCard(app: App, note: Note, modifier: Modifier, whole: Boolean) {
-    Column(modifier.fillMaxWidth().clip(Corners).border(1.dp, colors.divider, Corners)) {
-        Row(Modifier.fillMaxWidth().background(colors.field).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Communities, colors.accent, size = 18.dp)
-            Label("Readers added context they thought people might want to know", Modifier.padding(start = 10.dp), 14, colors.strong, FontWeight.Bold)
+fun NoteCard(app: App, note: Note, modifier: Modifier, opens: Boolean = true) =
+    Column(modifier.fillMaxWidth().boxed(colors.soft).clickable(enabled = opens && note.id.isNotEmpty(), onClickLabel = "Open community note") { app.note(note) }.padding(horizontal = 13.dp, vertical = 11.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(Icons.Communities, colors.accent, size = 17.dp)
+            Label("Readers added context", size = 13.5, color = colors.accent, weight = FontWeight.Bold)
         }
-        Linked(note.words, 15, 20f, Modifier.padding(12.dp), open = app::link)
-        if (whole && note.id.isNotEmpty()) {
-            Divider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label("Do you find this helpful?", Modifier.weight(1f), 15)
-                Pill("Rate it", quiet = true) { app.note(note.id) }
-            }
-        }
+        Linked(note.words, 14.5, 21f, Modifier.padding(top = 5.dp), open = app::link)
     }
-    if (whole) Label("Context is written by people who use X, and appears when rated helpful by others.", modifier, 13, colors.quiet)
-}

@@ -1,24 +1,22 @@
 package applet
 
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.TextStyle
 import java.util.Locale
 
 /** A search taken apart into the fields of X's advanced search. [text] writes it the way X's own form does. */
@@ -26,17 +24,44 @@ import java.util.Locale
 data class Wanted(
     val all: String = "", val exact: String = "", val any: String = "", val none: String = "", val tags: String = "",
     val from: String = "", val to: String = "", val about: String = "",
-    val who: String = "", val within: String = "", val since: String = "", val until: String = "", val language: String = "",
+    val who: String = "", val near: String = "", val within: String = "", val since: String = "", val until: String = "", val language: String = "",
     val replies: String = "", val holds: String = "", val minReplies: String = "", val minLikes: String = "", val minReposts: String = "",
 ) {
+    val activeFilters get() = listOf(exact, any, none, tags, from, to, about, who, near, within, since, until,
+        language, replies, holds, minReplies, minLikes, minReposts).count { it.isNotBlank() }
+    /** Every filter in use by name, with the search as it would be without it. */
+    val each: List<Pair<String, Wanted>> get() = listOfNotNull(
+        named(who, WHO) { copy(who = "") }, named(holds, HOLDS) { copy(holds = "") },
+        named(replies, listOf("No replies" to "-filter:replies", "Only replies" to "filter:replies")) { copy(replies = "") },
+        filter(near, if (near == "me") "Near you" else "Near $near") { copy(near = "") },
+        filter(posted, posted) { copy(within = "", since = "", until = "") }, named(language, LANGUAGES) { copy(language = "") },
+        filter(exact, "“$exact”") { copy(exact = "") }, filter(any, "Any of: $any") { copy(any = "") }, filter(none, "Without $none") { copy(none = "") },
+        filter(tags, "Any of: $tags") { copy(tags = "") }, filter(from, "From ${at(from)}") { copy(from = "") }, filter(to, "To ${at(to)}") { copy(to = "") }, filter(about, "Mentions ${at(about)}") { copy(about = "") },
+        filter(minReplies, "$minReplies+ replies") { copy(minReplies = "") }, filter(minReposts, "$minReposts+ reposts") { copy(minReposts = "") }, filter(minLikes, "$minLikes+ likes") { copy(minLikes = "") },
+    )
+    /** When, in words. X leaves out the day a search runs until, and the reader names the last one that counts. */
+    val posted: String get() {
+        val (first, last) = date(since) to date(until)?.minusDays(1)
+        return when {
+            within.isNotEmpty() -> WITHIN.firstOrNull { it.second == within }?.first ?: within
+            first != null && last != null -> range(first, last)
+            first != null -> "Since ${day(first, true)}"
+            last != null -> "Until ${day(last, true)}"
+            else -> ""
+        }
+    }
+    private fun at(names: String) = names.split(' ', ',').filter { it.isNotBlank() }.joinToString(", ") { "@" + it.removePrefix("@") }
+    private fun filter(value: String, name: String, without: () -> Wanted) = if (value.isBlank()) null else name to without()
+    private fun named(value: String, names: List<Pair<String, String>>, without: () -> Wanted) = filter(value, names.firstOrNull { it.second == value }?.first ?: value, without)
+
     val text: String get() = listOf(
         all.trim(), exact.trim().let { if (it.isEmpty()) "" else "\"$it\"" }, group(any, ""), split(none).joinToString(" ") { "-$it" }, group(tags, "#"),
-        group(from, "from:"), group(to, "to:"), group(about, "@"), who, tail("within_time:", within), tail("since:", since), tail("until:", until), tail("lang:", language),
+        group(from, "from:"), group(to, "to:"), group(about, "@"), who, near.trim().let { if (it.isEmpty()) "" else "near:\"$it\"" }, tail("within_time:", within), tail("since:", since), tail("until:", until), tail("lang:", language),
         tail("min_replies:", minReplies), tail("min_faves:", minLikes), tail("min_retweets:", minReposts), holds, replies,
     ).filter { it.isNotEmpty() }.joinToString(" ")
 
     companion object {
-        private val token = Regex("""\([^()]*\)|-?"[^"]*"|\S+""")
+        private val token = Regex("""near:"[^"]*"|\([^()]*\)|-?"[^"]*"|\S+""")
 
         /** Takes [text] apart again. What no field stands for stays among the words. A loose OR ties its neighbours together, so such a search stays whole. */
         fun read(text: String): Wanted {
@@ -50,12 +75,14 @@ data class Wanted(
             fun rest(mark: String) = names.joinToString(" ") { it.removePrefix(mark) }
             val value = part.substringAfter(':')
             return when {
+                part == POLLS || part == TEXT_POLLS -> copy(holds = POLLS)
                 from.isEmpty() && all("from:") -> copy(from = rest("from:"))
                 to.isEmpty() && all("to:") -> copy(to = rest("to:"))
                 part.startsWith("(") && about.isEmpty() && all("@") -> copy(about = rest("@"))
                 part.startsWith("(") && tags.isEmpty() && all("#") -> copy(tags = rest("#"))
                 part.startsWith("(") && any.isEmpty() && names.none { ' ' in it } -> copy(any = names.joinToString(" "))
                 part.length > 2 && part.startsWith("\"") && exact.isEmpty() -> copy(exact = part.trim('"'))
+                part.startsWith("near:\"") && part.endsWith('"') -> copy(near = value.trim('"'))
                 WHO.any { it.second == part } -> copy(who = part)
                 REPLIES.any { it.second == part } -> copy(replies = part)
                 HOLDS.any { it.second == part } -> copy(holds = part)
@@ -82,8 +109,12 @@ data class Wanted(
 
 private val WHO = listOf("Anyone" to "", "People you follow" to "filter:follows", "Verified accounts" to "filter:verified")
 private val WITHIN = listOf("All time" to "", "Past hour" to "1h", "Past 24 hours" to "24h", "Past week" to "7d", "Past month" to "30d", "Past year" to "365d")
-private val REPLIES = listOf("Included" to "", "Left out" to "-filter:replies", "Only replies" to "filter:replies")
-private val HOLDS = listOf("Any" to "", "Videos" to "filter:videos", "Images" to "filter:images", "Links" to "filter:links", "Spaces" to "filter:spaces", "No links" to "-filter:links")
+private val REPLIES = listOf("" to "", "" to "-filter:replies", "" to "filter:replies")
+/** X has no single word for polls. It knows them by how many answers they offer and by what stands above those. */
+private val POLLS = listOf("text_only", "image", "video").flatMap { kind -> (2..4).map { "card_name:poll${it}choice_$kind" } }.joinToString(" OR ", "(", ")")
+/** What searches saved by earlier versions hold. */
+private val TEXT_POLLS = (2..4).joinToString(" OR ", "(", ")") { "card_name:poll${it}choice_text_only" }
+private val HOLDS = listOf("Photos" to "filter:images", "Videos" to "filter:videos", "Links" to "filter:links", "Polls" to POLLS, "Spaces" to "filter:spaces", "No links" to "-filter:links")
 
 /** The languages X's search knows, by name. */
 private val LANGUAGES by lazy {
@@ -93,117 +124,141 @@ private val LANGUAGES by lazy {
 
 private fun date(text: String) = runCatching { LocalDate.parse(text) }.getOrNull()
 
+
+/** As in "1 to 5 March". */
+private fun range(first: LocalDate, last: LocalDate) = when {
+    first == last -> day(last, true)
+    YearMonth.from(first) == YearMonth.from(last) -> "${first.dayOfMonth} to ${day(last, true)}"
+    else -> "${day(first, first.year != last.year)} to ${day(last, true)}"
+}
+
 /** Everything a search can ask for. It starts from the [words] as they are and hands the new ones to [done]. */
 @Stable
 class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen {
     override val key = "filters"
     override val rises = true
     override val bare = true
-    private var wanted by mutableStateOf(Wanted.read(words))
+    private val before = Wanted.read(words)
+    private var wanted by mutableStateOf(before)
+    /** The fields few searches need stay folded away until one of them is asked for or in use. */
+    private var wide by mutableStateOf(listOf(before.any, before.tags, before.to, before.about, before.near.takeUnless { it == "me" }.orEmpty()).any { it.isNotEmpty() })
 
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val now = wanted
         val text = now.text
         val long = text.length > WORDS_MAX
-        TopBar(app, "Filters") { Pill("Reset", Modifier.padding(end = 8.dp), quiet = true, enabled = text.isNotEmpty()) { wanted = Wanted() } }
-        Divider()
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Pick(app, "From", WHO, now.who) { wanted = wanted.copy(who = it) }
-            Pick(app, "Date posted", WITHIN, now.within) { wanted = wanted.copy(within = it, since = "", until = "") }
-            Day(app, "Posted on or after", now.since) { wanted = wanted.copy(since = it, within = "") }
-            Day(app, "Posted before", now.until) { wanted = wanted.copy(until = it, within = "") }
-            Pick(app, "Language", LANGUAGES, now.language) { wanted = wanted.copy(language = it) }
-            Pick(app, "Contains", HOLDS, now.holds) { wanted = wanted.copy(holds = it) }
-            Pick(app, "Replies", REPLIES, now.replies) { wanted = wanted.copy(replies = it) }
-            Title("Words")
+        TopBar(app, "Filters", close = true) {
+            Pill("Apply", Modifier.padding(end = 12.dp), enabled = text.isNotEmpty() && !long, fill = colors.action, ink = colors.onAction, height = 40.dp) { app.back(); done(text) }
+        }
+        if (long) Wrong("This search is too long for X. Take something out.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Eyebrow("From")
+            Chips {
+                Chip("Anyone", now.who.isEmpty()) { wanted = wanted.copy(who = "") }
+                for ((name, value) in WHO.drop(1)) Chip(name, now.who == value) { wanted = wanted.copy(who = value) }
+            }
+            Chips(Modifier.padding(top = 2.dp)) {
+                Chip("Anywhere", now.near.isEmpty()) { wanted = wanted.copy(near = "") }
+                Chip("Near you", now.near == "me") { wanted = wanted.copy(near = "me") }
+            }
+            Eyebrow("Contains")
+            Chips { for ((name, value) in HOLDS) Chip(name, now.holds == value) { wanted = wanted.copy(holds = if (now.holds == value) "" else value) } }
+            Spacer(Modifier.height(14.dp))
             Typed("All of these words", now.all) { wanted = wanted.copy(all = it) }
-            Typed("This exact phrase", now.exact) { wanted = wanted.copy(exact = it.replace("\"", "")) }
-            Typed("Any of these words", now.any) { wanted = wanted.copy(any = it) }
+            Typed("Exact phrase", now.exact) { wanted = wanted.copy(exact = it.replace("\"", "")) }
             Typed("None of these words", now.none) { wanted = wanted.copy(none = it) }
-            Typed("Any of these hashtags", now.tags) { wanted = wanted.copy(tags = it) }
-            Title("Accounts")
-            Typed("From these accounts", now.from) { wanted = wanted.copy(from = it) }
-            Typed("To these accounts", now.to) { wanted = wanted.copy(to = it) }
-            Typed("Mentioning these accounts", now.about) { wanted = wanted.copy(about = it) }
-            Title("Post activity")
-            Typed("Minimum replies", now.minReplies, true) { wanted = wanted.copy(minReplies = it) }
-            Typed("Minimum likes", now.minLikes, true) { wanted = wanted.copy(minLikes = it) }
-            Typed("Minimum reposts", now.minReposts, true, last = true) { wanted = wanted.copy(minReposts = it) }
+            Typed("From these accounts", now.from, "@name") { wanted = wanted.copy(from = it) }
+            Coming(wide) {
+                Column {
+                    Typed("Any of these words", now.any) { wanted = wanted.copy(any = it) }
+                    Typed("Any of these hashtags", now.tags, "#topic") { wanted = wanted.copy(tags = it) }
+                    Typed("To these accounts", now.to, "@name") { wanted = wanted.copy(to = it) }
+                    Typed("Mentioning these accounts", now.about, "@name") { wanted = wanted.copy(about = it) }
+                    Typed("Near a place", now.near.takeUnless { it == "me" }.orEmpty(), "City or region") { wanted = wanted.copy(near = it.replace("\"", "")) }
+                }
+            }
+            if (!wide) Say("More fields", Modifier.padding(start = 8.dp, bottom = 6.dp)) { wide = true }
+            Divider()
+            Leading(app, "Posted", now.posted.ifEmpty { "Any time" }) { Posted(app) }
+            Leading(app, "Language", LANGUAGES.firstOrNull { it.second == now.language }?.first ?: now.language) { Languages(app) }
+            Switched("Leave out replies", "", now.replies == "-filter:replies") { wanted = wanted.copy(replies = if (it) "-filter:replies" else "") }
+            Switched("Only replies", "", now.replies == "filter:replies") { wanted = wanted.copy(replies = if (it) "filter:replies" else "") }
+            Eyebrow("At least")
+            Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                Least("Replies", now.minReplies) { wanted = wanted.copy(minReplies = it) }
+                Least("Reposts", now.minReposts) { wanted = wanted.copy(minReposts = it) }
+                Least("Likes", now.minLikes, true) { wanted = wanted.copy(minLikes = it) }
+            }
+            if (now.activeFilters > 0) Say("Clear all filters", Modifier.padding(start = 8.dp, top = 12.dp)) { wanted = Wanted(all = wanted.all) }
         }
-        Divider()
-        if (long) Label("This search is too long for X. Take something out.", Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, 14, colors.danger, align = TextAlign.Center)
-        Pill("Search", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), enabled = text.isNotEmpty() && !long, height = 46.dp, wide = true) { app.back(); done(text) }
     }
 
     @Composable
-    private fun Title(text: String) = Label(text, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() }, 20, colors.strong, FontWeight.ExtraBold)
+    private fun Typed(name: String, value: String, hint: String = "", change: (String) -> Unit) =
+        Field(value, hint, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), WORDS_MAX, keys = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Text, ImeAction.Next), name = name, change = change)
 
     @Composable
-    private fun Typed(name: String, value: String, number: Boolean = false, last: Boolean = false, change: (String) -> Unit) = Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Label(name, Modifier.padding(bottom = 4.dp).clearAndSetSemantics { }, 14, colors.quiet)
-        Field(value, name, max = if (number) 9 else WORDS_MAX, shown = "", keys = KeyboardOptions(KeyboardCapitalization.None, false, if (number) KeyboardType.Number else KeyboardType.Text, if (last) ImeAction.Done else ImeAction.Next)) {
-            change(if (number) it.filter(Char::isDigit).trimStart('0') else it)
-        }
-    }
+    private fun RowScope.Least(name: String, value: String, last: Boolean = false, change: (String) -> Unit) =
+        Field(value, "0", Modifier.weight(1f), 9, keys = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Number, if (last) ImeAction.Done else ImeAction.Next), name = name) { change(it.filter(Char::isDigit).trimStart('0')) }
 
     /** One line that opens its choices. */
     @Composable
-    private fun Pick(app: App, name: String, choices: List<Pair<String, String>>, value: String, choose: (String) -> Unit) {
+    private fun Leading(app: App, name: String, value: String, sheet: @Composable () -> Unit) {
         val focus = LocalFocusManager.current
-        Line(name, choices.find { it.second == value }?.first ?: value, value.isNotEmpty()) {
-            focus.clearFocus()
-            app.show {
-                SheetTitle(name)
-                for ((label, each) in choices) Option(label, each == value) { choose(each); app.hide() }
+        Line(name, value = value) { focus.clearFocus(); app.show { sheet() } }
+        Divider()
+    }
+
+    @Composable
+    private fun Languages(app: App) {
+        SheetTitle("Language")
+        for ((name, value) in LANGUAGES) Option(name, value == wanted.language) { wanted = wanted.copy(language = value); app.hide() }
+    }
+
+    /** How far back in one tap, or the days themselves. */
+    @Composable
+    private fun Posted(app: App) {
+        var days by remember { mutableStateOf(wanted.since.isNotEmpty() || wanted.until.isNotEmpty()) }
+        Swap(days, how = { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { exact ->
+            Column {
+                if (exact) {
+                    SheetTitle("Posted between")
+                    Calendar(date(wanted.since), date(wanted.until)?.minusDays(1)) { first, last -> wanted = wanted.copy(since = first.toString(), until = last.plusDays(1).toString(), within = ""); app.hide() }
+                } else {
+                    SheetTitle("Posted")
+                    for ((name, value) in WITHIN) Option(if (value.isEmpty()) "Any time" else name, value == wanted.within && wanted.since.isEmpty() && wanted.until.isEmpty()) { wanted = wanted.copy(within = value, since = "", until = ""); app.hide() }
+                    SheetRow("Choose the days", Icons.Calendar, end = { Icon(Icons.Right, colors.quiet, size = 18.dp) }) { days = true }
+                }
             }
         }
     }
-
-    @Composable
-    private fun Day(app: App, name: String, value: String, choose: (String) -> Unit) {
-        val focus = LocalFocusManager.current
-        Line(name, value.ifEmpty { "Any day" }, value.isNotEmpty(), if (value.isEmpty()) null else ({ choose("") })) {
-            focus.clearFocus()
-            app.show { SheetTitle(name); Calendar(date(value)) { choose(it.toString()); app.hide() } }
-        }
-    }
-
-    @Composable
-    private fun Line(name: String, value: String, set: Boolean, clear: (() -> Unit)? = null, open: () -> Unit) =
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = open).padding(start = 16.dp, end = if (clear == null) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label(name, Modifier.weight(1f).padding(vertical = 8.dp), 16, colors.strong, FontWeight.Medium)
-            Label(value, Modifier.padding(horizontal = 8.dp).widthIn(max = 180.dp), 15, if (set) colors.accent else colors.quiet, lines = 1)
-            if (clear == null) Icon(Icons.Right, colors.quiet, size = 16.dp) else Tap(Icons.Close, "Clear $name", tint = colors.quiet, size = 16.dp, action = clear)
-        }
 }
 
-/** One month at a time. The year has its own arrows, since a search may go back a long way. */
+/** A first and a last day. A tap on the month's name goes to its year, since a search may look back a long way. */
 @Composable
-private fun Calendar(chosen: LocalDate?, choose: (LocalDate) -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) {
+private fun Calendar(from: LocalDate?, to: LocalDate?, done: (LocalDate, LocalDate) -> Unit) = Column {
     val today = remember { LocalDate.now() }
-    var month by remember { mutableStateOf(YearMonth.from(chosen ?: today)) }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Turn(month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), "month") { month = month.plusMonths(it) }
-        Turn(month.year.toString(), "year") { month = month.plusYears(it) }
+    var first by remember { mutableStateOf(from ?: to) }
+    var last by remember { mutableStateOf(to ?: from) }
+    var month by remember { mutableStateOf(YearMonth.from(last ?: today)) }
+    var years by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Tap(Icons.Left, "Previous month", enabled = !years) { month = month.minusMonths(1) }
+        Box(Modifier.heightIn(min = 44.dp).clip(corner(12.dp)).clickable(onClickLabel = "Choose a year", role = Role.Button) { years = !years }.padding(horizontal = 12.dp), Alignment.Center) {
+            Label(month.words, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 16, colors.strong, FontWeight.Bold)
+        }
+        Tap(Icons.Right, "Next month", enabled = !years && month < YearMonth.from(today)) { month = month.plusMonths(1) }
     }
-    // Weeks start on Sunday. The empty places before the first day keep every day under its name.
-    val days = List(month.atDay(1).dayOfWeek.value % 7) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }
-    Row(Modifier.clearAndSetSemantics { }) { for (name in "SMTWTFS") Label(name.toString(), Modifier.weight(1f).padding(vertical = 8.dp), 13, colors.quiet, align = TextAlign.Center) }
-    for (week in days.chunked(7).let { weeks -> List(6) { weeks.getOrNull(it).orEmpty() } }) Row(Modifier.height(44.dp)) {
-        for (place in 0 until 7) {
-            val day = week.getOrNull(place)
-            if (day == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (day == chosen) colors.action else colors.card)
-                .clickable(role = Role.Button) { choose(day) }.semantics { selected = day == chosen; contentDescription = day.toString() }, Alignment.Center) {
-                Label(day.dayOfMonth.toString(), Modifier.clearAndSetSemantics { }, 16, if (day == chosen) colors.onAction else if (day == today) colors.accent else colors.text, if (day == today) FontWeight.Bold else FontWeight.Normal)
-            }
+    if (years) FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        for (year in today.year downTo 2006) Chip(year.toString(), year == month.year) { month = minOf(month.withYear(year), YearMonth.from(today)); years = false }
+    } else {
+        val (start, end) = first to last
+        MonthDays(month, { start != null && end != null && it >= start && it <= end }, { it <= today }) { day ->
+            // The first tap starts over, and the second ends what it began.
+            if (start == null || start != end || day == start) { first = day; last = day } else { first = minOf(start, day); last = maxOf(start, day) }
         }
     }
-}
-
-@Composable
-private fun Turn(text: String, what: String, turn: (Long) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Tap(Icons.Left, "Previous $what", size = 18.dp) { turn(-1) }
-    Label(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 16, colors.strong, FontWeight.Bold)
-    Tap(Icons.Right, "Next $what", size = 18.dp) { turn(1) }
+    val (start, end) = first to last
+    Wide(if (start == null || end == null) "Choose a day" else "Use ${range(start, end)}", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp), enabled = start != null) { if (start != null && end != null) done(start, end) }
 }

@@ -1,4 +1,3 @@
-import type { Step } from "@moksha/page";
 import { areas } from "./areas/index.ts";
 import { list } from "./store.ts";
 
@@ -18,6 +17,33 @@ const sized = (element: Element) => element.getBoundingClientRect().height > 0;
 
 /** X gives a button that it leaves out, or no longer uses, no size. */
 export const hasSize = (button: Element) => { const { width, height } = button.getBoundingClientRect(); return width > 0 && height > 0; };
+
+/** Drawn where a person can see it: with a size, and in no part that X hides or has switched off. */
+export function seen(element: Element): boolean {
+  if (!hasSize(element) || element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  return element.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
+}
+
+/** Every post an article links to outside a quoted one. More than one leaves open which of them the article is. */
+function claims(article: Element): Set<string> {
+  const ids = new Set<string>();
+  for (const link of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
+    if (link.closest("article") !== article || link.closest('[role="link"]')) continue;
+    const id = /\/status\/(\d{1,20})(?:[/?#]|$)/.exec(link.getAttribute("href") ?? "")?.[1];
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+/** The one article a person can see for post `id`. Null when there is none, when there are two, or when it could be another post. */
+export function focal(doc: Document, id: string): Element | null {
+  const page = [...doc.querySelectorAll("main")].at(-1);
+  const found = [...doc.querySelectorAll("article")].filter(article => {
+    const main = article.closest("main");
+    return (!main || main === page) && outer(article) && seen(article) && claims(article).has(id);
+  });
+  return found.length === 1 && claims(found[0]!).size === 1 && own(found[0]!) === id ? found[0]! : null;
+}
 
 /** Each post on the page. After a load X can leave a dead copy of its page before the live one, and only the last one counts, also while it is still empty. */
 export function articles(doc: Document): Map<string, Element> {
@@ -42,7 +68,9 @@ export function control(doc: Document, id: string, action: string): HTMLButtonEl
   const holders = [...article.querySelectorAll(`${CONTROL}${action}"]`)].filter(node => node.closest("article") === article);
   if (holders.length !== 1) return null;
   const holder = holders[0]!;
-  return holder instanceof HTMLButtonElement ? holder : holder.querySelector("button");
+  if (holder instanceof HTMLButtonElement) return holder;
+  const inner = holder.querySelectorAll("button");
+  return inner.length === 1 ? inner[0]! : null;
 }
 
 /** The middle of `element` is on screen but under one of X's bars, so a click would not reach it. */
@@ -53,14 +81,6 @@ export function covered(element: Element): boolean {
   const hit = element.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
   return !!hit && !element.contains(hit);
 }
-
-/** The scroll that has to come before a click on [button], if any: it goes to the middle of the screen, clear of X's bars. */
-export const approach = (button: Element): Step[] =>
-  covered(button) ? [{ op: "scroll", to: { x: 0, y: Math.max(0, scrollY + button.getBoundingClientRect().top - innerHeight / 2) } }] : [];
-
-/** The button that stands after the rows once a batch has failed. X asks again only when it is pressed. */
-export const retryButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>
-  button.textContent?.trim() === "Retry" && !button.closest("article") && !button.closest("li")?.querySelector("article"));
 
 /** The button over the top of Home's list that lets in the posts X has read since. */
 export const waitingButton = (doc: Document) => [...doc.querySelectorAll("main button")].find(button =>

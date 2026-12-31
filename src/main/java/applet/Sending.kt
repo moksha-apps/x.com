@@ -1,185 +1,221 @@
 package applet
 
-import kotlinx.coroutines.*
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.UUID
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /*
- * Sending what the reader wrote. X's own composer, open on the hidden website, is brought to the same words, poll and
- * audience, and its own button is pressed once.
+ * What the reader wrote goes out from X's own composer. The words are copied, X opens at the right post, and the draft
+ * stays on this phone until the reader says that it was posted. Before the words leave the applet the draft is stored as one
+ * that X may have. Only the reader's answer frees it again, also when the applet ended before they gave it.
  */
 
-/** What became of a draft. [taken] is how many posts of a thread X has, always its first ones, and [posts] are those. */
-class Sent(val outcome: Outcome, val taken: Int = 0, val posts: List<Post> = emptyList(), val reason: String = "")
-
-/** One step in X's composer that sends nothing. True once it is done, also when there was nothing to do. */
-suspend fun Actions.compose(what: String, args: JSONObject = JSONObject()): Boolean {
-    val target = "compose ${UUID.randomUUID()}"
-    return view("compose", target, args.put("do", what)) || revision("compose", target) == "1"
+/** The closest quarter hour within the five minute to seven day window. */
+internal fun pollEnd(now: Long, minutes: Int): Long {
+    val quarter = 900_000L
+    val first = (now + 300_000 + quarter - 1) / quarter
+    val last = (now + 604_800_000) / quarter
+    val nearest = (now + minutes * 60_000L + quarter / 2) / quarter
+    return nearest.coerceIn(first, last) * quarter
 }
 
-/** X's composer as it is now, once it is open for [draft]. Null when it does not open. */
-suspend fun Live.composer(draft: Draft): JSONObject? {
-    val info = feeds.info("composer")
-    return withTimeoutOrNull(12_000) {
-        while (info.value?.let { it.optBoolean("open") && it.optString("at") == draft.place.path } != true) delay(40)
-        info.value
-    }
+internal fun validEnd(now: Long, end: Long) = end % 900_000L == 0L && end - now in 300_000L..604_800_000L
+
+private const val OPENING = "Opening X"
+private const val UNSURE = "We couldn’t verify the composer."
+
+private val Draft.verb get() = if (replyTo != null) "Reply" else "Post"
+
+/** What X's composer has to be told by hand besides the words. */
+private fun Draft.extras(): List<String> = buildList {
+    if (lost > 0) add("${lostWords()} Add them again before you post.")
+    if (thread) add("Your ${parts.size} posts go into one copy, with an empty line between them.")
+    poll?.let { add("Add the poll again: ${it.choices.filter(String::isNotBlank).joinToString(" · ")}. It runs ${span(it.minutes)}.") }
+    if (at > 0) add("Set the time again: ${date("EEEEdMMMMjmm", at)}.")
+    if (open && audience != Draft.EVERYONE) add("Choose who can reply again: ${audience.replace("&", "and")}.")
 }
 
-/** The post [id] that [draft] answers or quotes. X's composer shows one that was not seen here yet, and the id of a post holds its time. */
-suspend fun Live.other(id: String, draft: Draft): Post? = feeds.post(id) ?: web.at(draft.place) {
-    val info = feeds.info("composer")
-    composer(draft)
-    val shown = withTimeoutOrNull(4_000) { while (info.value?.optJSONObject("other") == null) delay(40); info.value?.optJSONObject("other") }
-    shown?.put("id", id)?.put("at", (id.toLong() shr 22) + 1_288_834_974_657)?.let(Read::post)
-}
-
-/** A picture X's composer holds: X's name for it, how it is doing, and whether it is a photo. */
-class Tile(val id: String, val state: String, val photo: Boolean)
-
-/** The pictures X's composer holds, for each post. */
-fun JSONObject.media(): List<List<Tile>> = optJSONArray("media")?.let { posts -> List(posts.length()) { at -> posts.getJSONArray(at).items { Tile(it.optString("id"), it.optString("state"), it.optBoolean("photo")) } } }.orEmpty()
-
-private fun texts(draft: Draft) = JSONObject().put("texts", JSONArray(draft.parts.map { it.text }))
-
-suspend fun Live.arrange(draft: Draft) = actions.compose("texts", texts(draft))
-
-/** Call inside [WebPage.at]. X leaves its composer once it has sent. [kept] is whether the draft is stored, with the name of this attempt. */
-private suspend fun Live.deliver(draft: Draft, kept: Deferred<Boolean>): Sent {
-    val failed = { reason: String -> Sent(Outcome.FAILED, reason = reason) }
-    composer(draft) ?: return failed("X didn’t open its composer")
-    if (!arrange(draft)) return failed("X didn’t take the text")
-    val info = feeds.info("composer")
-    val other = draft.replyTo ?: draft.quote
-    // X shows the answered or quoted post a moment after its composer.
-    if (other != null) withTimeoutOrNull(8_000) { while (!info.value?.optJSONObject("other")?.optJSONObject("author")?.optString("handle").equals(other.author.handle, true)) delay(40) }
-        ?: return failed(if (draft.replyTo != null) "X didn’t show the post you’re answering" else "X didn’t show the post you’re quoting")
-    val wanted = draft.parts.map { part -> part.shots.map { it.tile } }
-    val pictures = wanted.any { it.isNotEmpty() }
-    // A video can take a while to get ready.
-    val held = withTimeoutOrNull(if (pictures) 180_000 else 3_000) {
-        while (true) {
-            val media = info.value?.media().orEmpty()
-            if (media.any { post -> post.any { it.state == "failed" } }) return@withTimeoutOrNull "failed"
-            if (media.map { post -> post.map { it.id } } == wanted && media.all { post -> post.all { it.state == "ready" } }) return@withTimeoutOrNull "ready"
-            delay(100)
-        }
-        @Suppress("UNREACHABLE_CODE") ""
-    }
-    if (held != "ready") return failed(if (pictures) "X didn’t take the pictures" else "X still holds pictures from before")
-    for (shot in draft.parts.flatMap { it.shots }) {
-        val asked = JSONObject().put("tile", shot.tile).put("text", shot.alt)
-        if (shot.alt.isNotEmpty() && !(actions.compose("describing", asked) && actions.compose("describe", asked))) return failed("X didn’t take a description")
-    }
-    val poll = draft.poll
-    val choices = JSONArray(poll?.choices?.map(String::trim).orEmpty())
-    if (!actions.compose("poll", JSONObject().put("choices", choices))) return failed("X didn’t take the poll")
-    // X starts with a day.
-    if (poll != null && poll.minutes != 1_440 && !pick("poll", "ends", quarter(System.currentTimeMillis() + poll.minutes * 60_000L))) return failed("X didn’t take the poll’s length")
-    val open = draft.open
-    if (open && !actions.compose("audience", JSONObject().put("text", draft.audience))) return failed("X didn’t take who can reply")
-    if (draft.at > 0) {
-        if (draft.at < System.currentTimeMillis() + 60_000) return failed("The time you chose has passed")
-        if (!pick("post", "sends", draft.at)) return failed("X didn’t take the time")
-    }
-    if (!kept.await()) return failed("Not sent, because your draft couldn’t be saved on this phone")
-    val attempt = draft.attempt.substringAfter(' ')
-    // The page looks at all of this once more just before it presses X's button.
-    val args = texts(draft).put("path", draft.place.path).put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("handle", other?.author?.handle.orEmpty())
-        .put("media", JSONArray(wanted.map(::JSONArray))).put("poll", choices).put("audience", if (open) draft.audience else "").put("at", draft.at / 1000).put("scheduled", draft.scheduled)
-    val before = feeds.info("sent")
-    val outcome = actions.submit("sendPost", draft.attempt, args) { drafts.remove(draft).await() }
-    // X leaves the composer with its answer, so the page is asked what that answer was.
-    val taken = actions.answer("compose", "sent $attempt").toIntOrNull() ?: 0
-    withTimeoutOrNull(1_000) { while (taken > 0 && before.value?.optString("token") != attempt) delay(20) }
-    val posts = before.value?.takeIf { it.optString("token") == attempt }?.optJSONArray("posts").items { Read.post(it) }
-    val whole = if (draft.at > 0) 1 else draft.parts.size
-    return if (outcome == Outcome.DONE || taken > whole) Sent(Outcome.DONE, whole, posts) else Sent(outcome, taken, posts)
-}
-
-private suspend fun Live.pick(what: String, choose: String, at: Long) =
-    actions.compose("days", JSONObject().put("text", what)) && actions.compose(choose, JSONObject().put("at", at))
-
-/** X's polls end at a quarter of an hour. */
-private fun quarter(at: Long) = (at + 450_000) / 900_000 * 900_000
+internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video that isn’t on this phone any more." else "This draft had $lost photos or videos that aren’t on this phone any more."
 
 /**
- * Sends [draft] once and tells how it ended. The page is taken before this returns, so closing the composer does not
- * move it away first.
+ * Opens X's composer for [draft] with its words copied. [adding] is what the reader wants to add there. [posted] runs
+ * only after the reader said that it went out, while the same account is still here.
  */
-fun App.send(draft: Draft) {
+fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val live = live ?: return
-    live.dismiss(draft)
-    draft.attempt = "send ${UUID.randomUUID()}"
-    val kept = live.drafts.keep(draft, Stage.SENDING)
-    tell("Sending your post")
-    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        val sent = live.web.at(draft.place) { live.deliver(draft, kept).also { live.web.lost() } } ?: Sent(Outcome.FAILED, reason = "X couldn’t be reached")
-        val edit = { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
-        when {
-            sent.outcome == Outcome.DONE -> {
-                // X's page can say that it was sent although the answer was lost.
-                if (live.drafts.remove(draft).await()) live.dismiss(draft)
-                val post = sent.posts.firstOrNull()
-                if (post != null) draft.replyTo?.let { live.feeds.replied(it, post) }
-                when {
-                    draft.at > 0 -> tell("Your post will be sent ${date("EEEdMMMjmm", draft.at)}", "View scheduled") { open(UnsentScreen(1)) }
-                    post != null -> tell("Your post was sent", "View post") { post(post) }
-                    else -> tell("Your post was sent")
+    val owner = live.account.self?.id ?: return
+    if (!live.account.here || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
+    suspend fun mine() = this.live === live && live.account.still(owner)
+    val title = if (draft.replyTo != null) "Reply on X" else "Post on X"
+    show {
+        val extras = draft.extras()
+        val bare = draft.content().words.isBlank()
+        SheetTitle(title)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
+            Label(if (bare) "X opens next." else "Copy and open X will copy your text. Your draft stays here.", size = 15, color = colors.text)
+            for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
+            if (bare) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
+        }
+        Wide(if (bare) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
+            sure { hide(); if (draft.free) { val turn = draft.take(OPENING); val given = draft.content(); val words = given.words; scope.launch {
+                // Stored first, so nothing that happens on X can lose it.
+                if (!lent(live, draft, given, turn, ::mine)) return@launch
+                if (words.isNotBlank()) copyWords(words)
+                fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
+                fun after() { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
+                fun missed() = missed(draft, turn)
+                fun shown() { draft.release(turn) }
+                val copied = if (words.isBlank()) "" else "Your words are copied."
+                // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
+                val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
+                if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::missed, ::shown, ::after)
+                // X may show another composer than the one asked for, or none. Then only the way to it is told, and what to check.
+                val reply = draft.replyTo
+                val quote = draft.quote
+                val about = reply ?: quote
+                val way = when {
+                    reply != null && quote != null -> "$UNSURE Check the post, then open Reply yourself and add the quoted post."
+                    reply != null -> "$UNSURE Check the post, then open Reply yourself."
+                    quote != null -> "$UNSURE Check the post, then open Repost yourself and choose “Quote”."
+                    else -> "$UNSURE Start a new post yourself."
                 }
-            }
-            // The rest of a thread stays as it was, to go on below the last post X has. Nobody knows yet how the attempt ended, so it stays with the rest.
-            sent.taken > 0 && sent.posts.size == sent.taken -> {
-                val rest = Draft(sent.posts.last()).apply { parts.clear(); parts.addAll(draft.parts.drop(sent.taken)); attempt = draft.attempt }
-                if (live.drafts.keep(rest, Stage.UNSURE).await()) live.drafts.remove(draft).await()
-                tell("X confirmed only the first ${sent.taken}. The rest is in your drafts.", "View post") { post(sent.posts.first()) }
-            }
-            // X has some of it, so the whole must not look unsent.
-            sent.outcome == Outcome.UNSURE || sent.taken > 0 -> {
-                live.drafts.keep(draft, Stage.UNSURE)
-                tell("Not confirmed by X. Your draft is kept.", "Check on X") { live.account.self?.let { reveal(Site.profile(it.handle), "@${it.handle}") } }
-            }
-            else -> { live.drafts.keep(draft, Stage.FAILED); tell(sent.reason.ifEmpty { "X didn’t send your post" }, "Edit") { edit() } }
+                val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
+                reveal(draft.place, title, Handoff(told(if (words.isBlank()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
+                    { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::shown, ::after) },
+                    listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, shown = ::shown, after = ::after))
+            } } }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Only the reader knows what happened on X's page. Nothing is asked once they said it for this [turn], or gave X the draft again. */
+private fun App.settle(draft: Draft, turn: Any, mine: suspend () -> Boolean, posted: () -> Unit) {
+    draft.release(turn)
+    if (draft.turn === turn && draft.doubt && !draft.going) decide("Did you post it on X?", "The applet can’t see what you did there. If it’s posted, this draft can go.", "Yes, remove the draft", "Not yet, keep it", { unsent(draft) }) {
+        val live = live
+        if (live != null) scope.launch {
+            if (!mine()) return@launch tell("X couldn’t confirm your account. Your draft is still here.")
+            if (draft.turn === turn && over(draft) && mine()) posted()
         }
     }
 }
 
-/** The reader has decided about [draft], so an attempt that X never confirmed is no longer waited for. */
-private fun Live.dismiss(draft: Draft) {
-    val attempt = draft.attempt.ifEmpty { return }
-    account.scope.launch { actions.review(attempt) }
+/**
+ * The person said that [draft] went out. It is removed, and true means that it is gone. What they wrote in it since X was
+ * given the words has not gone out, so that stays and is a draft like any other from then on.
+ */
+private suspend fun App.over(draft: Draft): Boolean {
+    val live = live ?: return false
+    if (!draft.newer) return live.discard(draft).await()
+    val unknown = draft.unknown
+    if (free(live, draft) { draft.base = null }) tell(if (unknown) "Your words may be newer than what was posted, so they stay here as a draft." else "What you changed since then is still here as a draft.")
+    return false
 }
+
+/** Stores that X does not have what [draft] says. Until that is stored, nothing here may send it. */
+private suspend fun free(live: Live, draft: Draft, more: () -> Unit = {}): Boolean {
+    if (draft.hold.isNotEmpty() || !draft.doubt) return false
+    val turn = draft.take("Saving")
+    val lent = draft.lent
+    val base = draft.base
+    draft.own()
+    draft.doubt = false
+    draft.lent = null
+    more()
+    val stored = live.drafts.keep(draft, if (draft.empty) Stage.KEPT else Stage.OPEN).await()
+    if (!stored) { draft.doubt = true; draft.lent = lent; draft.base = base }
+    draft.release(turn)
+    return stored
+}
+
+/**
+ * True when X has [draft] or may have it, so nothing may lead to sending it again. Then the person hears why. Only they
+ * can say that it never went out, and until then it can be checked, changed and deleted. [posted] runs once it is gone.
+ */
+internal fun App.stopped(draft: Draft, posted: () -> Unit = {}): Boolean {
+    if (draft.free) return false
+    if (draft.fixed) tell("This is an older copy. Choose “Edit a copy” to go on with it.")
+    else if (draft.sent) tell("X confirmed this was posted, so it isn’t sent again.")
+    else if (draft.hold.isNotEmpty()) tell("Wait a moment. This draft is still being opened or saved.")
+    else if (!draft.going && draft.stage != Stage.SENDING) show {
+        SheetTitle("Was this posted?")
+        Label("X was opened with it before, or never confirmed it. Look at your profile before you decide, so it isn’t posted twice.", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
+        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+            Wide("Check your profile") { hide(); checkSent() }
+            Wide("It isn’t there, I can post it again", quiet = true) { hide(); unsent(draft) }
+            Harm(if (draft.unknown) "It’s posted, keep these words as a draft" else if (draft.newer) "It’s posted, keep only what I wrote since" else "It’s posted, delete this draft") {
+                hide()
+                scope.launch { if (over(draft)) posted() }
+            }
+        }
+    }
+    return true
+}
+
+/** Stores [draft] as one that X may have, before [given] leaves the applet. False when that can't be stored or it says something else by now, and then nothing leaves. */
+private suspend fun lend(live: Live, draft: Draft, given: Content): Boolean {
+    if (draft.content() != given) return false
+    if (draft.empty) return true
+    draft.lend(given)
+    return live.drafts.keep(draft, Stage.OPEN).await().also { if (!it) { draft.doubt = false; draft.lent = null } }
+}
+
+/** [lend] for one [turn], with the account proven before and after. Where that fails the draft is the person's again. */
+private suspend fun App.lent(live: Live, draft: Draft, given: Content, turn: Any, mine: suspend () -> Boolean): Boolean {
+    // What could not be stored is said where it is stored.
+    if (mine()) if (!lend(live, draft, given)) { draft.release(turn); return false } else if (mine()) return true
+    missed(draft, turn)
+    tell("X couldn’t confirm your account. Your draft is still here.")
+    return false
+}
+
+/** The same for a page of X that is not its composer. Words are copied and [open] runs once that is stored. */
+internal fun App.lend(draft: Draft, posted: () -> Unit, open: (given: String, missed: () -> Unit, shown: () -> Unit, after: () -> Unit) -> Unit) {
+    val live = live ?: return
+    val owner = live.account.self?.id ?: return
+    suspend fun mine() = this.live === live && live.account.still(owner)
+    if (!draft.free) return
+    val turn = draft.take(OPENING)
+    val given = draft.content()
+    scope.launch {
+        if (!lent(live, draft, given, turn, ::mine)) return@launch
+        if (given.words.isNotBlank()) copyWords(given.words)
+        open(given.words, { missed(draft, turn) }, { draft.release(turn) }) { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
+    }
+}
+
+/** It never went out: the person looked and said so. */
+private fun App.unsent(draft: Draft) { val live = live ?: return; scope.launch { free(live, draft) } }
+
+/** X did not open for this [turn], so nothing went out. That says nothing once X was open or another turn began. */
+private fun App.missed(draft: Draft, turn: Any) { if (draft.release(turn)) unsent(draft) }
+
+/** X may have it although it never said so. The reader's own profile shows which it is. */
+fun App.checkSent() { live?.account?.self?.let { reveal(Site.profile(it.handle), "@${it.handle}") } }
 
 /** The reader no longer wants [draft]. */
-fun Live.discard(draft: Draft) { drafts.remove(draft); dismiss(draft) }
+fun Live.discard(draft: Draft) = drafts.remove(draft)
 
-/** Puts [draft] among X's own drafts. What X cannot keep stays on this phone. */
-fun App.shelve(draft: Draft) {
-    val live = live ?: return
-    live.dismiss(draft)
-    val here = draft.thread || draft.poll != null || draft.at > 0
-    draft.attempt = if (here) "" else "keep ${UUID.randomUUID()}"
-    // While X has it, it cannot be opened, so what X takes is what is removed here.
-    val kept = live.drafts.keep(draft, if (here) Stage.KEPT else Stage.SENDING)
-    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        if (here) return@launch shelved(draft, kept.await())
-        val saved = live.web.at(draft.place) {
-            val ready = live.composer(draft) != null && live.arrange(draft)
-            val done = ready && (live.actions.submit("saveDraft", draft.attempt, JSONObject().put("path", draft.place.path).put("text", draft.text0).put("handle", (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty())
-                .put("reply", draft.replyTo?.id.orEmpty()).put("quote", draft.quote?.id.orEmpty()).put("media", JSONArray(draft.parts[0].shots.map { it.tile }))) { live.drafts.remove(draft).await() } == Outcome.DONE
-                || live.actions.answer("compose", "kept ${draft.attempt.substringAfter(' ')}") == "1")
-            live.web.lost()
-            done
+/** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
+fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
+    if (stopped(draft, posted)) return
+    show {
+        val bare = draft.content().words.isBlank()
+        SheetTitle("Add photos or videos")
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
+            Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
+            if (!bare) Label("Copy and open outside will copy your text. Check what X shows before you use it.", size = 14, color = colors.quiet)
+            if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
+            Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
+            Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
-        if (saved == true) { if (live.drafts.remove(draft).await()) live.dismiss(draft); tell("Draft saved", "View") { open(UnsentScreen()) } }
-        else shelved(draft, live.drafts.keep(draft, Stage.KEPT).await())
+        Wide(if (bare) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
+            hide()
+            // The question waits here for when the person comes back.
+            lend(draft, posted) { _, missed, _, after -> if (external(Site.address(draft.place))) after() else missed() }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }
-
-private fun App.shelved(draft: Draft, kept: Boolean) =
-    if (kept) tell("Draft saved on this phone", "View") { open(UnsentScreen()) }
-    else tell("Your draft couldn’t be saved on this phone", "Edit") { if (visits.top !is ComposerScreen) open(ComposerScreen(draft)) }
-
-private val Draft.text0 get() = parts[0].text

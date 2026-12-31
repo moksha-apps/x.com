@@ -1,0 +1,57 @@
+package applet
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import org.junit.Assert.*
+import org.junit.Test
+
+class ComposerTest {
+    @Test fun tokensRespectSelectionsLinksAndTheRestOfTheSentence() {
+        val part = Piece("Try #Oc today")
+        part.edit(TextFieldValue(part.text, TextRange(7)))
+        assertEquals("#Oc", part.word())
+        part.complete("#Oc", "#Ocean")
+        assertEquals("Try #Ocean today", part.text)
+        assertEquals(TextRange(10), part.field.selection)
+        part.complete("#Oc", "#October")
+        assertEquals("Try #Ocean today", part.text)
+        for (selection in listOf(TextRange(6), TextRange(4, 10))) {
+            part.edit(TextFieldValue(part.text, selection))
+            assertEquals("", part.word())
+        }
+        for (word in listOf("tea@home", "https://example.org/a#water", "life##tree", "@abcdefghijklmnop")) {
+            assertEquals("", Piece(word).word())
+        }
+        val mention = Piece("Meet @sa")
+        mention.complete("@sa", "@sample")
+        assertEquals("Meet @sample ", mention.text)
+        assertEquals("#海", Piece("Try #海").word())
+    }
+
+    @Test fun onlyDistinctMatchingHashtagsAreOffered() {
+        val spans = listOf("#Sea", "#sea", "#Sky", "#Food", "#sea side", "#spring!").map { Span(0, 1, "tag", it) }
+        assertEquals(listOf("#Sea", "#Sky"), topicSuggestions("#s", (spans + Span(0, 1, "link", "#Sand")).asSequence()))
+        assertEquals(8, topicSuggestions("#", (1..20).asSequence().map { Span(0, 1, "tag", "#Sea$it") }).size)
+    }
+
+    @Test fun aRejectedPasteOrCompletionKeepsThePreviousFieldIntact() {
+        val part = Piece("x".repeat(3997) + " #s")
+        val old = part.field
+        part.complete("#s", "#Sea")
+        assertTrue(part.tooLong)
+        assertEquals(old, part.field)
+        part.edit(TextFieldValue("x".repeat(3999) + "🌊"))
+        assertEquals(old, part.field)
+        part.edit(TextFieldValue("x".repeat(3998) + "🌊"))
+        assertEquals(4000, part.text.length)
+        assertFalse(part.tooLong)
+    }
+
+    @Test fun publicVisibilityNeedsPositiveEvidence() {
+        val draft = Draft()
+        val self = Self("1", "sample", "", "", 0, 0, 0, 0)
+        assertFalse(draft.destination(self).contains("Public"))
+        assertTrue(draft.destination(self.copy(protectedPosts = true)).contains("Protected"))
+        assertTrue(draft.destination(self.copy(protectedPosts = false)).contains("Public"))
+    }
+}

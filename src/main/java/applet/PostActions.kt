@@ -1,9 +1,6 @@
 package applet
 
-import kotlinx.coroutines.launch
-import org.json.JSONObject
-
-// What the reader does to one post from its menu, besides the buttons below it.
+// What the reader does to one post from its menu. X's own page makes each of these changes, see [Effects].
 
 /** X says who can reply in two ways: a short name in its answers and these words in its menu. */
 private val Policies = mapOf("Community" to "Accounts you follow", "MyNetwork" to "Accounts you follow & who they follow",
@@ -11,104 +8,43 @@ private val Policies = mapOf("Community" to "Accounts you follow", "MyNetwork" t
 
 fun audience(policy: String) = if (policy.isEmpty()) EVERYONE else Policies[policy].orEmpty()
 
-/** Takes a post out of Home. The note that takes its place offers the way back. */
-fun App.uninterested(post: Post, on: Boolean, from: Place) {
-    val mark = live?.feeds?.mark(post) ?: return
-    change(post, "hidePost", on, from, if (on) "hide this post" else "bring this post back", { mark.hidden = it }) { next ->
-        val args = JSONObject().put("id", post.id).put("on", next).put("ad", post.ad)
-        // X's own note is only where the post was, so there is no second place to try.
-        web.at(from) { if (next && !bring(post.id)) null else submit("hidePost", "hidePost ${post.id}", args) } ?: Outcome.FAILED
+/** Who else can reply, for somebody who can't. X's name for it says that, and an unknown one is not guessed at. */
+fun limited(post: Post) = "@${post.author.handle}".let { author ->
+    when (post.audience) {
+        "ByInvitation" -> "Only people $author mentioned can reply."
+        "Community" -> "Only people $author follows can reply."
+        "MyNetwork" -> "Only people $author follows, and those they follow, can reply."
+        "Verified" -> "Only verified accounts can reply."
+        else -> "Only people $author chose can reply."
     }
 }
 
-fun App.quietConversation(post: Post, on: Boolean, from: Place) {
-    val mark = live?.feeds?.mark(post) ?: return
-    change(post, "setConversationMuted", on, from, if (on) "mute this conversation" else "unmute this conversation", { mark.quieted = it }) {
-        press(post, "setConversationMuted", JSONObject().put("on", it), from)
-    }
-    tell(if (on) "You won’t get notifications about this conversation" else "Conversation unmuted", if (on) "Undo" else null) { quietConversation(post, false, from) }
+private const val MENU = "Open this post’s menu, the three dots, and choose"
+
+fun App.repost(post: Post, on: Boolean) =
+    if (live?.feeds?.mark(post)?.reposted == on) Unit
+    else if (on) onSite(post, "Repost", "To repost, press the repost button below this post.")
+    else onSite(post, "Undo repost", "To take your repost back, press the repost button below this post.")
+
+fun App.uninterested(post: Post) = onSite(post, "Not interested", "$MENU “Not interested”. X can then ask why.")
+
+fun App.quietConversation(post: Post, on: Boolean) =
+    onSite(post, if (on) "Mute this conversation" else "Unmute this conversation", "$MENU “${if (on) "Mute" else "Unmute"} this conversation”.")
+
+fun App.pin(post: Post, on: Boolean) =
+    if (on) onSite(post, "Pin to your profile", "$MENU “Pin to your profile”. It takes the place of a post you pinned before.")
+    else onSite(post, "Unpin from your profile", "$MENU “Unpin from profile”.")
+
+fun App.audience(post: Post) = onSite(post, "Who can reply", "$MENU “Change who can reply”.")
+
+/** X lets nobody change a vote. */
+fun App.vote(post: Post) = if (live?.feeds?.mark(post)?.vote != 0) Unit else onSite(post, "Vote", "Choose your answer in the poll here. X doesn’t let you change it later.")
+
+fun App.delete(post: Post) = onSite(post, "Delete post", "$MENU “Delete”. X asks once more, and a deleted post can’t come back.")
+
+fun App.history(post: Post) {
+    if (post.edited) reveal(Place(Site.post(post.author.handle, post.id).path + "/history"), "Edit history")
 }
 
-fun App.pin(post: Post, on: Boolean, from: Place) {
-    val mark = live?.feeds?.mark(post) ?: return
-    fun go() = change(post, "setPinned", on, from, if (on) "pin this post" else "unpin this post", { mark.kept = it }, {
-        if (on) live?.feeds?.pinned(post)
-        tell(if (on) "Pinned to your profile" else "Unpinned from your profile")
-    }) { press(post, "setPinned", JSONObject().put("on", it), from) }
-    if (on) ask("Pin post to profile?", "This will appear at the top of your profile and replace any previously pinned post.", "Pin") { go() }
-    else ask("Unpin post from profile?", "This will no longer appear at the top of your profile.", "Unpin") { go() }
-}
-
-/** [who] is one of [Audiences]. */
-fun App.audience(post: Post, who: String, from: Place) {
-    val live = live ?: return
-    val mark = live.feeds.mark(post)
-    val before = mark.audience
-    if (who == before || "setAudience" in mark.busy) return
-    mark.audience = who
-    mark.busy("setAudience", true)
-    live.account.scope.launch {
-        val result = live.actions.press(post, "setAudience", JSONObject().put("on", true).put("who", who), from)
-        mark.busy("setAudience", false)
-        if (result == Outcome.DONE) tell(audienceLine(who))
-        else { mark.audience = before; explain(result, post, "change who can reply") }
-    }
-}
-
-/** [choice] counts from 1. X lets nobody change a vote, so there is no way back once it is in. */
-fun App.vote(post: Post, choice: Int, from: Place) {
-    val live = live ?: return
-    val mark = live.feeds.mark(post)
-    if (mark.vote != 0) return
-    mark.vote = choice
-    mark.busy("votePoll", true)
-    live.account.scope.launch {
-        val result = live.actions.press(post, "votePoll", JSONObject().put("choice", choice), from)
-        mark.busy("votePoll", false)
-        // Without an answer the poll stays shut here until X shows the vote, since it may be in.
-        if (result == Outcome.UNSURE) live.feeds.shut(post.id) else if (result != Outcome.DONE) mark.vote = 0
-        if (result != Outcome.DONE) explain(result, post, "send your vote")
-    }
-}
-
-/** The post leaves every list at once, and comes back if X did not delete it. */
-fun App.delete(post: Post, from: Place) =
-    ask("Delete post?", "This can’t be undone and it will be removed from your profile, the timeline of any accounts that follow you, and from search results.", "Delete") {
-        val live = live ?: return@ask
-        val mark = live.feeds.mark(post)
-        mark.deleted = true
-        if (visits.top.key == "post:${post.id}") back()
-        live.account.scope.launch {
-            val result = live.actions.press(post, "deletePost", JSONObject().put("on", true), from)
-            if (result == Outcome.DONE) { live.feeds.remove(post.id); tell("Your post was deleted") }
-            else { mark.deleted = false; explain(result, post, "delete this post") }
-        }
-    }
-
-/** Shows X's own page of a post with one row of its menu already chosen, or only the page when that does not work. */
-fun App.website(post: Post, row: String, title: String) {
-    val actions = live?.actions ?: return
-    reveal(Site.post(post.author.handle, post.id), title) {
-        if (actions.bring(post.id, last = true)) actions.view("openDialog", "dialog ${post.id}", JSONObject().put("id", post.id).put("row", row))
-    }
-}
-
-/** Shows a change at once and takes it back when X did not make it. */
-private fun App.change(post: Post, command: String, on: Boolean, from: Place, word: String, show: (Boolean) -> Unit, made: () -> Unit = {}, press: suspend Actions.(Boolean) -> Outcome) {
-    val live = live ?: return
-    val mark = live.feeds.mark(post)
-    live.actions.wish("$command ${post.id}", on, { mark.busy(command, it) }, show, { live.actions.press(it) },
-        { if (it == Outcome.DONE) made() }) { result, held -> show(held); explain(result, post, word) }
-}
-
-private fun App.explain(result: Outcome, post: Post, word: String) =
-    if (result == Outcome.FAILED) tell("Couldn’t $word") else tell("Not confirmed by X", "Check on X") { reveal(Site.post(post.author.handle, post.id), "Post") }
-
-/** One choice from the menu X draws for the post, where the reader sees it or else on its own page. */
-private suspend fun Actions.press(post: Post, command: String, args: JSONObject, from: Place): Outcome {
-    val own = Site.post(post.author.handle, post.id)
-    for (place in listOf(from, own).distinct()) {
-        web.at(place) { if (bring(post.id, last = place == own)) submit(command, "$command ${post.id}", args.put("id", post.id)) else null }?.let { return it }
-    }
-    return Outcome.FAILED
-}
+/** Opens X at the post for one [row] of its own menu there. */
+fun App.website(post: Post, row: String, title: String) = onSite(post, title, "$MENU “$row”.")

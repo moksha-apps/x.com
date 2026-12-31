@@ -4,15 +4,15 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -20,94 +20,93 @@ import kotlinx.coroutines.delay
 
 private class DrawerRow(val label: String, val glyph: Glyph, val open: (App, Self) -> Unit)
 
-private fun site(label: String, glyph: Glyph, place: (Self) -> Place) = DrawerRow(label, glyph) { app, self -> app.reveal(place(self), label) }
+private fun site(label: String, glyph: Glyph, place: Place) = DrawerRow(label, glyph) { app, _ -> app.reveal(place, label) }
 
-/** The drawer's rows, in the order of X's own app. Each opens a native screen, or X while there is none. */
-private val main = listOf(
-    DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.handle) },
-    site("Premium", Icons.SealLine) { Place("/i/premium_sign_up") },
+/** What the menu leads to. Each opens a native screen, or X while there is none. */
+private val rows = listOf(
+    DrawerRow("Profile", Icons.Person) { app, self -> app.person(self.author) },
+    DrawerRow("Saved", Icons.Bookmark) { app, _ -> app.open(SavedScreen()) },
+    DrawerRow("Likes", Icons.Heart) { app, _ -> app.open(OnXScreen(true)) },
+    DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle, self.id) },
     DrawerRow("Communities", Icons.Communities) { app, _ -> app.communities() },
-    DrawerRow("History", Icons.Bookmark) { app, _ -> app.open(HistoryScreen()) },
-    DrawerRow("Lists", Icons.Lists) { app, self -> app.lists(self.handle) },
-    site("Creator Studio", Icons.Rocket) { Place("/i/jf/creators/studio") },
-)
-
-/** What only X's website has in its menu. */
-private val more = listOf(
-    site("Articles", Icons.Edit) { Place("/compose/articles") },
-    site("Grok", Icons.Grok) { Site.grok },
-    site("Business", Icons.Work) { Place("/i/premium-business?referring_page=dash_menu") },
-    DrawerRow("Ads", Icons.Views) { app, _ -> app.link("https://ads.x.com/?ref=gl-tw-tw-twitter-ads-rweb") },
-)
-
-private val last = listOf(
+    DrawerRow("Spaces", Icons.Mic) { app, _ -> app.open(SpacesScreen()) },
+    DrawerRow(DRAFTS, Icons.File) { app, _ -> app.unsent() },
+    site("Creator Studio", Icons.Poll, Place("/i/jf/creators/studio")),
+    site("Premium", Icons.Premium, Place("/i/premium_sign_up")),
     DrawerRow("Settings and privacy", Icons.Settings) { app, _ -> app.settings() },
-    DrawerRow("Help Center", Icons.Help) { app, _ -> app.link("https://help.x.com/") },
-    site("Log out", Icons.ArrowRight) { Place("/logout") },
 )
+
+private const val DRAFTS = "Drafts"
 
 private fun App.relations(self: Self, kind: String) {
     closeMenu()
-    relations(Author(self.id, self.name, self.handle, self.avatar, "", false, "", false, false), kind)
+    relations(self.author, kind)
 }
 
+/**
+ * The menu. Until somebody is known it shows its rows without a name, and none of them leads anywhere yet. Later the name, the
+ * picture and the numbers hide whenever the proof ends. The rows stay, since they are the same for everybody.
+ */
 @Composable
 fun Drawer(app: App, self: Self?) {
     val open = app.drawer
-    val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 52.dp, 360.dp)
+    val known = self != null
+    val width = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * .81f, 360.dp)
     app.menuWidth = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
     val away by remember { derivedStateOf { open.value == 0f && !open.isRunning } }
     // Building the menu takes longer than a swipe, so it is made ahead, once the first posts are in, and then only hidden.
     var made by remember { mutableStateOf(false) }
     LaunchedEffect(self != null) { if (self != null) { delay(1_500); made = true } }
-    if (away && !made) return
-    Box(Modifier.fillMaxSize().layout { inner, limits ->
-        val placed = inner.measure(limits)
-        layout(placed.width, placed.height) { if (!away) placed.place(0, 0) }
-    }) {
+    if (!made && away) return
+    // Closing, it no longer answers.
+    val shut = { open.targetValue == 0f }
+    Box(Modifier.fillMaxSize()) {
         val drag = Modifier.draggable(rememberDraggableState { app.dragMenu(it) }, Orientation.Horizontal, onDragStopped = { app.settleMenu(it) })
-        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .4f * open.value) }
+        // This covers the whole page, so it has a place only while the menu is out. Hidden, no touch meant for the page can end there.
+        Spacer(Modifier.placed { !away }.fillMaxSize().sealed(false, shut).graphicsLayer { alpha = open.value }.background(colors.scrim)
             .pointerInput(Unit) { detectTapGestures { app.closeMenu() } }.then(drag))
-        Column(Modifier.width(width).fillMaxHeight().graphicsLayer { translationX = (open.value - 1f) * size.width }
-            .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)).background(colors.page).then(drag)
-            .pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding().semantics { paneTitle = "Menu" }) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(self?.avatar.orEmpty(), 40.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); self?.let { app.person(it.handle) } })
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable { app.closeMenu(); app.reveal(Place("/account/switch"), "Accounts") }, Alignment.Center) {
-                        Box(Modifier.size(22.dp).border(1.6.dp, colors.strong, CircleShape), Alignment.Center) { Icon(Icons.More, colors.strong, size = 13.dp, label = "Accounts") }
+        // The panel is drawn once, as one picture, and that picture moves. Hidden, it stands so far out that no touch at the edge reaches it.
+        Row(Modifier.width(width).fillMaxHeight().graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+            translationX = if (away) -2f * size.width else (open.value - 1f) * size.width
+        }.sealed(false, shut).background(colors.field).then(drag)
+            .pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "Menu" }) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).systemBarsPadding().padding(bottom = 12.dp)) {
+                if (!known) Nobody() else Veil(stand = { Nobody() }) { Column {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 16.dp), verticalAlignment = Alignment.Top) {
+                        Avatar(self.avatar, 52.dp, Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile") { app.closeMenu(); app.person(self.author) })
+                        Spacer(Modifier.weight(1f))
+                        Tap(Icons.Switch, "Switch account", tint = colors.link) { app.closeMenu(); app.accounts() }
                     }
+                    Label(self.name, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), 18, colors.strong, FontWeight.Bold, 2)
+                    Label("@${self.handle}", Modifier.padding(horizontal = 16.dp), 13, colors.quiet, lines = 1)
+                    FlowRow(Modifier.heightIn(min = 50.dp).padding(start = 16.dp, end = 16.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
+                        Tally(self.following, "following") { app.relations(self, "following") }
+                        Tally(self.followers, if (self.followers == 1L) "follower" else "followers") { app.relations(self, "followers") }
+                    }
+                } }
+                Divider()
+                for (row in rows) {
+                    val kept = if (known && marked() && row.label == DRAFTS) app.live?.drafts?.list?.count { it.stage != Stage.OPEN } ?: 0 else 0
+                    Line(row.label, if (known) Modifier else Modifier.alpha(.45f).semantics { disabled() }, glyph = row.glyph, value = if (kept > 0) "$kept" else "", leads = false, open = if (known) ({ app.closeMenu(); row.open(app, self) }) else null)
+                    Divider()
                 }
-                Label(self?.name.orEmpty(), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), 20, colors.strong, FontWeight.Bold, 1)
-                Label("@" + self?.handle.orEmpty(), Modifier.padding(start = 16.dp, top = 3.dp), 15, colors.quiet, lines = 1)
-                Row(Modifier.padding(start = 16.dp, bottom = 6.dp)) {
-                    if (self != null) Tally(self.following, "Following") { app.relations(self, "following") }
-                    if (self != null) Tally(self.followers, "Followers") { app.relations(self, "followers") }
-                }
-                Divider(Modifier.padding(horizontal = 16.dp))
-                Spacer(Modifier.height(8.dp))
-                for (row in main) Line(row, 56.dp, 24.dp, 20, FontWeight.Bold) { app.closeMenu(); self?.let { row.open(app, it) } }
-                Divider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                for (row in more) Line(row, 48.dp, 20.dp, 16, FontWeight.Medium) { app.closeMenu(); self?.let { row.open(app, it) } }
-                Divider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                for (row in last) Line(row, 48.dp, 20.dp, 16, FontWeight.Medium) { app.closeMenu(); self?.let { row.open(app, it) } }
             }
-            Tap(if (colors.dark) Icons.Moon else Icons.Sun, "Display", Modifier.padding(start = 4.dp, bottom = 8.dp)) { app.show { LookSheet(app) } }
+            val edge = colors.line
+            Spacer(Modifier.width(1.dp).fillMaxHeight().background(edge))
         }
     }
 }
 
+/** The head of the menu while X has not said who is signed in. It is as high as the other one. */
 @Composable
-private fun Tally(count: Long, word: String, open: () -> Unit) = Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = open).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    // X may not have said how many yet.
-    if (count >= 0) Label(short(count) + " ", size = 14, color = colors.strong, weight = FontWeight.Bold)
-    Label(word, size = 14, color = colors.quiet)
-}
-
-@Composable
-private fun Line(row: DrawerRow, height: Dp, icon: Dp, size: Int, weight: FontWeight, open: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = height).clickable(role = Role.Button, onClick = open).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(row.glyph, colors.strong, size = icon)
-        Label(row.label, Modifier.padding(start = if (icon > 20.dp) 12.dp else 13.dp), size, colors.strong, weight, 1)
+private fun Nobody() {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(600); late = true }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        Spacer(Modifier.size(52.dp).background(colors.bones, CircleShape))
+        Label(if (late) "Checking your account" else "", Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, 18, colors.quiet, FontWeight.Medium, 1)
+        Label("", size = 13, lines = 1)
+        Spacer(Modifier.height(50.dp))
     }
+}

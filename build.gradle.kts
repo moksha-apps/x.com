@@ -10,11 +10,13 @@ plugins {
 android {
     namespace = "applet.android"
     compileSdk = 37
+    testBuildType = "developer"
     defaultConfig {
         applicationId = "app.moksha.a7f7ed12dfe7af503db4f"
         versionCode = 2
         versionName = "0.1.1"
         minSdk = 26
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         targetSdk = 37
         manifestPlaceholders["labelSuffix"] = ""
     }
@@ -23,8 +25,8 @@ android {
         create("standalone") { dimension = "runtime" }
         create("lite") { dimension = "runtime"; applicationIdSuffix = ".lite" }
     }
-    sourceSets.maybeCreate("liteDeveloper").assets.srcDir("build/generated/moksha/liteDeveloperAssets")
-    sourceSets.maybeCreate("liteRelease").assets.srcDir("build/generated/moksha/liteReleaseAssets")
+    for (variant in listOf("standaloneDeveloper", "standaloneRelease", "liteDeveloper", "liteRelease"))
+        sourceSets.maybeCreate(variant).assets.srcDir("build/generated/moksha/${variant}Assets")
     buildTypes {
         create("developer") {
             initWith(getByName("debug"))
@@ -57,13 +59,17 @@ val checkServices by tasks.registering {
 }
 tasks.configureEach { if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(checkServices) }
 
-androidComponents.beforeVariants { it.enable = it.buildType in setOf("developer", "release") }
+androidComponents.beforeVariants {
+    it.enable = it.buildType in setOf("developer", "release")
+    it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = it.name == "standaloneDeveloper"
+}
 
 dependencies {
     implementation("computer.nirvana.moksha:diagnostics:0.12.0")
     add("standaloneRuntimeOnly", "computer.nirvana.moksha:provider-embedded:0.12.0")
     add("liteRuntimeOnly", "computer.nirvana.moksha:provider-shared:0.12.0")
     implementation("computer.nirvana.moksha:sdk-kotlin:0.12.0")
+    testImplementation(libs.junit)
     implementation(libs.androidx.activity)
     implementation(libs.compose.foundation)
 }

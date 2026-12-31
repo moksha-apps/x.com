@@ -12,6 +12,8 @@ export interface Target {
   fresh?: boolean;
   /** The reply continues the list, whatever its sort positions say. */
   next?: boolean;
+  /** The handle of the one person whose list this is. */
+  person?: string;
   /** The website never asks for a second batch of this list, though its replies carry a cursor. */
   whole?: boolean;
 }
@@ -37,9 +39,15 @@ export interface Area {
   views?: Record<string, (doc: Document, name: string) => number>;
   /** Steps that bring the website to `list`, when several of this part's lists share one address. */
   choose?: (list: string, doc: Document) => Step[] | null;
+  /** Nobody can say any more what `list` holds, so standing at it already is not enough. */
+  doubts?: (list: string) => boolean;
+  /** The reader asks for `list` once more, also where the website shows it already. */
+  again?: (list: string) => void;
   commands?: Record<string, Command<any>>;
   /** Runs after the page changed, at most every 120 ms. Keep it to a few lookups. */
   look?: (page: PageRuntime) => void;
+  /** Somebody else is signed in now. Whatever this part remembers of the last person goes. */
+  forget?: () => void;
 }
 
 /** Fields the host adds to every command. */

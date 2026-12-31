@@ -1,367 +1,184 @@
 package applet
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 /** What X's list can show, by the name its own page has for each. */
 private val filters = listOf("all" to "All", "unread" to "Unread", "oneonone" to "Direct", "groups" to "Groups")
+private val Inbox.narrowed get() = filter.isNotEmpty() && filter != "All"
 
-/** The reader's conversations, and a search through them. */
+private val pair = Regex("/\\d+-\\d+$")
+/** X names a conversation of two after both of them, and a group after itself. */
+internal fun several(path: String) = path.isNotEmpty() && !pair.containsMatchIn(path)
+
+/** The reader's conversations. */
 @Stable
 class ChatScreen : Screen {
     override val key = "chat"
     override val place = Site.chat
-    private var typed by mutableStateOf(TextFieldValue())
-    private var searching by mutableStateOf(false)
-
-    override fun back(): Boolean = searching.also { if (it) stop() }
-    private fun stop() { searching = false; typed = TextFieldValue() }
-    override suspend fun top(app: App) { app.live?.chats?.inbox?.scroll?.animateScrollToItem(0) }
+    override suspend fun top(app: App) { app.live?.chats?.inbox?.scroll?.glide() }
 
     @Composable
-    override fun Draw(app: App, live: Live) = Box(Modifier.fillMaxSize().then(if (searching) Modifier else Modifier.nestedScroll(remember(app) { DrawerSwipe(app) }))) {
+    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().nestedScroll(remember(app) { DrawerSwipe(app) }).statusBarsPadding()) {
         val chats = live.chats
         val box = chats.inbox
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (!searching) Row(Modifier.fillMaxWidth().height(BarHeight).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(88.dp)) { MenuButton(app, live) }
-                Box(Modifier.weight(1f), Alignment.Center) { Label("Chat", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
-                Box(Modifier.widthIn(min = 88.dp), Alignment.CenterEnd) {
-                    if (chats.lock.isEmpty()) Row(Modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Choose what is listed", role = Role.DropdownList) { app.show { FilterSheet(app, live) } }, verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.border(1.dp, colors.line, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Label(box.filter.ifEmpty { "All" }, size = 14, color = colors.strong, weight = FontWeight.Medium, lines = 1)
-                            Icon(Icons.Down, colors.strong, Modifier.padding(start = 4.dp), 14.dp)
-                        }
-                    }
-                }
-            }
-            when {
-                chats.lock.isNotEmpty() -> Locked(app, chats.lock)
-                searching -> Searching(app, live)
-                else -> Threads(app, live, box) {
-                    item("search", "search") {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(colors.field).clickable(role = Role.Button) { searching = true },
-                            Arrangement.Center, Alignment.CenterVertically) {
-                            Icon(Icons.Search, colors.quiet, size = 18.dp)
-                            Label("Search", Modifier.padding(start = 8.dp), 16, colors.quiet, lines = 1)
-                        }
-                    }
-                }
+        val locked = chats.lock.isNotEmpty()
+        MainBar("Chat", start = { MenuButton(app, live) }) {
+            if (!locked) {
+                Tap(Icons.Search, "Search chats") { app.open(FindChatScreen()) }
+                Tap(Icons.Settings, "Chat settings") { app.open(chatSettings()) }
             }
         }
-    }
-
-    /** What X finds while the words are typed. The last answer stays until the next one is here. */
-    @Composable
-    private fun Searching(app: App, live: Live) {
-        val chats = live.chats
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
-        DisposableEffect(chats) { onDispose { chats.scope.launch { chats.view(Site.chat, "found") } } }
-        LaunchedEffect(chats) {
-            snapshotFlow { typed.text.trim() }.conflate().collect { words ->
-                delay(150)
-                if (words == typed.text.trim() && words != chats.results?.words.orEmpty()) chats.view(Site.chat, "find", text = words)
-            }
-        }
-        SearchLine(typed, { typed = it }, "Search", focus) { stop() }
         Divider()
-        val words = typed.text.trim()
-        val results = chats.results
-        val open = opener(app)
-        if (words.isEmpty() || results == null) Threads(app, live, chats.inbox, suggest = false) { }
-        else LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = BarHeight)) {
-            items(results.people, { it.id }) { person -> ContactRow(person) { open { app.talk(person) } } }
-            if (results.words == words && results.people.isEmpty()) item { Blank("No conversations for “$words”", "Chat finds the people and groups you talk to.") }
-            // The words of messages are searched by X alone, whose field holds the same words by now.
-            item("messages") {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { open { app.reveal(Site.chat, "Chat") } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Search, colors.accent, size = 20.dp)
-                    Label("Search messages for “$words” on X", Modifier.padding(start = 16.dp), 16, colors.accent)
-                }
-            }
+        if (locked) return@Column Locked(app, chats.lock, Modifier.weight(1f).padding(bottom = NavHeight))
+        val waiting = chats.requests.rows.size
+        Chips(Modifier.padding(vertical = 4.dp)) {
+            Chip(box.filter.ifEmpty { "All" }, box.narrowed) { app.show { FilterSheet(app, live) } }
+            Chip(if (waiting > 0) "Requests $waiting" else "Requests", false) { app.open(RequestsScreen()) }
         }
+        Divider()
+        Threads(app, live, box)
     }
 }
 
 /** Opens something after the keyboard has gone, or its cursor handle stays on top. */
 @Composable
-private fun opener(app: App): (() -> Unit) -> Unit {
+internal fun opener(app: App): (() -> Unit) -> Unit {
     val focus = LocalFocusManager.current
     return remember(app, focus) { { run -> focus.clearFocus(); run() } }
 }
 
 /** X asks for the passcode on its own page, and this app never sees it. */
 @Composable
-private fun Locked(app: App, lock: String) =
-    if (lock == "recovery") Blank("Your chats are locked", "X protects them with your passcode. Enter it on X, and they show here.", action = "Unlock on X") { app.reveal(Site.chat, "Chat") }
-    else Blank("Set up Chat", "X keeps your messages encrypted and asks you to choose a passcode first.", action = "Set up on X") { app.reveal(Site.chat, "Chat") }
+internal fun Locked(app: App, lock: String, modifier: Modifier = Modifier, sheet: Boolean = false) = Column(modifier.fillMaxWidth().then(if (sheet) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(24.dp), Arrangement.Center) {
+    val known = lock == "recovery"
+    Icon(Icons.Lock, colors.accent, size = 28.dp)
+    Label(if (known) "Unlock your chats" else "Set up Chat", Modifier.padding(top = 16.dp).semantics { heading() }, 24, colors.strong, FontWeight.Bold, height = 29f)
+    Label(if (known) "Enter your X Chat passcode on X’s own page. It opens your encrypted messages on this phone." else "X encrypts your messages and asks you to choose a passcode first. You do that on X’s own page.",
+        Modifier.padding(top = 8.dp, bottom = 20.dp), 15, colors.quiet, height = 22.5f)
+    Wide(if (known) "Enter passcode" else "Set up on X") { app.reveal(Site.chat, "Chat passcode") }
+}
 
-/** A list of conversations, with what X suggests below it. [head] stands above the first one. */
+/** A list of conversations. [head] stands above the first one and [foot] below the last. */
 @Composable
-private fun Threads(app: App, live: Live, box: Inbox, suggest: Boolean = true, head: LazyListScope.() -> Unit) {
+internal fun Threads(app: App, live: Live, box: Inbox, foot: LazyListScope.() -> Unit = {}, head: LazyListScope.() -> Unit = {}) {
     val chats = live.chats
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight
-    val open = opener(app)
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
     var late by remember(box) { mutableStateOf(false) }
-    LaunchedEffect(box, box.known) { if (!box.known) { delay(20_000); late = true } else late = false }
+    LaunchedEffect(box, box.known) { if (box.known) late = false }
+    Overdue(app, !box.known && !late, 20_000, box) { late = true }
+    val front = facing(app)
     // X's list is empty at first, until it has decrypted the names.
-    val chosen = box.filter.isNotEmpty() && box.filter != "All"
     var empty by remember(box) { mutableStateOf(false) }
-    LaunchedEffect(box, box.known, box.rows.isEmpty()) { empty = false; if (box.known && box.rows.isEmpty()) { delay(4_000); empty = true } }
-    LaunchedEffect(box) {
+    LaunchedEffect(box, box.known, box.rows.isEmpty()) { empty = false }
+    Overdue(app, box.known && box.rows.isEmpty() && !empty, 4_000, box) { empty = true }
+    LaunchedEffect(box, front) {
+        if (!front) return@LaunchedEffect
         snapshotFlow { box.scroll.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= box.rows.size - 5 } to box.rows.size }.collectLatest { (near, size) ->
             // X lists more only once its own list is scrolled, and says nothing when there are no more.
             if (near && size >= 15) chats.view(box.place, "more")
         }
     }
     LazyColumn(Modifier.fillMaxSize(), box.scroll, PaddingValues(bottom = bottom + 72.dp)) {
+        if (box.known && box.failed) item("stale") { Banner("New messages may be missing", Icons.Warning, action = "Try again") { box.failed = false; app.scope.launch { live.web.again(box.place) } } }
         head()
-        items(box.rows.filter { it.key !in box.gone }, { it.key }, { "thread" }) { thread -> ThreadRow(thread, box.marked[thread.key] ?: thread.unread, { app.show { ThreadSheet(app, box, thread) } }) { open { app.talk(thread.path, thread.name, thread.avatar) } } }
+        items(box.rows.filter { it.key !in box.gone }, { it.key }, { "thread" }) { thread ->
+            ThreadRow(thread, box.marked[thread.key] ?: thread.unread, settling(), hold = { app.show { ThreadSheet(app, box, thread) } }) { app.talk(thread.path, thread.name, thread.avatar) }
+        }
         if (!box.known) item("wait") {
-            if (late || box.failed) Blank("Chat didn’t load", "Check the connection, then try again.", action = "Try again") { late = false; box.failed = false; live.scope(app) { live.web.again(box.place) } }
-            else Bones(people = 56.dp)
+            if (late || box.failed) Blank("Chat didn’t load", "Check the connection, then try again.", action = "Try again", art = Art.HILLS) { late = false; box.failed = false; app.scope.launch { live.web.again(box.place) } }
+            else Bones(people = 48.dp)
         } else if (box.rows.isEmpty()) item("none") {
             when {
-                !empty && !box.empty && !chosen -> Bones(people = 56.dp)
-                box === chats.requests -> Blank("No message requests", "You don’t have any message requests from accounts in your network.")
-                chosen -> Blank("Nothing here", "No conversations match “${box.filter}”.")
-                else -> Blank("Start a conversation", "Messages you send and get are listed here.", action = "New message") { app.open(NewMessageScreen()) }
+                !empty && !box.empty && !box.narrowed -> Bones(people = 48.dp)
+                box === chats.requests -> Blank("No message requests", "When someone you don’t know writes to you, it waits here.", art = Art.STILL)
+                box.narrowed -> Blank("Nothing here", "No chats match “${box.filter}”.", action = "Show all", art = Art.STILL) { app.narrow(chats, "all", "All") }
+                else -> Blank("No messages yet", "Write to someone you follow.", action = "New message", art = Art.FLOWER) { app.open(NewMessageScreen()) }
             }
         }
-        if (suggest && box.suggested.isNotEmpty()) {
-            item("suggested") { Label("Suggested", Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, 18, colors.strong, FontWeight.Bold) }
+        if (box === chats.inbox && box.suggested.isNotEmpty() && !box.narrowed) {
+            item("suggested") { Heading("Suggested", Modifier.padding(top = 12.dp)) }
             items(box.suggested, { "to ${it.id}" }, { "contact" }) { person -> ContactRow(person) { app.talk(person) } }
         }
+        foot()
     }
 }
 
-private fun Live.scope(app: App, run: suspend () -> Unit) { app.scope.launch { run() } }
+/** Somebody's picture, or the first letter of a chat without one. */
+@Composable
+internal fun Face(name: String, url: String, size: Dp, modifier: Modifier = Modifier) =
+    if (url.isNotEmpty()) Avatar(url, size, modifier)
+    else Box(modifier.size(size).background(colors.soft, corner(8.dp)), Alignment.Center) {
+        Label(name.trim().points(1).uppercase().ifEmpty { "?" }, Modifier.clearAndSetSemantics { }, size.value * .38f, colors.accent, FontWeight.Bold, 1)
+    }
 
 @Composable
-private fun ThreadRow(thread: Thread, unread: Boolean, hold: () -> Unit, open: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).combinedClickable(onLongClickLabel = "Conversation options", onLongClick = hold, onClick = open)
-        .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(thread.avatar, 56.dp)
-        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+internal fun ThreadRow(thread: Thread, unread: Boolean, modifier: Modifier = Modifier, face: Dp = 48.dp, hold: (() -> Unit)? = null, open: () -> Unit) = Column(modifier) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 70.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (hold != null) "Chat options" else null, onLongClick = hold, onClick = open)
+        .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }.padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Face(thread.name, thread.avatar, face)
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Label(thread.name, Modifier.weight(1f, false), 16, colors.strong, FontWeight.Bold, 1)
-                    if (thread.pinned) Icon(Icons.Pin, colors.quiet, Modifier.padding(start = 4.dp), 14.dp, "Pinned")
+                Row(Modifier.weight(1f), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                    Label(thread.name, Modifier.weight(1f, false), 15, colors.strong, if (unread) FontWeight.Bold else FontWeight.Medium, 1)
+                    if (unread) Spacer(Modifier.size(8.dp).background(colors.chip, CircleShape))
                 }
-                Label(thread.time, Modifier.padding(start = 8.dp), 14, colors.quiet, lines = 1)
+                Label(thread.time, Modifier.padding(start = 8.dp), 12.5, if (unread) colors.danger else colors.quiet, if (unread) FontWeight.Bold else FontWeight.Normal, 1)
+                if (thread.pinned) Icon(Icons.Pin, colors.quiet, Modifier.padding(start = 6.dp), 14.dp, "Pinned")
             }
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(thread.line, Modifier.weight(1f), 15, if (unread) colors.strong else colors.quiet, if (unread) FontWeight.Medium else FontWeight.Normal, 1)
-                if (unread) Spacer(Modifier.padding(start = 8.dp).size(10.dp).background(colors.chip, CircleShape))
-            }
+            if (thread.line.isNotEmpty()) Label(thread.line, Modifier.padding(top = 2.dp), 13.5, if (unread) colors.calm else colors.quiet, lines = 1)
         }
     }
+    Divider()
+}
 
-@Composable
-fun ContactRow(person: Contact, open: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = "Open conversation", onClick = open).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(person.avatar, 40.dp)
-        Column(Modifier.padding(start = 12.dp)) {
-            Label(person.name, size = 16, color = colors.strong, weight = FontWeight.Bold, lines = 1)
-            if (person.detail.isNotEmpty()) Label(person.detail, size = 14, color = colors.quiet, lines = 1)
-        }
-    }
+private fun App.narrow(chats: Chats, id: String, label: String) {
+    hide()
+    scope.launch { if (!chats.view(Site.chat, "filter", id, label)) tell("Couldn’t change the list") else chats.inbox.scroll.scrollToItem(0) }
+}
 
 @Composable
 private fun FilterSheet(app: App, live: Live) {
     val chats = live.chats
     val now = chats.inbox.filter.ifEmpty { "All" }
-    for ((id, label) in filters) Option(label, label == now) {
-        app.hide()
-        app.scope.launch { if (!chats.view(Site.chat, "filter", id, label)) app.tell("Couldn’t change the list") else chats.inbox.scroll.scrollToItem(0) }
-    }
-    Divider(Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-    SheetRow("Message requests", Icons.Chat) { app.open(RequestsScreen()) }
-    SheetRow("Chat settings", Icons.Settings) { app.reveal(Place("/settings/direct_messages"), "Chat settings") }
+    SheetTitle("Show")
+    for ((id, label) in filters) Option(label, label == now) { app.narrow(chats, id, label) }
     SheetRow("Mark all as read", Icons.Check) {
-        app.hide()
-        app.scope.launch { when (chats.write(Site.chat, "read", "")) { Outcome.DONE -> {} Outcome.FAILED -> app.tell("Couldn’t mark them as read"); else -> app.tell("Not confirmed by X") } }
+        app.onSite(Site.chat, "Chat", "Open the menu at the top of the list to mark everything as read.")
     }
 }
+
+/** Marks a row whose choice is finished on X's own page. */
+@Composable
+internal fun Out() = Icon(Icons.Expand, colors.quiet, size = 17.dp, label = "Opens on X")
 
 @Composable
 private fun ThreadSheet(app: App, box: Inbox, thread: Thread) {
     val unread = box.marked[thread.key] ?: thread.unread
     SheetTitle(thread.name)
     // X answers a request on its own page.
-    if (box.place == Site.requests) { SheetRow("Open on X", Icons.Globe) { app.reveal(Place(thread.path), thread.name) }; return }
-    SheetRow(if (unread) "Mark as read" else "Mark as unread", Icons.Chat) { app.hide(); app.markRead(box, thread, unread) }
-    SheetRow(if (thread.pinned) "Unpin conversation" else "Pin conversation", Icons.Pin) { app.hide(); app.pin(box, thread) }
-    SheetRow("Conversation info", Icons.Info) { app.info(thread.path, thread.name, thread.avatar) }
-    SheetRow("Delete conversation", Icons.Trash, colors.danger) { app.delete(box, thread) }
+    if (box.place == Site.requests) { SheetRow("Open on X", Icons.Globe, end = { Out() }) { app.reveal(Place(thread.path), thread.name) }; return }
+    val talk = app.live?.chats?.talk(thread.path) ?: return
+    val muted = talk.settings["mute"] == true
+    SheetRow(if (unread) "Mark as read" else "Mark as unread", Icons.Chat) { app.markRead(box, thread, unread) }
+    SheetRow(if (thread.pinned) "Unpin" else "Pin to the top", Icons.Pin) { app.pin(box, thread) }
+    SheetRow(if (muted) "Unmute" else "Mute", if (muted) Icons.Bell else Icons.BellOff) { talk.introduce(thread.name, thread.avatar); app.set(talk, "mute", !muted) }
+    SheetRow("Archive", Icons.Archive, end = { Out() }) { app.reveal(Place("${thread.path}/info"), thread.name) }
+    SheetRow("Delete chat", Icons.Trash, colors.danger) { app.delete(box, thread) }
 }
-
-/** Messages from people the reader does not know. */
-@Stable
-class RequestsScreen : Screen {
-    override val key = "chat:requests"
-    override val place = Site.requests
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar(app, "Message requests") { }
-        if (live.chats.lock.isNotEmpty()) Locked(app, live.chats.lock) else Threads(app, live, live.chats.requests) {
-            item("others", "choose") {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { app.reveal(place, "Message requests") }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label("Other requests", Modifier.weight(1f), 16, colors.text)
-                    Label("On X", size = 14, color = colors.quiet)
-                    Icon(Icons.Right, colors.quiet, Modifier.padding(start = 6.dp), 16.dp)
-                }
-            }
-            item("choose", "choose") {
-                Row(Modifier.fillMaxWidth().background(colors.field).clickable(role = Role.Button) { app.reveal(Place("/settings/direct_messages"), "Chat settings") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Settings, colors.quiet, size = 20.dp)
-                    Label("Choose who can send you message requests.", Modifier.padding(horizontal = 12.dp).weight(1f), 15, colors.text)
-                    Icon(Icons.Right, colors.quiet, size = 16.dp)
-                }
-            }
-        }
-    }
-}
-
-/** Chooses who to write to. [words] are then already in the field, as for a post that is sent on. */
-@Stable
-class NewMessageScreen(private val words: String = "") : Screen {
-    override val key = "chat:new"
-    override val place = Site.chat
-    override val rises get() = true
-    override val bare get() = true
-    private var typed by mutableStateOf(TextFieldValue())
-
-    override fun close(live: Live) { live.chats.people = null; live.chats.scope.launch { live.chats.view(Site.chat, "nobody") } }
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        val chats = live.chats
-        val focus = remember { FocusRequester() }
-        var failed by remember { mutableStateOf(false) }
-        var again by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) { focus.requestFocus() }
-        LaunchedEffect(chats, again) {
-            failed = false
-            snapshotFlow { typed.text.trim() }.conflate().collect { asked ->
-                if (asked.isNotEmpty()) delay(150)
-                if (asked == typed.text.trim()) failed = !chats.view(Site.chat, "people", text = asked) && asked == typed.text.trim()
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(BarHeight), Alignment.Center) { Label(if (words.isEmpty()) "New message" else "Send via Chat", Modifier.semantics { heading() }, 18, colors.strong, FontWeight.Bold, 1) }
-        SearchLine(typed, { typed = it }, "Name or handle", focus) { app.back() }
-        val open = opener(app)
-        val asked = typed.text.trim()
-        val people = chats.people
-        LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp)) {
-            if (chats.lock.isNotEmpty()) item { Locked(app, chats.lock) }
-            else {
-                if (asked.isEmpty() && words.isEmpty()) item("group") {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button) { open { app.reveal(Site.chat, "Create a group") } }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(colors.field, CircleShape), Alignment.Center) { Icon(Icons.PersonAdd, colors.strong, size = 20.dp) }
-                        Label("Create a group on X", Modifier.padding(start = 12.dp).weight(1f), 16, colors.strong, FontWeight.Bold)
-                        Icon(Icons.Right, colors.quiet, size = 18.dp)
-                    }
-                }
-                items(people?.people.orEmpty(), { it.id }, { "contact" }) { person -> ContactRow(person) { open {
-                    val self = live.account.self ?: return@open
-                    val talk = chats.talk(Site.talk(self.id, person.id).path)
-                    if (words.isNotEmpty() && talk.field.text.isBlank()) talk.field = TextFieldValue(words, TextRange(words.length))
-                    app.back()
-                    app.talk(person)
-                } } }
-                if (failed) item("failed") { Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again") { again++ } }
-                else if (people == null) item("wait") { Bones(people = 40.dp) }
-                else if (people.people.isEmpty() && people.words == asked && asked.isNotEmpty()) item("none") { Label("No people found for “$asked”", Modifier.fillMaxWidth().padding(32.dp), 15, colors.quiet, align = TextAlign.Center) }
-            }
-        }
-    }
-}
-
-/** X's own search for GIFs. The chosen one waits in the message, as a photo does. */
-@Stable
-class GifScreen(private val talk: Talk) : Screen {
-    override val key = "gifs:${talk.path}"
-    override val place = talk.place
-    override val rises get() = true
-    override val bare get() = true
-    private var typed by mutableStateOf(TextFieldValue())
-
-    private var chosen = false
-
-    override fun close(live: Live) {
-        live.chats.gifs = null
-        if (!chosen) live.chats.scope.launch { live.chats.view(place, "nogifs") }
-    }
-
-    @Composable
-    override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        val chats = live.chats
-        val focus = remember { FocusRequester() }
-        var failed by remember { mutableStateOf(false) }
-        var again by remember { mutableIntStateOf(0) }
-        LaunchedEffect(chats, again) {
-            failed = false
-            snapshotFlow { typed.text.trim() }.conflate().collect { asked ->
-                if (asked.isNotEmpty()) delay(250)
-                if (asked == typed.text.trim()) failed = !chats.view(place, "gifs", text = asked) && asked == typed.text.trim()
-            }
-        }
-        SearchLine(typed, { typed = it }, "Search for GIFs", focus) { app.back() }
-        val gifs = chats.gifs?.all.orEmpty()
-        var late by remember { mutableStateOf(false) }
-        LaunchedEffect(gifs.isEmpty()) { late = false; if (gifs.isEmpty()) { delay(10_000); late = true } }
-        when {
-            failed -> Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again") { again++ }
-            gifs.isNotEmpty() -> GifGrid(gifs) { source, ratio -> chosen = true; app.attach(talk, source, ratio); app.back() }
-            late -> Blank("No GIFs", "X found none, or didn’t answer.")
-            else -> Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Ring() }
-        }
-    }
-}
-
-@Composable
-private fun SearchLine(typed: TextFieldValue, type: (TextFieldValue) -> Unit, hint: String, focus: FocusRequester, cancel: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(typed, { if (it.text.length <= WORDS_MAX) type(it) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint },
-            textStyle = style(16, colors.text), singleLine = true, cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)) { inner ->
-            Row(Modifier.background(colors.field, CircleShape).heightIn(min = 44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Search, colors.quiet, size = 20.dp)
-                Box(Modifier.padding(horizontal = 10.dp).weight(1f)) {
-                    if (typed.text.isEmpty()) Label(hint, size = 16, color = colors.quiet, lines = 1)
-                    inner()
-                }
-                if (typed.text.isNotEmpty()) Tap(Icons.Close, "Clear", Modifier.size(44.dp), colors.quiet, 18.dp) { type(TextFieldValue()) }
-            }
-        }
-        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = cancel).padding(horizontal = 14.dp), Alignment.Center) { Label("Cancel", size = 16, color = colors.strong) }
-    }

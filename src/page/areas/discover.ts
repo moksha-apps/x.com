@@ -12,7 +12,7 @@ const searchList = (response: NetResponse): Target | null => {
   const [product, words] = [variable(response, "product").toLowerCase(), variable(response, "rawQuery")];
   // The quotes of a post are a search too, that X makes up itself.
   const quoted = /^quoted_tweet_id:(\d{1,20})\b/.exec(words)?.[1];
-  if (quoted) return { key: `quotes:${quoted}`, fresh: first(response) };
+  if (quoted) return { key: `quotes:${product === "latest" && location.pathname === "/search" ? "latest:" : ""}${quoted}`, fresh: first(response) };
   return product && words ? { key: search(product, words), fresh: first(response) } : null;
 };
 
@@ -45,6 +45,14 @@ function list(content: Json) {
     faces: (about.facepile_urls ?? []).map(https).filter(Boolean).slice(0, 3), cover: https(cover?.original_img_url),
     owner: author(about.owner_results?.result), following: about.following === true, pinned: about.pinning === true, private: about.accessibility === "Private", at: Date.now(),
   } };
+}
+
+/** X's own correction of a search. It is a remark about the words, not a result, so it makes no row. */
+function spelling(content: Json) {
+  const asked = string(content.original_query ?? content.originalQuery, 500).trim();
+  const words = string((content.spelling_result ?? content.spellingResult)?.text, 500).trim();
+  if (asked && words && asked !== words) info(`spelling:${asked}`, { words });
+  return null;
 }
 
 const BOX = '[data-testid="SearchBox_Search_Input"]';
@@ -126,14 +134,30 @@ function trend(content: Json) {
   } };
 }
 
-/** The large picture an advertiser has at the top of Explore. */
+/** Read display fields on this event alone. Titles, promotions and other rows cannot supply a score. */
+function eventDetails(content: Json) {
+  if (content.promotedMetadata || content.promoted_metadata) return {};
+  const label = (value: unknown) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    return text.length <= 100 && !/[\u0000-\u001f\u007f]/.test(text) ? text : "";
+  };
+  const score = label(content.score_label ?? content.score);
+  if (/(?:^|\s)\d{1,3}\s*[-–—:]\s*\d{1,3}(?:\s|$)/.test(score)) return { score };
+  const start = label(content.start_time_label ?? content.time_string ?? content.start_time);
+  if (/(?:^|\s)(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:1[0-2]|[1-9])\s*[ap]m\b/i.test(start)) return { start };
+  const ms = content.start_time_ms;
+  if ((typeof ms === "string" || typeof ms === "number") && /^[1-9]\d{12}$/.test(String(ms))) return { startMs: Number(ms) };
+  return {};
+}
+
+/** A single event card in Explore, sometimes promoted. */
 function event(content: Json) {
   const media = content.media?.media_entity?.tweet_results?.result?.media_entities2?.[0];
-  const promoted = content.promotedMetadata;
+  const promoted = content.promotedMetadata ?? content.promoted_metadata;
   const name = string(content.title, 200);
   return name ? { kind: "event", data: {
     name, detail: string(promoted?.promoted_trend_description, 200), by: string(promoted?.advertiserResults?.result?.core?.name, 80),
-    picture: https(media?.media_url_https), words: wanted(content.url?.url, name),
+    picture: https(media?.media_url_https), words: wanted(content.url?.url, name), ...eventDetails(content),
   } } : null;
 }
 
@@ -141,17 +165,32 @@ function event(content: Json) {
 const notices = (response: NetResponse) => `notifications:${variable(response, "timelineType").toLowerCase() || "all"}`;
 
 /** Where each row of a list of notifications stands in time, since X only says from when on they are unread. */
-const standing = new Map<string, Map<string, number>>();
+const standing = new Map<string, { rows: Map<string, bigint>; seen?: bigint }>();
+
+function position(value: unknown) {
+  if (typeof value === "string" && /^\d{1,20}$/.test(value)) return BigInt(value);
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  return undefined;
+}
 
 function unread(data: Json, response: NetResponse) {
   const steps: Json[] = data.viewer_v2?.user_results?.result?.notification_timeline?.timeline?.instructions;
   if (!Array.isArray(steps)) return;
   const key = notices(response);
-  const rows = first(response) ? new Map<string, number>() : standing.get(key) ?? new Map<string, number>();
-  standing.set(key, rows);
-  for (const entry of steps.flatMap(step => step.entries ?? [])) if (!/^cursor-/.test(entry.entry_id)) rows.set(string(entry.entry_id, 200), Number(entry.sort_index));
-  const seen = steps.find(step => step.__typename === "TimelineMarkEntriesUnreadGreaterThanSortIndex")?.sort_index;
-  if (seen) info(key, { unread: [...rows].filter(([, at]) => at > Number(seen)).map(([id]) => id).slice(0, 100) });
+  const previous = first(response) ? undefined : standing.get(key);
+  const rows = previous?.rows ?? new Map<string, bigint>();
+  const mark = steps.find(step => step.__typename === "TimelineMarkEntriesUnreadGreaterThanSortIndex");
+  const seen = mark ? position(mark.sort_index) : previous?.seen;
+  for (const entry of steps.flatMap(step => step.entries ?? [])) {
+    const id = string(entry?.entry_id, 200);
+    const at = position(entry?.sort_index);
+    if (id && !id.startsWith("cursor-") && at !== undefined) rows.set(id, at);
+  }
+  // Keep only the newest hundred keys, the same limit as the applet's unread list.
+  const newest = [...rows].sort(([, a], [, b]) => a > b ? -1 : a < b ? 1 : 0).slice(0, 100);
+  standing.set(key, { rows: new Map(newest), seen });
+  if (standing.size > 8) standing.delete(standing.keys().next().value!);
+  info(key, { unread: seen === undefined ? [] : newest.filter(([, at]) => at > seen).map(([id]) => id) });
 }
 
 /** What happened, who did it, and the post or person it is about. X sends only part of that post, so it is never kept as one. */
@@ -159,7 +198,7 @@ function notice(content: Json) {
   const text = string(content.rich_message?.text, 400);
   if (!text) return null;
   const { from_users: from = [], target_objects: about = [], additional_context: more } = content.template ?? {};
-  const people = from.flatMap((user: Json) => author(user.id_results?.result) ?? []);
+  const people = (Array.isArray(from) ? from : []).flatMap((user: Json) => author(user?.id_results?.result) ?? []);
   const posts = about.flatMap((target: Json) => (target.__typename === "TimelineNotificationTweetRef" ? post(target.id_results?.result, { nested: true }) ?? [] : []));
   const single = about.length === 1 ? posts[0] : null;
   // X counts whole characters, and the applet the halves some of them are made of.
@@ -169,11 +208,34 @@ function notice(content: Json) {
     icon: string(content.icon, 40), text,
     spans: (content.rich_message.entities ?? []).filter((part: Json) => part.format === "Strong").slice(0, 20)
       .map((part: Json) => ({ start: place(part.from_index), end: place(part.to_index), kind: "bold" })),
+    hasVerifiedActor: people.some(person => !!person.verified),
     people: people.slice(0, 8), detail: (single?.text || string(more?.text, 300)).slice(0, 300).replace(/\s*\n\s*/g, "\n"),
     at: Date.parse(content.timestamp_ms) || Number(content.timestamp_ms) || 0,
     to: https(content.url?.url) || (single ? `https://x.com/${single.author.handle}/status/${single.id}`
       : people.length === 1 && !about.length ? `https://x.com/${people[0].handle}` : ""),
   } };
+}
+
+/** Spaces X has described, newest last. */
+const spaces = new Map<string, Json>();
+const SPACE = /^[A-Za-z0-9]{8,20}$/;
+
+/** X asks about each Space it draws a card for. Only one that is on, or still to come, is worth a row. */
+function space(data: Json) {
+  const about = data.audioSpace?.metadata;
+  const id = string(about?.rest_id, 20);
+  if (!SPACE.test(id)) return;
+  spaces.delete(id);
+  const state = ({ Running: "live", NotStarted: "planned" } as Record<string, string>)[string(about.state)];
+  const at = number(about.scheduled_start);
+  if (state && string(about.title, 140)) {
+    const held = data.audioSpace.participants ?? {};
+    const hosts = (Array.isArray(held.admins) ? held.admins : []).map((one: Json) => string(one?.display_name, 60)).filter(Boolean);
+    const host = author(about.creator_results?.result)?.name ?? hosts[0] ?? "";
+    spaces.set(id, { id, state, name: string(about.title, 140), host, others: Math.max(0, hosts.length - 1), listening: number(held.total), at });
+    if (spaces.size > 40) spaces.delete(spaces.keys().next().value!);
+  }
+  info("spaces", { all: [...spaces.values()].reverse() });
 }
 
 const SIDES = '[role="tablist"][aria-label="Trend Timeline"] [role="tab"]';
@@ -182,8 +244,8 @@ const SIDES = '[role="tablist"][aria-label="Trend Timeline"] [role="tab"]';
 export const discover: Area = {
   lists: { SearchByRawQuery: searchList, bookmarkSearchQuery: savedList, explorePageQuery: explore, genericTimelineQuery: general, AiTrendById: storyLists,
     NotificationsTimeline: response => ({ key: notices(response), fresh: first(response) }) },
-  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread },
-  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice },
+  values: { globalSearchTypeaheadQuery: answered, AiTrendById: story, NotificationsTimeline: unread, AudioSpaceById: space },
+  items: { TimelineTwitterList: list, TimelineTrend: trend, TimelineEventSummary: event, TimelineNotification: notice, TimelineSpelling: spelling },
   place: (path, doc) => {
     if (path === "/search") {
       const asked = new URLSearchParams(doc.location.search);
@@ -212,5 +274,6 @@ export const discover: Area = {
     return null;
   },
   views: { suggest: (_, words) => Number(suggested.has(words)) },
+  forget: () => { suggested.clear(); standing.clear(); spaces.clear(); },
   commands: { suggest },
 };

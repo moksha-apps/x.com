@@ -25,9 +25,30 @@ fun Color.argb() = toArgb()
 
 @Immutable
 class Author(val id: String, val name: String, val handle: String, val avatar: String, val verified: String,
-             val square: Boolean, val badge: String, val locked: Boolean, val following: Boolean,
-             /** X says that anybody can read this person's posts. Without that, none of their words are stored. */
-             val open: Boolean = false)
+             val square: Boolean, val badge: String, locked: Boolean, following: Boolean?, open: Boolean = false,
+             /** What X left out of the name, picture and seals. One that it sent as empty is not in here. */
+             val gaps: Set<String> = emptySet(),
+             /** When X was asked for the answer that gave each part, if they did not all come with one. */
+             val stated: Map<String, Long>? = null,
+             /** What this one answer says of their privacy and of the reader. Whether that still holds, only their [Bond] knows. */
+             val word: Word = Word(shut = if (locked) true else if (open) false else null, follows = following)) {
+    /** When X was asked for the answer that gave this [part], if the whole was asked for at [at]. An empty one was given too. */
+    fun stated(part: String, at: Long) = if (part in gaps) -1L else stated?.get(part) ?: at
+
+    /**
+     * X sometimes names someone before it sends the rest, and then even their picture is missing. So each part is what the
+     * latest question that brought a word of it got. This was asked for at [at], and [old] at [then].
+     */
+    fun with(old: Author, at: Long, then: Long): Author {
+        val times = PARTS.associateWith { maxOf(stated(it, at), old.stated(it, then)) }
+        fun <T> last(part: String, from: Author.() -> T) = if (old.stated(part, then) > stated(part, at)) old.from() else from()
+        val new = if (at >= then) this else old
+        return Author(id, last("name") { name }, new.handle, last("avatar") { avatar }, last("verified") { verified }, last("square") { square }, last("badge") { badge },
+            false, null, gaps = times.filterValues { it < 0 }.keys, stated = times.filterValues { it >= 0 }, word = new.word)
+    }
+
+    companion object { val PARTS = listOf("name", "avatar", "verified", "square", "badge") }
+}
 
 /** Text with links in it. */
 @Immutable
@@ -57,7 +78,9 @@ class Words(val text: String, val spans: List<Span>) {
 }
 
 @Immutable
-class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>)
+class Media(val type: String, val image: String, val width: Int, val height: Int, val alt: String, val video: String, val ms: Long, val films: List<Reel>, val downloadBlocked: Boolean = false,
+            /** Lists what else X has of a video, such as its captions. */
+            val stream: String = "")
 
 /** One size of a video. [size] is its shorter side. */
 @Immutable
@@ -98,7 +121,13 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
            val quote: Post?, val quoteGone: Boolean, val card: Card?, val poll: Ballot?, val article: Cover?, val translation: Translation?, val replyTo: String, val repostedBy: String,
            val context: String, val contextOf: String, val pinned: Boolean, val ad: Boolean, val sensitive: Boolean, val note: Note?, val explained: Boolean, val noReplies: Boolean,
            val quieted: Boolean, val kept: Boolean, val audience: String,
-           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long) {
+           /** Nothing that X says about the post keeps anybody from reading it. */ val anyone: Boolean, /** When X was asked for it, in ms. */ val asked: Long,
+           val edited: Boolean = false, val editableUntil: Long = 0L,
+           val parent: String = "", val thread: String = "", val threadExcluded: Boolean = false,
+           val ai: Boolean = false,
+           /** The same as [anyone], but for the post itself, whoever reposted it here. */ val free: Boolean = anyone,
+           /** Whom it answers, by their ID if X gave that. */ val replyToId: String = "",
+           /** Why the quote is gone, "deleted" or "limited", where X says so. */ val quoteWhy: String = "") {
     val text get() = words.text
     /** Only its address is known here. */
     val bare get() = text.isEmpty() && media.isEmpty() && author.name.isEmpty()
@@ -106,7 +135,9 @@ class Post(val id: String, val author: Author, val at: Long, val words: Words, v
 
 @Immutable
 class Entry(val key: String, val kind: String, val post: Post?, val above: Boolean, val below: Boolean, val group: String, val data: JSONObject? = null,
-            val person: Person? = null, /** The key or group of the rows it stands in for. */ val instead: String = "")
+            val person: Person? = null, /** The key or group of the rows it stands in for. */ val instead: String = "",
+            /** Whom X described along with the row, such as who reposted the post. */ val people: List<Author> = emptyList(),
+            /** Posts that X sent for this place as well and that do not show. */ val posts: List<Post> = emptyList())
 
 /**
  * What the reader sees on a post's buttons. One post can be in several lists, and all of them share this.
@@ -123,6 +154,7 @@ class Mark {
     var saves by mutableStateOf(0L)
     var reposted by mutableStateOf(false)
     var reposts by mutableStateOf(0L)
+    var replies by mutableStateOf(0L)
     /** Counts likes made here, so the burst plays for a tap and never while scrolling. */
     var burst by mutableStateOf(0)
     var busy by mutableStateOf(emptySet<String>())
@@ -133,9 +165,17 @@ class Mark {
     private val heard = HashSet<Long>()
     /** The newest that X said while something was [busy]. */
     private var held: Post? = null
-    /** The reader is not interested, so a note stands in its place. */
-    var hidden by mutableStateOf(false)
-    var deleted by mutableStateOf(false)
+    /** The post by the newest answer, whichever list, quote or article it came in. */
+    var post: Post? = null
+        private set
+    /** When the latest question was asked that X has answered. It never goes back, also not with the clock of the phone. */
+    private var latest = 0L
+    /** Whether anybody may read it by that answer. Null before X was asked. */
+    var free by mutableStateOf<Boolean?>(null)
+        private set
+    /** Its pictures and videos that may leave the applet by that answer. */
+    var files: Set<String> = emptySet()
+        private set
     var quieted by mutableStateOf(false)
     var kept by mutableStateOf(false)
     /** Who can reply, in X's words. Empty when X uses a name this version does not know. */
@@ -147,6 +187,21 @@ class Mark {
 
     fun said(on: Boolean) { saved = on; known = true }
 
+    /**
+     * Takes what X says of the post itself. Only the answer to the latest question counts. Of two to the same question both
+     * have to allow a thing, and so they do when the clock was set back, since then nobody can tell which one is newer.
+     */
+    fun hear(post: Post) {
+        val last = this.post
+        val even = last != null && (post.asked == latest || latest > System.currentTimeMillis())
+        if (last != null && post.asked < latest && !even) return
+        latest = maxOf(latest, post.asked)
+        this.post = post
+        free = post.free && (!even || free == true)
+        files = post.own().let { if (even) it intersect files else it }
+        take(post)
+    }
+
     /** When it is over and nothing [changed] on X, what X said in the meantime holds. */
     fun busy(command: String, on: Boolean, changed: Boolean = true) {
         busy = if (on) busy + command else busy - command
@@ -157,7 +212,7 @@ class Mark {
 
     /** Whether X said while this was [busy] that it is on. */
     fun told(command: String): Boolean? = held?.takeIf { newer(command, it) }?.let {
-        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; "setReposted" -> it.reposted; else -> null }
+        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; else -> null }
     }
 
     /** Before X is asked for a change, the count starts from what X said in the meantime. The button stays as the reader left it. */
@@ -168,7 +223,6 @@ class Mark {
         when (command) {
             "setLiked" -> likes = from(counts.like, liked)
             "setSaved" -> saves = from(counts.bookmark, saved)
-            "setReposted" -> reposts = from(counts.repost + counts.quote, reposted)
         }
     }
 
@@ -183,14 +237,16 @@ class Mark {
     fun take(post: Post) {
         if (busy.isNotEmpty()) held = post
         fun free(command: String) = command !in busy && newer(command, post)
+        replies = post.counts.reply
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
-        if (free("setReposted")) { post.reposted?.let { reposted = it }; reposts = post.counts.repost + post.counts.quote }
-        if (free("setConversationMuted")) quieted = post.quieted
-        if (free("setPinned")) kept = post.kept
-        if (free("setAudience")) audience = audience(post.audience)
+        post.reposted?.let { reposted = it }
+        reposts = post.counts.repost + post.counts.quote
+        quieted = post.quieted
+        kept = post.kept
+        audience = audience(post.audience)
         // Nobody can take a vote back, so an older answer does not either.
-        if ("votePoll" !in busy) post.poll?.let { if (it.chosen > 0) vote = it.chosen }
+        post.poll?.let { if (it.chosen > 0) vote = it.chosen }
         heard += post.asked
     }
 }
@@ -201,7 +257,7 @@ object Read {
         val kind = value.optString("kind")
         val data = value.optJSONObject("data")
         Entry(id, kind, value.optJSONObject("post")?.let(::post), value.optBoolean("above"), value.optBoolean("below"), value.optString("group"),
-            data, if (kind == "person") data?.let(::person) else null, value.optString("instead"))
+            data, if (kind == "person") data?.let(::person) else null, value.optString("instead"), value.optJSONArray("people").items(::author), value.optJSONArray("posts").items(::post))
     }
 
     fun post(json: JSONObject): Post {
@@ -216,8 +272,8 @@ object Read {
             liked = json.flag("liked"), reposted = json.flag("reposted"), saved = json.flag("saved"),
             media = json.optJSONArray("media").items { Media(it.optString("type"), it.optString("image"), it.optInt("width"), it.optInt("height"),
                 it.optString("alt"), it.optString("video"), it.optLong("ms"),
-                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }) },
-            quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true,
+                it.optJSONArray("films").items { film -> Reel(film.optString("url"), film.optInt("size")) }, it.optBoolean("downloadBlocked") || !it.optBoolean("downloadable"), it.optString("stream")) },
+            quote = quote?.takeIf { it.has("id") }?.let(::post), quoteGone = quote?.optBoolean("gone") == true, quoteWhy = quote?.optString("why").orEmpty(),
             card = json.optJSONObject("card")?.let { Card(it.optString("title"), it.optString("site"), it.optString("url"), it.optString("image"), it.optBoolean("large"),
                 it.optDouble("ratio", 1.91).toFloat()) },
             poll = json.optJSONObject("poll")?.let { Ballot(it.optJSONArray("choices").items { one -> Ballot.Choice(one.optString("label"), one.optLong("count"), one.optString("image")) },
@@ -227,20 +283,74 @@ object Read {
             replyTo = json.optString("replyTo"), repostedBy = json.optString("repostedBy"), context = json.optString("context"), contextOf = json.optString("contextOf"), pinned = json.optBoolean("pinned"),
             ad = json.optBoolean("ad"), sensitive = json.optBoolean("sensitive"), note = json.optJSONObject("note")?.let { Note(it.optString("id"), words(it)) }, explained = json.optBoolean("explained"),
             noReplies = json.optBoolean("noReplies"),
-            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), asked = json.optLong("asked"))
+            quieted = json.optBoolean("quieted"), kept = json.optBoolean("kept"), audience = json.optString("audience"), anyone = json.optBoolean("anyone"), free = json.optBoolean("free", json.optBoolean("anyone")), asked = json.optLong("asked"),
+            ai = json.opt("ai") == true, edited = json.optBoolean("edited"), editableUntil = json.optLong("editableUntil"),
+            parent = json.optString("parent"), thread = json.optString("thread"), threadExcluded = json.optBoolean("threadExcluded"), replyToId = json.optString("replyToId"))
     }
 
-    fun author(json: JSONObject) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
-        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), json.optBoolean("locked"), json.optBoolean("following"), json.optBoolean("open"))
+    /** Whether everything stored of a post has the type it is written with. [post] takes what comes near, and storing that again would change it. */
+    fun sound(json: JSONObject): Boolean {
+        fun part(name: String, fits: (JSONObject) -> Boolean) = json.opt(name).let { it == null || it is JSONObject && fits(it) }
+        fun rows(name: String, fits: (JSONObject) -> Boolean) = json.opt(name).let { it == null || it is JSONArray && it.every { row -> row is JSONObject && fits(row) } }
+        return json.word("id") != null && (json.opt("author") as? JSONObject)?.let(::known) == true && json.have<String>("text", "contextOf", "context") &&
+            json.numbers("at") && json.have<Boolean>("more", "sensitive") &&
+            rows("spans") { it.numbers("start", "end") && it.have<String>("kind", "to") } &&
+            rows("media") { it.numbers("width", "height", "ms") && it.have<String>("type", "image", "alt") } &&
+            part("counts") { it.numbers("like") } && part("card") { it.have<String>("title", "site", "url") }
+    }
+
+    /** The same for a person. */
+    fun known(json: JSONObject) = json.have<String>("id", "name", "handle", "avatar", "verified", "badge") && json.have<Boolean>("square", "locked", "open") && (!json.has("following") || json.have<Boolean>("following"))
+
+    fun author(json: JSONObject) = author(json, Word(shut(json), json.flag("following"), json.flag("requested"), json.flag("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"), at = json.optLong("asked")))
+
+    private fun shut(json: JSONObject) = if (json.optBoolean("locked")) true else if (json.optBoolean("open")) false else null
+
+    private fun author(json: JSONObject, word: Word) = Author(json.optString("id"), json.optString("name"), json.optString("handle"), json.optString("avatar"),
+        json.optString("verified"), json.optBoolean("square"), json.optString("badge"), false, null,
+        gaps = json.optJSONArray("gaps")?.let { names -> (0 until names.length()).mapTo(HashSet()) { names.optString(it) } }.orEmpty(),
+        stated = json.optJSONObject("stated")?.let { times -> times.keys().asSequence().associateWith { times.optLong(it) } }, word = word)
+
+    private val FACTS = listOf("banner", "bio", "site", "place", "work", "born", "joined", "followers", "following", "posts", "media")
+
+    /**
+     * Makes each part of the profile [now] what the latest question that brought a word of it got, if [before] is about the
+     * same person. A new page of X's knows nothing of the last one.
+     */
+    fun fill(now: JSONObject, before: JSONObject?) {
+        val author = now.getJSONObject("author")
+        val old = before?.optJSONObject("author") ?: return
+        if (old.optString("id") != author.optString("id")) return
+        for ((to, from, parts) in listOf(Triple(author, old, Author.PARTS), Triple(now, before, FACTS))) {
+            fun times(json: JSONObject, at: Long): (String) -> Long {
+                val gaps = json.optJSONArray("gaps")?.let { names -> List(names.length()) { names.optString(it) } }.orEmpty()
+                val stated = json.optJSONObject("stated")
+                return { if (it in gaps) -1L else stated?.optLong(it, at) ?: at }
+            }
+            val mine = times(to, now.optLong("at"))
+            val theirs = times(from, before.optLong("at"))
+            for (part in parts) if (theirs(part) > mine(part)) to.put(part, from.opt(part))
+            val last = parts.associateWith { maxOf(mine(it), theirs(it)) }
+            to.put("gaps", JSONArray(parts.filter { last.getValue(it) < 0 })).put("stated", JSONObject(last.filterValues { it >= 0 }))
+        }
+    }
 
     fun words(json: JSONObject?) = Words(json?.optString("text").orEmpty(),
         json?.optJSONArray("spans").items { Span(it.optInt("start"), it.optInt("end"), it.optString("kind"), it.optString("to")) })
 
-    fun person(json: JSONObject) = Person(author(json.getJSONObject("author")), words(json.optJSONObject("bio")), json.optLong("at"),
-        json.flag("follows"), json.flag("requested"), json.optBoolean("back"), json.flag("muting"), json.flag("blocking"), json.optBoolean("blocked"))
+    fun person(json: JSONObject): Person {
+        val author = json.getJSONObject("author")
+        val word = Word(shut(author), json.flag("follows"), json.flag("requested"), json.flag("back"), json.flag("muting"), json.flag("blocking"), json.flag("blocked"), full = true, at = json.optLong("at"))
+        return Person(author(author, word), words(json.optJSONObject("bio")), json.optLong("at"))
+    }
 
     private fun JSONObject.flag(name: String): Boolean? = if (isNull(name)) null else optBoolean(name)
 }
+
+/** Whether each of these is missing or of this type, and the same for whole numbers. */
+internal inline fun <reified T> JSONObject.have(vararg names: String) = names.all { name -> opt(name).let { it == null || it is T } }
+internal fun JSONObject.numbers(vararg names: String) = names.all { name -> opt(name).let { it == null || it is Int || it is Long } }
+internal fun JSONArray.every(fits: (Any?) -> Boolean) = (0 until length()).all { fits(opt(it)) }
 
 fun <T> JSONArray?.items(read: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { read(getJSONObject(it)) }
 
@@ -274,8 +384,13 @@ fun moment(at: Long): String = date("jmm", at) + " · " + date("dMMMyyyy", at)
 /** 0:42, the length of a video. */
 fun length(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
+/** They take long to make, and a list needs the same few again and again. */
+private val formats = HashMap<Triple<Locale, java.util.TimeZone, String>, SimpleDateFormat>()
+
 /** Day, month and hour in the order the reader's own language uses. */
 fun date(parts: String, at: Long): String {
     val locale = Locale.getDefault()
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale).format(Date(at))
+    return synchronized(formats) {
+        formats.getOrPut(Triple(locale, java.util.TimeZone.getDefault(), parts)) { SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, parts), locale) }.format(Date(at))
+    }
 }

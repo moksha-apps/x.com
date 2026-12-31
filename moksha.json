@@ -97,12 +97,6 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
-    "setReposted": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
     "position": {
       "context": "primary",
       "actionClass": "once",
@@ -127,97 +121,7 @@
       "accountReader": "account",
       "evidenceReader": "viewEvidence"
     },
-    "setFollowing": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setMuted": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setBlocked": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setListFollowed": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setListPinned": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setCommunityJoined": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setCommunityPinned": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setListMember": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "placeCover": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "saveList": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "deleteList": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "openReport": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "placePhoto": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
     "suggest": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "saveProfile": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "compose": {
       "context": "primary",
       "actionClass": "once",
       "accountReader": "account",
@@ -229,79 +133,7 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
-    "saveDraft": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "deleteUnsent": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "hidePost": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setConversationMuted": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setPinned": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "setAudience": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "deletePost": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
     "showReplies": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "showTimelines": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "showExplain": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "viewEvidence"
-    },
-    "setTimeline": {
-      "context": "primary",
-      "actionClass": "toggle",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "votePoll": {
-      "context": "primary",
-      "actionClass": "once",
-      "accountReader": "account",
-      "evidenceReader": "writeEvidence"
-    },
-    "openDialog": {
       "context": "primary",
       "actionClass": "once",
       "accountReader": "account",

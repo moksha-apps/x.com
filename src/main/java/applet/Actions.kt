@@ -2,6 +2,9 @@ package applet
 
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import computer.nirvana.moksha.client.ClientFailure
 import computer.nirvana.moksha.client.Codec
@@ -15,6 +18,18 @@ object Json : Codec<JSONObject> {
     override fun encode(value: JSONObject) = value.toString()
     override fun decode(json: String) = JSONObject(json)
 }
+
+/** A record as it is stored. Reading it this way cannot fail over what it says, so damage is not taken for a store that does not answer. */
+object Raw : Codec<String> {
+    override fun encode(value: String) = value
+    override fun decode(json: String) = json
+}
+
+/** Null when it is no object at all. */
+internal fun parsed(raw: String): JSONObject? = try { JSONObject(raw) } catch (_: Exception) { null }
+
+/** The words of a field that has to be text and has to say something. */
+internal fun JSONObject.word(name: String): String? = (opt(name) as? String)?.ifEmpty { null }
 
 /** [CHANGED] is a wish the reader took back before X answered. */
 enum class Outcome { DONE, FAILED, UNSURE, CHANGED }
@@ -30,36 +45,21 @@ private const val ABSENT = 3
  * never sent again: the reader is told and can check on X. It stays on record until X's own page shows how it ended or
  * the reader decides what happens to it.
  *
- * Each part of the applet adds its own actions as extensions in its own file, over [write], [submit], [view] and [revision].
+ * Each part of the applet adds its own actions as extensions in its own file, over [submit], [view] and [revision].
  * [submit] and [view] act on the page the website shows now, so call them inside [WebPage.at].
  */
 class Actions(val session: Session, private val account: Account, val web: WebPage, val feeds: Feeds,
               private val journal: Journal, val tell: (String, String?, () -> Unit) -> Unit,
-              private val check: (Post) -> Unit) {
+              private val check: (Post) -> Unit, private val look: () -> Unit) {
     private val scope get() = account.scope
     private class Wish(var on: Boolean, var job: Job?) { val done = mutableListOf<Pair<Boolean, (Outcome) -> Unit>>() }
     private val wishes = HashMap<String, Wish>()
 
     fun like(post: Post, from: Place) {
         val mark = feeds.mark(post)
-        toggle(post, "setLiked", "like", !mark.liked, from, "like") { on ->
+        toggle(post, "setLiked", "like", !mark.liked, from, "like", retry = { like(post, from) }) { on ->
             if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
             if (on) mark.burst++
-        }
-    }
-
-    /** Sends a like from before the account was proven. The heart is full at once, and the website gets the time to read [from] first. */
-    fun liked(post: Post, from: Place) {
-        val mark = feeds.mark(post)
-        toggle(post, "setLiked", "like", true, from, "like", first = { feeds.settled(from.list) }) { on ->
-            if (mark.liked != on) { mark.liked = on; mark.likes = (mark.likes + if (on) 1 else -1).coerceAtLeast(0) }
-        }
-    }
-
-    fun repost(post: Post, from: Place) {
-        val mark = feeds.mark(post)
-        toggle(post, "setReposted", "retweet", !mark.reposted, from, "repost") { on ->
-            if (mark.reposted != on) { mark.reposted = on; mark.reposts = (mark.reposts + if (on) 1 else -1).coerceAtLeast(0) }
         }
     }
 
@@ -71,20 +71,12 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         val own = Site.post(post.author.handle, post.id)
         for (place in listOf(from, own).distinct()) {
             val state = web.at(place) { find(button, post.id, last = place == own) } ?: 0
-            if (state > 0) { review("$button ${post.id}"); return state == 2 }
+            if (state > 0) return state == 2
         }
         return null
     }
 
-    /** [done] runs with the result once X has answered. */
-    fun save(post: Post, on: Boolean, from: Place, done: (Outcome) -> Unit) {
-        val mark = feeds.mark(post)
-        toggle(post, "setSaved", "bookmark", on, from, if (on) "save" else "remove", done) { now ->
-            if (mark.saved != now) { mark.said(now); mark.saves = (mark.saves + if (now) 1 else -1).coerceAtLeast(0) }
-        }
-    }
-
-    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, done: (Outcome) -> Unit = {}, first: (suspend () -> Unit)? = null, show: (Boolean) -> Unit) {
+    private fun toggle(post: Post, command: String, button: String, on: Boolean, from: Place, word: String, retry: (() -> Unit)? = null, show: (Boolean) -> Unit) {
         val mark = feeds.mark(post)
         // What X's own button said just before it was pressed last, and whether X may have changed anything since the tap.
         var was: Boolean? = null
@@ -99,11 +91,8 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                 was = it
                 changed = changed || it != wanted
             }.also { if (it == Outcome.FAILED) changed = before }
-        }, {
-            if (it == Outcome.DONE) when (button) { "bookmark" -> feeds.changed += Site.bookmarks.list; "like" -> feeds.changed += Site.likes.list }
-            done(it)
-        }, first) { result, held ->
-            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("Couldn’t $word this post", null) {} }
+        }, { if (it == Outcome.DONE) feeds.changed += Site.likes.list }) { result, held ->
+            if (result == Outcome.FAILED) { show(was ?: told ?: held); tell("X didn’t take that $word. It’s been undone.", if (retry == null) null else "Try again") { retry?.invoke() } }
             else { shown(post, button, from)?.let(show); tell("Not confirmed by X", "Check on X") { check(post) } }
         }
     }
@@ -188,22 +177,21 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     /** Brings a post onto the website's page. Call it inside [WebPage.at], and say when it is the [last] place to look. */
     suspend fun bring(id: String, last: Boolean = false) = find("like", id, last) > 0
 
-    /** One write that is not a button of a post, with the website brought to [place] first. */
-    suspend fun write(command: String, target: String, args: JSONObject, place: Place): Outcome =
-        web.at(place) { submit(command, target, args) } ?: Outcome.FAILED
-
     /**
      * Sends one write once. Its identity is stored first, so a restart can still learn how it ended. [confirmed] keeps
      * what follows from X's answer, and the write stays on record until that is true.
      *
-     * A [target] that is used again names a setting, which cannot be made twice. Whatever makes something new needs a target
-     * of its own each time, so that asking again never takes an unanswered one off the record.
+     * Whatever is not in [Effects] never gets as far as the page. An unanswered write to the same [target] holds back the
+     * next one until the person has looked at it.
      */
     suspend fun submit(command: String, target: String, args: JSONObject, confirmed: suspend () -> Boolean = { true }): Outcome {
+        if (!Effects.on(command)) return Outcome.FAILED
         val owner = account.self?.id ?: return Outcome.FAILED
-        recalled?.join()
-        // The reader asks for the same thing again, so the earlier one is no longer waited for. What cannot be taken back is not asked twice.
-        held[target]?.let { if (command in ONCE) return Outcome.UNSURE; if (!clear(owner, it)) return Outcome.FAILED }
+        // Until every earlier write is named and looked up, this one may be the same thing sent twice.
+        val earlier = recalled?.await()
+        if (earlier == null || null in earlier.damaged || !recovered || account.self?.id != owner) return Outcome.FAILED
+        // Nobody knows how the earlier one ended. Asking again is no answer to that, so the person settles it first.
+        if (held[target] != null || target in reserved) return Outcome.UNSURE
         val before = revision(command, target).ifEmpty { return Outcome.FAILED }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
         if (!journal.open(owner, identity)) return Outcome.FAILED
@@ -212,58 +200,39 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         if (outcome == Outcome.UNSURE) {
             held[target] = identity
             journal.told(owner, identity)
-            trim(owner)
+            unsure.add(Left(identity, view = false, told = true))
         } else if (outcome == Outcome.FAILED || confirmed()) clear(owner, identity)
         return outcome
     }
 
-    /**
-     * Keeps the record short, oldest first, both here and in Moksha, which takes no more writes once it holds too many.
-     * The reader was told of each. A setting is read from X before it is pressed again, and something new has a target
-     * that is never used again, so letting go of an old one cannot send it twice.
-     */
-    private suspend fun trim(owner: String) {
-        for (old in held.values.filter { it.command !in ONCE }.dropLast(HELD_MAX)) {
-            if (!clear(owner, old)) return
-        }
-    }
-
     private suspend fun perform(identity: Submission, args: JSONObject): String {
-        // Of all that is done in Chat, only deleting a conversation leaves its page.
-        val leaves = identity.command in LEAVING || args.optString("do") == "row" && args.optString("text") == "Delete conversation"
-        if (leaves) account.leaving(30_000)
         return try { session.perform(identity, args, Json).await().status } catch (_: ClientFailure) { "uncertain" }
-            finally { if (leaves) account.leaving(2_000) }
     }
 
     /** X can move its page before its answer is read, which leaves the write uncertain. The page still knows how it ended. */
     private suspend fun ended(identity: Submission): Outcome {
         repeat(30) {
-            when (revision("compose", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE; "2" -> return Outcome.FAILED }
+            when (revision("position", "ended ${identity.submissionId}")) { "1" -> return Outcome.DONE }
             delay(100)
         }
         return Outcome.UNSURE
     }
 
-    /** One that Moksha does not know was cut off before it began. */
+    /**
+     * Only one that was called off before anything was pressed is known not to have happened. An earlier version took any
+     * refusal it could read for that. One that Moksha does not know may have been pressed too, since its record can be lost.
+     */
     private fun outcome(status: String?) = when (status) {
         "confirmed" -> Outcome.DONE
-        "cancelled", "rejected", null -> Outcome.FAILED
+        "cancelled" -> Outcome.FAILED
         else -> Outcome.UNSURE
-    }
-
-    /** It is known by now how the write to [target] ended, or the reader has decided about it. */
-    suspend fun review(target: String) {
-        val owner = account.self?.id ?: return
-        recalled?.join()
-        held[target]?.let { clear(owner, it) }
     }
 
     /** Clears a finished write, which would otherwise hold back the next one for its target. While X moves its page, the account has to be proven again first. */
     private suspend fun reviewed(identity: Submission): Boolean {
         repeat(10) {
             if (runCatching { session.markReviewed(identity) }.isSuccess) return true
-            // Moksha does not know one that was cut off before it began, so there is nothing to clear.
+            // Moksha holds nothing for one that it does not know.
             if (runCatching { session.lookup(identity) }.let { it.isSuccess && it.getOrNull() == null }) return true
             delay(100)
         }
@@ -321,16 +290,18 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         return false
     }
 
-    fun more(listing: Listing, place: Place) {
+    /** Asks for the next rows. Once [still] says that nobody looks at the list any more, it stops and nothing is reported. */
+    fun more(listing: Listing, place: Place, still: () -> Boolean = { true }) {
         if (listing.loading || !listing.more) return
         listing.loading = true
         listing.problem = ""
         scope.launch {
             val held = listing.held
             try {
-                val moved = web.at(place) { view("loadMore", "more ${listing.key}", JSONObject().put("list", listing.key)) } == true
+                val moved = web.at(place, still) { view("loadMore", "more ${listing.key}", JSONObject().put("list", listing.key)) } == true
                 // The rows follow their count by a moment.
-                withTimeoutOrNull(1_500) { while (listing.held == held && listing.more && listing.problem.isEmpty()) delay(30) }
+                withTimeoutOrNull(1_500) { while (still() && listing.held == held && listing.more && listing.problem.isEmpty()) delay(30) }
+                if (!still()) return@launch
                 if (!moved) web.doubt()
                 if (listing.held == held && listing.more && listing.problem.isEmpty()) listing.problem = if (moved) "stopped" else "failed"
             } finally { listing.loading = false }
@@ -338,28 +309,28 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     }
 
     /** Presses X's button for more replies, which [row] stands for. */
-    fun replies(listing: Listing, row: Entry, place: Place) {
+    fun replies(listing: Listing, row: Entry, place: Place, still: () -> Boolean, elsewhere: () -> Unit) {
         if (listing.opening.isNotEmpty() || listing.loading) return
+        // The button stands below the last post of its conversation. Without one, nothing says which button is meant.
+        val last = listing.rows.lastOrNull { it.group == row.group && it.post != null }?.post ?: return elsewhere()
         listing.opening = row.key
         scope.launch {
             val held = listing.held
-            // The button stands below the last post of its conversation, or alone at the end of the page.
-            val last = listing.rows.lastOrNull { it.group == row.group && it.post != null }?.post
-            val args = JSONObject().put("list", listing.key).put("id", last?.id.orEmpty()).put("text", row.data?.optString("text"))
+            val args = JSONObject().put("list", listing.key).put("id", last.id).put("text", row.data?.optString("text"))
             try {
-                val pressed = web.at(place) {
+                val pressed = web.at(place, still) {
                     // X draws the end of a long page in parts, so its button can take another look to find. Nothing is changed by that.
                     val until = System.currentTimeMillis() + 10_000
                     var found: Boolean
                     do {
-                        found = (last == null || bring(last.id)) && view("showReplies", "more ${listing.key}", args)
+                        found = bring(last.id) && view("showReplies", "more ${listing.key}", args)
                         if (!found) delay(250)
-                    } while (!found && listing.held == held && listing.problem.isEmpty() && System.currentTimeMillis() < until)
+                    } while (!found && still() && listing.held == held && listing.problem.isEmpty() && System.currentTimeMillis() < until)
                     found
                 } == true
                 if (pressed) withTimeoutOrNull(2_000) { while (listing.held == held && listing.problem.isEmpty()) delay(30) }
                 if (listing.held > held) listing.rows = listing.rows.filter { it.key != row.key }
-                else { listing.problem = ""; tell("Couldn’t load these replies", null) {} }
+                else if (still()) { listing.problem = ""; tell("Couldn’t load these replies here", "Open on X", elsewhere) }
             } finally { listing.opening = "" }
         }
     }
@@ -372,58 +343,110 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             // X has answered once this is true. Without anything new nothing arrives here, which is no failure.
             val done = web.at(place) { view("refresh", "refresh ${listing.key}", JSONObject().put("list", listing.key)) } == true
             if (done) withTimeoutOrNull(2_000) { while (listing.asked && !listing.refused) delay(30) } else web.doubt()
+            if (!done) listing.ended = false
             return done && !listing.refused
         } finally { listing.asked = false }
     }
 
-    private var recalled: Deferred<List<Left>?>? = null
+    /** Changes whose end nobody knows, for [UnconfirmedScreen]. Those the person has put away are still on the list. */
+    val unsure = mutableStateListOf<Left>()
+
+    /** The person has looked at this one. It is kept as not confirmed, and only stops holding back the next. */
+    suspend fun putAway(left: Left): Boolean {
+        val owner = account.self?.id ?: return false
+        if (!reviewed(left.identity) || !journal.away(owner, left.identity)) return false
+        if (held[left.identity.target]?.submissionId == left.identity.submissionId) held.remove(left.identity.target)
+        val at = unsure.indexOfFirst { it.identity.submissionId == left.identity.submissionId }
+        if (at >= 0) unsure[at] = Left(left.identity, view = false, told = true, away = true)
+        return true
+    }
+
+    /** How many records of such changes can't be read. They stay as they are, and hold back nothing but what they name. */
+    var damaged by mutableIntStateOf(0)
+        private set
+    /** None of those records could be opened, which is not the same as there being none. */
+    var unread by mutableStateOf(false)
+        private set
+    /** What a damaged record still names. Nobody knows how that ended, so nothing new is sent for it. */
+    private val reserved = HashSet<String>()
+
+    private var recalled: Deferred<Record?>? = null
+    /** [recover] has gone through all of them for this account. */
+    private var recovered = false
 
     /** Reads what earlier runs left without an answer. New writes wait for it. */
     fun recall() {
         val owner = account.self?.id ?: return
+        recovered = false
         recalled = scope.async {
-            journal.left(owner)?.filter { !it.identity.target.endsWith(run) }?.onEach { if (!it.view) held[it.identity.target] = it.identity }
+            val record = journal.left(owner)
+            unread = record == null
+            damaged = record?.damaged?.size ?: 0
+            record?.damaged?.mapNotNullTo(reserved) { it }
+            record?.left?.filter { !it.identity.target.endsWith(run) }?.onEach { if (it.away) unsure.add(it) else if (!it.view) held[it.identity.target] = it.identity }
+                ?.let { Record(it, record.damaged) }
         }
     }
 
     /**
-     * Looks up how each of those ended. [ended] applies that for a write, and one that is answered and applied is
-     * cleared. The others stay on record, and the reader is told of them once. Gives back the targets of all of them,
-     * or null when the record could not be read.
+     * Looks up how each of those ended. [ended] is told that for a write, and one that is answered and that nothing
+     * here needs any more is cleared. The others stay on record, see [settled]. One that is not among them is not taken
+     * for never sent, because a record can be lost.
      */
-    suspend fun recover(ended: suspend (String, Outcome) -> Boolean): Set<String>? {
-        val owner = account.self?.id ?: return null
-        var unknown = false
-        val recorded = recalled?.await() ?: return null
-        for (left in recorded) {
+    suspend fun recover(ended: (String, Outcome) -> Boolean) {
+        val owner = account.self?.id ?: return
+        val fresh = mutableListOf<Submission>()
+        val recorded = recalled?.await() ?: return
+        for (left in recorded.left) {
             val identity = left.identity
             if (left.view) { clear(owner, identity); continue }
+            // The person has looked at it, which does not say how it ended. So it still counts as sent.
+            if (left.away) continue
             // It was dealt with in the meantime.
             if (held[identity.target] !== identity) continue
-            val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { continue }
+            // What cannot be looked up is no more known than what X never answered.
+            val outcome = try { outcome(session.lookup(identity)?.status) } catch (_: ClientFailure) { Outcome.UNSURE }
             val applied = ended(identity.target, outcome)
-            if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) }
+            if (outcome != Outcome.UNSURE) { if (applied) clear(owner, identity) else answered[identity.target] = identity }
             else {
-                if (identity.command == "votePoll") feeds.shut(identity.target.substringAfter(' '))
-                if (!left.told) { unknown = true; journal.told(owner, identity) }
+                if (unsure.none { it.identity.submissionId == identity.submissionId }) unsure.add(left)
+                if (!left.told) fresh += identity
             }
         }
-        if (unknown) tell("Your last action was not confirmed by X", null) {}
-        return recorded.mapTo(HashSet()) { it.identity.target }
+        if (account.self?.id != owner) return
+        recovered = true
+        if (fresh.isNotEmpty()) {
+            tell("Something you did wasn’t confirmed by X", "Look") { look() }
+            // Said once. It stays unconfirmed, and Settings goes on counting it until the reader has checked it.
+            scope.launch { fresh.forEach { journal.told(owner, it) } }
+        }
+    }
+
+    /** Writes of earlier runs whose end is known, while a draft here still shows it. */
+    private val answered = HashMap<String, Submission>()
+
+    /** The reader has changed or removed what the write to [target] was for, and that is stored. */
+    fun settled(target: String) {
+        val owner = account.self?.id ?: return
+        val identity = answered.remove(target) ?: return
+        scope.launch { clear(owner, identity) }
     }
 
     fun stop() {
+        answered.clear()
         wishes.values.forEach { it.job?.cancel() }
         wishes.clear()
         recalled = null
+        recovered = false
         held.clear()
+        reserved.clear()
+        unsure.clear()
+        damaged = 0
+        unread = false
     }
 
     private companion object {
-        const val HELD_MAX = 40
-        /** What X lets nobody take back. Without an answer it is left to the reader to look at on X. */
-        val ONCE = setOf("votePoll")
-        /** What makes X go to another address by itself: its forms open parts of themselves and close once they are answered. */
-        val LEAVING = setOf("compose", "sendPost", "saveDraft", "saveList", "deleteList", "saveProfile", "deletePost", "selectTab", "showExplain", "openReport")
+        /** What makes X go to another address by itself: its composer closes once a post is sent. */
+        val LEAVING = setOf("sendPost", "selectTab")
     }
 }

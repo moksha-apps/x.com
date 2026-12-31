@@ -21,12 +21,15 @@ function menuHandle(doc: Document): string {
   return image?.getAttribute("alt")?.slice(1).toLowerCase() ?? "";
 }
 
+/** X stops everything else until the person has confirmed something on this page. Nobody can be proven there. */
+export const locked = (doc: Document) => doc.location?.pathname?.startsWith("/account/access") === true;
+
 /**
  * The signed-in account, `false` while the site asks the person to sign in, and `null` when the
  * page says too little or contradicts itself.
  */
 export function viewer(doc: Document): Viewer | false | null {
-  if (doc.location?.origin !== ORIGIN || doc.readyState === "loading") return null;
+  if (doc.location?.origin !== ORIGIN || doc.readyState === "loading" || locked(doc)) return null;
   const boot = (doc.defaultView as (Window & Boot) | null)?.__INITIAL_DATA__;
   const id = typeof boot?.viewerId === "string" ? boot.viewerId : "";
   const handle = typeof boot?.viewerScreenName === "string" ? boot.viewerScreenName : "";

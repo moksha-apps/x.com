@@ -1,5 +1,4 @@
 import type { Area } from "../area.ts";
-import { actions } from "./actions.ts";
 import { chat } from "./chat.ts";
 import { communities } from "./communities.ts";
 import { discover } from "./discover.ts";
@@ -7,9 +6,10 @@ import { feed } from "./feed.ts";
 import { lists } from "./lists.ts";
 import { people } from "./people.ts";
 import { places } from "./places.ts";
+import { settings } from "./settings.ts";
 import { writing } from "./writing.ts";
 
-export const areas: Area[] = [feed, actions, writing, people, discover, lists, communities, places, chat];
+export const areas: Area[] = [feed, writing, people, discover, lists, communities, places, settings, chat];
 
 type Table = "lists" | "values" | "replies" | "items" | "views" | "commands";
 

@@ -6,6 +6,8 @@ import { accept, reject } from "./store.ts";
 import { timeline } from "./timeline.ts";
 import { clearNotifications, setBadges, setSelf } from "./self.ts";
 import { settle } from "./evidence.ts";
+import { bind } from "./owner.ts";
+import { during } from "./holders.ts";
 
 const shown = () => /\/status\/(\d{1,20})/.exec(location.pathname)?.[1] ?? "";
 
@@ -36,7 +38,9 @@ function apiPath(address: string): string {
   return origin === "https://x.com" || origin === "https://api.x.com" ? pathname : "";
 }
 
-function read(response: NetResponse, name: string) {
+const read = (response: NetResponse, name: string) => during(response.sentAt ?? Date.now(), () => sort(response, name));
+
+function sort(response: NetResponse, name: string) {
   const found = (lists[name] ?? all("lists")[name])?.(response);
   const targets = Array.isArray(found) ? found : found ? [found] : [];
   const value = values[name] ?? all("values")[name];
@@ -46,14 +50,16 @@ function read(response: NetResponse, name: string) {
     try { data = JSON.parse(response.body); } catch { /* An unreadable reply is a problem below. */ }
   }
   if (value && data?.data) value(data.data, response);
-  for (const { key, focus, part, fresh, next, whole } of targets) {
+  for (const { key, focus, part, fresh, next, whole, person } of targets) {
     const batch = data?.data ? timeline(part ? part(data.data) : data.data, focus) : null;
     if (batch && next) batch.append = true;
-    for (const { post } of batch?.rows ?? []) for (const each of [post, post?.quote]) if (each && "id" in each) each.asked = response.sentAt ?? Date.now();
-    if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh);
-    else reject(key, response.status === 429 ? "limit" : response.status === 200 ? "changed" : "failed");
+    if (batch) accept(key, whole ? { ...batch, more: false } : batch, fresh, person);
+    else reject(key, response.status === 429 ? "limit" : response.status === 200 && !data?.errors ? "changed" : "failed", person);
   }
 }
+
+/** Reads an answer once more, now that it is known where it belongs. */
+export const replay = (response: NetResponse, name: string) => bind(response, () => { try { read(response, name); } catch { unread(name); } });
 
 /** The error itself can quote what someone wrote, so only the name of the reply is told. */
 const unread = (name: string) => console.warn(`X: the reply to ${name} did not read`);
@@ -62,19 +68,18 @@ export function startNetwork(page: PageRuntime) {
   if (!page.net.supported) return;
   const take = (response: NetResponse) => {
     const name = /^(?:\/i\/api)?\/graphql\/[\w-]+\/(\w+)\/?$/.exec(apiPath(response.url))?.[1];
-    if (!name) return;
-    try { read(response, name); } catch { unread(name); }
+    if (name) bind(response, () => { try { read(response, name); } catch { unread(name); } });
   };
   page.net.tap(["/graphql/"], response => { if (!response.url.includes(POSTED)) take(response); });
   page.net.tap([POSTED], take, { requestBody: true });
   for (const [part, use] of Object.entries(all("replies"))) page.net.tap([part], response => {
     if (response.status !== 200 || !apiPath(response.url).endsWith(part)) return;
-    try { use(JSON.parse(response.body)); } catch { unread(part); }
+    bind(response, () => { try { during(response.sentAt ?? Date.now(), () => use(JSON.parse(response.body))); } catch { unread(part); } });
   });
   // Only these operations carry their request here, to tell what they changed.
-  page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet", "/BookmarkAdd", "/CreateBookmark", "/BookmarkDelete",
-    "/DeleteBookmark", "/CreateRetweet", "/retweetButtonUnretweetMutation", "/DeleteRetweet",
-    ...areas.flatMap(area => area.writes ?? [])], settle, { requestBody: true });
+  page.net.tap(["/FavoriteTweet", "/likeButtonControlUnfavoriteMutation", "/UnfavoriteTweet",
+    "/CreateRetweet", "/retweetButtonUnretweetMutation", "/DeleteRetweet",
+    ...areas.flatMap(area => area.writes ?? [])], response => during(response.sentAt ?? Date.now(), () => settle(response)), { requestBody: true });
 }
 
 const needing = new Set<string>();

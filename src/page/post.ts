@@ -1,3 +1,5 @@
+import { asked, learn } from "./holders.ts";
+
 /** Reads one post out of X's replies into the small record the screens draw. */
 type Json = Record<string, any>;
 
@@ -20,6 +22,16 @@ export interface Author {
   /** X says that anybody can read this person's posts. False when it does not say. */
   open: boolean;
   following: boolean | null;
+  /** The rest of how the reader stands to them, as far as this answer says. */
+  requested?: boolean;
+  back?: boolean;
+  muting?: boolean;
+  blocking?: boolean;
+  blocked?: boolean;
+  /** When X was asked for this answer. */
+  asked?: number;
+  /** What X did not send of the name, picture and seals. An empty one that it did send is not in here. */
+  gaps?: string[];
 }
 
 export interface Media {
@@ -28,10 +40,15 @@ export interface Media {
   width: number;
   height: number;
   alt: string;
+  downloadBlocked?: boolean;
+  /** X says that a copy may be kept. Without a word from X this is missing, which means no. */
+  downloadable?: boolean;
   video?: string;
   ms?: number;
   /** Every size X offers, the smallest first. `size` is the shorter side. */
   films?: { url: string; size: number }[];
+  /** The playlist that names a video's captions. */
+  stream?: string;
 }
 
 export interface Words {
@@ -48,6 +65,9 @@ export interface Poll {
   chosen: number;
 }
 
+/** A post nobody can read here. X can say that its author deleted it or limits who sees it. */
+export interface Lost { gone: true; why?: "deleted" | "limited" }
+
 export interface Post {
   id: string;
   author: Author;
@@ -61,14 +81,19 @@ export interface Post {
   saved: boolean | null;
   /** When X was asked for it, in ms. */
   asked?: number;
+  /** X may omit these fields. Never infer permission from the post date. */
+  editableUntil?: number;
+  edited?: boolean;
   media: Media[];
-  quote?: Post | { gone: true };
+  quote?: Post | Lost;
   /** `ratio` is how much wider than high its picture is. */
   card?: { title: string; site: string; url: string; image: string; large: boolean; ratio: number };
   poll?: Poll;
   replyTo?: string;
+  replyToId?: string;
   parent?: string;
   thread?: string;
+  threadExcluded?: boolean;
   repostedBy?: string;
   context?: string;
   /** What the context is about: "pin", or the number of the community the post is in. */
@@ -80,7 +105,7 @@ export interface Post {
   ai?: boolean;
   /** What other readers added to the post. */
   note?: Words & { id: string };
-  article?: { title: string; image: string; preview: string };
+  article?: { title: string; image: string; preview: string; canFollow?: boolean };
   /** The text in the reader's language, and the language it was written in. */
   translation?: Words & { from: string; more?: boolean };
   /** X offers to explain this post. */
@@ -94,6 +119,8 @@ export interface Post {
   audience?: string;
   /** Nothing that X says about the post keeps anybody from reading it. */
   anyone?: boolean;
+  /** The same for a post that someone reposted. Who did that may not be for everybody. */
+  free?: boolean;
 }
 
 export const string = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -113,17 +140,44 @@ export function unwrap(result: any): Json | null {
   return tweet && typeof tweet.rest_id === "string" && /^\d{1,20}$/.test(tweet.rest_id) && tweet.details ? tweet : null;
 }
 
+/** Why there is no post in `result`. Only X's own word counts, and any other word leaves it open. */
+export function lost(result: any): Lost {
+  const words = string(result?.tombstone?.text?.text);
+  const why = result?.__typename === "TweetTombstone" && /\bdeleted by (the|its) (post |tweet )?author\b/i.test(words) ? "deleted"
+    : result?.__typename === "TweetTombstone" && /\blimits who can (view|see)\b/i.test(words) || result?.__typename === "TweetUnavailable" && result.reason === "Protected" ? "limited" : undefined;
+  return why ? { gone: true, why } : { gone: true };
+}
+
 /** Parts of a post that only some people get to read. */
 const CLOSED = /communit|exclusiv|trusted|super_follow|subscri|scopes/i;
 const anyone = (result: any, by: Author) =>
   result?.__typename === "Tweet" && by.open && ![...Object.entries(result), ...Object.entries(result.legacy ?? {})].some(([name, value]) => !!value && CLOSED.test(name));
 
+/** Follows a path into an answer. Null says that X sent nothing there on purpose, and undefined that it left it out. */
+export const within = (value: any, ...path: string[]) => path.reduce((at, name) => (at === null || at === undefined ? at : at[name]), value);
+
+/** The names of what X left out of an answer. What it sent as empty is an answer too. */
+export const missed = (fields: Record<string, unknown>) => Object.keys(fields).filter(name => fields[name] === undefined);
+
 export function author(result: any): Author | null {
   const handle = string(result?.core?.screen_name, 20);
   if (!handle || typeof result.rest_id !== "string") return null;
-  const type = result.verification?.verified_type;
+  const type = result.verification?.verified_type ?? result.legacy?.verified_type;
   const verified = type === "Business" ? "business" : type === "Government" ? "government"
-    : result.verification?.is_blue_verified === true ? "blue" : "";
+    : (result.verification?.is_blue_verified ?? result.is_blue_verified) === true ? "blue" : "";
+  learn(result.rest_id, handle);
+  const stands = result.relationship_perspectives ?? {};
+  const said = {
+    requested: result.follow_request_sent, back: stands.followed_by, muting: stands.muting, blocking: stands.blocking, blocked: stands.blocked_by,
+    asked: asked() || undefined,
+  };
+  // An object with no label in it is how X says that somebody has none.
+  const label = result.identity_profile_labels_highlighted_label;
+  const gaps = missed({
+    name: result.core.name, avatar: within(result, "avatar", "image_url"),
+    verified: type ?? result.verification?.is_blue_verified ?? result.is_blue_verified,
+    square: result.profile_image_shape, badge: label?.label ? within(label, "label", "badge", "url") : label,
+  });
   return {
     id: result.rest_id,
     name: string(result.core.name, 80) || handle,
@@ -131,10 +185,12 @@ export function author(result: any): Author | null {
     avatar: https(result.avatar?.image_url),
     verified,
     square: result.profile_image_shape === "Square",
-    badge: https(result.identity_profile_labels_highlighted_label?.label?.badge?.url),
+    badge: https(label?.label?.badge?.url),
     locked: result.privacy?.protected === true,
     open: result.privacy?.protected === false,
-    following: flag(result.relationship_perspectives?.following),
+    following: flag(stands.following),
+    ...Object.fromEntries(Object.entries(said).filter(([, value]) => typeof value === "boolean" || typeof value === "number")),
+    ...(gaps.length ? { gaps } : {}),
   };
 }
 
@@ -246,6 +302,8 @@ function media(items: Json[]): Media[] {
       height: number(item.original_info?.height) || 9,
       alt: string(item.ext_alt_text, 1000),
     };
+    if (item.allow_download_status?.allow_download === false || item.is_downloadable === false) base.downloadBlocked = true;
+    else if (item.allow_download_status?.allow_download === true || item.is_downloadable === true) base.downloadable = true;
     if (base.type === "photo") return [base];
     const variants = list(item.video_info?.variants)
       .filter(variant => variant.content_type === "video/mp4" && https(variant.url).startsWith("https://video.twimg.com/"))
@@ -256,7 +314,9 @@ function media(items: Json[]): Media[] {
       const side = /\/(\d+)x(\d+)\//.exec(variant.url);
       return side ? [{ url: https(variant.url), size: Math.min(Number(side[1]), Number(side[2])) }] : [];
     });
-    return [{ ...base, ...(chosen ? { video: https(chosen.url), films } : {}), ms: number(item.video_info?.duration_millis) }];
+    const stream = list(item.video_info?.variants).map(variant => variant.content_type === "application/x-mpegURL" ? https(variant.url) : "")
+      .find(url => url.startsWith("https://video.twimg.com/"));
+    return [{ ...base, ...(chosen ? { video: https(chosen.url), films } : {}), ...(stream ? { stream } : {}), ms: number(item.video_info?.duration_millis) }];
   });
 }
 
@@ -276,6 +336,9 @@ function attachment(tweet: Json): Pick<Post, "card" | "poll"> & { media?: Media[
     return choices.length > 1 ? { poll } : {};
   }
   if (say("unified_card", 20_000)) return unified(say("unified_card", 20_000));
+  // A Space comes with its number alone.
+  if (/(^|:)audiospace$/.test(string(legacy?.name)) && /^[A-Za-z0-9]{8,20}$/.test(say("id")))
+    return { card: { title: "Listen to this Space", site: "x.com", url: `https://x.com/i/spaces/${say("id")}`, image: "", large: false, ratio: 1 } };
   const title = say("title", 140);
   const url = https(list(tweet.url_entities).at(-1)?.expanded_url) || https(legacy?.url);
   if (!title || !url) return {};
@@ -303,12 +366,61 @@ function unified(text: string): ReturnType<typeof attachment> {
   return { ...(film.length ? { media: film } : {}), ...(url && (title || site || image) ? { card: { title, site, url, image, large: !!image, ratio: ratio(shown?.original_info) } } : {}) };
 }
 
-/** `full` keeps the whole of a long post, for its own page. */
-export function post(result: any, options: { full?: boolean; nested?: boolean } = {}): Post | null {
+const validId = (id: unknown): id is string => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
+
+/** Every copy of each post and quote in the answer being read, by its ID. Null for a post that is read alone. */
+let copies: Map<string, Post[]> | null = null;
+
+/**
+ * Reads one answer and then decides what holds for each post in it. X can send a post more than once and say more against
+ * it in one place, and only one of the copies may stay in the list. So it is for anybody only when every copy says so, a
+ * file may be kept only when every copy allows it, and what one copy keeps back holds for all. It makes no difference which
+ * came first. [gone] names the posts that X sent a notice in place of, which are for nobody.
+ */
+export function together<T>(read: (gone: (id: string) => void) => T): T {
+  const before = copies;
+  const all = copies = new Map<string, Post[]>();
+  const away = new Set<string>();
+  try {
+    const answer = read(id => away.add(id));
+    // A notice in place of a quote names no post, but another copy of the post around it can.
+    for (const same of all.values()) if (same.some(copy => copy.quote && "gone" in copy.quote)) {
+      for (const { quote } of same) if (quote && "id" in quote) away.add(quote.id);
+    }
+    for (const [id, same] of all) agree(same, away.has(id));
+    return answer;
+  } finally { copies = before; }
+}
+
+function agree(all: Post[], gone: boolean) {
+  const some = (test: (copy: Post) => unknown) => all.some(test);
+  const [closed, sensitive, silent] = [gone || some(copy => !copy.anyone && !copy.free), some(copy => copy.sensitive), some(copy => copy.noReplies)];
+  const [locked, blocking, blocked] = [some(copy => copy.author.locked), some(copy => copy.author.blocking), some(copy => copy.author.blocked)];
+  /** How many copies allow each file, and none that refuses or says nothing. */
+  const allowed = new Map<string, number>();
+  if (!gone) for (const copy of all) {
+    const refused = new Set(copy.media.filter(each => !each.downloadable).map(each => each.image));
+    for (const image of new Set(copy.media.map(each => each.image))) if (!refused.has(image)) allowed.set(image, (allowed.get(image) ?? 0) + 1);
+  }
+  for (const copy of all) {
+    if (closed) { delete copy.anyone; delete copy.free; }
+    if (sensitive) copy.sensitive = true;
+    if (silent) copy.noReplies = true;
+    if (locked) Object.assign(copy.author, { locked, open: false });
+    if (blocking) copy.author.blocking = true;
+    if (blocked) copy.author.blocked = true;
+    for (const each of copy.media) if (allowed.get(each.image) !== all.length) { delete each.downloadable; each.downloadBlocked = true; }
+  }
+}
+
+/** `full` keeps the whole of a long post, for its own page. `met` is given whoever the answer tells of and the post does not. */
+export function post(result: any, options: { full?: boolean; nested?: boolean; met?: Author[] } = {}): Post | null {
   const outer = unwrap(result);
   if (!outer) return null;
   const inner = options.nested ? null : unwrap(outer.legacy?.retweeted_status_results?.result);
   const tweet = inner ?? outer;
+  const reposter = inner && author(outer.core?.user_results?.result);
+  if (reposter) options.met?.push(reposter);
   const by = author(tweet.core?.user_results?.result);
   if (!by) return null;
 
@@ -344,6 +456,7 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   const value: Post = {
     id: tweet.rest_id,
     author: by,
+    asked: asked() || undefined,
     at: number(details.created_at_ms),
     text: composed.text,
     spans: composed.spans.slice(0, 40),
@@ -359,13 +472,19 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   // The link to attached media, a quote or a long post's own page says nothing the row does not show.
   if (attached.length || value.quote || quotedId || long) value.text = value.text.replace(/\s*https:\/\/t\.co\/\w+$/, "");
   if (cut || (long && !options.full)) value.more = true;
-  if (inner) value.repostedBy = author(outer.core?.user_results?.result)?.name ?? "";
-  const parent = string(tweet.reply_to_results?.rest_id, 20);
-  if (parent) value.parent = parent;
-  const replyTo = string(tweet.reply_to_user_results?.result?.core?.screen_name, 20);
+  if (inner) value.repostedBy = reposter?.name ?? "";
+  const parent = tweet.reply_to_results?.rest_id ?? tweet.legacy?.in_reply_to_status_id_str;
+  const legacyParent = tweet.legacy?.in_reply_to_status_id_str;
+  const conversation = tweet.legacy?.conversation_id_str;
+  if (validId(parent)) value.parent = parent;
+  if (validId(conversation)) value.thread = conversation;
+  if ((parent != null && !validId(parent)) || (legacyParent != null && legacyParent !== parent) ||
+      (conversation != null && !validId(conversation)) || tweet.legacy?.is_quote_status === true ||
+      tweet.legacy?.quoted_status_id_str || outer.legacy?.retweeted_status_results) value.threadExcluded = true;
+  const answers = tweet.reply_to_user_results?.result;
+  const replyTo = string(answers?.core?.screen_name, 20);
   if (replyTo) value.replyTo = replyTo;
-  const conversation = string(tweet.legacy?.conversation_id_str, 20);
-  if (conversation) value.thread = conversation;
+  if (replyTo && validId(answers.rest_id)) value.replyToId = answers.rest_id;
   if (tweet.legacy?.possibly_sensitive === true) value.sensitive = true;
   if (tweet.content_disclosure?.ai_generated_disclosure?.has_ai_generated_media === true) value.ai = true;
   const added = options.nested ? undefined : note(tweet);
@@ -375,20 +494,43 @@ export function post(result: any, options: { full?: boolean; nested?: boolean } 
   if (tweet.grok_analysis_button === true) value.explained = true;
   if (list(outer === tweet ? result?.limited_action_results?.limited_actions : []).some(action => action.limited_action_type === "Reply")) value.noReplies = true;
   if (tweet.conversation_muted === true) value.quieted = true;
+  const edits = tweet.edit_control;
+  if (edits) {
+    const revisions = edits.edit_tweet_ids;
+    if (Array.isArray(revisions) && revisions.length > 1 && revisions.length <= 100 &&
+        revisions.includes(tweet.rest_id) && revisions.some(id => id !== tweet.rest_id) &&
+        revisions.every(id => typeof id === "string" && /^\d{1,20}$/.test(id))) {
+      value.edited = true;
+    }
+    if (edits.is_edit_eligible === true && number(edits.edits_remaining) > 0) {
+      const end = number(edits.editable_until_msecs);
+      if (end > 0 && Number.isSafeInteger(end)) value.editableUntil = end;
+    }
+  }
   const kept = tweet.core?.user_results?.result?.pinned_items?.tweet_ids_str;
   if (Array.isArray(kept) && kept.includes(tweet.rest_id)) value.kept = true;
   const audience = string(details.conversation_control?.policy, 40);
   if (audience) value.audience = audience;
-  if (!inner && anyone(result, by)) value.anyone = true;
-  if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? { gone: true };
+  if (anyone(inner ? outer.legacy.retweeted_status_results.result : result, by)) {
+    if (inner) value.free = true;
+    else value.anyone = true;
+  }
+  if (!options.nested && quoted) value.quote = post(quoted, { nested: true }) ?? lost(quoted);
   else if (!options.nested && quotedId) value.quote = { gone: true };
   if (article && string(article.title)) {
+    const user = tweet.core.user_results.result;
+    const relation = user.relationship_perspectives;
+    const canFollow = by.following === false && relation?.blocking === false && relation.blocked_by === false
+      && user.follow_request_sent === false && (by.open || by.locked);
     value.article = {
+      canFollow: canFollow || undefined,
       title: string(article.title, 160), preview: string(article.preview_text, 200),
       image: https(article.cover_media_results?.result?.media_info?.original_img_url),
     };
   }
   if (extra.card) value.card = extra.card;
   if (extra.poll && !options.nested) value.poll = extra.poll;
+  const same = copies?.get(value.id);
+  if (same) same.push(value); else copies?.set(value.id, [value]);
   return value;
 }

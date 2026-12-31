@@ -1,5 +1,6 @@
 package applet
 
+import androidx.compose.foundation.layout.*
 import java.net.URI
 import java.net.URLEncoder
 
@@ -30,6 +31,11 @@ object Site {
     val likes = Place("/i/history/likes", "likes")
     val explore = Place("/explore", "explore:for_you")
     val grok = Place("/i/grok")
+    /** Posts with a Space in them. X has no page of its own that lists Spaces. */
+    val spaces = search("filter:spaces", "live", "latest")
+    val newSpace = Place("/i/spaces/start")
+    private val room = Regex("[A-Za-z0-9]{8,20}")
+    fun space(id: String): Place { require(room.matches(id)); return Place("/i/spaces/$id") }
     val notifications = Place("/notifications", "notifications:all")
     val mentions = Place("/notifications/mentions", "notifications:mentions")
     val chat = Place("/i/chat")
@@ -45,6 +51,21 @@ object Site {
     val unsent = Place("/compose/post/unsent/drafts")
     val scheduled = Place("/compose/post/unsent/scheduled")
     val settings = Place("/settings")
+    /** Where X lets a person choose, add or leave an account. */
+    val accounts = Place("/account/switch")
+
+    /** X may end the sign-in as soon as this page opens, so it is said before that as well. */
+    const val LEAVES = "Continue to X to sign out. Opening this page may sign you out immediately."
+
+    /** What the reader should know about a page of X before using it. */
+    fun note(place: Place): String = when {
+        place.path == accounts.path -> "X keeps each account’s sign-in on its own page. Your other accounts stay signed in."
+        place.path == "/logout" -> LEAVES
+        place.path == chat.path || place.path.startsWith("/i/chat/pin") -> "If X asks for your passcode, type it on this page. The applet never sees it."
+        place.path.startsWith("/i/jf/creators") -> "Numbers, earnings and uploads stay on X’s own page."
+        place.path.startsWith("/i/premium_sign_up") -> "Plans and payment are only on X’s own page. The applet never handles cards."
+        else -> "This part of x.com opens as its original page. Your sign-in carries over."
+    }
     val blocked = Place("/settings/blocked/all", "blocked")
     val muted = Place("/settings/muted/all", "muted")
     val mutedWords = Place("/settings/muted_keywords")
@@ -70,6 +91,8 @@ object Site {
     fun note(id: String): Place { require(number.matches(id)); return Place("/i/birdwatch/n/$id") }
 
     fun quotes(handle: String, id: String) = Place(post(handle, id).path + "/quotes", "quotes:$id")
+    /** The same quotes with the newest first, which X shows as a search. */
+    fun newestQuotes(id: String): Place { require(number.matches(id)); return Place("/search?q=quoted_tweet_id%3A$id&f=live", "quotes:latest:$id") }
     fun reposts(handle: String, id: String) = Place(post(handle, id).path + "/retweets", "reposts:$id")
 
     /** X's composer, for a new post or for the one that is answered, quoted or opened again. */

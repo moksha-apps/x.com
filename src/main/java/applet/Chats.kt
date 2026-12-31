@@ -1,6 +1,5 @@
 package applet
 
-import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
@@ -9,6 +8,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.drop
 import org.json.JSONArray
@@ -45,10 +45,6 @@ class Inbox(val place: Place) {
 @Immutable
 class Results(val words: String, val people: List<Contact>)
 
-/** What X's search for GIFs shows for [words]: their addresses and shapes. */
-@Immutable
-class Gifs(val words: String, val all: List<Pair<String, Float>>)
-
 /** Something with a message that is not text. [kind] is "picture", "link", "post" or "other". */
 @Immutable
 class Attachment(val kind: String, val id: String, val to: String, val name: String, val text: String, val image: String, val avatar: String, val ratio: Float, val video: Boolean)
@@ -71,6 +67,8 @@ enum class Going { SENDING, FAILED, UNSURE }
 class Parcel(val text: String, val answers: Item?, val shots: List<Upload>, /** The [WebPage.visits] its files were chosen in. */ val visit: Int) {
     val token: String = UUID.randomUUID().toString()
     var state by mutableStateOf(Going.SENDING)
+    /** Its bubble has risen from the field already. */
+    internal var risen = false
 }
 
 /** One conversation, for as long as the applet may remember it. What is typed stays when the rest is forgotten, with the message it answers or changes. */
@@ -85,6 +83,8 @@ class Talk(val path: String) {
     var known by mutableStateOf(false)
     /** The beginning is here, so nothing older follows. */
     var whole by mutableStateOf(false)
+    /** X says that nothing was written here yet, which is not the same as rows that are still missing. */
+    var empty by mutableStateOf(false)
     /** X lets the reader write here. */
     var open by mutableStateOf(true)
     /** X's page shows the newest message too. */
@@ -93,44 +93,28 @@ class Talk(val path: String) {
     val parcels = mutableStateListOf<Parcel>()
     /** What the reader changed and X has not shown yet, by message. */
     val edited = mutableStateMapOf<String, String>()
-    val reacted = mutableStateMapOf<String, Map<String, Boolean>>()
     val gone = mutableStateMapOf<String, Boolean>()
 
     /** X's switches for it, once its details were open: "mute" and "shield". */
     val settings = mutableStateMapOf<String, Boolean>()
 
+    internal var savedDraft by mutableStateOf<ChatDraft?>(null)
+    internal var draftReady by mutableStateOf(false)
+    internal var draftChange by mutableIntStateOf(0)
     var field by mutableStateOf(TextFieldValue())
     /** The photos and GIFs X's page holds for the next message. */
     val shots = mutableStateListOf<Upload>()
     var answers by mutableStateOf<Item?>(null)
-    var edits by mutableStateOf<Item?>(null)
-        private set
-    /** What was typed and answered before an edit took the field. */
-    private var before: Pair<TextFieldValue, Item?>? = null
-
-    /** Puts the words of [item] into the field, to be changed there. */
-    fun edit(item: Item, text: String = item.words.text) {
-        if (edits == null) before = field to answers
-        answers = null
-        edits = item
-        field = TextFieldValue(text, TextRange(text.length))
-    }
-
-    /** The field is again as it was before the edit. */
-    fun endEdit() {
-        val (typed, answered) = before ?: return
-        before = null
-        edits = null
-        field = typed
-        answers = answered
-    }
+    /** Something here was typed or chosen and is nowhere else. */
+    internal val unsaved get() = field.text.isNotBlank() && field.text != savedDraft?.text || answers != null || shots.isNotEmpty() || parcels.isNotEmpty()
 
     fun introduce(name: String, avatar: String) { if (this.name.isEmpty()) { this.name = name; this.avatar = avatar } }
 
     internal fun forget() {
         items = emptyList()
-        known = false; whole = false; low = true; older = ""
-        edited.clear(); reacted.clear(); gone.clear()
+        known = false; whole = false; empty = false; low = true; older = ""
+        savedDraft = null; draftReady = false
+        edited.clear(); gone.clear(); settings.clear()
     }
 }
 
@@ -148,7 +132,11 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         private set
     var results by mutableStateOf<Results?>(null)
     var people by mutableStateOf<Results?>(null)
-    var gifs by mutableStateOf<Gifs?>(null)
+    /** X's page stopped telling about conversations, so what stands here may be old. */
+    var stale by mutableStateOf(false)
+        private set
+    /** Words someone wants to pass on, with the note they wrote for them, until X's page was open for it. */
+    internal var note: Pair<String, String>? = null
     private val talks = LinkedHashMap<String, Talk>(16, .75f, true)
     private var follow: Job? = null
 
@@ -164,10 +152,9 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
             launch { feeds.watch("chat:page") { lock = it.optString("lock") } }
             launch { feeds.watch("chat:inbox", { inbox.failed = true; requests.failed = true }, ::take) }
             launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people")) } }
-            launch { feeds.watch("chat:gifs") { value -> gifs = Gifs(value.optString("words"), value.optJSONArray("gifs").items { it.optString("source") to it.optDouble("ratio", 1.0).toFloat() }) } }
-            // They are read one after another, since each is joined with those before it.
-            val told = Channel<JSONObject>(Channel.UNLIMITED)
-            launch { feeds.watch("chat:talk") { told.trySend(it) } }
+            // They are read one after another, since each is joined with those before it. Of many at once only the last few count.
+            val told = Channel<JSONObject>(8, BufferOverflow.DROP_OLDEST)
+            launch { feeds.watch("chat:talk", { stale = true }) { stale = false; told.trySend(it) } }
             launch { for (value in told) read(value) }
             launch { feeds.watch("chat:info") { value -> value.optString("at").ifEmpty { null }?.let { at -> for (id in listOf("mute", "shield")) if (value.has(id)) talk(at).settings[id] = value.getBoolean(id) } } }
             launch { feeds.watch("chat:picture", take = ::picture) }
@@ -177,8 +164,14 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         }
     }
 
+    /** The addresses of every chat that was seen in this run. */
+    internal val paths get() = (inbox.rows.map { it.path } + requests.rows.map { it.path } + talks.keys).filter { it.isNotBlank() }.toSet()
+
+    internal fun current(talk: Talk) = talks[talk.path] === talk
+
     fun talk(path: String): Talk = talks.getOrPut(path) { Talk(path) }.also {
-        while (talks.size > TALKS) talks.remove(talks.keys.first { it != path })
+        // One with something unsaved in it stays, however many there are.
+        while (talks.size > TALKS) talks.remove(talks.entries.firstOrNull { it.key != path && !it.value.unsaved }?.key ?: break)
     }
 
     /** The conversation is gone for good, with what was being written in it. */
@@ -205,7 +198,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         val items = withContext(Dispatchers.Default) {
             val old = held.associateBy { it.key }
             val run = value.optJSONArray("items").items { json -> val raw = json.toString(); old[json.optString("k")]?.takeIf { it.raw == raw } ?: item(json, raw) }
-            join(held, run, value.optBoolean("first"), value.optBoolean("last"))
+            // X says that nothing is there, which is more than a list that has not come yet.
+            if (run.isEmpty() && value.optBoolean("empty")) emptyList() else join(held, run, value.optBoolean("first"), value.optBoolean("last"))
         }
         // It was forgotten meanwhile.
         if (talk.items !== held || account.covered) return
@@ -216,7 +210,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         talk.whole = items.firstOrNull()?.kind == "head"
         talk.low = value.optBoolean("last")
         talk.open = value.optBoolean("writes")
-        if (items.isNotEmpty()) talk.known = true
+        talk.empty = items.isEmpty() && value.optBoolean("empty")
+        if (talk.empty) { talk.known = true; talk.whole = true } else if (items.isNotEmpty()) talk.known = true
         for (item in items) if (talk.edited[item.key]?.trim() == item.words.text.trim()) talk.edited.remove(item.key)
         // Until X says that it was sent, the applet's own bubble stays, which knows what to do if it was not.
         if (talk.parcels.isNotEmpty()) { val made = items.filter { it.state == "sent" }.mapTo(HashSet()) { it.token }; talk.parcels.removeAll { it.token in made } }
@@ -248,16 +243,16 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         came++
     }
 
-    /** The picture of a message, or null while X's page has not shown it yet. */
-    suspend fun picture(id: String): ImageBitmap? = shots[id]?.let { bytes ->
-        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    /** The picture of a message, just large enough to fill [width] by [height]. Null while X's page has not shown it yet. */
+    suspend fun picture(id: String, width: Int, height: Int): ImageBitmap? = shots[id]?.let { bytes ->
+        withContext(Dispatchers.Default) { runCatching { decode(bytes, width, height).apply { prepareToDraw() }.asImageBitmap() }.getOrNull() }
     }
 
     val pictures get() = came
 
     private fun clear() {
         for (box in listOf(inbox, requests)) { box.rows = emptyList(); box.suggested = emptyList(); box.known = false }
-        results = null; people = null; gifs = null
+        results = null; people = null
         talks.values.forEach(Talk::forget)
         shots.clear()
     }
@@ -269,24 +264,20 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         clear()
         talks.clear()
         lock = ""
+        note = null
+        stale = false
     }
 
     // What the reader does
 
     /** Moves X's page without changing anything there. */
-    suspend fun view(place: Place, what: String, id: String = "", text: String = "", files: List<String> = emptyList(), count: Int = 0): Boolean =
-        web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", args(place, what, id, text, files).put("count", count)) } == true
+    suspend fun view(place: Place, what: String, id: String = "", text: String = ""): Boolean =
+        web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text)) } == true
 
-    /** One write. It is [Outcome.FAILED] only when X's button was surely not pressed. */
-    suspend fun write(place: Place, what: String, id: String, text: String = "", on: Boolean = true, kinds: List<String> = emptyList(), token: String = UUID.randomUUID().toString(), visit: Int = 0): Outcome =
-        web.at(place) {
-            if (kinds.isNotEmpty() && visit != web.visits || !ready()) return@at Outcome.FAILED
-            val result = actions.submit("chat", "chat $token", args(place, what, id, text).put("on", on).put("count", kinds.size).put("kinds", JSONArray(kinds)))
-            if (result == Outcome.UNSURE && actions.revision("chat", "chatIdle $token") == "1") { actions.review("chat $token"); Outcome.FAILED } else result
-        } ?: Outcome.FAILED
-
-    private fun args(place: Place, what: String, id: String, text: String, files: List<String> = emptyList()) =
-        JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text).put("files", JSONArray(files))
+    /** Closes or empties what the applet opened on X's page. If the page has moved on, nothing is left to close. */
+    fun tidy(what: String, on: CoroutineScope = scope) {
+        on.launch { web.here(Site.chat) { actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", Site.chat.path).put("id", "").put("text", "")) } }
+    }
 
     /** X draws Chat a moment after it has moved there. */
     suspend fun ready(): Boolean {
