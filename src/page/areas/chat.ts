@@ -61,6 +61,7 @@ const drawn = (css: string, from?: ParentNode) => all(css, from).sort((a, b) => 
 interface Row extends Keyed { path: string; name: string; avatar: string; time: string; line: string; unread: boolean; pinned: boolean }
 let rows: Row[] = [];
 let kind = "";
+let searching: { attempt: string; words: string } | undefined;
 
 function row(element: HTMLElement): Row[] {
   const link = one<HTMLAnchorElement>("a[href]", element);
@@ -104,12 +105,13 @@ function readInbox() {
   const whole = !scroller || ends(scroller);
   rows = now.length ? [...rest.slice(0, start), ...run, ...(whole ? [] : rest.slice(start))] : [];
   if (kind === "/i/chatAll" && now.length && whole) setMessages(rows.filter(({ unread }) => unread).length);
+  const query = one<HTMLInputElement>(id("dm-search-input"))?.value ?? "";
   info("chat:inbox", {
     at: location.pathname, filter: words(one(id("dm-inbox-dropdown-trigger"))), rows: rows.slice(0, 120),
     empty: !!one(id("dm-message-requests-empty")),
     suggested: asked ? [] : all('[data-testid^="dm-cold-inbox-suggestion-"]').slice(0, 10).map(element => person(element, "dm-cold-inbox-suggestion-")),
     found: all('a[id^="dm-search-conversation-option-"]').slice(0, 30).map(element => ({ ...person(element, "dm-search-conversation-option-"), path: new URL((element as HTMLAnchorElement).href).pathname })),
-    searching: one<HTMLInputElement>(id("dm-search-input"))?.value ?? "",
+    searching: query, attempt: searching?.words === query ? searching.attempt : "",
   });
 }
 
@@ -339,6 +341,7 @@ function forget() {
   observer.disconnect();
   clearTimeout(again);
   opened = false;
+  searching = undefined;
   lookup = undefined;
   root = null;
   load(false);
@@ -347,6 +350,7 @@ function forget() {
   path = kind = "";
   turnAway();
   info("chat:talk", {});
+  const query = one<HTMLInputElement>(id("dm-search-input"))?.value ?? "";
   info("chat:inbox", {});
 }
 
@@ -438,8 +442,21 @@ const ways: Record<string, (move: Move) => Way> = {
     steps: [press(id("dm-inbox-dropdown-trigger")), press(id(`dm-inbox-dropdown-${move.id}`))],
     ok: () => words(one(id("dm-inbox-dropdown-trigger"))) === move.text,
   }),
-  find: move => ({ steps: [type(id("dm-search-input"), move.text)], ok: () => one<HTMLInputElement>(id("dm-search-input"))?.value === move.text }),
-  found: () => ({ steps: one(id("dm-search-close")) ? [press(id("dm-search-close"))] : [], ok: () => !one<HTMLInputElement>(id("dm-search-input"))?.value }),
+  find: move => ({
+    steps: [type(id("dm-search-input"), move.text)],
+    first: () => { searching = undefined; },
+    ok: () => {
+      const field = one<HTMLInputElement>(id("dm-search-input"));
+      if (location.pathname !== move.at || !field || !seen(field) || field.value !== move.text) return false;
+      searching = { attempt: move.id, words: move.text };
+      batch.schedule();
+      return true;
+    },
+  }),
+  found: () => {
+    searching = undefined;
+    return { steps: one(id("dm-search-close")) ? [press(id("dm-search-close"))] : [], ok: () => !one<HTMLInputElement>(id("dm-search-input"))?.value };
+  },
   more: () => {
     const held = rows.length;
     return rolling(id("dm-conversation-scroller"), () => 700, () => rows.length > held);

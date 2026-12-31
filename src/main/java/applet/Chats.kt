@@ -167,6 +167,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     /** The addresses of every chat that was seen in this run. */
     internal val paths get() = (inbox.rows.map { it.path } + requests.rows.map { it.path } + talks.keys).filter { it.isNotBlank() }.toSet()
 
+    internal val loaded get() = talks.values.toList()
     internal fun current(talk: Talk) = talks[talk.path] === talk
 
     fun talk(path: String): Talk = talks.getOrPut(path) { Talk(path) }.also {
@@ -187,7 +188,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         box.empty = value.optBoolean("empty")
         box.known = true
         val words = value.optString("searching")
-        results = if (words.isEmpty()) null else Results(words, contacts(value, "found"))
+        results = if (words.isEmpty()) null else Results(words, contacts(value, "found"), value.optString("attempt"))
     }
 
     private fun contacts(value: JSONObject, name: String) = value.optJSONArray(name).items { Contact(it.optString("id"), it.optString("name"), it.optString("detail"), it.optString("avatar"), it.optString("path")) }

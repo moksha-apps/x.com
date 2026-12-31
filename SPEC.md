@@ -85,7 +85,7 @@ Alerts shows All, Mentions and a derived Verified view. Open a group, post or pe
 
 ## Chat
 
-X handles passcode setup and unlock. The inbox can show pinned chats, unread dots, requests, suggestions, empty results or a warning that new messages may be missing. Filter All, Unread, Direct or Groups. Search names locally. Find older message text on X. Hold a chat for actions. Locate the conversation on X to pin, mute, archive, change read status or delete. Mark all read also uses X.
+X handles passcode setup and unlock. The inbox can show pinned chats, unread dots, requests, suggestions, empty results or a warning that new messages may be missing. Filter All, Unread, Direct or Groups. Search names locally and on X. All includes messages already loaded in the regular inbox. Choose Messages before typing to search locally. Tap a matching message to open its position in that chat. Unopened conversations can match their inbox preview. Use X for older history. Hold a chat for actions. Locate the conversation on X to pin, mute, archive, change read status or delete. Mark all read also uses X.
 
 Read a request before accepting or deleting on X. Start from a profile or New message. X decides who can receive messages and creates groups. Open a conversation, look for older messages and inspect links, posts and attachments. A missing message, unavailable chat or disabled reply can interrupt the thread. The applet does not infer encryption or delivery from an open page.
 

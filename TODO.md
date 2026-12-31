@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 20 | 95 | 11 | 49 | 333 |
-| [Flows](#flow-inventory) | 46 | 2 | 42 | 10 | 31 | 131 |
+| [Screens](#screen-inventory) | 158 | 21 | 95 | 11 | 48 | 333 |
+| [Flows](#flow-inventory) | 46 | 3 | 42 | 10 | 30 | 131 |
 
 Each ID counts once in its table. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -306,7 +306,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 07/06 | Filtered to unread | Partial | No per-chat totals. |
 | 07/07 | Hold a chat | Guide | Locate the chat in X's inbox. |
 | 07/08 | Delete chat | Guide | Check the conversation before deleting on X. |
-| 07/09 | Search chats | Blocked | Search names locally. Older message text needs X. |
+| 07/09 | Search chats | Partial | Search names, [loaded messages](src/main/java/applet/InboxSearch.kt) and inbox previews. Unloaded history requires X. |
 | 07/10 | Requests | Done |  |
 | 07/11 | One request | Blocked | Read here. Accept or delete on X. |
 | 07/12 | New message | Blocked | X does not establish recipient eligibility in advance. |
@@ -633,7 +633,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10.1 | Unlock chat | Blocked | X handles the passcode. |
 | 10.2 | Filter and tidy the inbox | Guide | Filter locally. Manage rows on X. |
 | 10.3 | Delete a chat | Guide | Find the chat in the inbox before deletion. |
-| 10.4 | Search chats | Blocked | Search chat names here and older message text on X. |
+| 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. For older history, search on X. |
 | 10.5 | Answer a message request | Blocked | Accept or delete on X. |
 | 10.6 | Start a chat | Blocked | Starting works. X's page gives no sign of people who can't be messaged. |
 | 10.7 | Make a group | Blocked | Create the group on X. |

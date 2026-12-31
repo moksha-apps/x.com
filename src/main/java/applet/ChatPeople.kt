@@ -12,8 +12,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
 import computer.nirvana.moksha.sdk.reconcileLatest
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -39,11 +37,10 @@ class FindChatScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
-        LaunchedEffect(chats) {
-            snapshotFlow { typed.trim() }.conflate().collect { words ->
-                delay(150)
-                if (words == typed.trim() && words != chats.results?.words.orEmpty()) chats.view(Site.chat, "find", text = words)
-            }
+        var again by remember { mutableIntStateOf(0) }
+        val active = app.visits.top === this@FindChatScreen
+        val search = findRecipients(live, { typed }, again, inbox = true) {
+            app.visits.top === this@FindChatScreen && among != Among.MESSAGES
         }
         val open = opener(app)
         Row(Modifier.fillMaxWidth().heightIn(min = BarHeight).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -53,28 +50,59 @@ class FindChatScreen : Screen {
         Chips(Modifier.padding(vertical = 4.dp)) { for (each in Among.entries) Chip(each.label, each == among) { among = each } }
         if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f))
         Label(when (among) {
-            Among.MESSAGES -> "Searches the last message of each chat loaded here. X can search all of them."
+            Among.MESSAGES -> "Searches loaded messages and inbox previews on this phone. Use X for older messages."
             Among.GROUPS -> "Searches the names of groups loaded here, and those X finds."
             Among.PEOPLE -> "Searches the names of chats loaded here, and people X finds."
-            else -> "Searches names here and on X. Older messages are searched on X’s own page."
+            else -> "Searches names here and on X, and messages already loaded on this phone."
         }, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), 13.5, colors.quiet)
         val words = typed.trim()
-        val inbox = chats.inbox.rows.filter { it.key !in chats.inbox.gone }
+        val includeText = among == Among.ALL || among == Among.MESSAGES
+        val matches = loadedMatches(live, words, active && includeText)
+        // Once a chat has supplied actual messages, its older inbox preview can be stale or deleted.
+        val loaded = chats.loaded.filter { it.known }.mapTo(hashSetOf()) { it.path }
+        val owner = live.account.self?.id ?: return@Column
+        val requests = chats.requests.rows.mapTo(hashSetOf()) { it.path }
+        val inbox = chats.inbox.rows.filter { it.key !in chats.inbox.gone && it.path !in requests }
         fun fits(path: String) = when (among) { Among.PEOPLE -> !several(path); Among.GROUPS -> several(path); else -> true }
-        val here = inbox.filter { fits(it.path) && if (among == Among.MESSAGES) words.isNotEmpty() && it.line.contains(words, true) else it.name.contains(words, true) }
-        val answer = chats.results?.takeIf { words.isNotEmpty() && it.words == words }
-        val more = if (among == Among.MESSAGES) emptyList() else answer?.people.orEmpty().filter { person -> fits(person.path) && here.none { it.path == person.path } }
+        val here = inbox.filter { thread ->
+            fits(thread.path) && (among != Among.MESSAGES && thread.name.contains(words, true) ||
+                includeText && words.isNotEmpty() && thread.path !in loaded && thread.line.contains(words, true))
+        }.distinctBy { it.key }
+        val more = if (among == Among.MESSAGES) emptyList() else search.people.orEmpty().filter { person ->
+            val target = chatTarget(owner, person)
+            target != null && target.path !in requests && fits(target.path) && here.none { it.path == target.path }
+        }.distinctBy { chatTarget(owner, it)?.path }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(here, { it.key }, { "thread" }) { thread -> ThreadRow(thread, thread.unread, face = 44.dp) { open { app.talk(thread.path, thread.name, thread.avatar) } } }
-            items(more, { "found ${it.path.ifEmpty { it.id }}" }, { "contact" }) { person -> ContactRow(person) { open { app.talk(person) } } }
-            if (words.isNotEmpty() && here.isEmpty() && more.isEmpty()) {
-                if (among == Among.MESSAGES) item("none") { Note("None of the last messages loaded here has these words.") }
-                else if (answer != null) item("none") { Note("No chats for “$words”") }
-                else item("wait") { Bones(people = 44.dp, count = 2) }
+            items(here, { "chat ${it.key}" }, { "thread" }) { thread ->
+                ThreadRow(thread, thread.unread, face = 44.dp) { open {
+                    if (typed.trim() == words && live.account.open && chats.lock.isEmpty()) app.talk(thread.contact())
+                } }
             }
-            // The words of messages are searched by X alone, whose field holds the same words by now.
-            if (words.isNotEmpty() && (among == Among.ALL || among == Among.MESSAGES)) item("messages") {
-                Line("Search messages for “$words”", glyph = Icons.Search, detail = "X looks through them on its own page", out = true) { open { app.reveal(Site.chat, "Chat") } }
+            items(more, { "found ${it.path.ifEmpty { it.id }}" }, { "contact" }) { person ->
+                ContactRow(person) { open {
+                    if (typed.trim() == words && live.account.open && chats.lock.isEmpty()) app.talk(person)
+                } }
+            }
+            items(matches.orEmpty(), { "message ${it.talk.path} ${it.key}" }, { "message" }) { hit ->
+                MessageMatch(hit, words) { open {
+                    if (typed.trim() == words && live.canRead(hit.talk) && hit.current() &&
+                        chats.inbox.rows.any { it.path == hit.talk.path && it.key !in chats.inbox.gone } &&
+                        chats.requests.rows.none { it.path == hit.talk.path }) app.open(TalkScreen(hit.talk.place, hit.key))
+                } }
+            }
+            if (words.isNotEmpty() && here.isEmpty() && more.isEmpty() && matches.isNullOrEmpty()) {
+                if (matches == null) item("wait") { Bones(people = 44.dp, count = 2) }
+                else if (among == Among.MESSAGES) item("none") { Note("No loaded messages match “$words”.") }
+                else if (search.people != null) item("none") { Note("No chats for “$words”") }
+                else if (!search.failed) item("wait") { Bones(people = 44.dp, count = 2) }
+            }
+            if (search.failed && among != Among.MESSAGES) item("failed") {
+                Line("Try searching X again", glyph = Icons.Reload, detail = "Chat search couldn’t load.") { again++ }
+            }
+            if (words.isNotEmpty() && includeText) item("messages") {
+                Line("Search older messages on X", glyph = Icons.Search, detail = "Use the search field in Chat", out = true) {
+                    open { app.reveal(Site.chat, "Chat") }
+                }
             }
         }
     }
@@ -110,9 +138,10 @@ internal class RecipientSearch(val people: List<Contact>?, val failed: Boolean)
 
 /** Never reuse an earlier search for the same spelling. The page echoes the attempt after X accepts the input. */
 @Composable
-internal fun findRecipients(live: Live, words: () -> String, again: Int, showing: () -> Boolean): RecipientSearch {
+internal fun findRecipients(live: Live, words: () -> String, again: Int, inbox: Boolean = false, showing: () -> Boolean): RecipientSearch {
     val chats = live.chats
     val owner = live.account.self?.id
+    fun results() = if (inbox) chats.results else chats.people
     val visible by rememberUpdatedState(showing)
     val typed by rememberUpdatedState(words)
     var accepted by remember(live, owner, again) { mutableStateOf<Pair<String, String>?>(null) }
@@ -124,9 +153,9 @@ internal fun findRecipients(live: Live, words: () -> String, again: Int, showing
             wanted = { query -> query.isNotEmpty() && active() && query == typed().trim() },
             read = { query, current ->
                 val attempt = UUID.randomUUID().toString()
-                if (chats.view(Site.chat, "people", attempt, query, current) && current() &&
+                if (chats.view(Site.chat, if (inbox) "find" else "people", attempt, query, current) && current() &&
                     withTimeoutOrNull(8_000) {
-                        snapshotFlow { chats.people?.matches(query, attempt) }.first { it == true }
+                        snapshotFlow { results()?.matches(query, attempt) }.first { it == true }
                     } == true) attempt else ""
             },
             failed = { query, _ -> accepted = query to "" },
@@ -136,7 +165,7 @@ internal fun findRecipients(live: Live, words: () -> String, again: Int, showing
     val query = words().trim()
     val attempt = accepted?.takeIf { it.first == query }?.second
     val found = if (live.account.open && attempt != null && attempt.isNotEmpty())
-        chats.people?.takeIf { it.matches(query, attempt) }?.people else null
+        results()?.takeIf { it.matches(query, attempt) }?.people else null
     return RecipientSearch(found, attempt == "")
 }
 

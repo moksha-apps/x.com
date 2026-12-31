@@ -79,6 +79,36 @@ class ChatNavigationTest {
     private fun row(key: String, text: String, token: String = "") = Item(key, "message", Words(text, emptyList()),
         false, "Friend", "", "", "", "sent", "", "", "", emptyList(), emptyList(), token, "")
 
+    @Test fun inboxSearchUsesLoadedConversationsAndKeepsIdenticalMessageKeysSeparate() {
+        fun thread(id: String) = Thread(id, "/i/chat/$id", "Sample", "", "", "", false, false)
+        val a = Talk(thread("11-22").path)
+        val b = Talk(thread("22-33").path)
+        for (chat in listOf(a, b)) {
+            chat.known = true
+            chat.items = listOf(row("same", "First"), row("latest", "Second"))
+        }
+        a.gone["latest"] = true
+        a.edited["same"] = "Updated"
+        val inbox = listOf(thread("11-22"), thread("22-33"), thread("11-22"))
+        val hits = searchableMessages(inbox, listOf(a, b), emptySet())
+        assertEquals(listOf("Updated", "Second", "First"), hits.map { it.text })
+        assertTrue(hits.all { it.current() })
+        assertEquals(listOf("Updated"), searchableMessages(inbox, listOf(a, b), setOf(b.path)).map { it.text })
+        assertTrue(searchableMessages(emptyList(), listOf(a, b), emptySet()).isEmpty())
+        a.edited["same"] = "Changed again"
+        assertFalse(hits.first().current())
+        b.forget()
+        assertFalse(hits.last().current())
+    }
+
+    @Test fun messageExcerptsKeepTheMatchAndWholeCharacters() {
+        val result = messageExcerpt("a🌲" + "x".repeat(47) + "Needle" + "y".repeat(200), "needle")
+        assertTrue(result.startsWith("…🌲"))
+        assertTrue(result.contains("Needle"))
+        assertTrue(result.endsWith("…"))
+        assertEquals("", messageExcerpt("new value", "old"))
+    }
+
     @Test fun searchUsesCurrentTextAndOmitsDeletedMessages() {
         val talk = Talk("/i/chat/11-22")
         talk.items = listOf(row("1", "Old"), row("2", "New"), row("3", "New"))
