@@ -25,7 +25,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
+import computer.nirvana.moksha.sdk.reconcileLatest
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -181,21 +183,40 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         else ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }) { Blank("Nothing on this phone", "Press Search to look through your bookmarks on X.", art = Art.RINGS) }
     }
 
-    /** What X offers for the typed words. The last answer stays until the next one is here. */
+    /** Subscribe only to settled words. Never offer an earlier query as a tap target. */
     @Composable
     private fun Offers(app: App, live: Live, words: String) {
         val open = opener(app, live)
         val page = LocalPage.current
-        val offer = remember(words) { live.feeds.info("suggest:$words") }
-        var shown by remember { mutableStateOf(offer.value) }
-        DisposableEffect(words) { onDispose { live.feeds.drop("suggest:$words") } }
-        LaunchedEffect(offer.value) { offer.value?.let { shown = it } }
-        LaunchedEffect(live) {
-            // One question at a time, always about the newest words.
-            snapshotFlow { typed.text.trim() }.conflate().collect { now ->
-                delay(150)
-                if (now.isNotEmpty() && now == typed.text.trim()) live.web.at(place, { app.faces(page) }) { live.actions.view("suggest", "suggest $now", JSONObject().put("words", now)) }
-            }
+        val owner = live.account.self?.id
+        val active = app.faces(page) && typing && owner != null
+        var lookup by remember(live, owner, page) { mutableStateOf<String?>(null) }
+        val offer = lookup?.takeIf { active && it == words }?.let { key ->
+            remember(live, key) { live.feeds.info("suggest:$key") }
+        }
+        DisposableEffect(live, offer) {
+            onDispose { if (offer != null) live.feeds.drop(offer.key) }
+        }
+        val shown = if (live.account.open) offer?.value else null
+        LaunchedEffect(live, page, active, owner) {
+            lookup = null
+            if (!active) return@LaunchedEffect
+            snapshotFlow { typed.text.trim() }.reconcileLatest(
+                quietMs = 150,
+                wanted = { now -> now.isNotEmpty() && now == typed.text.trim() && typing &&
+                    app.faces(page) && live.account.self?.id == owner },
+                read = { now, current ->
+                    lookup = now
+                    live.web.at(place, current) {
+                        // Once submitted, finish journal cleanup even if the editor changed.
+                        withContext(NonCancellable) {
+                            current() && live.actions.view("suggest", "suggest $now", JSONObject().put("words", now))
+                        }
+                    } == true
+                },
+                failed = { _, _ -> lookup = null },
+                publish = { _, accepted -> if (!accepted) lookup = null }
+            )
         }
         val searches = remember(shown) { shown?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
         val people = remember(shown) { shown?.optJSONArray("people").items(Read::author) }

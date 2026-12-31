@@ -7,8 +7,7 @@ import computer.nirvana.moksha.runtime.WebsiteSheet
 import computer.nirvana.moksha.sdk.Session
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import computer.nirvana.moksha.sdk.BrowserLane
 
 /** A page of X that loads fast and holds no list. */
 private const val LIGHT = "/settings"
@@ -32,15 +31,19 @@ enum class Shown { YES, NO, GONE, OTHER }
  */
 class WebPage(private val session: Session, private val account: Account, private val life: CoroutineScope, private val links: Flow<Boolean>) {
     lateinit var actions: Actions
-    private val lane = Mutex()
+    private val lane = BrowserLane()
 
     /** Counts the times the reader was given the website itself. What was put into its forms before may be something else by now. */
     var visits by mutableIntStateOf(0)
         private set
 
-    private suspend inline fun <T> alone(work: () -> T): T = lane.withLock { work() }
+    private suspend inline fun <T> alone(
+        priority: BrowserLane.Priority = BrowserLane.Priority.VISIBLE, work: () -> T
+    ): T = lane.withLock(priority) { work() }
 
-    private val wanted = MutableStateFlow(Site.forYou)
+    private data class Demand(val place: Place, val read: Boolean)
+    private val demand = MutableStateFlow(Demand(Site.forYou, false))
+    private val target get() = demand.value.place
     private var tab = ""
     /** The website's own back entries, oldest first. */
     private val trail = ArrayDeque(listOf(Site.forYou.path))
@@ -60,15 +63,21 @@ class WebPage(private val session: Session, private val account: Account, privat
     fun start() {
         life.launch { links.collect { linked.value = it } }
         life.launch {
-            combine(wanted, account.proof.map { it != 0L }.distinctUntilChanged(), linked) { place, proven, _ -> place to proven }.collect { (place, proven) ->
-                if (proven) alone { if (wanted.value == place && !rests && !account.visiting) go(place) }
+            combine(demand, account.proof.map { it != 0L }.distinctUntilChanged(), linked) { next, proven, _ ->
+                next.takeIf { proven && !it.read }
+            }.collectLatest { next ->
+                if (next != null) alone {
+                    if (demand.value == next && account.proof.value != 0L && !account.visiting) go(next.place)
+                }
             }
         }
     }
 
     /** With [read] the rows of [place] are in already. Every move ends the proof, so X's page stays where it is until something there is asked for. */
-    fun want(place: Place, read: Boolean = false) { if (place != wanted.value) reread = false; rests = read; wanted.value = place }
-    private var rests = false
+    fun want(place: Place, read: Boolean = false) {
+        if (place != target) reread = false
+        demand.value = Demand(place, read)
+    }
 
     /** The open place was read again because an answer had been thrown away. Once is enough, so this never goes round. */
     private var reread = false
@@ -79,13 +88,13 @@ class WebPage(private val session: Session, private val account: Account, privat
             alone {
                 if (reread || cut || account.visiting || !account.open || actions.revision("selectTab", "missed page") != "1") return@launch
                 reread = true
-                if (renew()) go(wanted.value)
+                if (renew()) go(target)
             }
         }
     }
 
     /** Somebody else is signed in, so nothing that the last person opened is gone to any more. */
-    fun forget() { wanted.value = Site.forYou; handed = null; afresh = true }
+    fun forget() { want(Site.forYou); handed = null; afresh = true }
     /** The document was read for the last person, so it is loaded again before anything is read for this one. */
     private var afresh = false
 
@@ -100,7 +109,7 @@ class WebPage(private val session: Session, private val account: Account, privat
      * document, where no reply can be read. So a light page is loaded, which clears what X kept, and X moves on from there.
      * [still] is asked when the website is free. Once begun it is brought to its end, so X is never left halfway.
      */
-    suspend fun again(place: Place, still: () -> Boolean = { true }) = alone { still() && withContext(NonCancellable) { renew() && go(place) } }
+    suspend fun again(place: Place, still: () -> Boolean = { true }) = alone(BrowserLane.Priority.INTERACTION) { still() && withContext(NonCancellable) { renew() && go(place) } }
 
     private suspend fun renew(): Boolean {
         if (cut) return false
@@ -117,7 +126,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     suspend fun <T> at(place: Place, still: () -> Boolean = { true }, work: suspend () -> T): T? {
         val owner = account.self?.id
         // Others had their turn first, so this asks again before it moves anything, and once more on arrival.
-        return alone { if (owner != null && owner != account.self?.id || !still()) null else visit(place) { if (still()) work() else null } }
+        return alone(BrowserLane.Priority.INTERACTION) { if (owner != null && owner != account.self?.id || !still()) null else visit(place) { if (still()) work() else null } }
     }
 
     /** Runs [work] only if the website stands at [place] already. For tidying up, which is never worth a move. */
@@ -132,7 +141,14 @@ class WebPage(private val session: Session, private val account: Account, privat
             // The account can have changed while this waited or on the way.
             currentCoroutineContext().ensureActive()
             if (there) work() else null
-        } finally { if (wanted.value != place && !rests) life.launch { alone { if (!account.visiting) go(wanted.value) } } }
+        } finally {
+            val restore = demand.value
+            if (restore.place != place && !restore.read) life.launch {
+                alone {
+                    if (restore == demand.value && !account.visiting && account.proof.value != 0L) go(restore.place)
+                }
+            }
+        }
     }
 
     private suspend fun go(place: Place): Boolean = withContext(NonCancellable) {
@@ -216,7 +232,7 @@ class WebPage(private val session: Session, private val account: Account, privat
 
     /** Shows the real website at [place] to [owner] until they close it. With a [handoff] they change something there. */
     suspend fun reveal(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff? = null): Shown {
-        return alone { if (owner == account.self?.id) show(owner, place, title, palette, handoff) else Shown.NO }
+        return alone(BrowserLane.Priority.INTERACTION) { if (owner == account.self?.id) show(owner, place, title, palette, handoff) else Shown.NO }
     }
 
     private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Shown {
@@ -305,7 +321,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     fun returned() {
         val back = handed.also { handed = null }
         life.launch {
-            val same = alone {
+            val same = alone(BrowserLane.Priority.INTERACTION) {
                 lost()
                 // Nothing is proven where the reader left X's page. It is asked again to leave there for as long as they are willing to wait. See [Account.stuck].
                 val neutral = try {
@@ -320,7 +336,7 @@ class WebPage(private val session: Session, private val account: Account, privat
                 if (!account.open) return@alone false
                 val same = back != null && back.owner == account.self?.id
                 if (same && back?.handoff != null && go(back.place)) delay(ANSWER)
-                go(wanted.value)
+                go(target)
                 same
             }
             if (same && back?.visit == visits && account.open && back.owner == account.self?.id) back.handoff?.after?.invoke()

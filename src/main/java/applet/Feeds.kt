@@ -17,8 +17,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import computer.nirvana.moksha.sdk.BatchReader
 import org.json.JSONObject
 
 /** One list from the website, joined from its batches. The website's order is kept. */
@@ -91,7 +90,7 @@ class Feeds(private val session: Session, private val account: Account) {
     private val marks = HashMap<String, Mark>()
     private val bonds = HashMap<String, Bond>()
     private val claims = HashMap<String, Claim>()
-    private val reading = Semaphore(2)
+    private val reading = BatchReader(session, parallelism = 2, rows = ROWS, timeoutMs = 5_000)
 
     /** Lists the reader added a post to, or took one from. The website shows that only once it has read them again. */
     val changed = HashSet<String>()
@@ -465,8 +464,29 @@ class Feeds(private val session: Session, private val account: Account) {
         val held = if (fresh) 0 else listing.held
         val seen = if (fresh) 0 else listing.newer
         val part = listing.key.substringBefore(':')
+        val proof = account.proof.value
+        if (proof == 0L || batches < held || newer < seen) return
+        val path = "${listing.key}/$run"
+        val keys = (held until batches).asSequence().map { "$path/$it" } +
+            (seen until newer).reversed().asSequence().map { "$path/new$it" }
+        fun current() = proof == account.proof.value && listing.turn == turn
+        val decoded = reading.read(keys.map { query("batch", it) }, ::current) { items ->
+            Read.rows(items.map { it.id to it.value })
+        } ?: return
+        // Apply author and post evidence in site order, never decoder completion order.
+        for (page in decoded) for (row in page) {
+            if (!current()) return
+            row.post?.let(::take)
+            row.person?.let { meet(it.author) }
+            row.data?.let(::hear)
+            row.people.forEach(::meet)
+            row.posts.forEach(::take)
+        }
+        if (!current()) return
+        val pages = decoded.take(batches - held)
+        val above = decoded.drop(batches - held).flatten()
         if (part == "home") {
-            home(listing, "${listing.key}/$run", held until batches, seen until newer, fresh)
+            home(listing, pages, above, fresh)
             settle(listing, meta, fresh || newer > seen)
             if (batches > 0 && held == 0 || newer > seen) {
                 // [front] notices what the reader does with a post only when that has a place already.
@@ -477,7 +497,7 @@ class Feeds(private val session: Session, private val account: Account) {
             return
         }
         var below = emptyList<Entry>()
-        for (batch in held until batches) for ((old, rows) in read("${listing.key}/$run/$batch").groupBy { it.instead }) {
+        for (batch in pages) for ((old, rows) in batch.groupBy { it.instead }) {
             if (listing.turn != turn) return
             val next = swap(below, old, rows)
             val shown = if (fresh) null else swap(listing.rows, old, rows)
@@ -486,7 +506,6 @@ class Feeds(private val session: Session, private val account: Account) {
             if (waits != null) listing.waiting = waits
             below = next ?: if (shown == null && waits == null) below + rows else below
         }
-        val above = (seen until newer).reversed().flatMap { read("${listing.key}/$run/new$it") }
         if (listing.turn != turn) return
         val steady = listing.rows.isNotEmpty() && !listing.asked
         when {
@@ -535,9 +554,7 @@ class Feeds(private val session: Session, private val account: Account) {
     }
 
     /** Home never moves by itself: the reader keeps their place, and [show] brings what is new. Nothing changes before all of it is read. */
-    private suspend fun home(listing: Listing, path: String, batches: IntRange, news: IntRange, fresh: Boolean) {
-        val pages = batches.map { read("$path/$it") }
-        val above = news.reversed().flatMap { read("$path/new$it") }
+    private fun home(listing: Listing, pages: List<List<Entry>>, above: List<Entry>, fresh: Boolean) {
         var site = if (fresh) emptyList() else listing.site
         var rows = listing.rows
         var added = emptyList<Entry>()
@@ -558,17 +575,6 @@ class Feeds(private val session: Session, private val account: Account) {
                 listing.waiting = listing.site.takeWhile { it.key !in known }
             }
         }
-    }
-
-    private suspend fun read(key: String): List<Entry> = reading.withPermit {
-        val rows = withTimeoutOrNull(5_000) {
-            session.observeObjects(query("batch", key), Bounds(0, ROWS)).use { watch ->
-                val state = watch.states.first { it is FeedState.Failed || it is FeedState.Closed || it is FeedState.Rows && it.complete && it.items.size == it.total }
-                (state as? FeedState.Rows)?.let { found -> withContext(Dispatchers.Default) { Read.rows(found.items.map { it.id to it.value }) } }
-            }
-        } ?: throw ClientFailure(FailureCode.unavailable)
-        for (row in rows) { row.post?.let(::take); row.person?.let { meet(it.author) }; row.data?.let(::hear); row.people.forEach(::meet); row.posts.forEach(::take) }
-        rows
     }
 
     /** X sent [rows] in place of what it sent before as [old]. Null when that is not among [held]. */

@@ -46,6 +46,12 @@ Each ID counts once in its table. A screen can show the right content while a se
 - [ ] **Site and account state.** Check live pin identity, unread counts, restricted replies, creator and organization tabs, Chat unlock, download grants and Spaces eligibility where available. Show a value only when X ties it to the current item. Keep unavailable controls out of the applet.
 - [ ] **Local gaps.** Use the implementation links above each table to finish Partial rows. Verify every missing field or interaction in the last column. For blocked rows retain a working exit and clear explanation until the required capability exists. Recount after a status changes.
 
+## Reactive timeline and search
+
+The applet now accepts feed batches under the same proof and list generation, restores a document only while still wanted and stops offering results for old text. Verified Home, Explore, Search, Following, Saved and Settings on the upgraded default Dev app. Recheck interrupted suggestions, refresh undo, switching during decode and bookmark recovery with controlled fixtures. A neutral cover can still hide private results during a site move.
+
+The page suite has five failing composer cases. Its fixtures expect a send step while the adapter cannot identify the exact control. Reconcile the fixtures with a verified selector before enabling submission. Do not match a send button by label alone.
+
 ## Evidence and checks still due
 
 Earlier phone builds showed silent Home scrolling, Following, tabs, Lists, Alerts, a post and Back, the drawer, a profile, a photo and search. A disposable draft survived saving, reopening and editing. After discard it stayed gone on restart. On `5abd3ea` the feed video remained silent. A tap where a hidden bar used to be reached a reply editor. Scroll up to reveal the bar first. These observations do not verify the final build.
