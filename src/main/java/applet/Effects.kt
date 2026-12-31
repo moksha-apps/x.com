@@ -31,7 +31,7 @@ fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.
  * [shown] as soon as it did, and [other] instead of all that where the page is not the person's whom [about] names.
  */
 class Handoff(val todo: String, val instead: (Handoff.() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val other: (() -> Unit)? = null,
-              /** Fill an empty composer for review, under the same lock as the visit. Never inherited by a guide. */
+              /** Prepare a single review under the same lock as the verified visit. Never inherited by a guide. */
               val prepare: (suspend () -> Boolean)? = null, val after: () -> Unit) {
     val person get() = about.startsWith("?person=")
     /** Until when the page may take to name its person, in the time since the phone started. The visits that follow this one share it. 0 before X is asked. */

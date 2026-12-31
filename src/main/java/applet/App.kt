@@ -424,7 +424,13 @@ class App(val context: Activity, val choices: Choices, val appearance: Appearanc
     fun share(place: Place) = shareWords(Site.address(place))
     fun shareWords(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        context.startActivity(Intent.createChooser(send, null))
+        try {
+            context.startActivity(Intent.createChooser(send, null))
+        } catch (_: android.content.ActivityNotFoundException) {
+            tell("No app on this phone can share text")
+        } catch (_: SecurityException) {
+            tell("Your phone didn’t allow sharing")
+        }
     }
 
     /** Another person, or nobody, is signed in. Nothing of the last one stays. */

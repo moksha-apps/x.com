@@ -79,7 +79,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 - [ ] **Media and links.** Switch gallery items before export. Check captions, quality changes, next clip, full screen and expired share access. Deny export on restricted or changed media. Verify linked-page failure, article fallback and the originating scroll position on return.
 - [ ] **Composer.** Paste a long multiline draft. Check weighted overflow, thread order, mentions, quote and reply targets, community audience and interrupted handoffs. Check scheduled entries and attachment recovery. Verify the original draft survives an uncertain return and that removal preserves newer text.
 - [ ] **Discovery and Alerts.** Check a changing sports score, time zone, expanded story, local search history after restart, all result tabs, filter totals and reset. Compare grouped counts with omitted actors, Verified paging, reduction and Undo. Keep security notices visible.
-- [ ] **Chat.** Check locked and unlocked views, requests, group roles, recipient selection, message selection and Back. Compare shared-item paging and attachment types. Check saved text through process loss, expiry, deletion and sign-out. Require proof before restoring it or showing a clipboard preview.
+- [ ] **Chat.** Check locked and unlocked views, requests, group roles, recipient selection, message selection and Back. Change search terms while suggestions arrive. Verify that a stale chat field cannot copy text and that a missed visit keeps every selection. Compare shared-item paging and attachment types. Check saved text through process loss, expiry, deletion and sign-out. Require proof before restoring it or showing a clipboard preview.
 - [ ] **People and places.** Check profile restrictions, follow requests, QR sharing and cancellation, organization affiliates and return from Highlights. Verify private list visibility, member counts, community approval and leaving, and planned versus live Spaces. Check Grok history, limits and attachment handoff. Verify creator and plan destinations without purchasing.
 - [ ] **Library.** Check notes at 280 and 1,000 code points, old notes, duplicate names, overlapping category moves, sorting across pages and bulk edits of 100 copies. Resume a thread subset and a partial import after restart. Confirm counts, no duplicate copies and unchanged X bookmarks. Export each format with and without notes. Restore a backup twice, interrupt a file and check revision conflicts before clearing disposable data.
 - [ ] **Settings.** Restart with each theme and initial timeline. Check the signed-out cover, all link choices, text sizes and reduced motion. Verify search, account labels, shared roles, contact controls, alert choices and website values after Back. Check text reporting without a receiving app. Compare offline license notices with [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
@@ -141,8 +141,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/21 | Repost | Target |  |
 | 02/22 | Reposted | Target |  |
 | 02/23 | Undo repost | Target |  |
-| 02/24 | Share | Done |  |
-| 02/25 | Send in Chat | Target |  |
+| 02/24 | Share | Done | [Share sheet](src/main/java/applet/SendTo.kt) includes recipient search, chat selection, Copy link and Android sharing. |
+| 02/25 | Send in Chat | Target | Review the text and open each selected chat separately. Paste and send on X. |
 | 02/26 | Sent | Target |  |
 | 02/27 | Link copied | Done |  |
 | 02/28 | Post menu | Done |  |
@@ -529,7 +529,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 3.1 | Like or unlike a post | Done | [Guarded press](src/page/commands.ts), shared pending state and recovery. Verify both directions on the live site. |
 | 3.2 | Repost | Target |  |
 | 3.3 | Undo a repost | Target |  |
-| 3.4 | Send a post in Chat | Target |  |
+| 3.4 | Send a post in Chat | Target | [Recipient review](src/main/java/applet/SendTo.kt) keeps selected chats until the reader removes them. Sending stays on X. |
 | 3.5 | Copy a link or share outside the applet | Done |  |
 | 3.6 | Say you're not interested | Target |  |
 | 3.7 | Follow the author from a post | Target |  |
@@ -637,7 +637,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10.5 | Answer a message request | Blocked | Accept or delete on X. |
 | 10.6 | Start a chat | Blocked | Starting works. X's page gives no sign of people who can't be messaged. |
 | 10.7 | Make a group | Blocked | Create the group on X. |
-| 10.8 | Send a message | Target |  |
+| 10.8 | Send a message | Target | [Check the conversation and visible field](src/main/java/applet/ChatActions.kt) before copying. Verify live unlocked Chat. |
 | 10.9 | Send a voice message | Blocked | Record in a capable browser. |
 | 10.10 | React to, reply to or manage a message | Target | Find the message in the requested conversation. |
 | 10.11 | Delete a message | Target | Find the message in the requested conversation. |

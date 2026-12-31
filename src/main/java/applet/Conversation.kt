@@ -355,7 +355,7 @@ private fun MessageSheet(app: App, talk: Talk, key: String) {
     }
     val text = talk.edited[item.key] ?: item.words.text
     if (settled && talk.open) SheetRow("Reply", Icons.Respond) { app.onMessage(talk, item, "press Reply") }
-    if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, null, text) } }
+    if (settled && text.isNotBlank()) SheetRow("Forward", Icons.Forward) { app.live?.let { app.passOn(it, text) } }
     if (settled) SheetRow("Pin", Icons.Pin, end = { Out() }) { app.onMessage(talk, item, "press Pin") }
     if (settled && item.mine && item.words.text.isNotEmpty()) SheetRow("Edit", Icons.Edit) { app.onMessage(talk, item, "press Edit") }
     if (text.isNotEmpty()) SheetRow("Copy text", Icons.Copy) { app.hide(); app.copyWords(text) }

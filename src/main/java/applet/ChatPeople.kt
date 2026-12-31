@@ -14,7 +14,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.launch
+import computer.nirvana.moksha.sdk.reconcileLatest
+import java.util.UUID
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Finding somebody in Chat: a search through it, the requests, and who to write to.
 
@@ -102,6 +106,43 @@ class RequestsScreen : Screen {
     }
 }
 
+internal class RecipientSearch(val people: List<Contact>?, val failed: Boolean)
+
+/** Never reuse an earlier search for the same spelling. The page echoes the attempt after X accepts the input. */
+@Composable
+internal fun findRecipients(live: Live, words: () -> String, again: Int, showing: () -> Boolean): RecipientSearch {
+    val chats = live.chats
+    val owner = live.account.self?.id
+    val visible by rememberUpdatedState(showing)
+    val typed by rememberUpdatedState(words)
+    var accepted by remember(live, owner, again) { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(live, owner, again) {
+        fun active() = owner != null && owner == live.account.self?.id && live.account.here &&
+            !live.account.asleep && !live.account.visiting && chats.lock.isEmpty() && visible()
+        snapshotFlow { if (active()) typed().trim() else "" }.onEach { accepted = null }.reconcileLatest(
+            quietMs = 150,
+            wanted = { query -> query.isNotEmpty() && active() && query == typed().trim() },
+            read = { query, current ->
+                val attempt = UUID.randomUUID().toString()
+                if (chats.view(Site.chat, "people", attempt, query, current) && current() &&
+                    withTimeoutOrNull(8_000) {
+                        snapshotFlow { chats.people?.matches(query, attempt) }.first { it == true }
+                    } == true) attempt else ""
+            },
+            failed = { query, _ -> accepted = query to "" },
+            publish = { query, attempt -> accepted = query to attempt }
+        )
+    }
+    val query = words().trim()
+    val attempt = accepted?.takeIf { it.first == query }?.second
+    val found = if (live.account.open && attempt != null && attempt.isNotEmpty())
+        chats.people?.takeIf { it.matches(query, attempt) }?.people else null
+    return RecipientSearch(found, attempt == "")
+}
+
+internal fun Results.matches(query: String, expected: String) =
+    expected.isNotEmpty() && attempt == expected && words == query
+
 /** Chooses who to write to. */
 @Stable
 class NewMessageScreen : Screen {
@@ -117,38 +158,30 @@ class NewMessageScreen : Screen {
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         val chats = live.chats
-        var failed by remember { mutableStateOf(false) }
         var again by remember { mutableIntStateOf(0) }
         val open = opener(app)
         TopBar(app, "New message", close = true, leave = { open { app.back() } })
         if (chats.lock.isNotEmpty()) return@Column Locked(app, chats.lock, Modifier.weight(1f))
-        LaunchedEffect(chats, again) {
-            failed = false
-            snapshotFlow { typed.trim() }.conflate().collect { asked ->
-                failed = false
-                // X's own window opens only for a search. Without words, the chats that are listed already are offered.
-                if (asked.isEmpty()) return@collect
-                delay(150)
-                if (asked == typed.trim()) failed = !chats.view(Site.chat, "people", text = asked) && asked == typed.trim()
-            }
-        }
+        val search = findRecipients(live, { typed }, again) { app.visits.top === this@NewMessageScreen }
         SearchField(typed, "Search people", Modifier.padding(horizontal = 16.dp, vertical = 10.dp).eager(app)) { typed = it }
         val asked = typed.trim()
-        val people = chats.people
+        val owner = live.account.self?.id ?: return@Column
         LazyColumn(Modifier.fillMaxSize()) {
             if (asked.isEmpty()) item("group") {
                 Line("Create a group", glyph = Icons.Communities, out = true) { open { app.onSite(Site.chat, "Create a group", "Press the button for a new chat, then “Create a group”.") } }
                 Divider()
             }
             val inbox = chats.inbox
-            val contacts = if (asked.isEmpty()) inbox.rows.filter { it.key !in inbox.gone && it.path.isNotBlank() }.map { it.contact() } else people?.takeIf { it.words == asked }?.people.orEmpty()
+            val available = if (asked.isEmpty()) inbox.rows.filter { it.key !in inbox.gone && it.path.isNotBlank() }.map { it.contact() } else search.people.orEmpty()
+            val contacts = available.filter { it.name.isNotBlank() && chatTarget(owner, it) != null }
+                .distinctBy { chatTarget(owner, it)?.path }
             items(contacts, { "contact " + it.path.ifEmpty { it.id } }, { "contact" }) { person ->
                 ContactRow(person) { open { if (typed.trim() == asked) select(app, live, person) } }
             }
-            if (failed) item("failed") { Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again", art = Art.HILLS) { again++ } }
+            if (search.failed) item("failed") { Blank("Couldn’t search", "Check the connection, then try again.", action = "Try again", art = Art.HILLS) { again++ } }
             else if (asked.isEmpty()) { if (contacts.isEmpty()) item("start") { Note("Search for someone to write to.") } }
-            else if (people == null || people.words != asked) item("wait") { Bones(people = 44.dp, count = 2) }
-            else if (people.people.isEmpty()) item("none") { Note("Nobody found for “$asked”") }
+            else if (search.people == null) item("wait") { Bones(people = 44.dp, count = 2) }
+            else if (contacts.isEmpty()) item("none") { Note("Nobody found for “$asked”") }
         }
     }
 

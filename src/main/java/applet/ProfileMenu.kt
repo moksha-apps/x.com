@@ -43,7 +43,7 @@ private fun Rows(app: App, author: Author, bond: Bond?, own: Boolean, name: Stri
     SheetRow("Share profile", Icons.Share) { app.hide(); app.named(author) { app.share(Site.profile(it)) } }
     if (author.handle.matches(Handles)) SheetRow("Show QR code", Icons.QrCode) { app.named(author) { app.open(CodeScreen(it, author.id)) } }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.named(author) { app.copy(Site.address(Site.profile(it))) } }
-    SheetRow("Send via Chat", Icons.Chat) { app.named(author) { handle -> app.live?.let { app.passOn(it, null, Site.address(Site.profile(handle))) } } }
+    SheetRow("Send via Chat", Icons.Chat) { app.named(author) { handle -> app.live?.let { app.passOn(it, Site.address(Site.profile(handle))) } } }
     if (own) {
         SheetRow("Drafts", Icons.File) { app.open(UnsentScreen()) }
         SheetRow("Lists you’re on", Icons.Lists) { app.named(author) { app.open(ListedScreen(it, author.id)) } }

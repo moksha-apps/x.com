@@ -43,7 +43,7 @@ class Inbox(val place: Place) {
 
 /** What X found for [words]. */
 @Immutable
-class Results(val words: String, val people: List<Contact>)
+class Results(val words: String, val people: List<Contact>, val attempt: String = "")
 
 /** Something with a message that is not text. [kind] is "picture", "link", "post" or "other". */
 @Immutable
@@ -135,8 +135,8 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
     /** X's page stopped telling about conversations, so what stands here may be old. */
     var stale by mutableStateOf(false)
         private set
-    /** Words someone wants to pass on, with the note they wrote for them, until X's page was open for it. */
-    internal var note: Pair<String, String>? = null
+    /** A review can span several visits to X. Only its original owner may resume it. */
+    internal var sharing by mutableStateOf<ShareDraft?>(null)
     private val talks = LinkedHashMap<String, Talk>(16, .75f, true)
     private var follow: Job? = null
 
@@ -151,7 +151,7 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         follow = scope.launch {
             launch { feeds.watch("chat:page") { lock = it.optString("lock") } }
             launch { feeds.watch("chat:inbox", { inbox.failed = true; requests.failed = true }, ::take) }
-            launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people")) } }
+            launch { feeds.watch("chat:people") { people = Results(it.optString("asked"), contacts(it, "people"), it.optString("attempt")) } }
             // They are read one after another, since each is joined with those before it. Of many at once only the last few count.
             val told = Channel<JSONObject>(8, BufferOverflow.DROP_OLDEST)
             launch { feeds.watch("chat:talk", { stale = true }) { stale = false; told.trySend(it) } }
@@ -264,15 +264,21 @@ class Chats(private val account: Account, val web: WebPage, private val feeds: F
         clear()
         talks.clear()
         lock = ""
-        note = null
+        sharing = null
         stale = false
     }
 
     // What the reader does
 
     /** Moves X's page without changing anything there. */
-    suspend fun view(place: Place, what: String, id: String = "", text: String = ""): Boolean =
-        web.at(place) { ready() && actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject().put("do", what).put("at", place.path).put("id", id).put("text", text)) } == true
+    suspend fun view(place: Place, what: String, id: String = "", text: String = "", current: () -> Boolean = { true }): Boolean =
+        web.at(place, current) {
+            ready() && current() && withContext(NonCancellable) {
+                // An obsolete search cannot start a new request. A submitted one must finish its journal entry.
+                actions.view("chat", "chat ${UUID.randomUUID()}", JSONObject()
+                    .put("do", what).put("at", place.path).put("id", id).put("text", text), current)
+            }
+        } == true
 
     /** Closes or empties what the applet opened on X's page. If the page has moved on, nothing is left to close. */
     fun tidy(what: String, on: CoroutineScope = scope) {
