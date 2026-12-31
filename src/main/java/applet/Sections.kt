@@ -94,18 +94,30 @@ fun Tabbed(pager: PagerState, page: Int, content: @Composable () -> Unit) {
  * in their place, so a page that is still waiting for its rows looks the same all the way.
  */
 @Composable
-fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, picked: Boolean = false, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+fun FoldingSections(app: App, live: Live, pager: PagerState, sections: List<Section>, even: Boolean = true, picked: Boolean = false, instant: Boolean = false, bar: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight + TabsHeight
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + NavHeight
-    LaunchedEffect(pager.targetPage) { app.bars.over(sections[pager.targetPage].scroll) }
+    LaunchedEffect(sections[pager.targetPage]) { app.bars.over(sections[pager.targetPage].scroll) }
     val veiled = @Composable { modifier: Modifier, stand: @Composable () -> Unit, content: @Composable () -> Unit -> if (picked) Veil(modifier, stand, content) else Box(modifier) { content() } }
     veiled(Modifier.fillMaxSize(), { sections[pager.currentPage].Shapes(Modifier.padding(top = top), stood = true) }) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page -> Tabbed(pager, page) { sections[page].Draw(app, live, PaddingValues(top = top, bottom = bottom)) } }
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { sections[it].label }) { page ->
+            // A different search has the same tab names, but its own list, scroll and loading state.
+            val section = sections[page]
+            key(section) { Tabbed(pager, page) { section.Draw(app, live, PaddingValues(top = top, bottom = bottom)) } }
+        }
     }
     Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -app.bars.level * BarHeight.toPx() }.background(colors.page).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(BarHeight).graphicsLayer { alpha = 1f - app.bars.level }.sealed(false) { app.bars.gone }) { bar() }
-        WordTabs(sections.map { it.label }, pager, even = even) { index -> scope.launch { if (index == pager.currentPage) sections[index].top(app, live) else pager.turn(index) } }
+        WordTabs(sections.map { it.label }, pager, even = even) { index ->
+            scope.launch {
+                when {
+                    index != pager.currentPage && instant -> pager.scrollToPage(index)
+                    index != pager.currentPage -> pager.turn(index)
+                    !picked || live.account.open -> sections[index].top(app, live)
+                }
+            }
+        }
     }
 }
 

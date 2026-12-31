@@ -23,6 +23,19 @@ class SearchAndPollTest {
         assertEquals(0, Wanted.read("two words").activeFilters)
     }
 
+    @Test fun resetOnlyDropsFiltersAndIndividualChipsKeepTheRest() {
+        val query = Wanted(all = "train", tags = "local", about = "sample", within = "7d", language = "en",
+            who = "filter:follows", holds = "filter:images", replies = "-filter:replies")
+        assertEquals(query, Wanted.read(query.text))
+        assertEquals(7, query.each.size)
+        for ((_, without) in query.each) {
+            assertEquals(6, without.activeFilters)
+            assertEquals(without, Wanted.read(without.text))
+        }
+        assertEquals("train", query.reset().text)
+        assertEquals("train OR bus", Wanted.read("train OR bus").reset().text)
+    }
+
     @Test fun searchLinksEncodeUserInputAsOneQueryParameter() {
         val place = Site.search("tea & coffee #local")
         assertTrue(place.path.contains("%26"))

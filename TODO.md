@@ -262,13 +262,13 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 05/09 | Nothing recent | Done |  |
 | 05/10 | While typing | Done |  |
 | 05/11 | Results, Top | Done |  |
-| 05/12 | Results, Latest | Done |  |
+| 05/12 | Results, Latest | Done | Keep tabs visible on a switch. Check the query, badge and rows hide together during proof loss. |
 | 05/13 | Results, People | Done |  |
 | 05/14 | Results, Media | Done |  |
 | 05/15 | Results, Lists | Done |  |
 | 05/16 | No results | Done | Spellings depend on X. |
 | 05/17 | Search options | Done |  |
-| 05/18 | Filters | Done | Check poll searches live and scroll for extra fields. |
+| 05/18 | Filters | Done | Check poll searches live. Reset keeps the main words. |
 | 05/19 | Date range | Done |  |
 | 05/20 | Filtered results | Done |  |
 | 05/21 | Find people | Target |  |

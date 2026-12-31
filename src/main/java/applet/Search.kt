@@ -46,6 +46,10 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     private val pager = PagerState(opened) { sections.size }
     override val place get() = if (asked.isEmpty()) (if (saved) Site.bookmarks else Site.explore) else sections[pager.settledPage].place
 
+    // The results frame is public. Hide the query, filter count and rows as soon as proof ends.
+    // The editor, history and bookmark search stay behind the full account guard.
+    override fun personal(feeds: Feeds?) = saved || typing
+
     private fun sections(words: String): List<Section> {
         val empty = "Nothing for “$words”"
         if (saved) return listOf(Section("Bookmarks", Site.saved(words), empty, "X found nothing in your bookmarks. Try other words."), shelf(words, empty))
@@ -120,16 +124,21 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     override fun Draw(app: App, live: Live) {
         settings = { app.reveal(Place("/settings/search"), "Search settings") }
         filters = { app.open(FiltersScreen(asked) { search(live, it) }) }
-        narrow = { rest -> if (rest.text.isEmpty()) edit() else search(live, rest.text) }
+        narrow = { rest -> if (rest.text.isEmpty()) { typed = TextFieldValue(); write(true) } else search(live, rest.text) }
         LaunchedEffect(live.account.self?.id) { live.recents.open() }
         Swap(typing, Modifier.fillMaxSize()) { now ->
-            if (now) Typing(app, live) else FoldingSections(app, live, pager, sections) {
+            if (now) {
+                // During the exit animation the results frame is already visible.
+                Box(Modifier.fillMaxSize().mine()) { Typing(app, live) }
+            } else FoldingSections(app, live, pager, sections, picked = true, instant = true) {
+                val query = if (live.account.open) asked else ""
                 Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (saved) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap(Icons.Back, "Back") { app.back() }
-                    SearchBox(remember(asked) { Wanted.read(asked).all.ifEmpty { asked } }, Modifier.padding(start = 4.dp).weight(1f), clear = { typed = TextFieldValue(); write(true) }) { edit() }
+                    SearchBox(remember(query) { Wanted.read(query).all.ifEmpty { query } }, Modifier.padding(start = 4.dp).weight(1f),
+                        clear = { app.sure { typed = TextFieldValue(); write(true) } }) { app.sure { edit() } }
                     if (!saved) {
-                        Filter(asked)
-                        Tap(Icons.More, "Search options") { app.show { Options(app, live, asked) } }
+                        Filter(app, query)
+                        Tap(Icons.More, "Search options") { app.sure { app.show { Options(app, live, asked) } } }
                     }
                 }
             }
@@ -148,10 +157,10 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     }
 
     @Composable
-    private fun Filter(words: String) {
+    private fun Filter(app: App, words: String) {
         val count = remember(words) { Wanted.read(words).each.size }
         Box {
-            Tap(Icons.Filters, if (count == 0) "Filters" else "Filters, $count on") { filters() }
+            Tap(Icons.Filters, if (count == 0) "Filters" else "Filters, $count on") { app.sure { filters() } }
             if (count > 0) Badge(count, Modifier.align(Alignment.TopEnd).offset((-4).dp, 5.dp))
         }
     }
