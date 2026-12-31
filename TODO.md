@@ -228,7 +228,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/21 | More to add | Target |  |
 | 04/22 | Say what this is | Blocked | Apply disclosures on X. |
 | 04/23 | Thread | Target |  |
-| 04/24 | Quote | Target |  |
+| 04/24 | Quote | Target | Back offers to keep the quoted post before typing. Verify the target in X. |
 | 04/25 | Reply, full page | Target | Check reply target and eligibility on X. |
 | 04/26 | Edit a post | Blocked | Use X's post editor. |
 | 04/27 | Sending | Target |  |

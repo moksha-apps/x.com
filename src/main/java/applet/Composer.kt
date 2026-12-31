@@ -86,11 +86,11 @@ class ComposerScreen(val draft: Draft) : Screen {
             }
             return@show
         }
-        SheetTitle("Keep this for later?")
+        SheetTitle("Save post?")
         Label("Drafts stay on this phone, separate for each account.", Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 18.dp), 14, colors.quiet)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
             Wide("Save draft") { app.sure { app.hide(); app.scope.launch { if (save(app, live)) then() } } }
-            Harm("Throw away") { app.sure { app.hide(); app.scope.launch { if (drop(app, live)) then() } } }
+            Harm("Discard") { app.sure { app.hide(); app.scope.launch { if (drop(app, live)) then() } } }
         }
     }
 

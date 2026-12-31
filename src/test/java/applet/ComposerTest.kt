@@ -6,6 +6,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComposerTest {
+    private fun parent() = Post(
+        "12", Author("1", "Sample", "sample", "", "", false, "", false, false),
+        1, Words("Sample", emptyList()), false, Counts(0, 0, 0, 0, 0, 0), false, false, false, emptyList(),
+        null, false, null, null, null, null, "", "", "", "", false, false, false, null, false, false,
+        false, false, "", true, 1)
+
+    @Test fun aQuoteCanBeKeptBeforeTypingButAnEmptyReplyCloses() {
+        val post = parent()
+        val quote = Draft(quote = post)
+        assertFalse(quote.empty)
+        assertEquals("12", quote.content().quote)
+        assertTrue(ComposerScreen(quote).back())
+        assertFalse(ComposerScreen(Draft(replyTo = post)).back())
+        assertFalse(ComposerScreen(Draft()).back())
+        quote.clean(quote.content())
+        assertFalse(ComposerScreen(quote).back())
+    }
+
+    @Test fun anOldReplyCannotClearNewWriting() {
+        val answer = Answer(parent())
+        val old = answer.take()
+        answer.draft.part.edit(TextFieldValue("A second reply"))
+        answer.finish(old)
+        assertEquals("A second reply", answer.draft.part.text)
+        answer.finish(answer.draft)
+        assertTrue(answer.draft.empty)
+    }
+
     @Test fun tokensRespectSelectionsLinksAndTheRestOfTheSentence() {
         val part = Piece("Try #Oc today")
         part.edit(TextFieldValue(part.text, TextRange(7)))
