@@ -29,6 +29,7 @@ Tap an empty Save icon for a one-tap save. **Saved settings** lets you set a usu
 - Tap the heart to like or unlike. An explicit **Add to X bookmarks** or **Remove from X bookmarks** changes X alone. While X answers, another tap cannot repeat the change. For an uncertain result, open **Not confirmed by X** in Settings and review the post.
 - Use **Share** for **Copy link**, **Share via…** or several chats. Select the recipients and add a note. **Review in Chat** opens one conversation at a time. Check the recipient, paste the copied text and send on X. Returning asks which chats to keep in your selection.
 - Follows, reposts and other website changes need your action on X. Opening a page can itself affect read status. Returning does not confirm success. Uploads require a capable browser.
+- From a profile menu, choose **Show QR code**, then **Share** or **Scan one**. Choose the original 528 × 528 PNG made by this applet, up to 1 MiB. Check the handle before opening the profile. The file stays on your phone.
 - Videos start muted. The speaker can turn sound on. After an interruption, scroll or tap for silent list playback. In the player press Play, then Speaker if needed. An explicitly opened small player can continue across tabs. A download can stay pending until the last permission check. See [known playback issues](TODO.md#1-keep-playback-safe-and-recoverable).
 
 ## For developers

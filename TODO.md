@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 19 | 95 | 11 | 50 | 333 |
-| [Flows](#flow-inventory) | 46 | 1 | 42 | 10 | 32 | 131 |
+| [Screens](#screen-inventory) | 158 | 20 | 95 | 11 | 49 | 333 |
+| [Flows](#flow-inventory) | 46 | 2 | 42 | 10 | 31 | 131 |
 
 Each ID counts once in its table. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -80,7 +80,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 - [ ] **Composer.** Paste a long multiline draft. Check weighted overflow, thread order, mentions, quote and reply targets, community audience and interrupted handoffs. Check scheduled entries and attachment recovery. Verify the original draft survives an uncertain return and that removal preserves newer text.
 - [ ] **Discovery and Alerts.** Check a changing sports score, time zone, expanded story, local search history after restart, all result tabs, filter totals and reset. Compare grouped counts with omitted actors, Verified paging, reduction and Undo. Keep security notices visible.
 - [ ] **Chat.** Check locked and unlocked views, requests, group roles, recipient selection, message selection and Back. Change search terms while suggestions arrive. Verify that a stale chat field cannot copy text and that a missed visit keeps every selection. Compare shared-item paging and attachment types. Check saved text through process loss, expiry, deletion and sign-out. Require proof before restoring it or showing a clipboard preview.
-- [ ] **People and places.** Check profile restrictions, follow requests, QR sharing and cancellation, organization affiliates and return from Highlights. Verify private list visibility, member counts, community approval and leaving, and planned versus live Spaces. Check Grok history, limits and attachment handoff. Verify creator and plan destinations without purchasing.
+- [ ] **People and places.** Check profile restrictions, follow requests, QR sharing, import, cancellation and changing accounts during the picker, organization affiliates and return from Highlights. Verify private list visibility, member counts, community approval and leaving, and planned versus live Spaces. Check Grok history, limits and attachment handoff. Verify creator and plan destinations without purchasing.
 - [ ] **Library.** Check notes at 280 and 1,000 code points, old notes, duplicate names, overlapping category moves, sorting across pages and bulk edits of 100 copies. Resume a thread subset and a partial import after restart. Confirm counts, no duplicate copies and unchanged X bookmarks. Export each format with and without notes. Restore a backup twice, interrupt a file and check revision conflicts before clearing disposable data.
 - [ ] **Settings.** Restart with each theme and initial timeline. Check the signed-out cover, all link choices, text sizes and reduced motion. Verify search, account labels, shared roles, contact controls, alert choices and website values after Back. Check text reporting without a receiving app. Compare offline license notices with [Zen Maru Gothic](src/main/assets/licenses/zenmarugothic-OFL.txt) and [IBM Plex Mono](src/main/assets/licenses/ibmplexmono-OFL.txt).
 
@@ -355,7 +355,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 08/19 | Your profile menu | Done |  |
 | 08/20 | Your profile, no posts | Done |  |
 | 08/21 | Edit profile | Target |  |
-| 08/22 | QR code | Blocked | Show and share work. No image decoder for scanning codes. |
+| 08/22 | QR code | Partial | [Scan one](src/main/java/applet/ProfileMenu.kt) reads the original profile PNG shared by this applet. No camera scan. |
 | 08/23 | Followers | Done |  |
 | 08/24 | Following | Done |  |
 | 08/25 | Likes | Done |  |
@@ -657,7 +657,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 11.3 | Get alerts for one account | Blocked | Choose account alerts on X. |
 | 11.4 | Look at a blocked account, or unblock it | Target |  |
 | 11.5 | Edit your profile | Target |  |
-| 11.6 | Share a profile or its QR code | Blocked | Sharing works. Reading a code from a picture is missing. |
+| 11.6 | Share a profile or its QR code | Partial | Share the link or code. [Import an original PNG](src/main/java/applet/ProfileScan.kt) and review its handle. Other image formats and camera scanning are unavailable. |
 | 11.7 | See followers and following | Done |  |
 | 11.8 | Look back at liked posts | Done |  |
 

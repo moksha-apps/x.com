@@ -84,6 +84,32 @@ class MainActivity : ComponentActivity() {
             app.tell("No file picker available")
         }
     }
+    private class CodeRequest(val owner: String, val scope: CoroutineScope, val screen: CodeScreen)
+    private var codeRequest: CodeRequest? = null
+    private val pickCode = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val request = codeRequest ?: return@registerForActivityResult
+        codeRequest = null
+        if (!ready || uri == null) return@registerForActivityResult
+        val live = app.live ?: return@registerForActivityResult
+        if (request.scope === live.account.scope && request.owner == live.account.self?.id && app.visits.top === request.screen)
+            request.screen.scan(app, live, request.owner, uri)
+    }
+
+    internal fun chooseCode(live: Live, screen: CodeScreen) {
+        val owner = live.account.self?.id ?: return
+        if (codeRequest != null || !live.account.open || app.visits.top !== screen || app.live !== live) return
+        codeRequest = CodeRequest(owner, live.account.scope, screen)
+        try {
+            pickCode.launch(arrayOf("image/png"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            codeRequest = null
+            app.tell("No image picker available")
+        } catch (_: SecurityException) {
+            codeRequest = null
+            app.tell("Your phone didn’t allow access to the image picker")
+        }
+    }
+
     private var session: Session? = null
     private var resumed = false
     /** The applet's view fills the window, so nothing shows the window's own background. */
