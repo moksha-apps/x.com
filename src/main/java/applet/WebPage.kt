@@ -238,7 +238,7 @@ class WebPage(private val session: Session, private val account: Account, privat
     }
 
     private suspend fun show(owner: String?, place: Place, title: String, palette: Palette, handoff: Handoff?): Shown {
-        if (cut) return Shown.NO
+        if (cut || handoff?.prepare != null && (owner == null || handoff.loose)) return Shown.NO
         // Without a proof X may have gone elsewhere by itself, so where it was last brought says nothing.
         if ((account.here || account.phase == Phase.ASKED) && account.proof.value == 0L) lost()
         if (place.path != trail.last() && !move(place.path)) return Shown.NO
@@ -271,6 +271,11 @@ class WebPage(private val session: Session, private val account: Account, privat
             if (proof == 0L || account.proof.value != proof || account.self?.id != owner) return Shown.NO
             if (now < 0) return Shown.OTHER
             if (now < found) { lost(); return Shown.GONE }
+            if (handoff?.prepare != null) {
+                // The transfer runs once and never opens a less specific page on failure.
+                if (now != 2 || !handoff.prepare.invoke()) return Shown.GONE
+                if (!account.open || account.proof.value != proof || account.self?.id != owner) return Shown.NO
+            }
         }
         visits++
         handed = Handed(visits, owner, place, handoff)
@@ -337,7 +342,7 @@ class WebPage(private val session: Session, private val account: Account, privat
                 withTimeoutOrNull(10_000) { while (!account.prove() && !account.open && !account.visiting) delay(100) }
                 if (!account.open) return@alone false
                 val same = back != null && back.owner == account.self?.id
-                if (same && back?.handoff != null && go(back.place)) delay(ANSWER)
+                if (same && back?.handoff != null && back.handoff.prepare == null && go(back.place)) delay(ANSWER)
                 go(target)
                 same
             }

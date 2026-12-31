@@ -34,6 +34,29 @@ class ComposerTest {
         assertTrue(answer.draft.empty)
     }
 
+    @Test fun onlyPlainTextCanEnterTheReviewFlow() {
+        val draft = Draft(replyTo = parent())
+        assertFalse(draft.plainForReview())
+        draft.part.edit(TextFieldValue("Two lines\nwith an emoji 🌲"))
+        assertTrue(draft.plainForReview())
+        draft.at = 123L
+        assertFalse(draft.plainForReview())
+        draft.at = 0L
+        draft.audience = "Other"
+        assertFalse(draft.plainForReview())
+        draft.audience = Draft.EVERYONE
+        draft.parts.add(Piece("Thread"))
+        assertFalse(draft.plainForReview())
+        draft.parts.removeAt(1)
+        draft.lost = 1
+        assertFalse(draft.plainForReview())
+        draft.lost = 0
+        draft.lend(draft.content())
+        assertTrue(draft.doubt)
+        assertFalse(draft.plainForReview())
+        assertFalse(Effects.on("sendPost"))
+    }
+
     @Test fun tokensRespectSelectionsLinksAndTheRestOfTheSentence() {
         val part = Piece("Try #Oc today")
         part.edit(TextFieldValue(part.text, TextRange(7)))

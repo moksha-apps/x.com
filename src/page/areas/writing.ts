@@ -3,6 +3,7 @@ import { aim, pick, type Area, type Call, type Json } from "../area.ts";
 import { begin, settled } from "../evidence.ts";
 import { seen } from "../dom.ts";
 import { https, number, post, string } from "../post.ts";
+import { account } from "../identity.ts";
 import { source } from "../source.ts";
 import { bytes, info, RECORD_MAX } from "../store.ts";
 
@@ -64,7 +65,7 @@ interface Send extends Call, Aimed {
  * before, so these are always its first posts. X leaves its composer with its answer, so this is asked for afterwards.
  */
 let sent = { token: "", ids: [] as string[], posts: [] as unknown[], whole: false, refusal: 0 };
-const forget = () => { sent = { token: "", ids: [], posts: [], whole: false, refusal: 0 }; };
+const forget = () => { prepared = null; sent = { token: "", ids: [], posts: [], whole: false, refusal: 0 }; };
 const plain = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
 
 /** The exact control that sends, once one is recorded. A button is never found by its words, so without this nothing is sent. */
@@ -138,6 +139,74 @@ export function beginPost(args: Send) {
     },
   });
 }
+
+interface Preparation extends Call, Aimed {
+  owner: string;
+  path: string;
+  text: string;
+}
+
+/** A short-lived read of the same live field. It can confirm text entry only. */
+let prepared: { token: string; matches: () => boolean } | null = null;
+
+/** Before and after filling, match the address and both explicit IDs in the current form. */
+function intended(args: Preparation) {
+  const { reply, quote, handle } = args;
+  if (reply && quote) return false;
+  const id = reply || quote;
+  if (id ? !/^[1-9]\d{0,19}$/.test(id) || !/^\w{1,15}$/.test(handle) : !!handle) return false;
+  const path = "/compose/post" + (reply ? "?in_reply_to=" + reply : quote ? "?quote_tweet_id=" + quote : "");
+  if (args.path !== path || location.pathname + location.search !== path || location.hash ||
+      aims("inReplyToTweetId") !== reply || aims("quoteTweetId") !== quote) return false;
+  if (quote) return about(args);
+  if (!reply) return true;
+  // Replies can omit the author preview. If present it must agree with the exact parent in the form.
+  const preview = other();
+  const name = shows()?.querySelector("span[dir=ltr]") ?? null;
+  const shown = source(name, props => string(props.restId, 20) || null);
+  return (!shown || shown === reply) && (!preview || preview.author.handle.toLowerCase() === handle.toLowerCase());
+}
+
+/** Transfer one plain draft into an empty textarea for the person to review. No button is pressed. */
+const preparePost: Command<Preparation> = ({ document: doc }, request) => {
+  const args = { ...request };
+  const { kind, name: token } = aim(args.target);
+  const { owner, text } = args;
+  const initial = form();
+  const field = fields()[0];
+  const dialog = initial?.closest(DIALOG);
+  const matches = (value: string) => {
+    if (doc !== document || !owner || account(doc) !== owner || !initial || initial !== form() ||
+        initial.ownerDocument !== doc || !initial.isConnected || !dialog || initial.closest(DIALOG) !== dialog ||
+        !seen(dialog) || all(DIALOG).filter(seen).length !== 1 || !intended(args)) return false;
+    const inputs = fields();
+    if (!field || inputs.length !== 1 || inputs[0] !== field || field.form !== initial ||
+        field.closest("form") !== initial || !initial.contains(field) || !seen(field) || !field.isConnected ||
+        field.ownerDocument !== doc || field.readOnly || field.closest(':disabled,[aria-disabled="true"]') ||
+        field.value !== value) return false;
+    const audience = all(inside(WHO)).filter(seen);
+    return audience.length === 1 && audience[0]!.closest(DIALOG) === dialog &&
+      audience[0]!.getAttribute("aria-label") === "Who can reply: Everyone" &&
+      !source(initial, p => p.communityId || p.scheduledTweetId || p.draftTweetId ? true : null) &&
+      !all(TILE, dialog).length && !choices().length && !all("button", dialog).some(button => words(button).startsWith(SENDS));
+  };
+  if (kind !== "prepared" || !/^[a-f\d-]{36}$/.test(token) ||
+      typeof text !== "string" || !text.trim() || text.length > 4_000 || text.includes("\r") ||
+      !matches("")) throw new Error("X did not show the requested empty composer");
+  let used = false;
+  return {
+    steps: [{ op: "fill", target: { css: FIELD, strict: true }, value: text, timeoutMs: 1_500 }],
+    guard: (element: Element | null, completed: number) => {
+      if (used || completed !== 0 || element !== field || !matches("")) return false;
+      used = true;
+      const result = prepared = { token, matches: () => matches(text) };
+      setTimeout(() => { if (prepared === result) prepared = null; }, 12_000);
+      return true;
+    },
+    until: () => used && matches(text),
+    deadlineMs: 6_000,
+  };
+};
 
 /** The one composer a person can see. With two of them nobody can tell which one X would send. */
 function form(): Element | null {
@@ -227,11 +296,12 @@ export const writing: Area = {
   },
   writes: ["/CreateTweet", "/scheduleTweetCreateMutation", "/scheduleTweetUpdateMutation", "/deleteScheduledTweetMutation", "/saveDraftTweetCreateMutation", "/saveDraftTweetUpdateMutation", "/deleteDraftTweetsMutation"],
   views: {
+    prepared: (_, token) => Number(prepared?.token === token && prepared.matches()),
     /** 1 for rejection, 2 for a duplicate, 0 when no single refusal is proven. */
     postRefusal: (_, token) => sent.token === token ? sent.refusal : 0,
     /** How many posts of a thread X has taken, and one more when that was all of it. */
     sent: (_, token) => (sent.token === token ? sent.ids.length + Number(sent.whole) : 0),
   },
   forget,
-  commands: { sendPost },
+  commands: { preparePost, sendPost },
 };

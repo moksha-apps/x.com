@@ -12,7 +12,7 @@ That sample did not establish the bookmarked state, the write request or respons
 
 The [control reader](../src/page/dom.ts) requires one visible outer article with an exact permalink and no conflicting post ID. The article must own a unique marked action button, directly or through its wrapper. The signed-in owner, action, post, button and pressed state must still agree immediately before input. Missing or conflicting evidence stops the press.
 
-The [page commands](../src/page/commands.ts) match a fresh POST, the same post ID and an explicit result for the requested direction. The operation names come from the applet's website adapter. [Synthetic checks](../src/test/page/engagement.test.mjs) cover these shapes. Verify current website behavior separately.
+The [page commands](../src/page/commands.ts) match a fresh POST, the same post ID and an explicit result for the requested direction. The operation names come from the applet's website adapter. [Synthetic checks](../src/test/page/engagement.test.mjs) cover these shapes. A Dev phone check confirmed a Like in a separate read of Likes. Other directions and controls still need their own checks.
 
 | Gesture | Operation | Required result |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ The [page commands](../src/page/commands.ts) match a fresh POST, the same post I
 | Remove from X bookmarks | `BookmarkDelete` or `DeleteBookmark` | `tweet_bookmark_delete` equals `Done` |
 
 A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
+
+## Text drafts
+
+A read-only control check found a visible dialog with one form-owned textarea on both new post and reply pages. Both target properties were present on the active form and the reply ID matched the requested parent. The reply can omit an author preview. The post action is a button without a dedicated submit marker. It stays under human control.
+
+[Review on X](../src/main/java/applet/Sending.kt) persists the draft and uncertainty before asking X to accept the text. The [page command](../src/page/areas/writing.ts) fills once, only into the same visible empty field, with the verified owner, path, audience and exact target. It rejects conflicting previews and requires the quote preview when quoting. [Fixture checks](../src/test/page/preparation.test.mjs) exercise all three draft types. A short-lived match of the exact field value authorizes a visit for review. It proves no publication. If proof fails, the applet keeps the draft and leaves the clipboard alone. The separate copy option requires another deliberate choice.
 
 ## What a website visit does
 
@@ -66,7 +72,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | --- | --- | --- |
 | Post actions | Like, unlike and change X bookmarks on verified posts. Copy a link or share through Android. | Repost, undo repost, vote, follow, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
-| Writing | Prepare text, threads, quotes and replies. Save local drafts and guide copying. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
 | Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
 | Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |

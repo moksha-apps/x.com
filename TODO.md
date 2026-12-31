@@ -52,7 +52,9 @@ The applet now accepts feed batches under the same proof and list generation, re
 
 Opening Search this timeline now filters loaded posts without demanding a website move. In two warm trials the editor was present on the first observation. A cold start can still cover private rows until identity is known. Retest the editor when a website action interrupts a timeline change.
 
-The composer checks exercise the form guard and response matcher separately. Verify the actual submit control and target on X before enabling submission.
+On a recent Dev build, a Like appeared in a separate read of Likes. Latest, People, Media and Lists remained selectable during search moves. The query stayed hidden while account proof was missing. Retest on the final build.
+
+The composer checks exercise field transfer, the form guard and response matcher separately. Review on X requires an exact empty field. Only a person can press Post. Check reply and quote destinations, an interrupted transfer and the preserved draft after returning.
 
 ## Evidence and checks still due
 
@@ -228,8 +230,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/21 | More to add | Target |  |
 | 04/22 | Say what this is | Blocked | Apply disclosures on X. |
 | 04/23 | Thread | Target |  |
-| 04/24 | Quote | Target | Back offers to keep the quoted post before typing. Verify the target in X. |
-| 04/25 | Reply, full page | Target | Check reply target and eligibility on X. |
+| 04/24 | Quote | Target | Save the attachment before typing. Review on X requires its matching author preview and ID. |
+| 04/25 | Reply, full page | Target | Transfer plain text only to the exact reply form. Review and press Post on X. |
 | 04/26 | Edit a post | Blocked | Use X's post editor. |
 | 04/27 | Sending | Target |  |
 | 04/28 | Sent | Target |  |

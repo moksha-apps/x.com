@@ -230,14 +230,15 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
     private val run = " ~" + System.currentTimeMillis().toString(36)
 
     /** A navigation can also leave a receipt. Record it before handing work to the page. */
-    suspend fun view(command: String, name: String, args: JSONObject): Boolean {
+    suspend fun view(command: String, name: String, args: JSONObject, valid: () -> Boolean = { true }): Boolean {
         val owner = account.self?.id ?: return false
         val target = name + run
         held[target]?.let { if (!clear(owner, it)) return false }
+        if (!valid()) return false
         val before = revision(command, target).ifEmpty { return false }
         val identity = Submission(PRIMARY, command, target, UUID.randomUUID().toString(), UUID.randomUUID().toString(), before)
-        if (!journal.open(owner, identity, view = true)) return false
-        if (account.self?.id != owner) {
+        if (!valid() || !journal.open(owner, identity, view = true)) return false
+        if (account.self?.id != owner || !valid()) {
             journal.close(owner, identity)
             return false
         }
