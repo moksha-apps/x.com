@@ -178,6 +178,14 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
                     Label("This video can’t be played now", size = 16, color = OnShade, weight = FontWeight.Bold)
                     if (trying) Ring() else Pill("Try again") { trying = true; scope.launch { renew(app, live); trying = false } }
                 }
+                active && playback.waitingForSlot && playback.going -> Column(
+                    Modifier.align(Alignment.Center).then(faint).background(Shade.copy(.88f), corner(16.dp)).padding(18.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally
+                ) {
+                    Ring()
+                    Label("Waiting for earlier videos to close", size = 15, color = OnShade)
+                    Pill("Pause") { turn() }
+                }
                 active && playback.waiting && playback.going -> Ring(Modifier.align(Alignment.Center), 40.dp)
                 // On its side the button is in the row at the foot.
                 !flat -> if (!faded) Coming(controls || !running, Modifier.align(Alignment.Center), enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.quick())) {

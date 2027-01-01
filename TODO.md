@@ -20,8 +20,8 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 ### 1. Keep playback safe and recoverable
 
 - [x] [Playback](src/main/java/applet/Playback.kt) requests silence before checking outputs. Play can restore prior sound only with matching, nonempty outputs and continuing permission. [Showing](src/main/java/applet/Showing.kt) retries a failed pause during cleanup. [Sound](src/main/java/applet/Sound.kt) invalidates interrupted speaker requests.
-- [ ] **F1.** Keep sound verification on hold. If mute succeeds but both pause attempts and release fail, destroying the activity can discard the only retry list. Sound then stays off until process restart. This rare failure is safe but prevents recovery. Preserve a cleanup retry across activities. Allow another player to use sound only after confirmed silence or release.
-- [ ] **F2 from recheck 15.** Three slow player retirements on different surfaces in one Playback can make a healthy next video require Retry. The player labels the button Try again. Keep the request pending at the limit. When one slot opens, start it once without renewing a valid URL or requiring a tap.
+- [ ] **F1.** A new video or speaker press now retries a failed release after the old activity closes. Verify with a failed pause and release across activity recreation. Sound must stay off until the old player confirms silence or releases.
+- [ ] **F2 from recheck 15.** The next video now waits when three unrelated silent players are slow to close. Reproduce this with delayed releases. Verify one start without a new URL when a slot opens, no start after Back and no automatic playback after Pause. Check failure separately for shared output and repeated release errors.
 - [ ] [Messages](src/main/java/applet/Chrome.kt) avoid the [small player](src/main/java/applet/SmallVideo.kt) when space permits. A message can still cover a silent list video's speaker or stay put if no space fits. Defer or reposition it so every control remains reachable. Check landscape, large text and the keyboard together.
 
 ### 2. Reconcile identity and content
