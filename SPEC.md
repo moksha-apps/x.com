@@ -57,7 +57,9 @@ Choose the small window explicitly to keep watching while navigating inside the 
 
 Saving media requires permission for that file. Matching copies must grant download. A stale URL can require another lookup. A changed post or uncertain permission can stop the save. Saving eligible original photos and videos requires Android 10 or later. Pictures and Movies receive successful downloads. Android can keep a file pending while the applet writes it and checks permission again. A pending file is no proof of success.
 
-Open links inside the applet, in a browser or ask each time. With the source-post option on, Moksha's link panel can show the author and up to 100 characters of an eligible public, non-sensitive post. That panel owns page options, errors and reading controls. There is no draggable discussion or Like button over it. Failed launches can offer a browser fallback. Articles open for reading with supplied author, date, text, pictures and embedded posts. Unrecognized content can require the original page.
+Supported X links open applet screens. A search keeps its words and results tab. Hashtags, profiles and their lists, followers, posts, stories and communities also open here. A link to X bookmarks shows the account's website bookmarks. Local Saved posts stay separate.
+
+For other links choose the applet's link panel, a browser or a prompt each time. With the source-post option on, Moksha's link panel can show the author and up to 100 characters of an eligible public, non-sensitive post. That panel owns page options, errors and reading controls. There is no draggable discussion or Like button over it. Failed launches can offer a browser fallback. Articles open for reading with supplied author, date, text, pictures and embedded posts. Unrecognized content can require the original page.
 
 ## Writing and recovering posts
 

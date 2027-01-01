@@ -79,14 +79,19 @@ class Profile(json: JSONObject) {
 
 /** Anyone's profile, the reader's own too. [start] is where on screen the face was that opened it. With an [id] it is that person's or nobody's. */
 @Stable
-class ProfileScreen(private val handle: String, private val start: Rect? = null, private val id: String = "") : Screen {
+class ProfileScreen(private val handle: String, private val start: Rect? = null, private val id: String = "", opened: String = "") : Screen {
     private val name = handle.lowercase()
     override val key = "profile:$name"
     /** Only a page X shows to anybody stays in sight. Who was blocked or muted, and the reader's own page, are the account's. */
     override fun personal(feeds: Feeds?) = feeds?.own(name, id) != false || feeds?.owner(name)?.clear != true
     private val made = HashMap<Part, Section>()
     private var parts by mutableStateOf(listOf(Part.POSTS, Part.REPLIES, Part.MEDIA, Part.REPOSTS))
-    private val pager = PagerState { parts.size }
+    private val pager = PagerState(parts.indexOfFirst { it.path == opened }.coerceAtLeast(0)) { parts.size }
+
+    internal fun showPart(path: String) {
+        val at = parts.indexOfFirst { it.path == path }
+        if (at >= 0) pager.requestScrollToPage(at)
+    }
     private val fold = Fold()
     /** Where the face belongs in this page, which fills the screen once it has come in. */
     private var home: Rect? = null
@@ -154,7 +159,13 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
         val bond = author?.let { remember(it.id, live) { live.feeds.bond(it) } }
         val offered = live.feeds.info("profileHighlights").value?.optString("handle") == name
         LaunchedEffect(author?.square, offered) {
-            parts = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
+            val next = Part.entries.filter { it != Part.AFFILIATES && it != Part.HIGHLIGHTS || it == Part.AFFILIATES && author?.square == true || it == Part.HIGHLIGHTS && offered }
+            if (next != parts) {
+                // A late Affiliates or Highlights tab must not move a reader from Media to Replies.
+                val current = parts.getOrNull(pager.currentPage) ?: Part.POSTS
+                parts = next
+                pager.requestScrollToPage(next.indexOf(current).coerceAtLeast(0))
+            }
         }
         val gone = !other && profile != null && profile.person == null
         val waits = !gone && !other && profile?.whole != true

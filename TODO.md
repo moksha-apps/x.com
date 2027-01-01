@@ -574,7 +574,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 6.1 | Look at photos | Done |  |
 | 6.2 | Save or reuse a photo | Partial | [Share or save eligible media](src/main/java/applet/PhotoShare.kt). Image search is missing. |
 | 6.3 | Watch a video | Done |  |
-| 6.4 | Open a link and keep the post | Partial | [Open the link](src/main/java/applet/ReadingPreferences.kt) with an optional public post excerpt. No draggable discussion. |
+| 6.4 | Open a link and keep the post | Partial | [Supported X destinations](src/main/java/applet/Routes.kt) open here. Other [links](src/main/java/applet/ReadingPreferences.kt) can show a public post excerpt. No draggable discussion. Check links with encoded words and Back to the same row. |
 | 6.5 | Use a page's options | Blocked | Only the platform panel's controls are available. |
 | 6.6 | Read an article | Done |  |
 
