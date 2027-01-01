@@ -10,11 +10,11 @@ export function accountChoices(doc: Document, current: Viewer): string[] {
   const rows = doc.querySelectorAll<HTMLElement>(cells);
   for (let i = 0; i < Math.min(32, rows.length); i++) {
     const row = rows[i];
-    if (!row.getClientRects().length || row.closest('[aria-hidden="true"], [hidden]')) continue;
+    if (!row || !row.getClientRects().length || row.closest('[aria-hidden="true"], [hidden]')) continue;
     if (!row.innerText || row.innerText.length > 256 || row.closest('article, [data-testid="tweet"]')) continue;
     const matches = row.innerText.split("\n").map(line => line.trim()).filter(line => /^@\w{1,15}$/.test(line));
-    if (matches.length !== 1) continue;
-    const handle = matches[0].slice(1);
+    const handle = matches.length === 1 ? matches[0]?.slice(1) : undefined;
+    if (!handle) continue;
     handles.set(handle.toLowerCase(), handle);
   }
   return handles.has(current.handle.toLowerCase()) ? [...handles.values()] : [];
