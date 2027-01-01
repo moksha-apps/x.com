@@ -62,16 +62,21 @@ fun App.hiddenReplies(post: Post) = open(HiddenScreen(post))
 /** [start] is where the picture is on screen now. */
 fun App.media(post: Post, index: Int, start: Rect? = null) = when {
     post.media[index].type == "photo" -> open(ViewerScreen(post.frames(), index, post, visits.top.place, start))
-    // A post from an earlier run is kept without the address of its video.
-    post.media[index].video.isEmpty() -> post(post)
     else -> play(post, index, start)
 }
 /** [from] is the list whose next video follows. */
 fun App.play(post: Post, index: Int, start: Rect? = null, from: Place? = visits.top.place) {
+    val clip = Clip(post, index)
+    // Home keeps posters across restarts, but never a temporary video address.
+    val owner = if (clip.media.video.isEmpty()) {
+        if (from?.list?.startsWith("home:") != true || clip.media.image.isBlank() ||
+            post.author.id.isEmpty() || post.sensitive || post.ad || live?.feeds?.open(post) != true) return post(post)
+        live?.account?.self?.id ?: return post(post)
+    } else null
     // The one in the small window goes on in the player.
     if (small?.id == "${post.id}/$index") playback.pass()
     small = null
-    open(PlayerScreen(Clip(post, index), from, start))
+    open(PlayerScreen(clip, from, start, owner))
 }
 
 // Writing

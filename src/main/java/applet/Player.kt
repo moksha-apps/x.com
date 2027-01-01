@@ -32,14 +32,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One video over the whole screen, muted until the reader turns its sound on. When it ends the next one of its list follows, if the reader wants that.
  * It grows out of [start], its place on the page below.
  */
 @Stable
-class PlayerScreen(first: Clip, private val from: Place?, private var start: Rect?) : Screen {
+class PlayerScreen(first: Clip, private val from: Place?, private var start: Rect?, private val restoringFor: String? = null) : Screen {
     override val key = "play:${first.id}"
     override fun personal(feeds: Feeds?) = feeds?.open(clip.post) != true
     override val bare = true
@@ -64,6 +66,45 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
 
     private val post get() = clip.post
     private val own get() = Site.post(post.author.handle, post.id)
+    override val place get() = if (clip.media.video.isEmpty()) own else null
+
+    /** A restored Home tile can open the player in one tap. Only play the exact clip in the current public post. */
+    @Composable
+    private fun Restore(app: App, live: Live, place: Place) {
+        val listing = remember(live, place) {
+            renewed += place
+            live.feeds.follow(place.list)
+        }
+        val row = remember(listing.rows) {
+            listing.rows.singleOrNull { it.post?.id == post.id || it.kind == "gone" && it.key.endsWith("tweet-${post.id}") }
+        }
+        val fresh = row?.post
+        val media = fresh?.media?.getOrNull(clip.index)
+        val matching = fresh != null && media != null && media.video.startsWith(VIDEOS) &&
+            fresh.author.id == post.author.id && !fresh.sensitive && !fresh.ad && live.feeds.open(fresh) &&
+            media.type == clip.media.type && media.image == clip.media.image &&
+            fresh.media.count { it.type == media.type && it.image == media.image } == 1 &&
+            clip.now(live.feeds)?.video == media.video
+        var expired by remember { mutableStateOf(false) }
+        val failed = expired || listing.problem.isNotEmpty() || listing.known && !matching ||
+            live.account.open && live.account.self?.id != restoringFor
+        Overdue(app, !matching && !failed, 10_000) { expired = true }
+        val ready = matching && !failed && facing(app) && app.ahead && app.visits.still && !app.covered &&
+            live.account.open && live.account.self?.id == restoringFor
+        LaunchedEffect(ready, fresh) {
+            if (ready && fresh != null && app.faces(this@PlayerScreen) && app.live === live &&
+                live.account.open && live.account.self?.id == restoringFor) clip = Clip(fresh, clip.index)
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+            if (live.feeds.open(post) && !failed) Picture(clip.media.image, constraints.maxWidth,
+                Modifier.aspectRatio(clip.ratio), label = "Video", back = Color.Transparent, again = false)
+            if (failed) Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                Label("This video isn’t available here", size = 16, color = OnShade)
+                Pill("View post") { app.swap(this@PlayerScreen, PostScreen(post.id, post.author.handle, null)) }
+            } else Ring(Modifier, 40.dp)
+            Tap(Icons.Close, "Close", Modifier.align(Alignment.TopStart).statusBarsPadding().displayCutoutPadding(), tint = OnShade) { app.back() }
+        }
+    }
 
     private fun media(live: Live) = (if (own in renewed) clip.now(live.feeds) else null) ?: clip.media
 
@@ -74,12 +115,32 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
 
     /** X gives a video's address only for a while, so trying again asks its page for a new one. */
     private suspend fun renew(app: App, live: Live) {
+        val owner = live.account.self?.id ?: return
+        val wanted = clip
         val place = own
+        val before = live.feeds.post(post.id)
+        fun current() = app.live === live && app.faces(this) && clip === wanted && live.account.self?.id == owner &&
+            app.playback.current == wanted.id && app.playback.failed
+        if (!current()) return
         renewed += place
-        live.feeds.follow(place.list)
-        live.web.again(place)
-        delay(300)
-        app.playback.want(clip.id, loops(app, live))
+        val listing = live.feeds.follow(place.list)
+        val loaded = live.web.again(place, ::current)
+        if (loaded == true) withTimeoutOrNull(8_000) {
+            snapshotFlow {
+                !current() || live.account.open && (live.feeds.post(wanted.post.id) !== before ||
+                    listing.rows.any { it.kind == "gone" && it.key.endsWith("tweet-${wanted.post.id}") })
+            }.first { it }
+        }
+        if (!current() || !live.account.open || !app.ahead || app.covered) return
+        val fresh = live.feeds.post(wanted.post.id)
+        if (loaded != true || fresh == null || fresh === before || fresh.sensitive != wanted.post.sensitive ||
+            listing.rows.none { it.post?.id == fresh.id && it.post.author.id == fresh.author.id } ||
+            listing.rows.any { it.kind == "gone" && it.key.endsWith("tweet-${fresh.id}") } ||
+            wanted.now(live.feeds)?.video?.startsWith(VIDEOS) != true) {
+            app.tell("Couldn’t refresh this video")
+            return
+        }
+        app.playback.want(wanted.id, loops(app, live))
     }
 
     /** A short video plays again and again, unless another one follows it. */
@@ -105,6 +166,10 @@ class PlayerScreen(first: Clip, private val from: Place?, private var start: Rec
         val top = app.visits.top === this || leaving
         val view = LocalView.current
         LaunchedEffect(leaving) { if (!leaving) grown.animateTo(1f, Motion.page()) else if (start != null) grown.animateTo(0f, Motion.back()) }
+        place?.let {
+            Restore(app, live, it)
+            return@Themed
+        }
         // Under another page nothing starts by itself. Each video starts once, so what was stopped there stays so on the way back.
         val front = facing(app)
         var begun by remember { mutableStateOf<Clip?>(null) }

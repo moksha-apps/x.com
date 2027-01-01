@@ -60,6 +60,10 @@ The composer checks exercise field transfer, the form guard and response matcher
 
 ## Evidence and checks still due
 
+The Samsung Dev check opened a video directly in the player and returned to Following with one Back. The earlier restored Home card had required opening the post first. On subsequent restarts the timeline supplied live clips, so the restored poster, expired address, slow response and Back during lookup still need a controlled replay. In each case check the account, post, poster and position before allowing playback. A response after dismissal must leave the current screen and audio alone.
+
+On the same phone the composer opened the schedule calendar, time and time zone, reply permissions, poll choices and poll length. Removing the poll and backing out of the empty composer returned to Home. Reply showed the existing audience. No post, repost, message or follow was submitted. Check final submission, loss of proof, shared chat files and cancellation of a slow photo separately.
+
 Earlier phone builds showed silent Home scrolling, Following, tabs, Lists, Alerts, a post and Back, the drawer, a profile, a photo and search. A disposable draft survived saving, reopening and editing. After discard it stayed gone on restart. On `5abd3ea` the feed video remained silent. A tap where a hidden bar used to be reached a reply editor. Scroll up to reveal the bar first. These observations do not verify the final build.
 
 The earlier `05d632c` run reported 48 passing unit tests, clean type checks, 17 passing and five failing page checks, and lint with 19 warnings and eight hints. Only 247 of 729 shell touch checks ran in that round. **482 touch checks did not run on the final build.** Do not carry earlier passes forward as final results.
