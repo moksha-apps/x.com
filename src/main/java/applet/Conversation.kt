@@ -278,13 +278,17 @@ private fun Quoted(name: String, text: String, mine: Boolean) {
 }
 
 @Composable
-internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment) {
+internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, result: Boolean = false) {
     val shape = corner(12.dp)
     val card = Modifier.padding(6.dp).clip(shape).background(colors.page).border(1.dp, colors.line, shape)
-    val hold = { app.show { MessageSheet(app, talk, item.key) } }
+    fun current(): Boolean {
+        val live = app.live ?: return false
+        return live.chats === chats && live.hasMessage(talk, item) && app.visits.top.place == talk.place
+    }
+    val hold = { if (current()) app.show { MessageSheet(app, talk, item.key) } }
     when (part.kind) {
-        "picture" -> Shot(app, chats, talk, item, part, Modifier.padding(6.dp).width(240.dp).aspectRatio(part.ratio.coerceIn(.6f, 2f)).clip(shape), hold)
-        "post" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open post") { app.link(part.to) }.widthIn(min = 200.dp).padding(bottom = 10.dp)) {
+        "picture" -> Shot(app, chats, talk, item, part, Modifier.padding(6.dp).width(240.dp).aspectRatio(part.ratio.coerceIn(.6f, 2f)).clip(shape), hold, result)
+        "post" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open post") { if (current()) app.link(part.to) }.widthIn(min = 200.dp).padding(bottom = 10.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.6f))
             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(part.avatar, 20.dp)
@@ -292,7 +296,7 @@ internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Atta
             }
             if (part.text.isNotEmpty()) Label(part.text, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), 14, colors.text, lines = 6)
         }
-        "link" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open link") { app.link(part.to) }.widthIn(min = 200.dp)) {
+        "link" -> Column(card.combinedClickable(onLongClick = hold, onClickLabel = "Open link") { if (current()) app.link(part.to) }.widthIn(min = 200.dp)) {
             if (part.image.isNotEmpty()) Picture(part.image, 700, Modifier.fillMaxWidth().aspectRatio(1.91f))
             Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.Center) {
                 val address = remember(part.to) { part.to.substringAfter("://").removePrefix("www.").trimEnd('/') }
@@ -304,10 +308,14 @@ internal fun Attached(app: App, chats: Chats, talk: Talk, item: Item, part: Atta
             }
         }
         // A voice note, a file or anything newer plays only on X.
-        else -> Row(card.combinedClickable(onLongClick = hold, onClickLabel = "Open on X") { app.reveal(talk.place, talk.name) }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        else -> Row(card.combinedClickable(onLongClick = hold, onClickLabel = if (result) "Show in chat" else "Open on X") {
+            if (current()) {
+                if (result) app.open(TalkScreen(talk.place, item.key)) else app.reveal(talk.place, talk.name)
+            }
+        }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Icon(Icons.File, colors.quiet, size = 20.dp)
             Label(part.name.ifEmpty { "Attachment" }, Modifier.weight(1f, false), 14, colors.text, FontWeight.Medium, 2)
-            Out()
+            if (result) Icon(Icons.Right, colors.quiet, size = 18.dp) else Out()
         }
     }
 }
@@ -317,22 +325,42 @@ private const val FULL = 4096
 
 /** A photo or GIF, which opens out of its own place. X's page hands it over once it has decrypted it there. */
 @Composable
-internal fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, modifier: Modifier, hold: (() -> Unit)? = null) {
-    var picture by remember(part.id) { mutableStateOf<ImageBitmap?>(null) }
+internal fun Shot(app: App, chats: Chats, talk: Talk, item: Item, part: Attachment, modifier: Modifier,
+                  hold: (() -> Unit)? = null, result: Boolean = false, ready: () -> Boolean = { true }) {
+    val scope = rememberCoroutineScope()
+    var opening by remember(chats, item, part) { mutableStateOf(false) }
+    var picture by remember(chats, part.id) { mutableStateOf<ImageBitmap?>(null) }
     val spot = remember { Spot() }
     var room by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(part.id, room == IntSize.Zero, if (picture == null) chats.pictures else 0) { if (picture == null && room != IntSize.Zero) picture = chats.picture(part.id, room.width, room.height) }
+    LaunchedEffect(chats, part.id, room == IntSize.Zero, if (picture == null) chats.pictures else 0) { if (picture == null && room != IntSize.Zero) picture = chats.picture(part.id, room.width, room.height) }
     Overdue(app, picture == null, 3_000, part.id) { chats.view(talk.place, "bring", item.key) }
-    Box(modifier.spot(spot).onSizeChanged { room = it }.background(colors.soft).combinedClickable(onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = if (part.video) "Play on X" else "Open") {
-        if (part.video) app.reveal(talk.place, talk.name) else picture?.let { small ->
-            // The viewer enlarges it, so it gets all of it.
-            app.scope.launch { app.picture(part.id, chats.picture(part.id, FULL, FULL) ?: small, part.name, spot.bounds) }
+    val action = if (!part.video) "Open" else if (result) "Show in chat" else "Play on X"
+    Box(modifier.spot(spot).onSizeChanged { room = it }.background(colors.soft).combinedClickable(enabled = !opening,
+        onLongClickLabel = if (hold == null) null else "Message options", onLongClick = hold, onClickLabel = action) {
+        val live = app.live ?: return@combinedClickable
+        val source = app.visits.top
+        val proof = live.account.proof.value
+        fun current() = ready() && app.visits.top === source && source.place == talk.place && app.sheet == null &&
+            app.live === live && live.chats === chats && live.account.proof.value == proof && live.hasMessage(talk, item)
+        if (opening || !current()) return@combinedClickable
+        if (part.video) {
+            if (result) app.open(TalkScreen(talk.place, item.key)) else app.reveal(talk.place, talk.name)
+        } else {
+            opening = true
+            scope.launch {
+                try {
+                    val full = chats.picture(part.id, FULL, FULL) ?: picture
+                    if (!current()) return@launch
+                    if (full != null) app.picture(part.id, full, part.name, spot.bounds)
+                    else app.tell("Photo isn’t available yet")
+                } finally { opening = false }
+            }
         }
     }.semantics { contentDescription = part.name.ifEmpty { if (part.video) "Video" else "Photo" } }, Alignment.Center) {
         Crossfade(picture, Modifier.fillMaxSize(), Motion.quick(), "photo") { shown ->
             if (shown != null) Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(Icons.Photo, colors.quiet) }
         }
-        if (part.video) PlayMark(size = 48.dp)
+        if (opening) Ring() else if (part.video) PlayMark(size = 48.dp)
     }
 }
 

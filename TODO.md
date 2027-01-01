@@ -635,7 +635,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10.1 | Unlock chat | Guide | [Open Chat on X](src/main/java/applet/Chat.kt) to complete setup or enter the passcode. |
 | 10.2 | Filter and tidy the inbox | Guide | Filter locally. Manage rows on X. |
 | 10.3 | Delete a chat | Guide | Find the chat in the inbox before deletion. |
-| 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. For older history, search on X. |
+| 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. [Shared files and video results](src/main/java/applet/ChatSearch.kt) lead to the original message. Check a deleted message, a locked chat, Back during photo loading and paging with a private fixture. Search older history on X. |
 | 10.5 | Answer a message request | Target | [Accept or Delete](src/main/java/applet/Conversation.kt) opens the requested chat for confirmation on X. |
 | 10.6 | Start a chat | Partial | [Search recipients](src/main/java/applet/ChatPeople.kt) and open a chat. X decides who can receive messages. |
 | 10.7 | Make a group | Guide | [Create a group](src/main/java/applet/ChatPeople.kt) opens Chat. Follow the steps on X. |
