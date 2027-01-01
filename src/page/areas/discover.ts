@@ -197,22 +197,26 @@ function unread(data: Json, response: NetResponse) {
 function notice(content: Json) {
   const text = string(content.rich_message?.text, 400);
   if (!text) return null;
-  const { from_users: from = [], target_objects: about = [], additional_context: more } = content.template ?? {};
+  const { from_users: from = [], target_objects: targets = [], additional_context: more } = content.template ?? {};
+  const about = Array.isArray(targets) ? targets : null;
   const people = (Array.isArray(from) ? from : []).flatMap((user: Json) => author(user?.id_results?.result) ?? []);
-  const posts = about.flatMap((target: Json) => (target.__typename === "TimelineNotificationTweetRef" ? post(target.id_results?.result, { nested: true }) ?? [] : []));
-  const single = about.length === 1 ? posts[0] : null;
+  const person = people.length === 1 && about?.length === 0 ? people[0] : null;
+  const posts = (about ?? []).flatMap((target: Json) => target?.__typename === "TimelineNotificationTweetRef"
+    ? post(target.id_results?.result, { nested: true }) ?? [] : []);
+  const single = about?.length === 1 ? posts[0] : null;
+  const entities = content.rich_message.entities;
   // X counts whole characters, and the applet the halves some of them are made of.
   const letters = Array.from(text);
   const place = (at: unknown) => letters.slice(0, number(at)).join("").length;
   return { kind: "notice", data: {
     icon: string(content.icon, 40), text,
-    spans: (content.rich_message.entities ?? []).filter((part: Json) => part.format === "Strong").slice(0, 20)
+    spans: (Array.isArray(entities) ? entities : []).filter((part: Json) => part?.format === "Strong").slice(0, 20)
       .map((part: Json) => ({ start: place(part.from_index), end: place(part.to_index), kind: "bold" })),
     hasVerifiedActor: people.some(person => !!person.verified),
     people: people.slice(0, 8), detail: (single?.text || string(more?.text, 300)).slice(0, 300).replace(/\s*\n\s*/g, "\n"),
     at: Date.parse(content.timestamp_ms) || Number(content.timestamp_ms) || 0,
     to: https(content.url?.url) || (single ? `https://x.com/${single.author.handle}/status/${single.id}`
-      : people.length === 1 && !about.length ? `https://x.com/${people[0].handle}` : ""),
+      : person ? `https://x.com/${person.handle}` : ""),
   } };
 }
 

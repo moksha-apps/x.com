@@ -86,6 +86,7 @@ class Feeds(private val session: Session, private val account: Account) {
     private val listings = HashMap<String, Listing>()
     private val watches = HashMap<String, Job>()
     private val infos = HashMap<String, Info>()
+    private val profiles = LinkedHashMap<String, ProfilePreview>()
     private val marks = HashMap<String, Mark>()
     private val bonds = HashMap<String, Bond>()
     private val claims = HashMap<String, Claim>()
@@ -148,6 +149,11 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
     fun person(handle: String): Author? = owner(handle)?.author
+
+    /** An interrupted follow names only the account ID. A reassigned handle cannot identify it. */
+    fun personById(id: String): Author? = bonds[id]?.author?.takeIf {
+        it.id == id && Site.profileName(it.handle) && owner(it.handle)?.id == id
+    }
 
     /** Everybody seen since the applet started. */
     fun met(): List<Author> = bonds.values.mapNotNull { it.author }
@@ -237,6 +243,7 @@ class Feeds(private val session: Session, private val account: Account) {
 
     /** The [handle] is somebody else's now, or nobody's. Only what X read of its owner now stays. */
     private fun moved(handle: String) {
+        profiles.remove(handle)
         for (part in FACTS) infos["$part:$handle"]?.let { info -> if (info.value?.let { fits(handle, it) } == false) info.value = null }
         for (part in OWNED) {
             val listing = listings["$part:$handle"] ?: continue
@@ -287,6 +294,30 @@ class Feeds(private val session: Session, private val account: Account) {
         infos.remove(key)
     }
 
+    /** Stop watching the profile. Keep only public display text and artwork for a quick return. */
+    internal fun closeProfile(handle: String) {
+        val key = "profile:$handle"
+        val seen = infos[key]?.value
+        drop(key)
+        if (seen == null || !account.open || !fits(handle, seen) || own(handle)) return
+        val who = owner(handle) ?: return
+        if (!who.clear) return
+        val profile = Profile(seen)
+        val person = profile.person ?: return
+        if (person.author.id != who.id || !profile.whole || System.currentTimeMillis() - person.at !in 0..60_000L) return
+        profiles.remove(handle)
+        profiles[handle] = ProfilePreview(who.id, profile.banner, person.brief.text, SystemClock.elapsedRealtime())
+        if (profiles.size > 6) profiles.remove(profiles.keys.first())
+    }
+
+    /** Neither a typed handle nor a different owner may pick up an earlier profile's details. */
+    internal fun recentProfile(handle: String, id: String): ProfilePreview? {
+        val preview = profiles[handle] ?: return null
+        if (!account.open || id.isEmpty() || preview.id != id || own(handle, id) ||
+            owner(handle)?.let { it.id == id && it.clear } != true || SystemClock.elapsedRealtime() - preview.at !in 0..30_000L) return null
+        return preview
+    }
+
     /** The Home list whose first posts are kept for the next start. */
     var front by mutableStateOf("")
     /** The one that is kept now. */
@@ -321,6 +352,7 @@ class Feeds(private val session: Session, private val account: Account) {
         watches.clear()
         listings.clear()
         infos.clear()
+        profiles.clear()
         home.clear()
         marks.clear()
         bonds.clear()

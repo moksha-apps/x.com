@@ -2,8 +2,8 @@ package applet
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Rect
-import kotlinx.coroutines.delay
-import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
 
 /*
  * Every way from one part of the applet into another. A part that gets its screen changes its own function here from
@@ -48,7 +48,11 @@ fun App.story(id: String, name: String) { site { Site.story(id, "top") }?.let { 
 
 // Actions
 fun App.options(post: Post, from: Place) = live?.let { live -> show { PostSheet(this@options, live, post, from) } }
-fun App.reposting(post: Post, from: Place) { val live = live ?: return; show { RepostSheet(this@reposting, live, post, from) } }
+fun App.reposting(post: Post, from: Place) {
+    val live = live ?: return
+    if (!live.account.open || PostToggle.REPOST.command in live.feeds.mark(post).busy) return
+    show { RepostSheet(this@reposting, live, post, from) }
+}
 fun App.sharing(post: Post, from: Place) { val live = live ?: return; show { ShareSheet(this@sharing, live, post, from) } }
 /** Who quoted and who reposted a post. It opens on the reposts when there are only those. */
 fun App.engagements(post: Post, reposts: Boolean = post.counts.quote == 0L && post.counts.repost > 0) = open(EngagementsScreen(post, reposts))
@@ -58,16 +62,21 @@ fun App.hiddenReplies(post: Post) = open(HiddenScreen(post))
 /** [start] is where the picture is on screen now. */
 fun App.media(post: Post, index: Int, start: Rect? = null) = when {
     post.media[index].type == "photo" -> open(ViewerScreen(post.frames(), index, post, visits.top.place, start))
-    // A post from an earlier run is kept without the address of its video.
-    post.media[index].video.isEmpty() -> post(post)
     else -> play(post, index, start)
 }
 /** [from] is the list whose next video follows. */
 fun App.play(post: Post, index: Int, start: Rect? = null, from: Place? = visits.top.place) {
+    val clip = Clip(post, index)
+    // Home keeps posters across restarts, but never a temporary video address.
+    val owner = if (clip.media.video.isEmpty()) {
+        if (from?.list?.startsWith("home:") != true || clip.media.image.isBlank() ||
+            post.author.id.isEmpty() || post.sensitive || post.ad || live?.feeds?.open(post) != true) return post(post)
+        live?.account?.self?.id ?: return post(post)
+    } else null
     // The one in the small window goes on in the player.
     if (small?.id == "${post.id}/$index") playback.pass()
     small = null
-    open(PlayerScreen(Clip(post, index), from, start))
+    open(PlayerScreen(clip, from, start, owner))
 }
 
 // Writing
@@ -107,33 +116,113 @@ fun App.link(span: Span) = when (span.kind) {
 
 fun App.link(address: String, source: Post? = null) {
     val inside = Site.inside(address)
-    val post = inside?.list?.substringAfter("post:", "").orEmpty()
-    when {
-        post.isNotEmpty() -> open(PostScreen(post, inside!!.path.split('/')[1], live?.feeds?.post(post)))
-        inside != null -> person(inside.path.drop(1))
-        LIST.matches(address) -> list(LIST.find(address)!!.groupValues[1])
-        address.endsWith("/i/lists/suggested") -> open(MoreListsScreen())
-        COMMUNITY.matches(address) -> community(COMMUNITY.find(address)!!.groupValues[1])
-        LISTS.matches(address) -> lists(LISTS.find(address)!!.groupValues[1])
-        webAddress(address) -> {
-            when (reading.destination) {
-                Destination.BROWSER -> external(address)
-                Destination.APP -> embedded(address, source)
-                Destination.ASK -> show {
-                    SheetTitle("Open link")
-                    SheetRow("Open in this app", Icons.Globe) { hide(); embedded(address, source) }
-                    SheetRow("Open in browser", Icons.Link) { hide(); external(address) }
-                }
-            }
+    if (inside != null && route(inside)) return
+    val url = inside?.toString() ?: address
+    if (!webAddress(url)) return tell("This link is unavailable")
+    when (reading.destination) {
+        Destination.BROWSER -> external(url)
+        Destination.APP -> embedded(url, source)
+        Destination.ASK -> show {
+            SheetTitle("Open link")
+            SheetRow("Open in this app", Icons.Globe) { hide(); embedded(url, source) }
+            SheetRow("Open in browser", Icons.Link) { hide(); external(url) }
         }
-        else -> tell("This link is unavailable")
     }
 }
 
 /** The link below a group of rows. X names some of its own screens in a way only its app understands. */
-fun App.more(address: String) = if (address.startsWith("twitter://connect_people") || address.substringBefore('?').endsWith("/i/connect_people")) suggestions() else link(if (address.startsWith("/")) ORIGIN + address else address)
+fun App.more(address: String) = if (address.substringBefore('?') == "twitter://connect_people") suggestions() else link(address)
 
-private val LIST = Regex("https://(?:x|twitter)\\.com/i/lists/([0-9]{1,20})")
-private val COMMUNITY = Regex("https://(?:x|twitter)\\.com/i/communities/([0-9]{1,20})")
-private val LISTS = Regex("https://(?:x|twitter)\\.com/(\\w{2,15})/lists")
+/** Match only a complete path on a checked host. Tracking parameters never change the person or post. */
+private fun App.route(uri: URI): Boolean {
+    val path = uri.path.removeSuffix("/")
+    when (path) {
+        "", "/home" -> choose(Tab.HOME)
+        "/explore" -> choose(Tab.EXPLORE)
+        "/notifications" -> choose(Tab.NOTIFICATIONS)
+        "/i/grok" -> if (uri.rawQuery == null) choose(Tab.GROK) else return false
+        "/i/chat", "/messages" -> if (uri.rawQuery == null) choose(Tab.CHAT) else return false
+        "/i/chat/requests" -> open(RequestsScreen())
+        "/i/connect_people" -> suggestions()
+        "/i/lists/suggested" -> open(MoreListsScreen())
+        "/i/communities" -> communities()
+        "/i/history", "/i/bookmarks" -> open(OnXScreen(false))
+        "/i/history/likes" -> open(OnXScreen(true))
+        "/settings" -> settings()
+        "/logout" -> signOut()
+        "/compose/post" -> if (uri.rawQuery == null) compose() else return false
+        "/search" -> {
+            val params = uri.searchParameters() ?: return false
+            val words = params["q"].orEmpty().trim()
+            val tab = searchTabs.indexOf(params["f"].orEmpty())
+            if (tab < 0 || words.length > WORDS_MAX || words.any { it.isISOControl() }) return false
+            open(SearchScreen(words, opened = tab))
+        }
+        else -> return routeItem(path)
+    }
+    return true
+}
+
+private fun App.routeItem(path: String): Boolean {
+    val parts = path.removePrefix("/").split('/')
+    val first = parts.first()
+    val section = parts.getOrNull(1)
+    val id = parts.getOrNull(2)
+    val isHandle = Site.profileName(first)
+    when {
+        parts.size == 1 && isHandle -> person(first)
+        parts.size == 2 && first == "hashtag" && section != null && hashtag.matches(section) -> search("#" + section)
+        parts.size == 2 && isHandle && section == "lists" -> lists(first)
+        parts.size == 2 && isHandle && section != null && section in relations -> {
+            val feeds = live?.feeds ?: return false
+            val author = feeds.person(first)
+            open(RelationsScreen(author?.id.orEmpty(), author?.name ?: "@$first", first, feeds.own(first), relations.getValue(section)))
+        }
+        parts.size == 2 && isHandle && section in profileSections -> {
+            val current = visits.top as? ProfileScreen
+            if (current?.key == "profile:" + first.lowercase()) current.showPart("/$section")
+            else open(ProfileScreen(first, opened = "/$section"))
+        }
+        parts.size == 3 && first == "i" && id != null && linkId.matches(id) -> when (section) {
+            "lists" -> list(id)
+            "communities" -> community(id)
+            "trending" -> story(id, "Story")
+            "status" -> linkedPost("i", id)
+            else -> return false
+        }
+        parts.size == 4 && first == "i" && section == "web" && id == "status" && linkId.matches(parts[3]) -> linkedPost("i", parts[3])
+        isHandle && section == "status" && id != null && linkId.matches(id) -> {
+            val post = live?.feeds?.post(id)
+            when {
+                parts.size == 4 && parts[3] == "quotes" && post != null -> engagements(post, false)
+                parts.size == 4 && parts[3] == "retweets" && post != null -> engagements(post, true)
+                parts.size == 4 && parts[3] == "hidden" && post != null -> hiddenReplies(post)
+                else -> linkedPost(first, id)
+            }
+        }
+        else -> return false
+    }
+    return true
+}
+
+private fun App.linkedPost(handle: String, id: String) = open(PostScreen(id, handle, live?.feeds?.post(id)))
+
+/** Split first so encoded plus and ampersand signs stay part of the search. */
+private fun URI.searchParameters(): Map<String, String>? {
+    val values = mutableMapOf<String, String>()
+    for (field in rawQuery.orEmpty().split('&')) {
+        val key = URLDecoder.decode(field.substringBefore('='), "UTF-8")
+        if (key != "q" && key != "f") continue
+        val value = URLDecoder.decode(field.substringAfter('=', ""), "UTF-8")
+        if (values.put(key, value) != null) return null
+    }
+    return values
+}
+
+private val linkId = Regex("[1-9][0-9]{0,19}")
+private val hashtag = Regex("[\\p{L}\\p{N}\\p{M}_]{1,100}")
+private val searchTabs = listOf("", "live", "user", "media", "list")
+private val relations = mapOf("followers" to "followers", "following" to "following", "verified_followers" to "verified", "followers_you_follow" to "known")
+private val profileSections = setOf("media", "with_replies", "reposts")
+
 private fun site(find: () -> Place) = runCatching(find).getOrNull()

@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 30 | 112 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 11 | 56 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 161 | 41 | 98 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 23 | 45 | 15 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -20,8 +20,8 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 ### 1. Keep playback safe and recoverable
 
 - [x] [Playback](src/main/java/applet/Playback.kt) requests silence before checking outputs. Play can restore prior sound only with matching, nonempty outputs and continuing permission. [Showing](src/main/java/applet/Showing.kt) retries a failed pause during cleanup. [Sound](src/main/java/applet/Sound.kt) invalidates interrupted speaker requests.
-- [ ] **F1.** Keep sound verification on hold. If mute succeeds but both pause attempts and release fail, destroying the activity can discard the only retry list. Sound then stays off until process restart. This rare failure is safe but prevents recovery. Preserve a cleanup retry across activities. Allow another player to use sound only after confirmed silence or release.
-- [ ] **F2 from recheck 15.** Three slow player retirements on different surfaces in one Playback can make a healthy next video require Retry. The player labels the button Try again. Keep the request pending at the limit. When one slot opens, start it once without renewing a valid URL or requiring a tap.
+- [ ] **F1.** A new video or speaker press now retries a failed release after the old activity closes. Verify with a failed pause and release across activity recreation. Sound must stay off until the old player confirms silence or releases.
+- [ ] **F2 from recheck 15.** The next video now waits when three unrelated silent players are slow to close. Reproduce this with delayed releases. Verify one start without a new URL when a slot opens, no start after Back and no automatic playback after Pause. Check failure separately for shared output and repeated release errors.
 - [ ] [Messages](src/main/java/applet/Chrome.kt) avoid the [small player](src/main/java/applet/SmallVideo.kt) when space permits. A message can still cover a silent list video's speaker or stay put if no space fits. Defer or reposition it so every control remains reachable. Check landscape, large text and the keyboard together.
 
 ### 2. Reconcile identity and content
@@ -34,7 +34,9 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 
 ### 3. Keep website changes deliberate
 
-- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) allow only the guarded like and X bookmark toggles. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) gate likes, reposts, X bookmarks and public follows. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [x] On Samsung, the first post menu offered Add to X bookmarks separately from Save on the phone. X confirmed both adding the test post and removing it. The native Bookmarks list showed the addition and returned to the starting state after reopening History.
+- [ ] Recheck posts with a missing or covered bookmark button. An earlier attempt from the nested menu produced no confirmed addition. Check the exact article and button before retrying.
 - [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Check [toggle evidence](docs/site.md#post-toggles) on ordinary posts, quotes and video. Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
 - [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
@@ -57,6 +59,10 @@ On a recent Dev build, a Like appeared in a separate read of Likes. Latest, Peop
 The composer checks exercise field transfer, the form guard and response matcher separately. Review on X requires an exact empty field. On a Dev phone, prefill stopped at an unverified audience. Copy and open X reached the intended reply. Recheck the direct manual choice after a failed prefill, including Back to draft. Only a person can press Post. Check reply and quote destinations, an interrupted transfer and the preserved draft after returning.
 
 ## Evidence and checks still due
+
+The Samsung Dev check opened a video directly in the player and returned to Following with one Back. The earlier restored Home card had required opening the post first. On subsequent restarts the timeline supplied live clips, so the restored poster, expired address, slow response and Back during lookup still need a controlled replay. In each case check the account, post, poster and position before allowing playback. A response after dismissal must leave the current screen and audio alone.
+
+On the same phone the composer opened the schedule calendar, time and time zone, reply permissions, poll choices and poll length. Removing the poll and backing out of the empty composer returned to Home. Reply showed the existing audience. No post, repost, message or follow was submitted. Check final submission, loss of proof, shared chat files and cancellation of a slow photo separately.
 
 Earlier phone builds showed silent Home scrolling, Following, tabs, Lists, Alerts, a post and Back, the drawer, a profile, a photo and search. A disposable draft survived saving, reopening and editing. After discard it stayed gone on restart. On `5abd3ea` the feed video remained silent. A tap where a hidden bar used to be reached a reply editor. Scroll up to reveal the bar first. These observations do not verify the final build.
 
@@ -124,7 +130,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/04 | A pinned list | Partial | Missing kind, link and member count. X must tie these to this tab. |
 | 02/05 | New posts waiting | Done |  |
 | 02/06 | Caught up | Done |  |
-| 02/07 | People to follow | Target |  |
+| 02/07 | People to follow | Partial | [Follow controls](src/main/java/applet/People.kt) share pending state. Verify a public suggestion and its profile. |
 | 02/08 | Following, empty | Done |  |
 | 02/09 | Timelines | Partial | Separate search, local order, limited type information. Pin changes use X. |
 | 02/10 | Find a timeline | Guide | Search tabs and lists here. Find topics on X. |
@@ -137,17 +143,17 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/17 | Ad, translation, community, labels | Done |  |
 | 02/18 | Poll, before voting | Target |  |
 | 02/19 | Poll, after voting | Done |  |
-| 02/20 | Liked, reposted, saved | Partial | Like and Save update here. Repost still needs X. |
-| 02/21 | Repost | Target |  |
-| 02/22 | Reposted | Target |  |
-| 02/23 | Undo repost | Target |  |
+| 02/20 | Liked, reposted, saved | Partial | All three marks update here. Check the repost count after returning. |
+| 02/21 | Repost | Partial | [Repost sheet](src/main/java/applet/PostMenu.kt) checks the current account. No alternate-account action. |
+| 02/22 | Reposted | Partial | Check the success message and Undo after a confirmed response. |
+| 02/23 | Undo repost | Partial | Requires a menu linked to the original post. Verify a fresh read after undo. |
 | 02/24 | Share | Done | [Share sheet](src/main/java/applet/SendTo.kt) includes recipient search, chat selection, Copy link and Android sharing. |
 | 02/25 | Send in Chat | Target | Review the text and open each selected chat separately. Paste and send on X. |
 | 02/26 | Sent | Target |  |
 | 02/27 | Link copied | Done |  |
 | 02/28 | Post menu | Done |  |
 | 02/29 | Not interested | Target |  |
-| 02/30 | Followed | Target |  |
+| 02/30 | Followed | Partial | Check the acknowledgement against an independent profile read. |
 | 02/31 | Muted | Target |  |
 | 02/32 | Block | Target |  |
 | 02/33 | Report | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
@@ -213,8 +219,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/04 | Too long | Target |  |
 | 04/05 | Mention someone | Done | Local candidates first. A tap requests one name. |
 | 04/06 | Add a topic | Done | Local matches depend on prior content. A tap requests one topic. |
-| 04/07 | Who sees it | Target |  |
-| 04/08 | Who can reply | Target |  |
+| 04/07 | Who sees it | Done | [Choose the profile or a joined community](src/main/java/applet/Audience.kt) and keep writing. Check a renamed or unavailable community on reopen. |
+| 04/08 | Who can reply | Partial | The [picker](src/main/java/applet/Audience.kt) saves a draft choice. Apply it on X before posting. A reply shows the inherited rules. |
 | 04/09 | Post from | Blocked | Switch accounts before composing. |
 | 04/10 | Choose photos | Blocked | No custom gallery. Use the browser for website uploads. |
 | 04/11 | With photos | Target |  |
@@ -222,16 +228,16 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/13 | Edit a photo | Target |  |
 | 04/14 | Tag people | Target |  |
 | 04/15 | GIFs | Target |  |
-| 04/16 | Poll | Target |  |
-| 04/17 | Poll length | Target |  |
-| 04/18 | Schedule | Target |  |
-| 04/19 | Ready to schedule | Target |  |
+| 04/16 | Poll | Partial | Draft two to four choices and review them here. Add them to the poll on X. |
+| 04/17 | Poll length | Done | [Length picker](src/main/java/applet/Poll.kt) checks five minutes to seven days. Verify the saved value after reopening. |
+| 04/18 | Schedule | Done | [Date, time and zone](src/main/java/applet/DraftSchedule.kt) stay in the local draft. Check skipped and repeated local times and reopening. |
+| 04/19 | Ready to schedule | Partial | Tap the time to change or clear it. Schedule opens a review. The reader sets the time on X. |
 | 04/20 | Add a place | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/21 | More to add | Target |  |
 | 04/22 | Say what this is | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/23 | Thread | Target |  |
 | 04/24 | Quote | Target | Save the attachment before typing. Review on X requires its matching author preview and ID. |
-| 04/25 | Reply, full page | Target | Transfer plain text only to the exact reply form. Review and press Post on X. |
+| 04/25 | Reply, full page | Partial | Keep a draft and check the inherited rules in the editor. Review and press Post on X. |
 | 04/26 | Edit a post | Target | [Edit](src/main/java/applet/PostMenu.kt) opens the post when its edit window allows. Finish in X’s editor. |
 | 04/27 | Sending | Target |  |
 | 04/28 | Sent | Target |  |
@@ -334,9 +340,9 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Screen | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 08/01 | Profile | Done | Highlights opens X. |
-| 08/02 | Following them | Target |  |
-| 08/03 | Unfollow | Target |  |
+| 08/01 | Profile | Done | [Profile](src/main/java/applet/Profile.kt) can show verified controls while the header loads. Compare first visit, quick return, proof loss and a changed handle. Highlights opens X. |
+| 08/02 | Following them | Partial | Public profiles with a verified control. Alerts still open X. |
+| 08/03 | Unfollow | Partial | Confirm in the applet. Check X's question, cancellation and the resulting relationship. |
 | 08/04 | Alerts for an account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 08/05 | Replies | Done |  |
 | 08/06 | Media | Done |  |
@@ -517,7 +523,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 2.4 | Reorder or unpin timelines | Guide | Local order is available. Change site pins on Home. |
 | 2.5 | Snooze topics | Partial | Match typed terms and loaded trends by words. No topic ID per post. |
 | 2.6 | Vote in a poll | Target |  |
-| 2.7 | Follow suggested people | Target |  |
+| 2.7 | Follow suggested people | Partial | Public accounts only. Verify the [person and button](src/page/areas/follow.ts) on a suggestion. |
 | 2.8 | See a sensitive photo or the original language | Done |  |
 
 ### 3. Acting on a post
@@ -527,12 +533,12 @@ Use disposable content for changes. For a website handoff, check where the reade
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
 | 3.1 | Like or unlike a post | Done | [Guarded press](src/page/commands.ts), shared pending state and recovery. Verify both directions on the live site. |
-| 3.2 | Repost | Target |  |
-| 3.3 | Undo a repost | Target |  |
+| 3.2 | Repost | Partial | [Guarded menu](src/page/areas/repost.ts) and shared pending state. Confirm the menu and original post ID on X. |
+| 3.3 | Undo a repost | Partial | Use the success message or menu. Verify X returns the original post and clears the mark. |
 | 3.4 | Send a post in Chat | Target | [Recipient review](src/main/java/applet/SendTo.kt) keeps selected chats until the reader removes them. Sending stays on X. |
 | 3.5 | Copy a link or share outside the applet | Done |  |
 | 3.6 | Say you're not interested | Target |  |
-| 3.7 | Follow the author from a post | Target |  |
+| 3.7 | Follow the author from a post | Partial | The action can check the profile without leaving the post. Verify return position and result. |
 | 3.8 | Mute an account | Target |  |
 | 3.9 | Block an account | Target |  |
 | 3.10 | Report a post, ad or account | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
@@ -574,7 +580,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 6.1 | Look at photos | Done |  |
 | 6.2 | Save or reuse a photo | Partial | [Share or save eligible media](src/main/java/applet/PhotoShare.kt). Image search is missing. |
 | 6.3 | Watch a video | Done |  |
-| 6.4 | Open a link and keep the post | Partial | [Open the link](src/main/java/applet/ReadingPreferences.kt) with an optional public post excerpt. No draggable discussion. |
+| 6.4 | Open a link and keep the post | Partial | [Supported X destinations](src/main/java/applet/Routes.kt) open here. Other [links](src/main/java/applet/ReadingPreferences.kt) can show a public post excerpt. No draggable discussion. Check links with encoded words and Back to the same row. |
 | 6.5 | Use a page's options | Blocked | Only the platform panel's controls are available. |
 | 6.6 | Read an article | Done |  |
 
@@ -584,17 +590,17 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 7.1 | Write and send a post | Target |  |
+| 7.1 | Write and send a post | Partial | Compose and review locally. Only the person can press Post on X. |
 | 7.2 | Mention someone or add a topic | Done | Asks X for a name or topic only when pressed. Verify live. |
 | 7.3 | Post from another account | Blocked | Cannot post from another account without switching. |
 | 7.4 | Add photos or video | Target |  |
 | 7.5 | Add a GIF | Target |  |
-| 7.6 | Add a poll | Target |  |
+| 7.6 | Add a poll | Partial | Check a saved poll, its duration and removal. The person adds the poll on X. |
 | 7.7 | Write a thread | Target |  |
 | 7.8 | Quote a post | Target |  |
-| 7.9 | Reply on a full page | Target | Poll, time and who can reply open X, which may not offer them for a reply. |
+| 7.9 | Reply on a full page | Partial | Draft and read reply rules here. X can withhold poll options and handles submission. |
 | 7.10 | Add a place, a label or Grok's help | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
-| 7.11 | Schedule a post | Target |  |
+| 7.11 | Schedule a post | Partial | Keep the intended time and zone in a draft. Confirm on X, then check Scheduled and the profile in the applet. |
 | 7.12 | Change a scheduled post | Guide | Check the entry in the scheduled list. |
 | 7.13 | Leave the composer and keep a draft | Done | Leaves only after the phone has stored the draft. |
 | 7.14 | Open or delete drafts | Done |  |
@@ -612,7 +618,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 8.5 | Save or share a search | Done |  |
 | 8.6 | Clear recent searches | Done |  |
 | 8.7 | Search one person's posts | Done |  |
-| 8.8 | Find people to follow | Target |  |
+| 8.8 | Find people to follow | Partial | Public follows use the same controls as profiles. Requests stay on X. |
 
 ### 9. Alerts
 
@@ -633,7 +639,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10.1 | Unlock chat | Guide | [Open Chat on X](src/main/java/applet/Chat.kt) to complete setup or enter the passcode. |
 | 10.2 | Filter and tidy the inbox | Guide | Filter locally. Manage rows on X. |
 | 10.3 | Delete a chat | Guide | Find the chat in the inbox before deletion. |
-| 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. For older history, search on X. |
+| 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. [Shared files and video results](src/main/java/applet/ChatSearch.kt) lead to the original message. Check a deleted message, a locked chat, Back during photo loading and paging with a private fixture. Search older history on X. |
 | 10.5 | Answer a message request | Target | [Accept or Delete](src/main/java/applet/Conversation.kt) opens the requested chat for confirmation on X. |
 | 10.6 | Start a chat | Partial | [Search recipients](src/main/java/applet/ChatPeople.kt) and open a chat. X decides who can receive messages. |
 | 10.7 | Make a group | Guide | [Create a group](src/main/java/applet/ChatPeople.kt) opens Chat. Follow the steps on X. |
@@ -652,8 +658,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 11.1 | Follow someone | Target |  |
-| 11.2 | Unfollow someone | Target |  |
+| 11.1 | Follow someone | Partial | Match a public account by ID. Check a confirmed follow and an uncertain response. |
+| 11.2 | Unfollow someone | Partial | Confirm before input. Check the same profile, response and refreshed state. |
 | 11.3 | Get alerts for one account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 11.4 | Look at a blocked account, or unblock it | Target |  |
 | 11.5 | Edit your profile | Target |  |
@@ -681,7 +687,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | --- | --- | --- | --- |
 | 13.1 | Find a community | Done | Join opens x.com. |
 | 13.2 | Join a community | Target |  |
-| 13.3 | Post in a community | Guide | [Open the community](src/main/java/applet/CommunityScreen.kt) and choose the posting control on X. |
+| 13.3 | Post in a community | Partial | [Start a draft in the community](src/main/java/applet/CommunityScreen.kt) or select it in the composer. Check membership and publish on X. |
 | 13.4 | Leave, pin or share a community | Target | Share locally. Use X for membership and pins. |
 | 13.5 | Listen to a Space | Target | [Open the room](src/main/java/applet/Spaces.kt) on X. Playback depends on website support. |
 | 13.6 | Start a Space | Target | [Start a Space](src/main/java/applet/Spaces.kt) opens X’s hosting page. X decides eligibility. |

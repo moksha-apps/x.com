@@ -74,6 +74,13 @@ object Site {
 
     private val name = Regex("[A-Za-z0-9_]{1,15}")
     private val number = Regex("[0-9]{1,20}")
+    private val pages = setOf(
+        "home", "explore", "notifications", "messages", "settings", "search", "compose", "i", "jobs", "login",
+        "logout", "account", "tos", "privacy", "signup", "intent", "oauth", "authorize", "hashtag", "help", "share"
+    )
+
+    /** A link or a QR code can use the same spelling for a page and a person. */
+    fun profileName(handle: String) = name.matches(handle) && handle.lowercase() !in pages
 
     fun post(handle: String, id: String): Place {
         require(name.matches(handle) && number.matches(id))
@@ -156,16 +163,14 @@ object Site {
 
     fun address(place: Place) = ORIGIN + place.path
 
-    /** The place an address on X names, or null when it leads anywhere else. */
-    fun inside(address: String): Place? {
-        val uri = try { URI(address) } catch (_: Exception) { return null }
-        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
-        if (uri.host !in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")) return null
-        val parts = uri.path.orEmpty().trim('/').split('/')
-        return when {
-            parts.size >= 3 && parts[1] == "status" && name.matches(parts[0]) && number.matches(parts[2]) -> post(parts[0], parts[2])
-            parts.size == 1 && name.matches(parts[0]) -> profile(parts[0])
-            else -> null
-        }
+    private val hosts = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
+
+    /** Only trusted X links and paths enter native navigation. Keep the query for searches. */
+    fun inside(address: String): URI? {
+        val url = if (address.startsWith('/') && !address.startsWith("//")) ORIGIN + address else address
+        val uri = try { URI(url) } catch (_: Exception) { return null }
+        if (!uri.scheme.equals("https", true) || uri.rawUserInfo != null || uri.port != -1 || uri.host?.lowercase() !in hosts) return null
+        if (uri.rawPath.contains("%2f", true) || uri.path.contains("//") || uri.path.contains('\\')) return null
+        return uri
     }
 }

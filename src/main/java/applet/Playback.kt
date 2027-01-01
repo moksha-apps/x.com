@@ -53,6 +53,8 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     /** It ran out of loaded video. */
     var waiting by mutableStateOf(false)
         private set
+    var waitingForSlot by mutableStateOf(false)
+        private set
     var failed by mutableStateOf(false)
         private set
     /** It came to its end, and does not begin again by itself. */
@@ -162,6 +164,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         hear()
         drawn = false
         waiting = false
+        waitingForSlot = false
         length = 0
     }
 
@@ -285,6 +288,7 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
         failed = false
         waiting = true
         next = url
+        Showing.retryDetached()
         leaving.forEach { it.again() }
         begin()
     }
@@ -293,10 +297,17 @@ class Playback(private val context: Context, private val allowed: () -> Boolean)
     private fun begin() {
         val url = next ?: return
         val surface = shown?.second ?: return
-        // One without sound may take its time. It keeps back only what needs its surface, unless several of them hang.
-        val hung = leaving.count { it.late } >= 3
-        val before = leaving.filter { it.voiced || surfaces[surface] === it || hung && it.late }
+        // An earlier player can still own the output or this exact surface.
+        val before = leaving.filter { it.voiced || surfaces[surface] === it }
         if (before.isNotEmpty()) { if ('/' in current && before.any { it.stuck }) fail(); return }
+        // Other slow releases only limit capacity. Keep the current request until freed() opens a slot.
+        if (leaving.count { it.late } >= 3) {
+            if (leaving.count { it.release == Call.THREW } >= 3) fail()
+            else waitingForSlot = true
+            return
+        }
+        if (waitingForSlot && !allowed()) return stop()
+        waitingForSlot = false
         next = null
         val made = Showing(context, main, watch, positions, spot(current), this)
         showing = made

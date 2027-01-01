@@ -35,6 +35,10 @@ internal enum class ChatFilter(val label: String) {
 /** One attachment in a list. Two in one message can be alike in everything but their place, so the place is in the key. */
 internal class Shared(val item: Item, val part: Attachment, at: Int) { val key = "${item.key} $at" }
 
+/** The same message can be replaced, hidden or removed while its search result is still drawn. */
+internal fun Live.hasMessage(talk: Talk, item: Item) = canRead(talk) && talk.visible(item) &&
+    talk.items.singleOrNull { it.key == item.key } === item
+
 /**
  * The messages of a chat that fit, newest first. X hands a chat over again with every change, and a message that stayed
  * the same stays the same object. So what was found out about it is kept, and only new or changed ones are looked through.
@@ -145,14 +149,19 @@ internal class ChatSearch(private val talk: Talk) : Screen {
         if (idle) return@Column Label("Search looks through this chat on your phone, newest first.", Modifier.padding(16.dp), 13.5, colors.quiet)
         LazyColumn(Modifier.fillMaxSize(), scroll) {
             items(rows, { it.key }, { "message" }) { item ->
-                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) { open { if (front && live.account.here && live.chats.lock.isEmpty()) app.open(TalkScreen(place, item.key)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Show in the chat", role = Role.Button) {
+                    open {
+                        if (app.visits.top === this@ChatSearch && app.live === live && live.hasMessage(talk, item))
+                            app.open(TalkScreen(place, item.key))
+                    }
+                }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label(if (item.mine) "You" else item.from, Modifier.weight(1f), 13.5, colors.strong, FontWeight.Bold, 1)
                         Label(item.at, Modifier.padding(start = 8.dp), 12.5, colors.quiet, lines = 1)
                     }
                     val shown = talk.edited[item.key] ?: item.words.text
                     if (shown.isNotEmpty()) Label(shown, Modifier.padding(top = 3.dp), 15, lines = 4)
-                    for (part in item.parts.filter(filter::accepts)) Attached(app, live.chats, talk, item, part)
+                    for (part in item.parts.filter(filter::accepts)) Attached(app, live.chats, talk, item, part, result = true)
                 }
                 Divider()
             }
@@ -191,14 +200,23 @@ internal class SharedScreen(private val talk: Talk) : Screen {
                 Older(live, talk, past, here)
             } }
             if (kind == ChatFilter.MEDIA) LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 3.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                gridItems(all, { it.key }) { Shot(app, live.chats, talk, it.item, it.part, Modifier.fillMaxWidth().aspectRatio(1f)) }
+                gridItems(all, { it.key }) {
+                    Shot(app, live.chats, talk, it.item, it.part, Modifier.fillMaxWidth().aspectRatio(1f),
+                        result = true, ready = { app.visits.top === this@SharedScreen && pager.settledPage == at && !pager.isScrollInProgress })
+                }
                 item("older", { GridItemSpan(maxLineSpan) }) { foot() }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
                 items(all, { it.key }, { "part" }) { shared ->
                     val (item, part) = shared.item to shared.part
                     val site = part.to.substringAfter("://").removePrefix("www.").substringBefore('/')
-                    Line(part.name.ifEmpty { site.ifEmpty { "Attachment" } }, detail = joined(if (kind == ChatFilter.LINKS) site else "", if (item.mine) "You" else item.from, item.at), glyph = if (kind == ChatFilter.LINKS) Icons.Link else Icons.File, out = kind == ChatFilter.OTHER) {
-                        if (kind == ChatFilter.LINKS) app.link(part.to) else app.reveal(talk.place, talk.name)
+                    val link = kind == ChatFilter.LINKS
+                    Line(part.name.ifEmpty { site.ifEmpty { "Attachment" } },
+                        detail = joined(if (link) site else "Show in chat", if (item.mine) "You" else item.from, item.at),
+                        glyph = if (link) Icons.Link else Icons.File) {
+                        if (app.visits.top === this@SharedScreen && app.live === live && !pager.isScrollInProgress &&
+                            pager.settledPage == at && live.hasMessage(talk, item)) {
+                            if (link) app.link(part.to) else app.open(TalkScreen(talk.place, item.key))
+                        }
                     }
                     Divider()
                 }

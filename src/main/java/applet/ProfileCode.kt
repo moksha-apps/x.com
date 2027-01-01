@@ -150,12 +150,8 @@ private fun readHandle(rows: Array<BooleanArray>): String? {
     if (length !in 1..32) return null
     val address = buildString(length) { repeat(length) { append(read(8).toChar()) } }
     val handle = profileLink.matchEntire(address)?.groupValues?.get(1) ?: return null
-    if (handle.lowercase() in sitePages) return null
+    if (!Site.profileName(handle)) return null
     return handle.takeIf { profileCode(address).contentDeepEquals(rows) }
 }
 
 private val profileLink = Regex("""https://x\.com/([a-zA-Z0-9_]{1,15})""")
-private val sitePages = setOf(
-    "home", "explore", "notifications", "messages", "settings", "search", "compose", "i", "jobs", "login",
-    "logout", "account", "tos", "privacy", "signup", "intent", "oauth", "authorize", "hashtag", "help", "share"
-)

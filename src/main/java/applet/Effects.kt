@@ -1,9 +1,10 @@
 package applet
 
 /** Each website change needs its own page command, target and confirmation. */
-enum class PostToggle(val command: String, val button: String, val history: Place) {
+enum class PostToggle(val command: String, val button: String, val history: Place? = null) {
     LIKE("setLiked", "like", Site.likes),
-    BOOKMARK("setSaved", "bookmark", Site.bookmarks);
+    BOOKMARK("setSaved", "bookmark", Site.bookmarks),
+    REPOST("repostFromMenu", "retweet");
 
     fun target(id: String) = "$button $id"
 
@@ -13,7 +14,13 @@ enum class PostToggle(val command: String, val button: String, val history: Plac
 }
 
 object Effects {
-    fun on(command: String) = PostToggle.entries.any { it.command == command }
+    const val FOLLOW = "followPerson"
+    fun on(command: String) = command == FOLLOW || PostToggle.entries.any { it.command == command }
+
+    /** Follow and unfollow reserve the same person, including after a handle change. */
+    fun followId(target: String) = target.removePrefix("follow ").takeIf {
+        it.matches(Regex("[1-9][0-9]{0,19}")) && target == "follow $it"
+    }
 }
 
 /**

@@ -28,8 +28,18 @@ The [page commands](../src/page/commands.ts) match a fresh POST, the same post I
 | Unlike | `UnfavoriteTweet` or `likeButtonControlUnfavoriteMutation` | `unfavorite_tweet` equals `Done` |
 | Add to X bookmarks | `BookmarkAdd` or `CreateBookmark` | `tweet_bookmark_put` equals `Done` |
 | Remove from X bookmarks | `BookmarkDelete` or `DeleteBookmark` | `tweet_bookmark_delete` equals `Done` |
+| Repost | `CreateRetweet` | The new repost identifies the original post as its source. |
+| Undo repost | `retweetButtonUnretweetMutation` or `DeleteRetweet` | The returned source identifies the original post. |
+
+[Repost](../src/page/areas/repost.ts) first opens the marked button's own menu. A single visible menu must name that button, and its item must match the requested direction. A different button, account, document, expired choice or missing marker stops the action. Only the second command can submit it. The live menu and both write responses still need confirmation on an authorized account.
 
 A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
+
+## Public follows
+
+The [follow adapter](../src/page/areas/follow.ts) checks the current handle holder, the person X drew the button for and the relationship in that model. A matching button on the current page avoids opening the profile. A missing button allows a profile lookup before input. Unfollow requires a native confirmation. If X asks again, the visible question must name the same person.
+
+Only a fresh POST to the matching `friendships/create.json` or `friendships/destroy.json` operation can confirm the change. The request and response must name the same user ID and the response must give the requested following state. Protected accounts, pending requests and unclear buttons stay under user control. Live confirmation of both public operations is still due.
 
 ## Text drafts
 
@@ -39,7 +49,7 @@ A read-only control check found a visible dialog with one form-owned textarea on
 
 ## What a website visit does
 
-[The Kotlin switch](../src/main/java/applet/Effects.kt) permits only the two post toggles. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
+[The Kotlin switch](../src/main/java/applet/Effects.kt) permits guarded changes to likes, bookmarks, reposts and public follows. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
 
 [Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. [Recipient and chat name search](../src/main/java/applet/ChatPeople.kt) accepts a result only for the current words and search attempt. X can refresh the suggestions separately after acknowledging the field. [Local message search](../src/main/java/applet/InboxSearch.kt) checks loaded chats against current inbox membership and hides requests. Account or chat changes invalidate the result. The [chat adapter](../src/page/areas/chat.ts) checks the active account, conversation address, displayed conversation and visible message field before copying a message. Even a direct conversation link leaves the reader to find a specific message. A copied message remains on the phone clipboard. Paste and send each message on X. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
 
@@ -61,9 +71,9 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | Alerts | `/notifications` and `/notifications/mentions` | Read All and Mentions. Derive Verified from available participants. Reduce kinds locally. |
 | History | `/i/history` and `/i/history/likes` | Read bookmarks, bookmark search and likes. Import copies into Saved without modifying X. |
 | Profiles | Profile, replies, reposts, media, About and relationship pages | Read available tabs, photos, header, followers, following and affiliates. Use X for Highlights and edits. |
-| People | `/i/connect_people` | Browse suggestions and creators. Follow on X. |
+| People | `/i/connect_people` | Browse suggestions and creators. Follow a public account where the control is verified. |
 | Lists | Profile lists and `/i/lists/<id>` | Browse, search and inspect people. Create, edit, pin and change membership on X. |
-| Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Join, post and leave on X. |
+| Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Draft a post for a chosen community. Join, publish and leave on X. |
 | Spaces | Latest search for `filter:spaces` and `/i/spaces/<id>` | Discover some Spaces through posts. X handles listening and hosting. |
 
 ## Limits on returned data
@@ -78,9 +88,9 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 
 | Task | Applet | Website or browser |
 | --- | --- | --- |
-| Post actions | Like, unlike and change X bookmarks on verified posts. Copy a link or share through Android. | Repost, undo repost, vote, follow, mute, block, report, request context and manage lists. |
+| Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Follow or unfollow a public account. Copy a link or share through Android. | Vote, request access to a protected account, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
-| Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Writing | Prepare text, threads, quotes and replies. Save a poll, intended time or reply settings in a local draft. Transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
 | Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
 | Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |

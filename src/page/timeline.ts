@@ -209,12 +209,20 @@ function collect(steps: Json[], focus: string, gone: (id: string) => void): Batc
     const found = entryRows(entry, focus);
     // What cannot be read any more takes the old row away all the same.
     const next: Row[] = (found.length ? found : [{ key, kind: "gone", group: key }]).map(row => ({ ...row, instead: old }));
-    const at = rows.findIndex(row => row.key === old || row.group === old);
-    const rest = rows.filter(row => row.key !== old && row.group !== old);
-    for (const row of rows) if (!rest.includes(row)) leave(row, next[0]);
+    const first = next[0];
+    if (!first) return;
+    const rest: Row[] = [];
+    let at = -1;
+    for (const row of rows) {
+      if (row.key !== old && row.group !== old) rest.push(row);
+      else {
+        if (at < 0) at = rest.length;
+        leave(row, first);
+      }
+    }
     // One entry in place of another is the same place under a new name. The children of a module each have their own.
-    const single = old !== key && next.length === 1 && next[0].key === key;
-    if (single && next[0].kind === "gone") note({ ...next[0], key: old });
+    const single = old !== key && next.length === 1 && first.key === key;
+    if (single && first.kind === "gone") note({ ...first, key: old });
     const spot = spots.get(old);
     if (single && spot) {
       const other = spots.get(key);

@@ -167,6 +167,7 @@ class Showing(private val context: Context, private val main: Handler, private v
 
     /** Allows sound. Not while an earlier permission still waits for its silence, on this screen or on one before it. */
     @Synchronized fun raise(): Boolean {
+        retryDetached()
         if (over || !voice.compareAndSet(null, this)) return false
         loud = true
         settle()
@@ -271,5 +272,10 @@ class Showing(private val context: Context, private val main: Handler, private v
         const val SECOND = 1_000_000_000L
         /** The only one of this app that may be heard. It outlives its screen until its silence is confirmed. */
         private val voice = AtomicReference<Showing?>()
+
+        /** A destroyed activity no longer has a list of players to clean up. Keep the sound gate until release succeeds. */
+        fun retryDetached() {
+            voice.get()?.takeIf { it.over && it.heard == null }?.again()
+        }
     }
 }

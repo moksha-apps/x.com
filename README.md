@@ -1,6 +1,6 @@
 # X for Android
 
-Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. **More** in the post menu reveals **Add to X bookmarks**. This changes the bookmark on X separately. It leaves the local copy and its note alone.
+Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. Open a post menu and tap **Add to X bookmarks**. This changes the bookmark on X separately. It leaves the local copy and its note alone.
 
 <p>
   <a href="docs/screenshots/saved.png"><img src="docs/screenshots/saved.png" width="238" alt="Saved posts with a private note about a river print and two folders under the printmaking post"></a>
@@ -26,10 +26,14 @@ Tap an empty Save icon for a one-tap save. **Saved settings** lets you set a usu
 - Swipe between Home timelines. Following can sort the rows loaded so far. Tap **Undo refresh** while available to return to the previous order and reading position. If a pin loses its posts after conflicting replies, reopen the tab or reload Home.
 - Searching a loaded timeline stays local. General search can send words to X for suggestions before you submit. Saved searches stay on this phone. In a post draft, tapping the lookup row sends one name or hashtag.
 - Save a draft before leaving. Startup can reopen interrupted work. Text still in the keyboard or awaiting storage can be lost. For a reply, choose **Copy and open X**. Check the post, account and audience, then paste into the empty field and finish on X. **Review on X** can prefill a plain text draft without the clipboard when the site confirms the target, audience and empty form. If a check fails, choose whether to copy or return to your draft. Keep the draft if you are unsure whether it went through.
+- You can draft a poll and choose who can reply here. Review the choices before leaving. Only the post text is copied. Apply the poll and reply settings on X before posting.
+- Start a draft in a joined community or choose one above your text. Review the community before copying your words. Check the destination and publish on X.
+- For a single new post, tap the clock to pick a day, time and time zone. **Set** keeps the time in the draft. **Schedule** leads to review. Finish on X and check **Scheduled** for the result.
 - Tap the heart to like or unlike. An explicit **Add to X bookmarks** or **Remove from X bookmarks** changes X alone. While X answers, another tap cannot repeat the change. For an uncertain result, open **Not confirmed by X** in Settings and review the post.
 - In Chat search, choose **Messages** before typing to search loaded messages and inbox previews on this phone. Tap a message to jump to it. Other filters can send search terms to X for matching chat names.
 - Use **Share** for **Copy link**, **Share via…** or several chats. Select the recipients and add a note. **Review in Chat** opens one conversation at a time. Check the recipient, paste the copied text and send on X. Returning asks which chats to keep in your selection.
-- Follows, reposts and other website changes need your action on X. Opening a page can itself affect read status. Returning does not confirm success. Uploads require a capable browser.
+- Tap the repost icon and choose **Repost** or **Undo repost**. The applet checks that X's menu belongs to that post. If it cannot verify the choice, it offers **Open post** instead. Check an uncertain result under **Not confirmed by X** before trying again.
+- On a public profile, a suggested person or a post menu, choose **Follow**. Tap **Following** and confirm to unfollow. The applet checks the person and button before a change. Protected accounts and unverified controls can require a visit to X. Opening a page can affect read status. Returning does not confirm success.
 - From a profile menu, choose **Show QR code**, then **Share** or **Scan one**. Choose the original 528 × 528 PNG made by this applet, up to 1 MiB. Check the handle before opening the profile. The file stays on your phone.
 - Videos start muted. The speaker can turn sound on. After an interruption, scroll or tap for silent list playback. In the player press Play, then Speaker if needed. An explicitly opened small player can continue across tabs. A download can stay pending until the last permission check. See [known playback issues](TODO.md#1-keep-playback-safe-and-recoverable).
 

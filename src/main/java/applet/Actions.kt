@@ -83,8 +83,15 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                         found = true
                         before = state == 2
                         mark.recount(action.command)
-                        if (on == before) Outcome.DONE
-                        else submit(action.command, target, JSONObject().put("id", post.id).put("on", on), ::valid)
+                        if (on == before) return@at Outcome.DONE
+                        val args = JSONObject().put("id", post.id).put("on", on)
+                        if (action == PostToggle.REPOST) {
+                            // Open the menu separately. A missing or unrecognizable option never starts a write.
+                            val menu = UUID.randomUUID().toString()
+                            args.put("menu", menu)
+                            if (!view("openRepostMenu", "repostMenu $menu", args, ::valid) || !valid()) return@at Outcome.FAILED
+                        }
+                        submit(action.command, target, args, ::valid)
                     }
                     // Only a missing control can lead to a second lookup. Never repeat a dispatch.
                     if (result != null) { outcome = result; break }
@@ -96,8 +103,15 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             if (account.self?.id != owner) return@launch
             when (outcome) {
                 Outcome.DONE -> {
-                    feeds.changed(action.history, post.id, on)
+                    action.history?.let { feeds.changed(it, post.id, on) }
                     if (action == PostToggle.BOOKMARK) tell(if (on) "Added to X bookmarks" else "Removed from X bookmarks", null) {}
+                    if (action == PostToggle.REPOST) {
+                        if (!on) tell("Repost undone", null) {}
+                        else if (before) tell("Already reposted", null) {}
+                        else tell("Reposted as @${account.self?.handle}", "Undo") {
+                            if (account.self?.id == owner && mark.reposted) toggle(post, action, false, from)
+                        }
+                    }
                 }
                 Outcome.FAILED -> if (found && action == PostToggle.LIKE) {
                     tell("Couldn’t change this on X", "Try again") {
@@ -107,6 +121,45 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                 Outcome.UNSURE -> tell("Not confirmed by X", "Review", look)
             }
         }
+    }
+
+    internal fun followHeld(id: String) = "follow $id" in held || "follow $id" in reserved
+
+    /** Prefer a button already on the current page. Only a missing button may lead to a profile lookup. */
+    suspend fun follow(author: Author, on: Boolean, from: Place, still: () -> Boolean): Outcome {
+        val owner = account.self?.id ?: return Outcome.FAILED
+        val id = author.id
+        val handle = author.handle
+        val target = "follow $id"
+        if (Effects.followId(target) == null || owner == id || !Site.profileName(handle)) return Outcome.FAILED
+        if (followHeld(id)) return Outcome.UNSURE
+        val end = SystemClock.elapsedRealtime() + 15_000
+        fun current() = still() && account.open && !account.asleep && !account.visiting && account.self?.id == owner &&
+            !feeds.clash(id, handle) && SystemClock.elapsedRealtime() < end
+        suspend fun press(wait: Boolean): Outcome? {
+            val proof = account.proof.value
+            fun valid() = proof != 0L && current() && proof == account.proof.value
+            val until = minOf(end, SystemClock.elapsedRealtime() + 6_000)
+            while (valid()) {
+                val state = revision("selectTab", "followButton $id/$handle")
+                if (!valid()) return Outcome.FAILED
+                if (state == "1" || state == "2") {
+                    if ((state == "2") == on) return Outcome.DONE
+                    val args = JSONObject().put("id", id).put("handle", handle).put("on", on)
+                    return submit(Effects.FOLLOW, target, args, ::valid)
+                }
+                if (!wait || SystemClock.elapsedRealtime() >= until) return null
+                delay(150)
+            }
+            return Outcome.FAILED
+        }
+        val profile = Site.profile(handle, list = "posts")
+        if (profile.path != from.path && current()) {
+            var answer: Outcome? = null
+            web.here(from) { answer = press(false) }
+            answer?.let { return it }
+        }
+        return web.at(profile, ::current) { press(true) } ?: Outcome.FAILED
     }
 
     /** Whether X has this post saved now, read from its own button. Null when that could not be read. */
