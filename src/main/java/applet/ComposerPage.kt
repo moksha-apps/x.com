@@ -55,9 +55,15 @@ private fun ColumnScope.Written(app: App, live: Live, screen: ComposerScreen) {
     val focus = LocalFocusManager.current
     Coming(draft.at > 0) {
         // The time stays readable while the row folds away.
-        var at by remember { mutableLongStateOf(draft.at) }
-        if (draft.at > 0) SideEffect { at = draft.at }
-        Banner(date("EEEEdMMMMjmm", at), Icons.Clock, Modifier.clickable(role = Role.Button, onClickLabel = "Remove the time") { draft.at = 0L }, bold = true)
+        var words by remember { mutableStateOf(plannedTime(draft.at, draft.zone)) }
+        if (draft.at > 0) {
+            val current = remember(draft.at, draft.zone) { plannedTime(draft.at, draft.zone) }
+            SideEffect { words = current }
+        }
+        Banner(words, Icons.Clock, Modifier.clickable(draft.free && draft.timeable, role = Role.Button, onClickLabel = "Change time") {
+            focus.clearFocus()
+            screen.schedule(app)
+        }, bold = true)
     }
     if (draft.sent) Banner("X confirmed this was posted.", Icons.Info, action = "Delete") { screen.remove(app, live) }
     else if (draft.doubt && draft.hold.isEmpty()) Banner("This may already be on X. Check before you post it again.", Icons.Warning, action = "Check") { focus.clearFocus(); app.stopped(draft) { screen.over(app) } }
@@ -132,7 +138,7 @@ private fun ComposerBar(app: App, screen: ComposerScreen, drafts: () -> Unit) {
             return@Row
         }
         Say("Drafts", action = drafts)
-        val word = if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else "Post"
+        val word = if (draft.replyTo != null) "Reply" else if (draft.thread) "Post all" else if (draft.at > 0) "Schedule" else "Post"
         Pill(word, enabled = draft.fits && draft.free, height = 44.dp) { focus.clearFocus(); screen.send(app) }
     }
     Divider()
@@ -369,7 +375,7 @@ private fun Foot(app: App, screen: ComposerScreen) {
     val focus = LocalFocusManager.current
     val draft = screen.draft
     val part = draft.part
-    Coming(draft.at == 0L && draft.free) {
+    Coming(draft.free) {
         Column {
             Divider()
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = if (draft.open) "Choose who can reply" else "Check reply rules") {
@@ -391,14 +397,13 @@ private fun Foot(app: App, screen: ComposerScreen) {
                 Tool(Icons.Photo, "Photos and videos", noPoll) { focus.clearFocus(); app.addFiles(draft) { screen.over(app) } }
                 Tool(Icons.Gif, "GIF, on X", noPoll) { on("Pick your GIF there.") }
                 if (draft.quote == null) {
-                    val maybe = if (draft.replyTo == null) "." else ", if X offers it for a reply."
                     Tool(Icons.Poll, "Add a poll", noPoll && !draft.thread && draft.at == 0L && draft.scheduled.isEmpty() && part.shots.isEmpty() && draft.lost == 0) {
                         if (screen.editable(app) && draft.poll == null) {
                             focus.clearFocus()
                             draft.poll = Poll()
                         }
                     }
-                    Tool(Icons.Clock, "Schedule, on X", noPoll) { on("Set the time there$maybe") }
+                    Tool(Icons.Clock, "Schedule", draft.timeable) { focus.clearFocus(); screen.schedule(app) }
                 }
                 Tool(Icons.Dots, "More to add") { focus.clearFocus(); app.show { AddSheet(app, screen) } }
             }

@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 159 | 40 | 101 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 21 | 46 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 160 | 41 | 99 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 22 | 45 | 16 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -224,8 +224,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/15 | GIFs | Target |  |
 | 04/16 | Poll | Partial | Draft two to four choices and review them here. Add them to the poll on X. |
 | 04/17 | Poll length | Done | [Length picker](src/main/java/applet/Poll.kt) checks five minutes to seven days. Verify the saved value after reopening. |
-| 04/18 | Schedule | Target |  |
-| 04/19 | Ready to schedule | Target |  |
+| 04/18 | Schedule | Done | [Date, time and zone](src/main/java/applet/DraftSchedule.kt) stay in the local draft. Check skipped and repeated local times and reopening. |
+| 04/19 | Ready to schedule | Partial | Tap the time to change or clear it. Schedule opens a review. The reader sets the time on X. |
 | 04/20 | Add a place | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/21 | More to add | Target |  |
 | 04/22 | Say what this is | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
@@ -594,7 +594,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 7.8 | Quote a post | Target |  |
 | 7.9 | Reply on a full page | Partial | Draft and read reply rules here. X can withhold poll options and handles submission. |
 | 7.10 | Add a place, a label or Grok's help | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
-| 7.11 | Schedule a post | Target |  |
+| 7.11 | Schedule a post | Partial | Keep the intended time and zone in a draft. Confirm on X, then check Scheduled and the profile in the applet. |
 | 7.12 | Change a scheduled post | Guide | Check the entry in the scheduled list. |
 | 7.13 | Leave the composer and keep a draft | Done | Leaves only after the phone has stored the draft. |
 | 7.14 | Open or delete drafts | Done |  |

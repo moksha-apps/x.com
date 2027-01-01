@@ -32,6 +32,14 @@ class ComposerScreen(val draft: Draft) : Screen {
     internal var typing by mutableStateOf(true)
     /** Its words have the cursor now. */
     internal var held = false
+    internal var timing by mutableStateOf<DraftSchedule?>(null)
+
+    internal fun schedule(app: App) {
+        if (editable(app) && draft.timeable) {
+            typing = false
+            timing = DraftSchedule(draft)
+        }
+    }
 
     /** Recheck a choice when its sheet closes, after a possible change of account or draft. */
     internal fun editable(app: App): Boolean {
@@ -43,6 +51,7 @@ class ComposerScreen(val draft: Draft) : Screen {
 
     override fun back(): Boolean {
         if (done) return false
+        if (timing != null) { timing = null; return true }
         if (draft.going || draft.hold.isNotEmpty()) return true
         if (saving != null) { saving = null; return true }
         if (draft.empty && !draft.saved || !draft.touched || draft.fixed) return false
@@ -86,7 +95,11 @@ class ComposerScreen(val draft: Draft) : Screen {
         val keys = LocalSoftwareKeyboardController.current
         DisposableEffect(keys) { onDispose { keys?.hide() } }
         LaunchedEffect(asking) { if (asking) { asking = false; focus.clearFocus(); leaving(app, live) } }
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) { ComposerPage(app, live, this@ComposerScreen) }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            val plan = timing
+            if (plan != null && draft.free) SchedulePage(app, this@ComposerScreen, plan)
+            else ComposerPage(app, live, this@ComposerScreen)
+        }
     }
 
     /** Opens the drafts once it is settled what becomes of this one. */
@@ -146,7 +159,12 @@ class ComposerScreen(val draft: Draft) : Screen {
     }
 
     /** X's composer, with the words copied. [adding] is what the reader wants to add there. */
-    internal fun send(app: App, adding: String = "") = app.postOnX(draft, adding) { over(app) }
+    internal fun send(app: App, adding: String = "") {
+        if (draft.timeable && draft.at > 0 && !canSchedule(draft.at, draft.zone)) {
+            schedule(app)
+            app.tell("That time is no longer available. Choose another.")
+        } else app.postOnX(draft, adding) { over(app) }
+    }
 
     /** It is on X, and gone from this phone. */
     internal fun over(app: App) { done = true; app.leave(this) }

@@ -90,7 +90,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | --- | --- | --- |
 | Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Follow or unfollow a public account. Copy a link or share through Android. | Vote, request access to a protected account, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
-| Writing | Prepare text, threads, quotes and replies. Save a poll and reply settings in a local draft. Transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Writing | Prepare text, threads, quotes and replies. Save a poll, intended time or reply settings in a local draft. Transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
 | Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
 | Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |

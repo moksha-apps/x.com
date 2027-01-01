@@ -100,7 +100,7 @@ class UnsentScreen(first: Int = 0) : Screen {
         val unread = page == 0 && live.drafts.unread
         if (!unread && said != null && posts.isEmpty() && here.isEmpty() && (page == 1 || !live.drafts.marred) && !said.optBoolean("more")) return Message(
             if (page == 1) "Nothing scheduled" else if (live.drafts.sure) "No drafts" else "No drafts found",
-            if (page == 0) (if (live.drafts.hinted) "Leave a post half-written and it waits here. $MISSED" else "Leave a post half-written and it waits here.") else "A post you give a time waits here until it goes out.",
+            if (page == 0) (if (live.drafts.hinted) "Leave a post half-written and it waits here. $MISSED" else "Leave a post half-written and it waits here.") else "Posts scheduled on X appear here. Times saved on this phone stay in Drafts.",
             "Write a post", art = Art.STILL) { app.compose() }
         LazyColumn(Modifier.fillMaxSize(), scrolls[page]) {
             if (unread) item("unread") { Banner("The drafts on this phone couldn’t be opened. Nothing was deleted.", Icons.Warning, action = "Try again") { app.scope.launch { app.resume(live) } } }
@@ -114,6 +114,7 @@ class UnsentScreen(first: Int = 0) : Screen {
                 val title = when {
                     draft.thread -> "Thread · ${draft.parts.size} posts"
                     poll != null -> "Poll · ${span(poll.minutes)}"
+                    draft.at > 0 -> "Draft · ${plannedTime(draft.at, draft.zone)}"
                     draft.audience != Draft.EVERYONE -> audienceLine(draft.audience)
                     else -> ""
                 }
