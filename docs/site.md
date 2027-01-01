@@ -4,7 +4,7 @@ A signed-in mobile browser visit on 24 December 2026 established the original ro
 
 ## Composer readiness
 
-The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and identify the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. Check X before trying a manual paste.
+The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and identify the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. The manual route requires a separate tap to copy. On a Dev phone the plain reply form could not prove its audience. Copy and open X reached the matching post with an empty reply field. No reply was submitted.
 
 ## Profile QR images
 

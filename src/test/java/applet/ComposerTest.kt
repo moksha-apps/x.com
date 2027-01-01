@@ -44,6 +44,27 @@ class ComposerTest {
         assertEquals("12", draft.content().replyTo)
     }
 
+    @Test fun theManualChoiceCannotTransferToAnotherOwnerTargetOrRevision() {
+        val draft = Draft(replyTo = parent())
+        draft.owner = "1"
+        draft.part.edit(TextFieldValue("A sample reply"))
+        val given = draft.content()
+        val place = draft.place
+        fun matches() = draft.matchesChoice("1", given, place, "sample")
+        assertTrue(matches())
+        assertFalse(draft.matchesChoice("2", given, place, "sample"))
+        assertFalse(draft.matchesChoice("1", given, Site.compose(replyTo = "13"), "sample"))
+        assertFalse(draft.matchesChoice("1", given, place, "another"))
+        draft.lend(given)
+        assertTrue(matches())
+        assertFalse(draft.free)
+        draft.sent = true
+        assertFalse(matches())
+        draft.sent = false
+        draft.part.edit(TextFieldValue("Different words"))
+        assertFalse(matches())
+    }
+
     @Test fun onlyPlainTextCanEnterTheReviewFlow() {
         val draft = Draft(replyTo = parent())
         assertFalse(draft.plainForReview())

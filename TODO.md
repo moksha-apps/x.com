@@ -54,7 +54,7 @@ Opening Search this timeline now filters loaded posts without demanding a websit
 
 On a recent Dev build, a Like appeared in a separate read of Likes. Latest, People, Media and Lists remained selectable during search moves. The query stayed hidden while account proof was missing. Retest on the final build.
 
-The composer checks exercise field transfer, the form guard and response matcher separately. Review on X requires an exact empty field. Check a reopened reply with a hidden Everyone control and an address-only parent, including Back after reading that post. Only a person can press Post. Check reply and quote destinations, an interrupted transfer and the preserved draft after returning.
+The composer checks exercise field transfer, the form guard and response matcher separately. Review on X requires an exact empty field. On a Dev phone, prefill stopped at an unverified audience. Copy and open X reached the intended reply. Recheck the direct manual choice after a failed prefill, including Back to draft. Only a person can press Post. Check reply and quote destinations, an interrupted transfer and the preserved draft after returning.
 
 ## Evidence and checks still due
 
