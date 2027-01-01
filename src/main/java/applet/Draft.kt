@@ -87,7 +87,7 @@ internal val Draft.community: String
 internal fun Draft.destination(self: Self?): String {
     val audience = when {
         community.isNotEmpty() -> "Community · " + replyTo?.context.orEmpty().ifBlank { community }
-        replyTo?.bare == true -> "Checking reply destination"
+        replyTo?.bare == true -> "Check the reply destination on X"
         self?.protectedPosts == true -> "Protected posts"
         self?.protectedPosts == false -> "Public"
         else -> "Your profile · Account privacy applies"

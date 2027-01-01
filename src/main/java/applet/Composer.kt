@@ -53,8 +53,19 @@ class ComposerScreen(val draft: Draft) : Screen {
     @Composable
     override fun Draw(app: App, live: Live) {
         val focus = LocalFocusManager.current
-        LaunchedEffect(live) {
-            (draft.replyTo ?: draft.quote)?.takeIf { it.bare }?.let { live.feeds.post(it.id) }?.let(draft::fill)
+        // A saved address can acquire a preview when the reader opens the post and returns.
+        // Do not copy a private response into the draft, even for a single frame.
+        LaunchedEffect(live, draft) {
+            val target = draft.replyTo ?: draft.quote ?: return@LaunchedEffect
+            val mark = live.feeds.mark(target)
+            snapshotFlow {
+                val current = draft.replyTo ?: draft.quote
+                val owner = live.account.self?.id
+                mark.post?.takeIf { post ->
+                    live.account.here && owner != null && (draft.owner.isEmpty() || draft.owner == owner) &&
+                        current?.bare == true && current.id == post.id && !post.bare && live.feeds.keeps(post)
+                }
+            }.collect { post -> if (post != null) draft.fill(post) }
         }
         // The words of a post that X keeps from somebody now stay out of what is stored. Its address is enough to answer it.
         LaunchedEffect(live) {

@@ -165,7 +165,7 @@ private fun App.reviewDraft(live: Live, owner: String, draft: Draft, posted: () 
                     "2" -> "X didn’t show a single visible composer."
                     "3" -> "X didn’t show one editable text field."
                     "4" -> "The field on X already contains text. It was left alone."
-                    "5" -> "X didn’t show Everyone as the reply audience."
+                    "5" -> "X couldn’t confirm who can reply."
                     "6" -> "X showed an attachment or another draft setting."
                     "1" -> "X couldn’t confirm the target or the text transfer."
                     else -> "X couldn’t confirm your account."

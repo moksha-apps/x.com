@@ -180,9 +180,17 @@ function editorState(doc: Document, owner: string, value = ""): number {
       !initial.contains(field) || !seen(field) || !field.isConnected || field.ownerDocument !== doc ||
       field.readOnly || field.closest(':disabled,[aria-disabled="true"]')) return 3;
   if (field.value !== value) return 4;
-  const audience = all(inside(WHO)).filter(seen);
-  if (audience.length !== 1 || audience[0]!.closest(DIALOG) !== dialog ||
-      audience[0]!.getAttribute("aria-label") !== "Who can reply: Everyone") return 5;
+  const audience = all(inside(WHO)).filter(button => button.closest(DIALOG) === dialog);
+  const who = audience[0];
+  if (!who || audience.length !== 1 || who.getAttribute("aria-label") !== "Who can reply: Everyone") return 5;
+  if (!seen(who)) {
+    // X keeps this marker in the reply form when the parent determines the audience.
+    // Only an exact reply can inherit it. New posts and quotes need the visible choice.
+    const parent = aims("inReplyToTweetId");
+    if (!parent || !/^[1-9]\d{0,19}$/.test(parent) || aims("quoteTweetId") !== "" ||
+        location.pathname !== "/compose/post" || location.search !== "?in_reply_to=" + parent || location.hash ||
+        !who.isConnected || who.ownerDocument !== doc || who.closest("form") !== initial || !initial.contains(who)) return 5;
+  }
   if (source(initial, p => p.communityId || p.scheduledTweetId || p.draftTweetId ? true : null) ||
       all(TILE, dialog).length || choices().length || all("button", dialog).some(button => words(button).startsWith(SENDS))) return 6;
   return 1;

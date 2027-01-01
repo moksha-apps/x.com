@@ -4,7 +4,7 @@ A signed-in mobile browser visit on 24 December 2026 established the original ro
 
 ## Composer readiness
 
-The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and show the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. Check X before trying a manual paste.
+The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and identify the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. Check X before trying a manual paste.
 
 ## Profile QR images
 
@@ -33,7 +33,7 @@ A missing response, a mismatched ID or a mixed error and result leaves the attem
 
 ## Text drafts
 
-A read-only control check found a visible dialog with one form-owned textarea on both new post and reply pages. Both target properties were present on the active form and the reply ID matched the requested parent. The reply can omit an author preview. The post action is a button without a dedicated submit marker. It stays under human control.
+A read-only control check found a visible dialog with one form-owned textarea on both new post and reply pages. Both target properties were present on the active form and the reply ID matched the requested parent. The reply can omit an author preview. New posts and quotes need a visible Everyone reply control. When X hides that control in a reply, the applet requires a single explicit Everyone marker inside the same form, its parent ID in the address and form, and an explicitly empty quote ID. The person checks the inherited audience before pressing Post. The post action is a button without a dedicated submit marker. It stays under human control.
 
 [Review on X](../src/main/java/applet/Sending.kt) persists the draft and uncertainty before asking X to accept the text. The [page command](../src/page/areas/writing.ts) fills once, only into the same visible empty field, with the verified owner, path, audience and exact target. It rejects conflicting previews and requires the quote preview when quoting. [Fixture checks](../src/test/page/preparation.test.mjs) exercise all three draft types. A short-lived match of the exact field value authorizes a visit for review. It proves no publication. If proof fails, the applet keeps the draft and leaves the clipboard alone. The separate copy option requires another deliberate choice.
 

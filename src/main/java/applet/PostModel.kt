@@ -166,7 +166,7 @@ class Mark {
     /** The newest that X said while something was [busy]. */
     private var held: Post? = null
     /** The post by the newest answer, whichever list, quote or article it came in. */
-    var post: Post? = null
+    var post by mutableStateOf<Post?>(null)
         private set
     /** When the latest question was asked that X has answered. It never goes back, also not with the clock of the phone. */
     private var latest = 0L

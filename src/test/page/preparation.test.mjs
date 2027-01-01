@@ -40,7 +40,7 @@ function editor(t, reply = "", quote = "") {
   const name = { textContent: "@sample", __reactFiber$author: fiber({ restId: reply || quote }) };
   const form = {
     ...visible, __reactFiber$fixture: fiber(props),
-    contains: node => node === field,
+    contains: node => node === field || node === who,
     querySelector: css => css === "span[dir=ltr]" && quote ? name : null,
     querySelectorAll: css => css === "span[dir=ltr]" && quote ? [name] : [],
   };
@@ -155,3 +155,40 @@ test("readiness reports late audience and occupied fields without entering or po
   assert.equal(state(), "1");
   assert.deepEqual(plan().steps.map(step => step.op), ["fill"]);
 });
+
+test("only the exact parent can supply a hidden Everyone marker in the same reply form", t => {
+  const { doc, field, props, who, plan, args, revision } = editor(t, "12");
+  who.getBoundingClientRect = () => ({ width: 0, height: 0 });
+  const review = plan();
+  assert.deepEqual(review.steps.map(step => step.op), ["fill"]);
+  const guard = () => review.guard(field, 0);
+  doc.location.search = "?in_reply_to=13";
+  assert.equal(guard(), false);
+  doc.location.search = "?in_reply_to=12";
+  props.inReplyToTweetId = "13";
+  assert.equal(guard(), false);
+  props.inReplyToTweetId = "12";
+  const closest = who.closest;
+  who.closest = css => css === "form" ? null : closest(css);
+  assert.equal(guard(), false);
+  who.closest = closest;
+  const select = doc.querySelectorAll;
+  for (const markers of [[], [who, { ...who }]]) {
+    doc.querySelectorAll = css => css.includes("Who can reply") ? markers : select(css);
+    assert.equal(guard(), false);
+  }
+  doc.querySelectorAll = select;
+  assert.equal(guard(), true);
+  field.value = args.text;
+  assert.equal(revision(), "1");
+  who.getAttribute = () => "Who can reply: Verified accounts";
+  assert.equal(revision(), "0");
+});
+
+for (const quote of ["", "12"]) {
+  test("a hidden audience still blocks " + (quote ? "a quote" : "a new post"), t => {
+    const { plan, who } = editor(t, "", quote);
+    who.getBoundingClientRect = () => ({ width: 0, height: 0 });
+    assert.throws(plan);
+  });
+}

@@ -6,9 +6,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComposerTest {
-    private fun parent() = Post(
-        "12", Author("1", "Sample", "sample", "", "", false, "", false, false),
-        1, Words("Sample", emptyList()), false, Counts(0, 0, 0, 0, 0, 0), false, false, false, emptyList(),
+    private fun parent(bare: Boolean = false) = Post(
+        "12", Author("1", if (bare) "" else "Sample", "sample", "", "", false, "", false, false),
+        1, Words(if (bare) "" else "Sample", emptyList()), false, Counts(0, 0, 0, 0, 0, 0), false, false, false, emptyList(),
         null, false, null, null, null, null, "", "", "", "", false, false, false, null, false, false,
         false, false, "", true, 1)
 
@@ -32,6 +32,16 @@ class ComposerTest {
         assertEquals("A second reply", answer.draft.part.text)
         answer.finish(answer.draft)
         assertTrue(answer.draft.empty)
+    }
+
+    @Test fun aReopenedAddressNeverPromisesPublicVisibilityOrAnUnfinishedCheck() {
+        val draft = Draft(replyTo = parent(bare = true))
+        val self = Self("1", "sample", "", "", 0, 0, 0, 0).copy(protectedPosts = false)
+        assertEquals("Check the audience on X", draft.seen(self))
+        assertTrue(draft.destination(self).contains("Check the reply destination on X"))
+        draft.fill(parent())
+        assertFalse(draft.replyTo!!.bare)
+        assertEquals("12", draft.content().replyTo)
     }
 
     @Test fun onlyPlainTextCanEnterTheReviewFlow() {
