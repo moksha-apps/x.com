@@ -5,7 +5,7 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Screens](#screen-inventory) | 158 | 30 | 112 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 46 | 9 | 56 | 16 | 4 | 131 |
+| [Flows](#flow-inventory) | 44 | 11 | 56 | 16 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -708,11 +708,11 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 15.5 | Make a category in the library | Done |  |
 | 15.6 | Rename or recolour a category | Done |  |
 | 15.7 | Reorder categories | Done |  |
-| 15.8 | Move everything to another category | Done | [Undo](src/main/java/applet/Filing.kt) keeps existing destination memberships. Verify return on a device. |
+| 15.8 | Move everything to another category | Partial | [Undo](src/main/java/applet/Filing.kt) preserves the original overlap and tracks partial batches. Verify interruption on a device. A restart can lose the Undo offer. |
 | 15.9 | Delete a category | Done |  |
 | 15.10 | Change one saved post | Done |  |
 | 15.11 | Remove a post from saved | Done |  |
-| 15.12 | Work on several posts at once | Done | [Bulk swaps](src/main/java/applet/Filing.kt) check the final count before filing. A changed selection needs review. |
+| 15.12 | Work on several posts at once | Partial | [Bulk swaps](src/main/java/applet/Filing.kt) report confirmed and uncertain batches separately. Undo requires the matching revision. Large removals still need manual review after interruption. |
 | 15.13 | Open a saved post that X no longer has | Done |  |
 | 15.14 | Search saved posts | Done |  |
 | 15.15 | Bring over X bookmarks | Done |  |

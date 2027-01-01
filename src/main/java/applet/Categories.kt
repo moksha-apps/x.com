@@ -308,27 +308,50 @@ private fun MoveSheet(app: App, library: Library, folder: Folder) {
     Wide(target?.let { "Move ${posts(folder.count)} to ${it.name}" } ?: "Move ${posts(folder.count)}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = target != null) {
         val to = target ?: return@Wide
         app.sure { app.hide(); app.scope.launch {
-            var groups = emptyList<Filing>()
-            var changedAt = 0L
+            var result: FilingResult? = null
             val error = said {
                 val ids = library.members(folder.id)
                 if (ids.size != folder.count || library.revision != expected) throw LibraryError("REVISION_CONFLICT")
-                groups = moveFilings(ids, library.members(to.id), folder.id, to.id)
-                changedAt = library.file(groups, expected)
+                val groups = moveFilings(ids, library.members(to.id), folder.id, to.id)
+                result = library.file(groups, expected)
             }
-            if (error.isNotEmpty()) return@launch app.tell(error)
+            val filed = result ?: return@launch app.tell(error)
+            if (!filed.complete) return@launch app.interruptedFiling(library, filed)
             if (app.visits.top === screen && screen.key == ShelfScreen.key(folder.id) && !app.covered) app.back()
             app.tell("Moved ${posts(folder.count)} to ${to.name}", "Undo") {
-                app.undoFiling(library, groups, changedAt, "Moved back to ${folder.name}")
+                app.undoFiling(library, filed, "Moved back to ${folder.name}")
             }
         } }
     }
 }
 
-private fun App.undoFiling(library: Library, groups: List<Filing>, changedAt: Long, message: String) = sure {
+/** Do not describe a partial edit as a failed save or repeat a batch whose result is unknown. */
+internal fun App.interruptedFiling(library: Library, result: FilingResult, undo: Boolean = false) {
+    val verb = if (undo) "Restored" else "Changed"
+    val title = "$verb ${grouped(result.confirmed)} of ${posts(result.total)}"
+    val remaining = result.reversible
+    val detail = buildList {
+        if (result.uncertain > 0) add("Unconfirmed changes to ${posts(result.uncertain)} won’t be repeated.")
+        if (result.conflict) add("Saved changed in the meantime. Check your categories before making another change.")
+        else if (!result.refreshed) add("Saved couldn’t refresh. Check your categories.")
+        else if (result.confirmed + result.uncertain < result.total) add("The other posts stayed as they were.")
+        if (remaining > 0) add(if (undo) "Undo can continue for the untouched posts." else "Undo covers only the confirmed changes.")
+    }.joinToString(" ")
+    fun review() {
+        if (remaining == 0) notice(title, detail)
+        else decide(title, detail, "Undo ${posts(remaining)}", "Close", {}) {
+            undoFiling(library, result, "Restored ${posts(remaining)}")
+        }
+    }
+    if (!covered && !away && live?.account?.open == true) review() else tell(title, "Details") { review() }
+}
+
+internal fun App.undoFiling(library: Library, previous: FilingResult, message: String) = sure {
     scope.launch {
-        val problem = said { library.file(groups, changedAt, undo = true) }
-        tell(problem.ifEmpty { message })
+        var result: FilingResult? = null
+        val error = said { result = library.file(previous.undo, previous.revision, undo = true) }
+        val restored = result ?: return@launch tell(error)
+        if (restored.complete) tell(message) else interruptedFiling(library, restored, undo = true)
     }
 }
 
@@ -391,15 +414,19 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
                 val groups = changes ?: return@Wide
                 if (groups.isEmpty()) { app.hide(); return@Wide done() }
                 app.sure { app.hide(); app.scope.launch {
-                    var changedAt = 0L
-                    val error = said { changedAt = library.file(groups, revision) }
-                    if (error.isNotEmpty()) return@launch app.tell(error)
+                    var result: FilingResult? = null
+                    val error = said { result = library.file(groups, revision) }
+                    val filed = result ?: return@launch app.tell(error)
+                    if (!filed.complete) {
+                        if (filed.confirmed > 0 || filed.uncertain > 0) done()
+                        return@launch app.interruptedFiling(library, filed)
+                    }
                     val added = groups.flatMapTo(linkedSetOf()) { it.changes.add }
                     bookmarks.preferences.used(added)
                     done()
                     val names = added.mapNotNull(library::name)
                     app.tell(if (names.isEmpty()) "Categories changed" else "Added to ${joined(names)}", "Undo") {
-                        app.undoFiling(library, groups, changedAt, "Categories are as they were")
+                        app.undoFiling(library, filed, "Categories are as they were")
                     }
                 } }
             }

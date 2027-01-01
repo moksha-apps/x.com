@@ -202,11 +202,12 @@ private fun App.takeOut(library: Library, item: Saved, folder: Folder, expected:
     val ids = setOf(item.post.id)
     scope.launch {
         val groups = listOf(Filing(ids, Memberships(emptySet(), setOf(folder.id))))
-        var updated = 0L
-        val problem = said { updated = library.file(groups, expected) }
-        if (problem.isNotEmpty()) tell(problem)
+        var result: FilingResult? = null
+        val problem = said { result = library.file(groups, expected) }
+        val filed = result ?: return@launch tell(problem)
+        if (!filed.complete) interruptedFiling(library, filed)
         else tell("Taken out of ${folder.name}. Still in saved.", "Undo") {
-            sure { scope.launch { said { library.file(groups, updated, undo = true) }.let { if (it.isNotEmpty()) tell(it) } } }
+            undoFiling(library, filed, "Restored to ${folder.name}")
         }
     }
 }

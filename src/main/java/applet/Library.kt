@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -146,15 +147,51 @@ class Library(private val session: Session, private val account: Account) {
         ids.chunked(100).sumOf { batch(it, changes, erase) }
     }
 
-    /** One revision covers the selection the person reviewed. Never apply Undo over someone else's edits. */
-    internal suspend fun file(groups: List<Filing>, expected: Long, undo: Boolean = false): Long = gate.withLock {
-        if (revision != expected) throw LibraryError("REVISION_CONFLICT")
-        for ((ids, changes) in filingBatches(groups, undo)) {
-            for (part in ids.chunked(100)) {
-                if (batch(part, changes, false) != part.size) throw LibraryError("REVISION_CONFLICT")
-            }
+    /** Hold the account's library lock across the edit, including any read-only reconciliation. */
+    internal suspend fun file(groups: List<Filing>, expected: Long, undo: Boolean = false): FilingResult = gate.withLock {
+        val began = era
+        val asker = owner
+        fun checkOwner() {
+            if (began != era || asker.isEmpty() || account.self?.id != asker) throw LibraryError("OWNER_CHANGED")
         }
-        revision
+        suspend fun read(): Long? {
+            checkOwner()
+            return try {
+                val latest = request("GET", "") ?: return null
+                if (revision != latest.getJSONObject("namespace").getLong("revision")) {
+                    show(asker, latest)
+                    version++
+                }
+                revision
+            } catch (_: ClientFailure) { null }
+              catch (_: JSONException) { null }
+              catch (error: LibraryError) { if (error.code == "OWNER_CHANGED") throw error else null }
+        }
+        checkOwner()
+        val result = fileInOrder(groups, expected, undo, ::read, write = { part ->
+            checkOwner()
+            if (restoring) throw LibraryError("REVISION_CONFLICT")
+            try { writeBatch(part.ids.toList(), part.changes, false) }
+            catch (_: ClientFailure) { null }
+            catch (_: JSONException) { null }
+        }, matches = { part, latest ->
+            withTimeoutOrNull(3_000) {
+                try {
+                    part.ids.all { id ->
+                        checkOwner()
+                        val row = request("GET", "/bookmarks/$id") ?: return@all false
+                        val folders = row.getJSONArray("folderIds")
+                        val current = List(folders.length()) { folders.getString(it) }.toSet()
+                        current.containsAll(part.changes.add) && current.none { it in part.changes.remove }
+                    } && read() == latest
+                } catch (_: ClientFailure) { false }
+                  catch (_: JSONException) { false }
+                  catch (error: LibraryError) { if (error.code == "OWNER_CHANGED") throw error else false }
+            } == true
+        })
+        checkOwner()
+        if (!result.refreshed) version++
+        result
     }
 
     /**
@@ -263,16 +300,21 @@ class Library(private val session: Session, private val account: Account) {
             version++
             throw LibraryError("REVISION_CONFLICT")
         }
+        val count = writeBatch(ids, changes, erase) ?: throw LibraryError("NOT_KEPT")
+        if (erase) ids.forEach { savedIds.remove(it) }
+        changed()
+        return count
+    }
+
+    /** The service replies only after commit. A missing count leaves the entire batch uncertain. */
+    private suspend fun writeBatch(ids: List<String>, changes: Memberships, erase: Boolean): Int? {
         val body = JSONObject().put("itemIds", JSONArray(ids))
         if (erase) body.put("remove", true)
         else {
             if (changes.add.isNotEmpty()) body.put("addFolderIds", JSONArray(changes.add))
             if (changes.remove.isNotEmpty()) body.put("removeFolderIds", JSONArray(changes.remove))
         }
-        val count = request("POST", "/bookmarks/batch", body)!!.getInt("changed")
-        if (erase) ids.forEach { savedIds.remove(it) }
-        changed()
-        return count
+        return request("POST", "/bookmarks/batch", body)?.opt("changed") as? Int
     }
 
     /** Reads the counts and the revision again, as they stand now. False when that fails. */
