@@ -35,6 +35,12 @@ The [page commands](../src/page/commands.ts) match a fresh POST, the same post I
 
 A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
 
+## Public follows
+
+The [follow adapter](../src/page/areas/follow.ts) checks the current handle holder, the person X drew the button for and the relationship in that model. A matching button on the current page avoids opening the profile. A missing button allows a profile lookup before input. Unfollow requires a native confirmation. If X asks again, the visible question must name the same person.
+
+Only a fresh POST to the matching `friendships/create.json` or `friendships/destroy.json` operation can confirm the change. The request and response must name the same user ID and the response must give the requested following state. Protected accounts, pending requests and unclear buttons stay under user control. Live confirmation of both public operations is still due.
+
 ## Text drafts
 
 A read-only control check found a visible dialog with one form-owned textarea on both new post and reply pages. Both target properties were present on the active form and the reply ID matched the requested parent. The reply can omit an author preview. New posts and quotes need a visible Everyone reply control. When X hides that control in a reply, the applet requires a single explicit Everyone marker inside the same form, its parent ID in the address and form, and an explicitly empty quote ID. The person checks the inherited audience before pressing Post. The post action is a button without a dedicated submit marker. It stays under human control.
@@ -65,7 +71,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | Alerts | `/notifications` and `/notifications/mentions` | Read All and Mentions. Derive Verified from available participants. Reduce kinds locally. |
 | History | `/i/history` and `/i/history/likes` | Read bookmarks, bookmark search and likes. Import copies into Saved without modifying X. |
 | Profiles | Profile, replies, reposts, media, About and relationship pages | Read available tabs, photos, header, followers, following and affiliates. Use X for Highlights and edits. |
-| People | `/i/connect_people` | Browse suggestions and creators. Follow on X. |
+| People | `/i/connect_people` | Browse suggestions and creators. Follow a public account where the control is verified. |
 | Lists | Profile lists and `/i/lists/<id>` | Browse, search and inspect people. Create, edit, pin and change membership on X. |
 | Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Join, post and leave on X. |
 | Spaces | Latest search for `filter:spaces` and `/i/spaces/<id>` | Discover some Spaces through posts. X handles listening and hosting. |
@@ -82,7 +88,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 
 | Task | Applet | Website or browser |
 | --- | --- | --- |
-| Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Copy a link or share through Android. | Vote, follow, mute, block, report, request context and manage lists. |
+| Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Follow or unfollow a public account. Copy a link or share through Android. | Vote, request access to a protected account, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
 | Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |

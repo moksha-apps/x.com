@@ -32,12 +32,14 @@ class UnconfirmedScreen : Screen {
     private fun Entry(app: App, live: Live, left: Left) {
         val action = PostToggle.entries.find { it.command == left.identity.command }
         val post = action?.postId(left.identity.target)
+        val person = if (left.identity.command == Effects.FOLLOW) Effects.followId(left.identity.target) else null
+        val author = person?.let(live.feeds::personById)
         var seen by remember(left) { mutableStateOf(false) }
         var state by remember(left) { mutableStateOf<Boolean?>(null) }
         var busy by remember(left) { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
-            Label(name(left.identity.command), size = 16, color = colors.strong)
+            Label(author?.let { "Following or unfollowing @${it.handle}" } ?: name(left.identity.command), size = 16, color = colors.strong)
             Label("Not confirmed · ${date("EEEdMMMjmm", left.at)}", size = 13.5, color = colors.quiet)
             state?.let { on ->
                 val now = when (action) {
@@ -57,7 +59,13 @@ class UnconfirmedScreen : Screen {
                         } finally { busy = false }
                     }
                 }
-                Say(if (post == null) "Check on X" else "Review post", enabled = !busy) {
+                val review = when {
+                    post != null -> "Review post"
+                    author != null -> "Review profile"
+                    person != null -> "Review Following"
+                    else -> "Check on X"
+                }
+                Say(review, enabled = !busy) {
                     if (post != null) {
                         val control = when (action) {
                             PostToggle.LIKE -> "heart"
@@ -69,9 +77,15 @@ class UnconfirmedScreen : Screen {
                             instead = { app.tell("X couldn’t verify this post") },
                             after = { seen = true },
                         ))
+                    } else if (person != null) {
+                        // An older receipt has no handle. Show the reader's Following list instead of guessing it.
+                        val known = live.feeds.personById(person)
+                        if (known != null) app.person(known)
+                        else live.account.self?.let { app.relations(it.author, "following") }
+                        seen = app.visits.top !== this@UnconfirmedScreen
                     } else live.account.self?.let { app.reveal(Site.profile(it.handle), "@${it.handle}") }
                 }
-                if (!left.away && (seen || action == null)) Say("I’ve checked", enabled = !busy) {
+                if (!left.away && (seen || action == null && person == null)) Say("I’ve checked", enabled = !busy) {
                     app.scope.launch { if (!live.actions.putAway(left)) app.tell("Couldn’t store that. Try again.") }
                 }
             }
@@ -83,7 +97,7 @@ class UnconfirmedScreen : Screen {
         "setLiked" -> "Adding or removing a like"
         "setSaved" -> "Adding or removing a bookmark on X"
         "setReposted", PostToggle.REPOST.command -> "Adding or removing a repost"
-        "setFollowing" -> "Following or unfollowing an account"
+        "setFollowing", Effects.FOLLOW -> "Following or unfollowing an account"
         "sendPost" -> "Sending a post"
         "saveDraft", "deleteUnsent" -> "Changing a draft on X"
         "saveProfile" -> "Changing your profile"

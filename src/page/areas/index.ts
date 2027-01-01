@@ -3,6 +3,7 @@ import { chat } from "./chat.ts";
 import { communities } from "./communities.ts";
 import { discover } from "./discover.ts";
 import { feed } from "./feed.ts";
+import { follow } from "./follow.ts";
 import { lists } from "./lists.ts";
 import { people } from "./people.ts";
 import { places } from "./places.ts";
@@ -10,7 +11,7 @@ import { repost } from "./repost.ts";
 import { settings } from "./settings.ts";
 import { writing } from "./writing.ts";
 
-export const areas: Area[] = [feed, writing, people, discover, lists, communities, places, settings, chat, repost];
+export const areas: Area[] = [feed, writing, people, discover, lists, communities, places, settings, chat, repost, follow];
 
 type Table = "lists" | "values" | "replies" | "items" | "views" | "commands";
 

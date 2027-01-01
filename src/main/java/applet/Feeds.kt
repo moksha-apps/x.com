@@ -149,6 +149,11 @@ class Feeds(private val session: Session, private val account: Account) {
     /** Someone seen since the applet started, so their profile has a face and a name at once. */
     fun person(handle: String): Author? = owner(handle)?.author
 
+    /** An interrupted follow names only the account ID. A reassigned handle cannot identify it. */
+    fun personById(id: String): Author? = bonds[id]?.author?.takeIf {
+        it.id == id && Site.profileName(it.handle) && owner(it.handle)?.id == id
+    }
+
     /** Everybody seen since the applet started. */
     fun met(): List<Author> = bonds.values.mapNotNull { it.author }
 

@@ -82,8 +82,19 @@ private fun theirs(app: App, live: Live, post: Post, from: Place) = buildList {
     if (post.ad) row("Why this ad?", Icons.Info) { app.website(post, "Why this ad?", "Why this ad?") }
     if (!post.ad) {
         // Someone blocked can only be unblocked, which has a row of its own.
-        if (stood != Stand.BLOCKED) row(when (stood) { Stand.FOLLOWS -> "Unfollow $name"; Stand.REQUESTED -> "Take back your follow request"; Stand.UNKNOWN -> "See $name on X"; else -> "Follow $name" },
-            if (stood == Stand.FOLLOWS) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood) }
+        if (bond.changing) {
+            // Keep the next row in place if this menu opens while a profile action is pending.
+            row("Updating $name…", Icons.Clock) { app.hide(); app.tell("Waiting for X") }
+        } else if (stood != Stand.BLOCKED) {
+            val label = when {
+                stood == Stand.REQUESTED -> "Take back your follow request"
+                stood == Stand.UNKNOWN || bond.shut == null -> "View $name’s profile"
+                stood == Stand.FOLLOWS -> "Unfollow $name"
+                bond.shut == true -> "Ask to follow $name"
+                else -> "Follow $name"
+            }
+            row(label, if (stood == Stand.FOLLOWS) Icons.PersonOff else Icons.PersonAdd) { app.follow(post.author, stood, from) }
+        }
         row("Add to or remove from lists", Icons.Lists) { app.enlist(post.author) }
     }
     // X hides it from its own menu, where the reader sees what becomes of the reply.

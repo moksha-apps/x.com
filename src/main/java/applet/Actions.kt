@@ -123,6 +123,45 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
         }
     }
 
+    internal fun followHeld(id: String) = "follow $id" in held || "follow $id" in reserved
+
+    /** Prefer a button already on the current page. Only a missing button may lead to a profile lookup. */
+    suspend fun follow(author: Author, on: Boolean, from: Place, still: () -> Boolean): Outcome {
+        val owner = account.self?.id ?: return Outcome.FAILED
+        val id = author.id
+        val handle = author.handle
+        val target = "follow $id"
+        if (Effects.followId(target) == null || owner == id || !Site.profileName(handle)) return Outcome.FAILED
+        if (followHeld(id)) return Outcome.UNSURE
+        val end = SystemClock.elapsedRealtime() + 15_000
+        fun current() = still() && account.open && !account.asleep && !account.visiting && account.self?.id == owner &&
+            !feeds.clash(id, handle) && SystemClock.elapsedRealtime() < end
+        suspend fun press(wait: Boolean): Outcome? {
+            val proof = account.proof.value
+            fun valid() = proof != 0L && current() && proof == account.proof.value
+            val until = minOf(end, SystemClock.elapsedRealtime() + 6_000)
+            while (valid()) {
+                val state = revision("selectTab", "followButton $id/$handle")
+                if (!valid()) return Outcome.FAILED
+                if (state == "1" || state == "2") {
+                    if ((state == "2") == on) return Outcome.DONE
+                    val args = JSONObject().put("id", id).put("handle", handle).put("on", on)
+                    return submit(Effects.FOLLOW, target, args, ::valid)
+                }
+                if (!wait || SystemClock.elapsedRealtime() >= until) return null
+                delay(150)
+            }
+            return Outcome.FAILED
+        }
+        val profile = Site.profile(handle, list = "posts")
+        if (profile.path != from.path && current()) {
+            var answer: Outcome? = null
+            web.here(from) { answer = press(false) }
+            answer?.let { return it }
+        }
+        return web.at(profile, ::current) { press(true) } ?: Outcome.FAILED
+    }
+
     /** Whether X has this post saved now, read from its own button. Null when that could not be read. */
     suspend fun saved(post: Post, from: Place): Boolean? = shown(post, "bookmark", from)?.also { feeds.mark(post).said(it) }
 

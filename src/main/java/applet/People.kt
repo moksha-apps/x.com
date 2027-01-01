@@ -80,6 +80,13 @@ class Bond(val id: String) {
     private val following = Fact(true, false)
     private val asking = Fact(true, false)
     private val returns = Fact(true, false)
+    /** A pending follow never grants access to a private timeline. */
+    internal var changing by mutableStateOf(false)
+    internal fun followed(on: Boolean) {
+        val at = System.currentTimeMillis()
+        following.take(on, at, false)
+        asking.take(false, at, false)
+    }
 
     /** Only the people they approve can read them. */
     val shut get() = shutting.now
@@ -132,19 +139,67 @@ class Bond(val id: String) {
 
 enum class Stand { /** X has not said whether the reader follows them, or has asked to. */ UNKNOWN, NONE, REQUESTED, FOLLOWS, BLOCKED }
 
-/** What a tap on the follow button does, which showed how the reader [stood]. X's own page of the person has the button that does it. */
-fun App.follow(author: Author, stood: Stand) {
+/** A changed label or account invalidates the original press, including while a question is open. */
+fun App.follow(author: Author, stood: Stand, from: Place) {
     val live = live ?: return
-    if (!live.account.open || live.feeds.bond(author).stand() != stood) return
-    val name = "@${author.handle}"
-    when {
-        stood == Stand.BLOCKED -> block(author, false)
-        stood == Stand.REQUESTED -> person(author, "Your request", "To take your request to $name back, press Pending on their page.")
-        stood == Stand.FOLLOWS -> person(author, "Unfollow $name", "To unfollow, press Following on their page. X asks once more.")
-        stood == Stand.UNKNOWN -> person(author, "$name on X", "The button on their page shows whether you follow $name.")
-        live.feeds.bond(author).shut == true -> person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
-        else -> person(author, "Follow $name", "Press Follow on their page.")
+    val account = live.account
+    val owner = account.self?.id ?: return
+    val bond = live.feeds.bond(author)
+    if (!account.open || author.id == owner || bond.changing || bond.stand() != stood) return
+    val handle = author.handle
+    if (!Site.profileName(handle) || live.feeds.clash(author.id, handle)) {
+        hide()
+        return unsure(author) { person(author) }
     }
+    val name = "@${author.handle}"
+    val page = visits.top
+    if (stood == Stand.BLOCKED) return block(author, false)
+    if (live.actions.followHeld(author.id)) {
+        hide()
+        return tell("An earlier change is still unconfirmed", "Review") { open(UnconfirmedScreen()) }
+    }
+    if (stood == Stand.REQUESTED) return person(author, "Your request", "To take your request to $name back, press Pending on their page.")
+    if (stood == Stand.UNKNOWN || bond.shut == null) {
+        hide()
+        if (page.key != "profile:" + handle.lowercase()) person(author)
+        else person(author, "$name on X", "The button on their page shows whether you follow $name.")
+        return
+    }
+    val on = stood == Stand.NONE
+    fun manual() {
+        if (!on) person(author, "Unfollow $name", "Check the account, then press Following on their page.")
+        else if (bond.shut == true) person(author, "Follow $name", "Press Follow on their page. $name approves followers, so this sends a request.")
+        else person(author, "Follow $name", "Check the account, then press Follow on their page.")
+    }
+    val proof = account.proof.value
+    fun current() = this.live === live && visits.top === page && account.self?.id == owner && !live.feeds.clash(author.id, handle)
+    fun change() {
+        if (!current() || !account.open || proof == 0L || account.proof.value != proof || bond.changing || bond.stand() != stood) return
+        if (bond.shut != false || bond.blocked == true || author.id.isEmpty()) return manual()
+        hide()
+        bond.changing = true
+        account.scope.launch {
+            val outcome = try {
+                live.actions.follow(author, on, from) {
+                    current() && bond.shut == false && bond.blocking != true && bond.blocked != true && bond.requested != true
+                }
+            } finally { bond.changing = false }
+            if (this@follow.live !== live || account.self?.id != owner) return@launch
+            when (outcome) {
+                Outcome.DONE -> {
+                    bond.followed(on)
+                    if (on) tell("Following $name", "Get alerts") { if (account.self?.id == owner && bond.follows == true) alerts(author) }
+                    else tell("Unfollowed $name")
+                }
+                Outcome.FAILED -> if (current()) tell("Couldn’t verify the button for $name", "Check on X") {
+                    if (current() && account.open && !bond.changing && bond.stand() == stood) manual()
+                }
+                Outcome.UNSURE -> tell("Not confirmed by X", "Review") { open(UnconfirmedScreen()) }
+            }
+        }
+    }
+    if (on) change() else ask("Unfollow $name?", "Their posts leave your Following timeline. " +
+        if (bond.shut == true) "You’ll need their approval to follow again." else "You can still visit their profile.", "Unfollow") { change() }
 }
 
 fun App.mute(author: Author, on: Boolean) = person(author, "${if (on) "Mute" else "Unmute"} @${author.handle}",
@@ -209,15 +264,16 @@ fun FollowButton(app: App, live: Live, author: Author, from: Place, modifier: Mo
     val bond = remember(author.id, live) { live.feeds.bond(author) }
     val stood = bond.stand()
     val word = when {
+        bond.changing -> "Updating…"
         stood == Stand.BLOCKED -> "Blocked"
         stood == Stand.REQUESTED -> "Requested"
+        stood == Stand.UNKNOWN || bond.shut == null -> if (app.visits.top.key == "profile:" + author.handle.lowercase()) "See on X" else "View profile"
         stood == Stand.FOLLOWS -> "Following"
-        stood == Stand.UNKNOWN -> "See on X"
         bond.shut == true -> "Ask to follow"
         else -> "Follow"
     }
     Pill(word, modifier.mine().semantics { contentDescription = "$word @${author.handle}" }, quiet = stood != Stand.NONE,
-        height = height, wide = wide, tint = if (stood == Stand.BLOCKED) colors.danger else Color.Unspecified) { app.follow(author, stood) }
+        enabled = !bond.changing, height = height, wide = wide, tint = if (stood == Stand.BLOCKED) colors.danger else Color.Unspecified) { app.follow(author, stood, from) }
 }
 
 /** What stands at the end of a person's row in place of the follow button, where a page offers something else. */

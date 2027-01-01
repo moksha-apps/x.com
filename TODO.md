@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 33 | 109 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 13 | 54 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 158 | 37 | 105 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 18 | 49 | 16 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -34,7 +34,7 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 
 ### 3. Keep website changes deliberate
 
-- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) gate likes, reposts and X bookmarks. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) gate likes, reposts, X bookmarks and public follows. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
 - [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Check [toggle evidence](docs/site.md#post-toggles) on ordinary posts, quotes and video. Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
 - [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
@@ -124,7 +124,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/04 | A pinned list | Partial | Missing kind, link and member count. X must tie these to this tab. |
 | 02/05 | New posts waiting | Done |  |
 | 02/06 | Caught up | Done |  |
-| 02/07 | People to follow | Target |  |
+| 02/07 | People to follow | Partial | [Follow controls](src/main/java/applet/People.kt) share pending state. Verify a public suggestion and its profile. |
 | 02/08 | Following, empty | Done |  |
 | 02/09 | Timelines | Partial | Separate search, local order, limited type information. Pin changes use X. |
 | 02/10 | Find a timeline | Guide | Search tabs and lists here. Find topics on X. |
@@ -147,7 +147,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/27 | Link copied | Done |  |
 | 02/28 | Post menu | Done |  |
 | 02/29 | Not interested | Target |  |
-| 02/30 | Followed | Target |  |
+| 02/30 | Followed | Partial | Check the acknowledgement against an independent profile read. |
 | 02/31 | Muted | Target |  |
 | 02/32 | Block | Target |  |
 | 02/33 | Report | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
@@ -335,8 +335,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | ID | Screen | Status | Scope or remaining step |
 | --- | --- | --- | --- |
 | 08/01 | Profile | Done | Highlights opens X. |
-| 08/02 | Following them | Target |  |
-| 08/03 | Unfollow | Target |  |
+| 08/02 | Following them | Partial | Public profiles with a verified control. Alerts still open X. |
+| 08/03 | Unfollow | Partial | Confirm in the applet. Check X's question, cancellation and the resulting relationship. |
 | 08/04 | Alerts for an account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 08/05 | Replies | Done |  |
 | 08/06 | Media | Done |  |
@@ -517,7 +517,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 2.4 | Reorder or unpin timelines | Guide | Local order is available. Change site pins on Home. |
 | 2.5 | Snooze topics | Partial | Match typed terms and loaded trends by words. No topic ID per post. |
 | 2.6 | Vote in a poll | Target |  |
-| 2.7 | Follow suggested people | Target |  |
+| 2.7 | Follow suggested people | Partial | Public accounts only. Verify the [person and button](src/page/areas/follow.ts) on a suggestion. |
 | 2.8 | See a sensitive photo or the original language | Done |  |
 
 ### 3. Acting on a post
@@ -532,7 +532,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 3.4 | Send a post in Chat | Target | [Recipient review](src/main/java/applet/SendTo.kt) keeps selected chats until the reader removes them. Sending stays on X. |
 | 3.5 | Copy a link or share outside the applet | Done |  |
 | 3.6 | Say you're not interested | Target |  |
-| 3.7 | Follow the author from a post | Target |  |
+| 3.7 | Follow the author from a post | Partial | The action can check the profile without leaving the post. Verify return position and result. |
 | 3.8 | Mute an account | Target |  |
 | 3.9 | Block an account | Target |  |
 | 3.10 | Report a post, ad or account | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
@@ -612,7 +612,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 8.5 | Save or share a search | Done |  |
 | 8.6 | Clear recent searches | Done |  |
 | 8.7 | Search one person's posts | Done |  |
-| 8.8 | Find people to follow | Target |  |
+| 8.8 | Find people to follow | Partial | Public follows use the same controls as profiles. Requests stay on X. |
 
 ### 9. Alerts
 
@@ -652,8 +652,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 11.1 | Follow someone | Target |  |
-| 11.2 | Unfollow someone | Target |  |
+| 11.1 | Follow someone | Partial | Match a public account by ID. Check a confirmed follow and an uncertain response. |
+| 11.2 | Unfollow someone | Partial | Confirm before input. Check the same profile, response and refreshed state. |
 | 11.3 | Get alerts for one account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 11.4 | Look at a blocked account, or unblock it | Target |  |
 | 11.5 | Edit your profile | Target |  |

@@ -109,6 +109,12 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "followPerson": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "position": {
       "context": "primary",
       "actionClass": "once",
