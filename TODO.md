@@ -4,16 +4,16 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 21 | 95 | 11 | 48 | 333 |
-| [Flows](#flow-inventory) | 46 | 3 | 42 | 10 | 30 | 131 |
+| [Screens](#screen-inventory) | 158 | 30 | 112 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 46 | 9 | 56 | 16 | 4 | 131 |
 
-Each ID counts once in its table. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
+Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
 - **Done** covers the main designed behavior, including sign-in pages meant to run on X. Exceptions and checks appear beside the row.
 - **Partial** means part works here. The last column identifies the gap.
 - **Target** requests a specific item or form on X. The reader finishes there. A redirect, missing proof or different account can turn this into guidance. A result such as Sent describes the intended website outcome, never a local receipt.
 - **Guide** opens a wider page or an unconfirmed destination. The reader must find the control.
-- **Blocked** means a required part depends on X, account eligibility, a missing platform capability or a product decision. Some rows can still be completed on X.
+- **Blocked** means no confirmed route implements the requested behavior. A general destination without a known control does not count.
 
 ## Work in priority order
 
@@ -97,11 +97,11 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 01/03 | Security check | Done | X handles the challenge. |
 | 01/04 | First load | Done | Neutral placeholders until identity returns. |
 | 01/05 | Signed out | Done |  |
-| 01/06 | Menu | Blocked | No Calls entry. No known call directory or embedded microphone support. |
+| 01/06 | Menu | Partial | [Menu](src/main/java/applet/Drawer.kt) opens the main destinations. No Calls directory. |
 | 01/07 | Switch account | Partial | Other accounts have handles only. Names, photos and counts need site data. |
-| 01/08 | Switching | Blocked | X performs the switch on its own page. |
+| 01/08 | Switching | Target | [Accounts](src/main/java/applet/Accounts.kt) opens the account chooser on X. The reader selects the account there. |
 | 01/09 | Add an account | Done | Finish adding on X. |
-| 01/10 | Manage accounts | Blocked | Local order works. No incoming link routing or phone alerts for switching rules. |
+| 01/10 | Manage accounts | Partial | Local order and removal work. Link routing and phone alerts are unavailable. |
 | 01/11 | Account options | Partial | Removal and order work. Link and notification rules need platform support. |
 | 01/12 | Remove account | Done | Current account only. Switch first for another account. |
 | 01/13 | Offline | Partial | Warm Home can retain rows. Cold start needs proof before showing posts. |
@@ -150,7 +150,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/30 | Followed | Target |  |
 | 02/31 | Muted | Target |  |
 | 02/32 | Block | Target |  |
-| 02/33 | Report | Blocked | Choose the report reason and submit on X. |
+| 02/33 | Report | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
 | 02/34 | Ad menu | Target |  |
 | 02/35 | Add to lists | Guide | Find membership controls on X. |
 | 02/36 | Action refused | Partial | Likes and X bookmarks roll back. Missing confirmation requires review. Other actions use X. |
@@ -173,7 +173,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 03/10 | Replies limited | Done | Unknown rules use a generic restriction. |
 | 03/11 | Loading replies | Done |  |
 | 03/12 | Post unavailable | Done |  |
-| 03/13 | Ask about a post | Blocked | X supplies the answer. |
+| 03/13 | Ask about a post | Target | [Open the post](src/main/java/applet/Routes.kt) and use its Grok control on X. |
 | 03/14 | Community note | Target |  |
 | 03/15 | Your post | Done |  |
 | 03/16 | Your post menu | Target |  |
@@ -182,21 +182,21 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 03/19 | Pinned | Target |  |
 | 03/20 | Change who can reply | Target |  |
 | 03/21 | Reply to you, menu | Target | Broader author menu. X handles moderation. |
-| 03/22 | How it's doing | Blocked | X owns the detailed metrics. |
-| 03/23 | Edit history | Blocked | X lists prior versions. |
+| 03/22 | How it's doing | Target | [Open the post’s analytics](src/main/java/applet/PostMenu.kt) on X when eligible. |
+| 03/23 | Edit history | Target | [Open earlier versions](src/main/java/applet/PostActions.kt) on X for an edited post. |
 | 03/24 | Photo | Done | Verify close after swiping to another picture. |
-| 03/25 | Photo options | Blocked | Image search needs the missing browser file chooser. |
+| 03/25 | Photo options | Partial | [Share or save eligible media](src/main/java/applet/PhotoShare.kt). Image search is missing. |
 | 03/26 | Photo saved | Done | Requires an explicit grant. Check live photo eligibility. |
 | 03/27 | Picture description | Done |  |
 | 03/28 | Video | Done | Full screen requires a wide video. |
 | 03/29 | Full screen video | Done |  |
 | 03/30 | Small window | Done | Explicit in-app continuation only. |
 | 03/31 | Video settings | Done | Quality and captions depend on the clip. Saving requires permission. |
-| 03/32 | Link with the post | Blocked | Moksha owns the link panel. |
+| 03/32 | Link with the post | Partial | [Open the link](src/main/java/applet/ReadingPreferences.kt) with an optional public post excerpt. No draggable discussion. |
 | 03/33 | Post pulled up | Blocked | No draggable discussion above the panel. |
 | 03/34 | Tucked while reading | Blocked | No custom collapse on scroll. |
 | 03/35 | Page options | Blocked | Moksha supplies page options. |
-| 03/36 | Link won't open | Blocked | Moksha handles in-panel errors. |
+| 03/36 | Link won't open | Partial | Offer a browser after a launch failure. The platform handles errors inside the panel. |
 | 03/37 | Liked from the page | Blocked | No Like control in the panel. |
 | 03/38 | Reader view | Blocked | No applet reader controls over the panel. |
 | 03/39 | Article | Done |  |
@@ -226,13 +226,13 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/17 | Poll length | Target |  |
 | 04/18 | Schedule | Target |  |
 | 04/19 | Ready to schedule | Target |  |
-| 04/20 | Add a place | Blocked | Choose location on X. |
+| 04/20 | Add a place | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/21 | More to add | Target |  |
-| 04/22 | Say what this is | Blocked | Apply disclosures on X. |
+| 04/22 | Say what this is | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/23 | Thread | Target |  |
 | 04/24 | Quote | Target | Save the attachment before typing. Review on X requires its matching author preview and ID. |
 | 04/25 | Reply, full page | Target | Transfer plain text only to the exact reply form. Review and press Post on X. |
-| 04/26 | Edit a post | Blocked | Use X's post editor. |
+| 04/26 | Edit a post | Target | [Edit](src/main/java/applet/PostMenu.kt) opens the post when its edit window allows. Finish in X’s editor. |
 | 04/27 | Sending | Target |  |
 | 04/28 | Sent | Target |  |
 | 04/29 | Didn't send | Target |  |
@@ -298,8 +298,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Screen | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 07/01 | Chat passcode | Blocked | Set the passcode on X. |
-| 07/02 | Enter passcode | Blocked | Enter it on X. |
+| 07/01 | Chat passcode | Guide | [Open Chat on X](src/main/java/applet/Chat.kt) to complete setup or enter the passcode. |
+| 07/02 | Enter passcode | Guide | [Open Chat on X](src/main/java/applet/Chat.kt) to complete setup or enter the passcode. |
 | 07/03 | Inbox | Partial | Unread dots lack per-chat totals. |
 | 07/04 | Inbox, empty | Done |  |
 | 07/05 | Filter | Partial | Four filters work. Mark all read requires X. |
@@ -308,9 +308,9 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 07/08 | Delete chat | Guide | Check the conversation before deleting on X. |
 | 07/09 | Search chats | Partial | Search names, [loaded messages](src/main/java/applet/InboxSearch.kt) and inbox previews. Unloaded history requires X. |
 | 07/10 | Requests | Done |  |
-| 07/11 | One request | Blocked | Read here. Accept or delete on X. |
-| 07/12 | New message | Blocked | X does not establish recipient eligibility in advance. |
-| 07/13 | New group | Blocked | X creates the group. |
+| 07/11 | One request | Partial | Read the request here. X handles acceptance, deletion and blocking. |
+| 07/12 | New message | Partial | [Search recipients](src/main/java/applet/ChatPeople.kt) and open a chat. X decides who can receive messages. |
+| 07/13 | New group | Guide | [Create a group](src/main/java/applet/ChatPeople.kt) opens Chat. Follow the steps on X. |
 | 07/14 | Conversation | Partial | Read and prepare text here. No proven encryption label. Send and attach elsewhere. |
 | 07/15 | Writing | Target |  |
 | 07/16 | Didn't send | Target |  |
@@ -318,13 +318,13 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 07/18 | Reply to a message | Target | Find the message in the requested conversation. |
 | 07/19 | Delete message | Target | Find the message in the requested conversation. |
 | 07/20 | Add to a message | Target | Find the message in the requested conversation. |
-| 07/21 | Voice message | Blocked | Recording requires a capable browser. |
+| 07/21 | Voice message | Guide | [Open the chat in a browser](src/main/java/applet/Conversation.kt). Recording depends on browser and account support. |
 | 07/22 | Group | Partial | Same limits as direct messages. |
 | 07/23 | Chat details | Target |  |
-| 07/24 | Group details | Blocked | Manage participants and membership on X. |
+| 07/24 | Group details | Partial | [Group details](src/main/java/applet/ChatInfo.kt) shows the group, search and shared items. Change participants on X. |
 | 07/25 | Photos, links and files | Done | Automatic and manual paging. Oldest boundary unverified. |
 | 07/26 | Mute | Target |  |
-| 07/27 | Disappearing messages | Blocked | X controls expiry. |
+| 07/27 | Disappearing messages | Target | [Open conversation details](src/main/java/applet/ChatInfo.kt) on X and choose the setting there. |
 | 07/28 | Calls | Blocked | No native call history or confirmed directory. |
 | 07/29 | A call | Blocked | A capable external browser and site support are required. |
 
@@ -337,10 +337,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 08/01 | Profile | Done | Highlights opens X. |
 | 08/02 | Following them | Target |  |
 | 08/03 | Unfollow | Target |  |
-| 08/04 | Alerts for an account | Blocked | Set alerts on X. |
+| 08/04 | Alerts for an account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 08/05 | Replies | Done |  |
 | 08/06 | Media | Done |  |
-| 08/07 | Highlights | Blocked | X supplies highlighted posts. |
+| 08/07 | Highlights | Target | [Open Highlights](src/main/java/applet/Profile.kt) on X when that tab is available. |
 | 08/08 | Profile menu | Target |  |
 | 08/09 | About this account | Done |  |
 | 08/10 | Muted account | Target |  |
@@ -377,14 +377,14 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 08/41 | Join | Target |  |
 | 08/42 | Community menu | Target |  |
 | 08/43 | Spaces | Partial | Derived from recent posts. No complete directory. Reminders use X. |
-| 08/44 | Listening to a Space | Blocked | X handles listening and speaking. |
-| 08/45 | Start a Space | Blocked | X hosts the start control where eligible. |
+| 08/44 | Listening to a Space | Target | [Open the room](src/main/java/applet/Spaces.kt) on X. Playback depends on website support. |
+| 08/45 | Start a Space | Target | [Start a Space](src/main/java/applet/Spaces.kt) opens X’s hosting page. X decides eligibility. |
 | 08/46 | Grok | Target |  |
-| 08/47 | An answer | Blocked | Write here. X generates the answer. |
-| 08/48 | Past chats | Blocked | X keeps chat history. |
+| 08/47 | An answer | Target | [Write a question](src/main/java/applet/Grok.kt), then paste, send and read the answer on X. |
+| 08/48 | Past chats | Guide | [Open Grok](src/main/java/applet/Grok.kt) and find chat history on X. |
 | 08/49 | Limit reached | Blocked | X explains usage limits. |
-| 08/50 | Creator Studio | Blocked | X owns creator tools. |
-| 08/51 | Premium | Blocked | X owns plans and payment. |
+| 08/50 | Creator Studio | Target | [Open Creator Studio](src/main/java/applet/Drawer.kt) on X. |
+| 08/51 | Premium | Target | [Open Premium](src/main/java/applet/Drawer.kt) on X. Plans and payment stay there. |
 
 ### 09 Saved and categories
 
@@ -448,12 +448,12 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10/01 | Settings | Done |  |
 | 10/02 | Search settings | Done | Check results and scrolling with the keyboard open. |
 | 10/03 | Your account | Done |  |
-| 10/04 | Change username | Blocked | X owns the username form. |
+| 10/04 | Change username | Target | [Username](src/main/java/applet/Settings.kt) opens the username page. X checks availability and saves changes. |
 | 10/05 | Username taken | Blocked | X checks availability. |
 | 10/06 | Label this account | Target |  |
 | 10/07 | Sign out | Guide | No proof of an intermediate confirmation. |
 | 10/08 | Security and access | Target |  |
-| 10/09 | Shared access | Blocked | Manage delegates on X. |
+| 10/09 | Shared access | Target | [Shared access](src/main/java/applet/Settings.kt) opens X’s delegate settings. |
 | 10/10 | Privacy and safety | Done | Values require a recent reading in this session. |
 | 10/11 | Who sees your posts | Target |  |
 | 10/12 | Protect posts | Guide | Find the switch on the audience page. |
@@ -484,10 +484,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 10/37 | Spaces | Target |  |
 | 10/38 | Accessibility and display | Partial | No Spaces sounds preference without native playback. |
 | 10/39 | Play videos | Done |  |
-| 10/40 | Languages | Blocked | Cannot reconstruct all language selections. Continue on X. |
+| 10/40 | Languages | Target | [Languages](src/main/java/applet/Settings.kt) opens X’s language settings. The applet cannot reconstruct every selection. |
 | 10/41 | Storage | Done |  |
 | 10/42 | About and help | Partial | No applet update check. |
-| 10/43 | Report a problem | Blocked | Share text only. Screen capture stays protected. |
+| 10/43 | Report a problem | Partial | [Share a text report](src/main/java/applet/OwnSettings.kt). Screen capture stays protected. |
 
 ## Flow inventory
 
@@ -499,11 +499,11 @@ Use disposable content for changes. For a website handoff, check where the reade
 | --- | --- | --- | --- |
 | 1.1 | Sign in for the first time | Done |  |
 | 1.2 | Add another account | Done | Adding ends on X's page by design. |
-| 1.3 | Switch account | Blocked | Choose the account on X. |
-| 1.4 | Reorder accounts and set switching rules | Blocked | Local order works. No link routing or phone alerts. |
+| 1.3 | Switch account | Target | [Accounts](src/main/java/applet/Accounts.kt) opens the account chooser on X. The reader selects the account there. |
+| 1.4 | Reorder accounts and set switching rules | Partial | Local order and removal work. Link routing and phone alerts are unavailable. |
 | 1.5 | Remove an account from this phone | Target |  |
 | 1.6 | Sign out, and sign in again | Guide | Check sign-out on X. No guaranteed confirmation step. |
-| 1.7 | Unlock an account X has locked | Blocked | X decides whether to unlock. |
+| 1.7 | Unlock an account X has locked | Target | [Open the current account check](src/main/java/applet/App.kt) on X. X decides access. |
 
 ### 2. Home and timelines
 
@@ -535,7 +535,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 3.7 | Follow the author from a post | Target |  |
 | 3.8 | Mute an account | Target |  |
 | 3.9 | Block an account | Target |  |
-| 3.10 | Report a post, ad or account | Blocked | Choose a reason and submit on X. |
+| 3.10 | Report a post, ad or account | Target | [Open the post](src/main/java/applet/PostMenu.kt) or [profile](src/main/java/applet/People.kt). Choose the reason and submit on X. |
 | 3.11 | Put someone on lists | Guide | Choose memberships on X. |
 
 ### 4. Reading a post
@@ -549,8 +549,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 4.3 | Reply in place | Target |  |
 | 4.4 | See who quoted or reposted | Done | Recent quotes use X's search. Verify live. |
 | 4.5 | Read hidden replies | Done |  |
-| 4.6 | Ask Grok about a post | Blocked | X generates the explanation. |
-| 4.7 | Rate a community note | Blocked | Rate on the note page. |
+| 4.6 | Ask Grok about a post | Target | [Open the post](src/main/java/applet/Routes.kt) and use its Grok control on X. |
+| 4.7 | Rate a community note | Target | [Rate this note](src/main/java/applet/NoteScreen.kt) opens the note on X. |
 
 ### 5. Your own posts
 
@@ -558,10 +558,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 5.1 | Edit a post | Blocked | X determines edit eligibility. |
+| 5.1 | Edit a post | Target | [Edit](src/main/java/applet/PostMenu.kt) opens the post when its edit window allows. Finish in X’s editor. |
 | 5.2 | Pin a post to your profile | Target |  |
 | 5.3 | Change who can reply after posting | Target |  |
-| 5.4 | See how a post is doing | Blocked | X provides the analytics. |
+| 5.4 | See how a post is doing | Target | [Open the post’s analytics](src/main/java/applet/PostMenu.kt) on X when eligible. |
 | 5.5 | Hide a reply, or act on the person | Target |  |
 | 5.6 | Delete a post | Target |  |
 
@@ -572,9 +572,9 @@ Use disposable content for changes. For a website handoff, check where the reade
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
 | 6.1 | Look at photos | Done |  |
-| 6.2 | Save or reuse a photo | Blocked | Export needs permission. Image search needs a browser file chooser. |
+| 6.2 | Save or reuse a photo | Partial | [Share or save eligible media](src/main/java/applet/PhotoShare.kt). Image search is missing. |
 | 6.3 | Watch a video | Done |  |
-| 6.4 | Open a link and keep the post | Blocked | The link opens in Moksha without a draggable post. |
+| 6.4 | Open a link and keep the post | Partial | [Open the link](src/main/java/applet/ReadingPreferences.kt) with an optional public post excerpt. No draggable discussion. |
 | 6.5 | Use a page's options | Blocked | Only the platform panel's controls are available. |
 | 6.6 | Read an article | Done |  |
 
@@ -593,7 +593,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 7.7 | Write a thread | Target |  |
 | 7.8 | Quote a post | Target |  |
 | 7.9 | Reply on a full page | Target | Poll, time and who can reply open X, which may not offer them for a reply. |
-| 7.10 | Add a place, a label or Grok's help | Blocked | Finish in X's composer or Grok. |
+| 7.10 | Add a place, a label or Grok's help | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 7.11 | Schedule a post | Target |  |
 | 7.12 | Change a scheduled post | Guide | Check the entry in the scheduled list. |
 | 7.13 | Leave the composer and keep a draft | Done | Leaves only after the phone has stored the draft. |
@@ -630,20 +630,20 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 10.1 | Unlock chat | Blocked | X handles the passcode. |
+| 10.1 | Unlock chat | Guide | [Open Chat on X](src/main/java/applet/Chat.kt) to complete setup or enter the passcode. |
 | 10.2 | Filter and tidy the inbox | Guide | Filter locally. Manage rows on X. |
 | 10.3 | Delete a chat | Guide | Find the chat in the inbox before deletion. |
 | 10.4 | Search chats | Partial | [Open a matching message](src/main/java/applet/ChatPeople.kt) in a loaded chat. For older history, search on X. |
-| 10.5 | Answer a message request | Blocked | Accept or delete on X. |
-| 10.6 | Start a chat | Blocked | Starting works. X's page gives no sign of people who can't be messaged. |
-| 10.7 | Make a group | Blocked | Create the group on X. |
+| 10.5 | Answer a message request | Target | [Accept or Delete](src/main/java/applet/Conversation.kt) opens the requested chat for confirmation on X. |
+| 10.6 | Start a chat | Partial | [Search recipients](src/main/java/applet/ChatPeople.kt) and open a chat. X decides who can receive messages. |
+| 10.7 | Make a group | Guide | [Create a group](src/main/java/applet/ChatPeople.kt) opens Chat. Follow the steps on X. |
 | 10.8 | Send a message | Target | [Check the conversation and visible field](src/main/java/applet/ChatActions.kt) before copying. Verify live unlocked Chat. |
-| 10.9 | Send a voice message | Blocked | Record in a capable browser. |
+| 10.9 | Send a voice message | Guide | [Open the chat in a browser](src/main/java/applet/Conversation.kt). Recording depends on browser and account support. |
 | 10.10 | React to, reply to or manage a message | Target | Find the message in the requested conversation. |
 | 10.11 | Delete a message | Target | Find the message in the requested conversation. |
 | 10.12 | Change a chat's settings | Target |  |
 | 10.13 | See what was shared in a chat | Done | Older batches load. Verify the earliest boundary. |
-| 10.14 | Manage a group | Blocked | Change group roles and membership on X. |
+| 10.14 | Manage a group | Target | [Open conversation details](src/main/java/applet/ChatInfo.kt) on X and choose the setting there. |
 | 10.15 | Make a call | Blocked | Calls need external browser support. |
 
 ### 11. Profiles
@@ -654,7 +654,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | --- | --- | --- | --- |
 | 11.1 | Follow someone | Target |  |
 | 11.2 | Unfollow someone | Target |  |
-| 11.3 | Get alerts for one account | Blocked | Choose account alerts on X. |
+| 11.3 | Get alerts for one account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |
 | 11.4 | Look at a blocked account, or unblock it | Target |  |
 | 11.5 | Edit your profile | Target |  |
 | 11.6 | Share a profile or its QR code | Partial | Share the link or code. [Import an original PNG](src/main/java/applet/ProfileScan.kt) and review its handle. Other image formats and camera scanning are unavailable. |
@@ -681,10 +681,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 | --- | --- | --- | --- |
 | 13.1 | Find a community | Done | Join opens x.com. |
 | 13.2 | Join a community | Target |  |
-| 13.3 | Post in a community | Blocked | Choose the community on X before posting. |
+| 13.3 | Post in a community | Guide | [Open the community](src/main/java/applet/CommunityScreen.kt) and choose the posting control on X. |
 | 13.4 | Leave, pin or share a community | Target | Share locally. Use X for membership and pins. |
-| 13.5 | Listen to a Space | Blocked | X supplies the audio. |
-| 13.6 | Start a Space | Blocked | X controls hosting eligibility. |
+| 13.5 | Listen to a Space | Target | [Open the room](src/main/java/applet/Spaces.kt) on X. Playback depends on website support. |
+| 13.6 | Start a Space | Target | [Start a Space](src/main/java/applet/Spaces.kt) opens X’s hosting page. X decides eligibility. |
 
 ### 14. Grok, Creator Studio and Premium
 
@@ -692,8 +692,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 14.1 | Ask Grok | Blocked | X answers after the reader sends the question. |
-| 14.2 | Return to a past chat | Blocked | Open history on X. |
+| 14.1 | Ask Grok | Target | [Write a question](src/main/java/applet/Grok.kt), then paste, send and read the answer on X. |
+| 14.2 | Return to a past chat | Guide | [Open Grok](src/main/java/applet/Grok.kt) and find chat history on X. |
 
 ### 15. Saved and categories
 
@@ -726,10 +726,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
 | 16.1 | Find and change a setting | Target |  |
-| 16.2 | Change your username | Blocked | X checks the new username. |
+| 16.2 | Change your username | Target | [Username](src/main/java/applet/Settings.kt) opens the username page. X checks availability and saves changes. |
 | 16.3 | Protect your posts | Guide | Find the switch on the audience page. |
 | 16.4 | Mute a word | Target |  |
 | 16.5 | Unmute or unblock someone | Target |  |
 | 16.6 | Take back contacts sent to X | Target |  |
-| 16.7 | Free up space | Blocked | Clear pictures or inspect draft counts. No independent Chat cache or reset. |
-| 16.8 | Report a problem with the applet | Blocked | Text sharing works. Capture protection prevents screenshots. |
+| 16.7 | Free up space | Partial | [Clear pictures and inspect draft counts](src/main/java/applet/OwnSettings.kt). No independent Chat cache or reset. |
+| 16.8 | Report a problem with the applet | Partial | [Share a text report](src/main/java/applet/OwnSettings.kt). Screen capture stays protected. |
