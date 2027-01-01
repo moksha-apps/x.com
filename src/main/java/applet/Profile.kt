@@ -33,6 +33,22 @@ import org.json.JSONObject
 private val BannerHeight = 118.dp
 private val FaceSize = 76.dp
 
+/** A short-lived preview never supplies relationship state or an action target. */
+@Immutable
+internal class ProfilePreview(val id: String, val banner: String, val bio: String, val at: Long)
+
+/** Match the header layout while the account is unverified, without drawing any part of a real profile. */
+@Composable
+internal fun WaitingProfile() = Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Loading profile" }) {
+    Box(Modifier.fillMaxWidth().height(BannerHeight).background(colors.bones))
+    Box(Modifier.padding(start = 16.dp).height(50.dp)) {
+        Spacer(Modifier.offset(y = (-34).dp).requiredSize(FaceSize).background(colors.bones, CircleShape)
+            .border(4.dp, colors.page, CircleShape))
+    }
+    Spacer(Modifier.padding(start = 16.dp, top = 12.dp).fillMaxWidth(.48f).height(22.dp).background(colors.bones, corner(4.dp)))
+    Spacer(Modifier.padding(start = 16.dp, top = 8.dp).fillMaxWidth(.32f).height(14.dp).background(colors.bones, corner(4.dp)))
+}
+
 /** The lists of a profile, with the last part of their address on X. */
 private enum class Part(val label: String, val path: String, val list: String) {
     POSTS("Posts", "", "posts"),
@@ -107,7 +123,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
 
     override fun close(live: Live) {
         for (part in Part.entries) live.feeds.forget("${part.list}:$name")
-        live.feeds.drop("profile:$name")
+        live.feeds.closeProfile(name)
         live.feeds.drop("known:$name")
     }
 
@@ -169,11 +185,14 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
         }
         val gone = !other && profile != null && profile.person == null
         val waits = !gone && !other && profile?.whole != true
+        // A post can already identify a public profile. A name alone cannot.
+        val identified = !other && !gone && id.isNotEmpty() && author?.id == id && bond?.clear == true && live.account.open
+        val preview = if (identified && profile == null && !late && !info.failed) live.feeds.recentProfile(name, id) else null
         LaunchedEffect(waits) { if (!waits) late = false }
         Overdue(app, waits && !late && !trying, 20_000, live) { late = true }
         val head = @Composable {
-            Header(app, live, author, bond, profile, own)
-            if (waits) Rest(profile?.person != null, (late || info.failed) && !trying) {
+            Header(app, live, author, bond, profile, own, identified, preview)
+            if (waits) Rest(profile?.person != null || !preview?.bio.isNullOrEmpty(), (late || info.failed) && !trying) {
                 late = false
                 trying = true
                 scope.launch { try { live.reload(place) } finally { trying = false } }
@@ -181,9 +200,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
         }
         Column(Modifier.fillMaxSize().onPlaced { page = it }.statusBarsPadding()) {
             TopBar(app, if (gone || other) "@$handle" else author?.name ?: "@$handle", if (profile == null || profile.posts < 0) "" else posts(profile.posts.toInt())) {
-                if (author != null && profile?.person != null) {
+                if (author != null && (identified || profile?.person != null)) {
                     Tap(Icons.Search, "Search their posts") { app.open(SearchScreen(start = "from:${author.handle} ")) }
-                    Tap(Icons.More, "Profile options") { app.show { PersonSheet(app, author, bond, own) } }
+                    Tap(Icons.More, "Profile options", enabled = profile?.person != null) { app.show { PersonSheet(app, author, bond, own) } }
                 }
             }
             Coming(!own && author != null && bond?.muting == true) {
@@ -219,11 +238,15 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
     }
 
     @Composable
-    private fun Header(app: App, live: Live, author: Author?, bond: Bond?, profile: Profile?, own: Boolean) = Column(Modifier.fillMaxWidth().background(colors.page)) {
+    private fun Header(app: App, live: Live, author: Author?, bond: Bond?, profile: Profile?, own: Boolean,
+                       identified: Boolean, preview: ProfilePreview?) = Column(Modifier.fillMaxWidth().background(colors.page)) {
         val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-        val banner = profile?.banner.orEmpty()
+        val banner = profile?.banner ?: preview?.banner.orEmpty()
         Box(Modifier.fillMaxWidth().height(BannerHeight).background(colors.bones)) {
-            if (banner.isNotEmpty()) Picture(banner, width, Modifier.fillMaxSize().clickable(onClickLabel = "Open") { app.picture(banner, "Header photo", 3f) }, label = "Header photo", back = colors.bones)
+            if (banner.isNotEmpty()) {
+                val touch = if (profile == null) Modifier.mine() else Modifier.clickable(onClickLabel = "Open") { app.picture(banner, "Header photo", 3f) }
+                Picture(banner, width, Modifier.fillMaxSize().then(touch), label = "Header photo", back = colors.bones)
+            }
         }
         // The face stands half in the banner, and the row is as high as what is left of it.
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.Bottom) {
@@ -232,7 +255,9 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
                 val face = measurable.measure(Constraints.fixed(size, size))
                 layout(size, size - 34.dp.roundToPx()) { face.place(0, -34.dp.roundToPx()) }
             }.background(colors.page, corner(38.dp)).padding(4.dp)) { Face(app, author) }
-            FlowRow(Modifier.mine().weight(1f).padding(start = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) { if (author != null) Buttons(app, live, author, bond, profile, own) }
+            FlowRow(Modifier.mine().weight(1f).padding(start = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (author != null) Buttons(app, live, author, bond, profile, own, identified)
+            }
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -241,6 +266,7 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
             }
             if (author != null) Label("@${author.handle}" + if (bond?.back == true && marked()) (if (bond.follows == true) " · You follow each other" else " · Follows you") else "", size = 14, color = colors.quiet, lines = 1)
             if (profile?.person != null) Facts(app, live, profile, bond, own)
+            else if (!preview?.bio.isNullOrEmpty()) Label(preview.bio, Modifier.mine().padding(top = 8.dp), 15, colors.text, lines = 2)
         }
     }
 
@@ -265,11 +291,12 @@ class ProfileScreen(private val handle: String, private val start: Rect? = null,
     }
 
     @Composable
-    private fun Buttons(app: App, live: Live, author: Author, bond: Bond?, profile: Profile?, own: Boolean) {
+    private fun Buttons(app: App, live: Live, author: Author, bond: Bond?, profile: Profile?, own: Boolean, identified: Boolean) {
         val following = bond?.follows == true
         when {
             own -> Pill("Edit profile", quiet = true, height = 44.dp) { app.editProfile() }
-            profile?.person == null || bond == null -> Unit
+            bond == null -> Unit
+            profile?.person == null -> if (identified && (bond.stand() == Stand.NONE || following)) FollowButton(app, live, author, place)
             bond.blocking == true -> FollowButton(app, live, author, place)
             bond.blocked == true -> Unit
             else -> {

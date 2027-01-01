@@ -334,7 +334,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Screen | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 08/01 | Profile | Done | Highlights opens X. |
+| 08/01 | Profile | Done | [Profile](src/main/java/applet/Profile.kt) can show verified controls while the header loads. Compare first visit, quick return, proof loss and a changed handle. Highlights opens X. |
 | 08/02 | Following them | Partial | Public profiles with a verified control. Alerts still open X. |
 | 08/03 | Unfollow | Partial | Confirm in the applet. Check X's question, cancellation and the resulting relationship. |
 | 08/04 | Alerts for an account | Target | [Open the profile](src/main/java/applet/People.kt) and choose alerts using the bell on X. |

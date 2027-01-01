@@ -119,10 +119,11 @@ private fun Hold(app: App, page: Screen, guard: Guard) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(600); late = true }
     Box(Modifier.fillMaxSize()) {
-        if (!page.tall) Box(Modifier.statusBarsPadding()) {
+        if (!page.tall) Column(Modifier.statusBarsPadding()) {
             val root = app.visits.stack.size == 1
             if (root) MainBar(app.visits.tab.label, start = { Spacer(Modifier.size(48.dp)) })
             else TopBar(app, page.heading, edge = false, close = page.rises, leave = { app.sure { app.back() } })
+            if (page is ProfileScreen) WaitingProfile()
         }
         if (late) Ring(Modifier.align(Alignment.Center))
     }
