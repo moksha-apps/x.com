@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 37 | 105 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 18 | 49 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 159 | 40 | 101 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 21 | 46 | 16 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -214,7 +214,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/05 | Mention someone | Done | Local candidates first. A tap requests one name. |
 | 04/06 | Add a topic | Done | Local matches depend on prior content. A tap requests one topic. |
 | 04/07 | Who sees it | Target |  |
-| 04/08 | Who can reply | Target |  |
+| 04/08 | Who can reply | Partial | The [picker](src/main/java/applet/Audience.kt) saves a draft choice. Apply it on X before posting. A reply shows the inherited rules. |
 | 04/09 | Post from | Blocked | Switch accounts before composing. |
 | 04/10 | Choose photos | Blocked | No custom gallery. Use the browser for website uploads. |
 | 04/11 | With photos | Target |  |
@@ -222,8 +222,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/13 | Edit a photo | Target |  |
 | 04/14 | Tag people | Target |  |
 | 04/15 | GIFs | Target |  |
-| 04/16 | Poll | Target |  |
-| 04/17 | Poll length | Target |  |
+| 04/16 | Poll | Partial | Draft two to four choices and review them here. Add them to the poll on X. |
+| 04/17 | Poll length | Done | [Length picker](src/main/java/applet/Poll.kt) checks five minutes to seven days. Verify the saved value after reopening. |
 | 04/18 | Schedule | Target |  |
 | 04/19 | Ready to schedule | Target |  |
 | 04/20 | Add a place | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
@@ -231,7 +231,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/22 | Say what this is | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 04/23 | Thread | Target |  |
 | 04/24 | Quote | Target | Save the attachment before typing. Review on X requires its matching author preview and ID. |
-| 04/25 | Reply, full page | Target | Transfer plain text only to the exact reply form. Review and press Post on X. |
+| 04/25 | Reply, full page | Partial | Keep a draft and check the inherited rules in the editor. Review and press Post on X. |
 | 04/26 | Edit a post | Target | [Edit](src/main/java/applet/PostMenu.kt) opens the post when its edit window allows. Finish in X’s editor. |
 | 04/27 | Sending | Target |  |
 | 04/28 | Sent | Target |  |
@@ -584,15 +584,15 @@ Use disposable content for changes. For a website handoff, check where the reade
 
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
-| 7.1 | Write and send a post | Target |  |
+| 7.1 | Write and send a post | Partial | Compose and review locally. Only the person can press Post on X. |
 | 7.2 | Mention someone or add a topic | Done | Asks X for a name or topic only when pressed. Verify live. |
 | 7.3 | Post from another account | Blocked | Cannot post from another account without switching. |
 | 7.4 | Add photos or video | Target |  |
 | 7.5 | Add a GIF | Target |  |
-| 7.6 | Add a poll | Target |  |
+| 7.6 | Add a poll | Partial | Check a saved poll, its duration and removal. The person adds the poll on X. |
 | 7.7 | Write a thread | Target |  |
 | 7.8 | Quote a post | Target |  |
-| 7.9 | Reply on a full page | Target | Poll, time and who can reply open X, which may not offer them for a reply. |
+| 7.9 | Reply on a full page | Partial | Draft and read reply rules here. X can withhold poll options and handles submission. |
 | 7.10 | Add a place, a label or Grok's help | Guide | [More options](src/main/java/applet/ComposerPage.kt) opens X’s composer or Grok. Find the setting or finish writing there. |
 | 7.11 | Schedule a post | Target |  |
 | 7.12 | Change a scheduled post | Guide | Check the entry in the scheduled list. |

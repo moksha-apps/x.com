@@ -33,6 +33,14 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** Its words have the cursor now. */
     internal var held = false
 
+    /** Recheck a choice when its sheet closes, after a possible change of account or draft. */
+    internal fun editable(app: App): Boolean {
+        val account = app.live?.account ?: return false
+        val owner = account.self?.id ?: return false
+        return app.visits.top === this && account.open && !done && busy.isEmpty() && draft.free &&
+            (draft.owner.isEmpty() || draft.owner == owner)
+    }
+
     override fun back(): Boolean {
         if (done) return false
         if (draft.going || draft.hold.isNotEmpty()) return true

@@ -19,6 +19,35 @@ fun audienceLine(who: String) = when (who) {
     else -> "${who.replace("&", "and")} can reply"
 }
 
+private val replyChoices = listOf(EVERYONE, "Accounts you follow", "Verified accounts", "Only accounts you mention")
+
+/** Choosing a rule here edits only the local draft. A reply inherits its conversation's rules. */
+@Composable
+internal fun ReplyRules(app: App, screen: ComposerScreen) {
+    val draft = screen.draft
+    val parent = draft.replyTo
+    SheetTitle("Who can reply?")
+    if (parent != null) {
+        if (!parent.bare && parent.audience.isNotEmpty() && audience(parent.audience).isNotEmpty()) {
+            Label(limited(parent), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 15, colors.text)
+        }
+        Label("The original post sets the rules for this conversation. Check them on X before replying.",
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 14, colors.quiet)
+        SheetRow("View the post", Icons.Reply) {
+            app.hide()
+            if (screen.editable(app) && draft.replyTo === parent) app.post(parent)
+        }
+        Wide("Back to reply", Modifier.padding(horizontal = 16.dp)) { app.hide() }
+        return
+    }
+    for (who in replyChoices) Option(who, draft.audience == who) {
+        if (screen.editable(app) && draft.open) draft.audience = who
+        app.hide()
+    }
+    Label("This choice stays in your draft. Set it on X before posting.",
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
+}
+
 /** Who sees the post, in as few words as it takes. It never says more than X has said about the account. */
 internal fun Draft.seen(self: Self?): String = when {
     community.isNotEmpty() -> replyTo?.context.orEmpty().ifBlank { "Community" }

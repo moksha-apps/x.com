@@ -225,7 +225,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     val part get() = parts[active.coerceIn(parts.indices)]
     val thread get() = parts.size > 1
     // A quote has an attachment before its first word. A reply with no words can close directly.
-    val empty get() = quote == null && parts.all { it.empty } && poll == null && lost == 0
+    val empty get() = quote == null && parts.all { it.empty } && poll == null && lost == 0 && audience == EVERYONE
     /** X asks who can reply only for a new post that goes out now. */
     val open get() = replyTo == null && at == 0L
     val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)

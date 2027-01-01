@@ -49,7 +49,7 @@ A read-only control check found a visible dialog with one form-owned textarea on
 
 ## What a website visit does
 
-[The Kotlin switch](../src/main/java/applet/Effects.kt) permits only the two post toggles. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
+[The Kotlin switch](../src/main/java/applet/Effects.kt) permits guarded changes to likes, bookmarks, reposts and public follows. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
 
 [Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. [Recipient and chat name search](../src/main/java/applet/ChatPeople.kt) accepts a result only for the current words and search attempt. X can refresh the suggestions separately after acknowledging the field. [Local message search](../src/main/java/applet/InboxSearch.kt) checks loaded chats against current inbox membership and hides requests. Account or chat changes invalidate the result. The [chat adapter](../src/page/areas/chat.ts) checks the active account, conversation address, displayed conversation and visible message field before copying a message. Even a direct conversation link leaves the reader to find a specific message. A copied message remains on the phone clipboard. Paste and send each message on X. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
 
@@ -90,7 +90,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | --- | --- | --- |
 | Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Follow or unfollow a public account. Copy a link or share through Android. | Vote, request access to a protected account, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
-| Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Writing | Prepare text, threads, quotes and replies. Save a poll and reply settings in a local draft. Transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
 | Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
 | Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |

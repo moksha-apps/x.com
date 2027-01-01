@@ -35,9 +35,12 @@ private val Draft.verb get() = if (replyTo != null) "Reply" else "Post"
 private fun Draft.extras(): List<String> = buildList {
     if (lost > 0) add("${lostWords()} Add them again before you post.")
     if (thread) add("Your ${parts.size} posts go into one copy, with an empty line between them.")
-    poll?.let { add("Add the poll again: ${it.choices.filter(String::isNotBlank).joinToString(" · ")}. It runs ${span(it.minutes)}.") }
+    poll?.let {
+        add("On X, add a poll for ${span(it.minutes)}.")
+        it.choices.forEachIndexed { index, choice -> add("${index + 1}. ${choice.ifBlank { "Empty choice" }}") }
+    }
     if (at > 0) add("Set the time again: ${date("EEEEdMMMMjmm", at)}.")
-    if (open && audience != Draft.EVERYONE) add("Choose who can reply again: ${audience.replace("&", "and")}.")
+    if (open && audience != Draft.EVERYONE) add("Set who can reply to “${audience.replace("&", "and")}” on X before posting.")
 }
 
 internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video that isn’t on this phone any more." else "This draft had $lost photos or videos that aren’t on this phone any more."
@@ -74,7 +77,7 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
                 manualFirst -> "Copy and open X copies your reply for you to paste. Check the post, account and audience on X. Only you can publish it there. Your draft stays here."
                 review -> "Review on X puts your words in the empty composer without copying them. Check the account, post and audience. Only you can publish it there. Your draft stays here."
                 bare -> "X opens next."
-                else -> "Copy and open X will copy your text. Your draft stays here."
+                else -> "Only your text will be copied. Your draft stays here. Check the account and any settings on X."
             }, size = 15, color = colors.text)
             if (manualFirst) Label("Review on X can fill an empty reply without copying when X confirms the audience.", size = 14, color = colors.quiet)
             for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
@@ -147,7 +150,14 @@ private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding:
             else -> "$UNSURE Start a new post yourself."
         }
         val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
-        reveal(place, title, Handoff(told(if (words.isBlank()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
+        val next = when {
+            given.choices != null && given.audience != Draft.EVERYONE -> "Add the poll and set who can reply before posting."
+            given.choices != null -> "Add the poll from your draft before posting."
+            given.audience != Draft.EVERYONE -> "Set who can reply before posting."
+            words.isBlank() -> "Write it here and press ${draft.verb}."
+            else -> "Paste your words, then press ${draft.verb}."
+        }
+        reveal(place, title, Handoff(told(next),
             { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::shown, ::after) },
             listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, shown = ::shown, after = ::after))
     }
@@ -356,6 +366,7 @@ fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
             if (!bare) Label("Copy and open outside will copy your text. Check what X shows before you use it.", size = 14, color = colors.quiet)
+            for (line in draft.extras()) Label(line, size = 14, color = colors.quiet)
             if (appearance.describes) Label("Describe each picture there, for people who can’t see it.", size = 14, color = colors.quiet)
             Label("Another account may be signed in there. Check who you’re posting as.", size = 14, color = colors.quiet)
             Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)

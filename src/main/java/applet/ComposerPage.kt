@@ -23,7 +23,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
@@ -259,7 +258,17 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
             }
             FieldLimit(part, Modifier)
             TooLong(draft, part)
-            if (poll != null) PollBox(app, poll) { draft.poll = null }
+            if (poll != null && !draft.free && screen.busy.isEmpty()) {
+                Label((poll.choices.filter(String::isNotBlank) + span(poll.minutes)).joinToString(" · "),
+                    Modifier.padding(vertical = 12.dp), 14, colors.quiet)
+            } else if (poll != null) key(poll) {
+                PollBox(app, poll, screen) {
+                    focus.clearFocus()
+                    fun remove() { if (screen.editable(app) && draft.poll === poll) draft.poll = null }
+                    if (poll.choices.any(String::isNotBlank)) app.ask("Remove poll?", "This removes the choices and leaves your post text in place.", "Remove", run = ::remove)
+                    else remove()
+                }
+            }
         }
     }
 }
@@ -358,16 +367,17 @@ private enum class Looking { NO, NOW, DONE, FAILED }
 @Composable
 private fun Foot(app: App, screen: ComposerScreen) {
     val focus = LocalFocusManager.current
-    val keys = LocalSoftwareKeyboardController.current
     val draft = screen.draft
     val part = draft.part
     Coming(draft.at == 0L && draft.free) {
         Column {
             Divider()
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = "Choose who can reply") { keys?.hide(); screen.send(app, if (draft.open) "Choose who can reply below the words." else "Choose who can reply there, if X offers it for a reply.") }.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = if (draft.open) "Choose who can reply" else "Check reply rules") {
+                focus.clearFocus()
+                app.show { ReplyRules(app, screen) }
+            }.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Icon(Icons.Reply, colors.accent, size = 17.dp)
-                // Who may answer a reply is up to X and the post at the top, so nothing is promised here.
-                Label(if (draft.open) audienceLine(draft.audience) else "Who can reply, on X", size = 14, color = colors.accent, weight = FontWeight.Bold)
+                Label(if (draft.open) audienceLine(draft.audience) else "Who can reply?", size = 14, color = colors.accent, weight = FontWeight.Bold)
             }
         }
     }
@@ -375,14 +385,20 @@ private fun Foot(app: App, screen: ComposerScreen) {
         Divider()
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             fun on(adding: String) { focus.clearFocus(); screen.send(app, adding) }
-            // One that X may have already is only written on here. Every tool would lead to sending it.
+            // Keep the toolbar tied to the current draft until an earlier visit has been resolved.
             if (draft.free) {
-                Tool(Icons.Photo, "Photos and videos") { focus.clearFocus(); app.addFiles(draft) { screen.over(app) } }
-                Tool(Icons.Gif, "GIF, on X") { on("Pick your GIF there.") }
+                val noPoll = draft.poll == null
+                Tool(Icons.Photo, "Photos and videos", noPoll) { focus.clearFocus(); app.addFiles(draft) { screen.over(app) } }
+                Tool(Icons.Gif, "GIF, on X", noPoll) { on("Pick your GIF there.") }
                 if (draft.quote == null) {
                     val maybe = if (draft.replyTo == null) "." else ", if X offers it for a reply."
-                    Tool(Icons.Poll, "Poll, on X") { on("Add your poll there$maybe") }
-                    Tool(Icons.Clock, "Schedule, on X") { on("Set the time there$maybe") }
+                    Tool(Icons.Poll, "Add a poll", noPoll && !draft.thread && draft.at == 0L && draft.scheduled.isEmpty() && part.shots.isEmpty() && draft.lost == 0) {
+                        if (screen.editable(app) && draft.poll == null) {
+                            focus.clearFocus()
+                            draft.poll = Poll()
+                        }
+                    }
+                    Tool(Icons.Clock, "Schedule, on X", noPoll) { on("Set the time there$maybe") }
                 }
                 Tool(Icons.Dots, "More to add") { focus.clearFocus(); app.show { AddSheet(app, screen) } }
             }
