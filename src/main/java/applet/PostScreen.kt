@@ -155,7 +155,7 @@ private fun Focal(app: App, live: Live, post: Post, joined: Boolean, place: Plac
                 if (post.edited) Label(" · Edited", Modifier.clickable(onClickLabel = "See edit history", role = Role.Button) { app.history(post) }, 13.5, colors.link, FontWeight.Bold)
             }
             if (whole && mark.reposts + post.counts.quote + mark.likes > 0) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
-                Tally(mark.reposts, "repost", "setReposted" in mark.busy) { app.engagements(post) }
+                Tally(mark.reposts, "repost", PostToggle.REPOST.command in mark.busy) { app.engagements(post) }
                 Tally(post.counts.quote, "quote", false) { app.engagements(post, reposts = false) }
                 Tally(mark.likes, "like", "setLiked" in mark.busy, null)
             }

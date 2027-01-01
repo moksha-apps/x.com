@@ -6,10 +6,11 @@ import { feed } from "./feed.ts";
 import { lists } from "./lists.ts";
 import { people } from "./people.ts";
 import { places } from "./places.ts";
+import { repost } from "./repost.ts";
 import { settings } from "./settings.ts";
 import { writing } from "./writing.ts";
 
-export const areas: Area[] = [feed, writing, people, discover, lists, communities, places, settings, chat];
+export const areas: Area[] = [feed, writing, people, discover, lists, communities, places, settings, chat, repost];
 
 type Table = "lists" | "values" | "replies" | "items" | "views" | "commands";
 

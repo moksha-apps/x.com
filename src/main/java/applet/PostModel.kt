@@ -187,7 +187,11 @@ class Mark {
 
     fun said(on: Boolean) { saved = on; known = true }
 
-    internal fun selected(action: PostToggle) = if (action == PostToggle.LIKE) liked else saved
+    internal fun selected(action: PostToggle) = when (action) {
+        PostToggle.LIKE -> liked
+        PostToggle.BOOKMARK -> saved
+        PostToggle.REPOST -> reposted
+    }
 
     /** All copies of the post share this pending state and count. Never queue a second press while the first is open. */
     internal fun start(action: PostToggle, on: Boolean): Boolean {
@@ -204,6 +208,7 @@ class Mark {
         when (action) {
             PostToggle.LIKE -> { liked = on; likes = (likes + by).coerceAtLeast(0) }
             PostToggle.BOOKMARK -> { saved = on; saves = (saves + by).coerceAtLeast(0) }
+            PostToggle.REPOST -> { reposted = on; reposts = (reposts + by).coerceAtLeast(0) }
         }
     }
 
@@ -239,7 +244,12 @@ class Mark {
 
     /** Whether X said while this was [busy] that it is on. */
     fun told(command: String): Boolean? = held?.takeIf { newer(command, it) }?.let {
-        when (command) { "setLiked" -> it.liked; "setSaved" -> it.saved; else -> null }
+        when (command) {
+            PostToggle.LIKE.command -> it.liked
+            PostToggle.BOOKMARK.command -> it.saved
+            PostToggle.REPOST.command -> it.reposted
+            else -> null
+        }
     }
 
     /** Before X is asked for a change, the count starts from what X said in the meantime. The button stays as the reader left it. */
@@ -250,6 +260,7 @@ class Mark {
         when (command) {
             "setLiked" -> likes = from(counts.like, liked)
             "setSaved" -> saves = from(counts.bookmark, saved)
+            PostToggle.REPOST.command -> reposts = from(counts.repost + counts.quote, reposted)
         }
     }
 
@@ -267,8 +278,10 @@ class Mark {
         replies = post.counts.reply
         if (free("setLiked")) { post.liked?.let { liked = it }; likes = post.counts.like }
         if (free("setSaved")) { post.saved?.let(::said); saves = post.counts.bookmark }
-        post.reposted?.let { reposted = it }
-        reposts = post.counts.repost + post.counts.quote
+        if (free(PostToggle.REPOST.command)) {
+            post.reposted?.let { reposted = it }
+            reposts = post.counts.repost + post.counts.quote
+        }
         quieted = post.quieted
         kept = post.kept
         audience = audience(post.audience)

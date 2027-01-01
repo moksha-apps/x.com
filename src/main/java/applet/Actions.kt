@@ -83,8 +83,15 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
                         found = true
                         before = state == 2
                         mark.recount(action.command)
-                        if (on == before) Outcome.DONE
-                        else submit(action.command, target, JSONObject().put("id", post.id).put("on", on), ::valid)
+                        if (on == before) return@at Outcome.DONE
+                        val args = JSONObject().put("id", post.id).put("on", on)
+                        if (action == PostToggle.REPOST) {
+                            // Open the menu separately. A missing or unrecognizable option never starts a write.
+                            val menu = UUID.randomUUID().toString()
+                            args.put("menu", menu)
+                            if (!view("openRepostMenu", "repostMenu $menu", args, ::valid) || !valid()) return@at Outcome.FAILED
+                        }
+                        submit(action.command, target, args, ::valid)
                     }
                     // Only a missing control can lead to a second lookup. Never repeat a dispatch.
                     if (result != null) { outcome = result; break }
@@ -96,8 +103,15 @@ class Actions(val session: Session, private val account: Account, val web: WebPa
             if (account.self?.id != owner) return@launch
             when (outcome) {
                 Outcome.DONE -> {
-                    feeds.changed(action.history, post.id, on)
+                    action.history?.let { feeds.changed(it, post.id, on) }
                     if (action == PostToggle.BOOKMARK) tell(if (on) "Added to X bookmarks" else "Removed from X bookmarks", null) {}
+                    if (action == PostToggle.REPOST) {
+                        if (!on) tell("Repost undone", null) {}
+                        else if (before) tell("Already reposted", null) {}
+                        else tell("Reposted as @${account.self?.handle}", "Undo") {
+                            if (account.self?.id == owner && mark.reposted) toggle(post, action, false, from)
+                        }
+                    }
                 }
                 Outcome.FAILED -> if (found && action == PostToggle.LIKE) {
                     tell("Couldn’t change this on X", "Try again") {

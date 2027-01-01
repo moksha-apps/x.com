@@ -28,6 +28,10 @@ The [page commands](../src/page/commands.ts) match a fresh POST, the same post I
 | Unlike | `UnfavoriteTweet` or `likeButtonControlUnfavoriteMutation` | `unfavorite_tweet` equals `Done` |
 | Add to X bookmarks | `BookmarkAdd` or `CreateBookmark` | `tweet_bookmark_put` equals `Done` |
 | Remove from X bookmarks | `BookmarkDelete` or `DeleteBookmark` | `tweet_bookmark_delete` equals `Done` |
+| Repost | `CreateRetweet` | The new repost identifies the original post as its source. |
+| Undo repost | `retweetButtonUnretweetMutation` or `DeleteRetweet` | The returned source identifies the original post. |
+
+[Repost](../src/page/areas/repost.ts) first opens the marked button's own menu. A single visible menu must name that button, and its item must match the requested direction. A different button, account, document, expired choice or missing marker stops the action. Only the second command can submit it. The live menu and both write responses still need confirmation on an authorized account.
 
 A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
 
@@ -78,7 +82,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 
 | Task | Applet | Website or browser |
 | --- | --- | --- |
-| Post actions | Like, unlike and change X bookmarks on verified posts. Copy a link or share through Android. | Repost, undo repost, vote, follow, mute, block, report, request context and manage lists. |
+| Post actions | Like, unlike, repost, undo or change X bookmarks on verified posts. Copy a link or share through Android. | Vote, follow, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
 | Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |

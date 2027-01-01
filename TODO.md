@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 158 | 30 | 112 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 11 | 56 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 158 | 33 | 109 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 13 | 54 | 16 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -34,7 +34,7 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 
 ### 3. Keep website changes deliberate
 
-- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) allow only the guarded like and X bookmark toggles. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) gate likes, reposts and X bookmarks. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
 - [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Check [toggle evidence](docs/site.md#post-toggles) on ordinary posts, quotes and video. Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
 - [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
@@ -137,10 +137,10 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 02/17 | Ad, translation, community, labels | Done |  |
 | 02/18 | Poll, before voting | Target |  |
 | 02/19 | Poll, after voting | Done |  |
-| 02/20 | Liked, reposted, saved | Partial | Like and Save update here. Repost still needs X. |
-| 02/21 | Repost | Target |  |
-| 02/22 | Reposted | Target |  |
-| 02/23 | Undo repost | Target |  |
+| 02/20 | Liked, reposted, saved | Partial | All three marks update here. Check the repost count after returning. |
+| 02/21 | Repost | Partial | [Repost sheet](src/main/java/applet/PostMenu.kt) checks the current account. No alternate-account action. |
+| 02/22 | Reposted | Partial | Check the success message and Undo after a confirmed response. |
+| 02/23 | Undo repost | Partial | Requires a menu linked to the original post. Verify a fresh read after undo. |
 | 02/24 | Share | Done | [Share sheet](src/main/java/applet/SendTo.kt) includes recipient search, chat selection, Copy link and Android sharing. |
 | 02/25 | Send in Chat | Target | Review the text and open each selected chat separately. Paste and send on X. |
 | 02/26 | Sent | Target |  |
@@ -527,8 +527,8 @@ Use disposable content for changes. For a website handoff, check where the reade
 | ID | Flow | Status | Scope or remaining step |
 | --- | --- | --- | --- |
 | 3.1 | Like or unlike a post | Done | [Guarded press](src/page/commands.ts), shared pending state and recovery. Verify both directions on the live site. |
-| 3.2 | Repost | Target |  |
-| 3.3 | Undo a repost | Target |  |
+| 3.2 | Repost | Partial | [Guarded menu](src/page/areas/repost.ts) and shared pending state. Confirm the menu and original post ID on X. |
+| 3.3 | Undo a repost | Partial | Use the success message or menu. Verify X returns the original post and clears the mark. |
 | 3.4 | Send a post in Chat | Target | [Recipient review](src/main/java/applet/SendTo.kt) keeps selected chats until the reader removes them. Sending stays on X. |
 | 3.5 | Copy a link or share outside the applet | Done |  |
 | 3.6 | Say you're not interested | Target |  |

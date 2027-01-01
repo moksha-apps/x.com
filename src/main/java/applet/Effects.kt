@@ -1,9 +1,10 @@
 package applet
 
 /** Each website change needs its own page command, target and confirmation. */
-enum class PostToggle(val command: String, val button: String, val history: Place) {
+enum class PostToggle(val command: String, val button: String, val history: Place? = null) {
     LIKE("setLiked", "like", Site.likes),
-    BOOKMARK("setSaved", "bookmark", Site.bookmarks);
+    BOOKMARK("setSaved", "bookmark", Site.bookmarks),
+    REPOST("repostFromMenu", "retweet");
 
     fun target(id: String) = "$button $id"
 

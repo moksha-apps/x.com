@@ -21,10 +21,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun RepostSheet(app: App, live: Live, post: Post, from: Place) {
     // The press does what the row said, also when X says otherwise in between.
-    val reposted = live.feeds.mark(post).reposted
-    SheetRow(if (reposted) "Undo repost" else "Repost", Icons.Repost, if (reposted) colors.danger else colors.strong) { app.repost(post, !reposted) }
+    val mark = live.feeds.mark(post)
+    val owner = remember(live) { live.account.self?.id }
+    val reposted = remember(mark) { mark.reposted }
+    SheetRow(if (reposted) "Undo repost" else "Repost", Icons.Repost, if (reposted) colors.danger else colors.strong) {
+        app.hide()
+        if (app.live === live && live.account.self?.id == owner && reposted == mark.reposted)
+            live.actions.toggle(post, PostToggle.REPOST, !reposted, from)
+    }
     SheetRow("Quote", Icons.Edit) { app.quote(post) }
-    if (post.counts.repost + post.counts.quote > 0) {
+    if (mark.reposts > 0) {
         SheetRow("See who shared it", Icons.Communities) { app.engagements(post) }
     }
 }

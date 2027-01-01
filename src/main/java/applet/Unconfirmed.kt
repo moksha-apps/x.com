@@ -40,9 +40,11 @@ class UnconfirmedScreen : Screen {
             Label(name(left.identity.command), size = 16, color = colors.strong)
             Label("Not confirmed · ${date("EEEdMMMjmm", left.at)}", size = 13.5, color = colors.quiet)
             state?.let { on ->
-                val now = if (action == PostToggle.LIKE) {
-                    if (on) "Liked" else "Not liked"
-                } else if (on) "Bookmarked" else "Not bookmarked"
+                val now = when (action) {
+                    PostToggle.LIKE -> if (on) "Liked" else "Not liked"
+                    PostToggle.REPOST -> if (on) "Reposted" else "Not reposted"
+                    else -> if (on) "Bookmarked" else "Not bookmarked"
+                }
                 Label("Last check on X · $now", size = 14, color = colors.text)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -57,8 +59,13 @@ class UnconfirmedScreen : Screen {
                 }
                 Say(if (post == null) "Check on X" else "Review post", enabled = !busy) {
                     if (post != null) {
+                        val control = when (action) {
+                            PostToggle.LIKE -> "heart"
+                            PostToggle.REPOST -> "repost button"
+                            else -> "bookmark"
+                        }
                         app.reveal(Site.post("i", post), "Review post", Handoff(
-                            "Check this post’s ${if (action == PostToggle.LIKE) "heart" else "bookmark"}. Returning won’t repeat the change.",
+                            "Check this post’s $control. Returning won’t repeat the change.",
                             instead = { app.tell("X couldn’t verify this post") },
                             after = { seen = true },
                         ))
@@ -75,7 +82,7 @@ class UnconfirmedScreen : Screen {
     private fun name(command: String) = when (command) {
         "setLiked" -> "Adding or removing a like"
         "setSaved" -> "Adding or removing a bookmark on X"
-        "setReposted" -> "Adding or removing a repost"
+        "setReposted", PostToggle.REPOST.command -> "Adding or removing a repost"
         "setFollowing" -> "Following or unfollowing an account"
         "sendPost" -> "Sending a post"
         "saveDraft", "deleteUnsent" -> "Changing a draft on X"

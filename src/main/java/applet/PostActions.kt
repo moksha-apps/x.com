@@ -21,11 +21,6 @@ fun limited(post: Post) = "@${post.author.handle}".let { author ->
 
 private const val MENU = "Open this post’s menu, the three dots, and choose"
 
-fun App.repost(post: Post, on: Boolean) =
-    if (live?.feeds?.mark(post)?.reposted == on) Unit
-    else if (on) onSite(post, "Repost", "To repost, press the repost button below this post.")
-    else onSite(post, "Undo repost", "To take your repost back, press the repost button below this post.")
-
 fun App.uninterested(post: Post) = onSite(post, "Not interested", "$MENU “Not interested”. X can then ask why.")
 
 fun App.quietConversation(post: Post, on: Boolean) =

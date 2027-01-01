@@ -267,7 +267,7 @@ fun ActionBar(app: App, live: Live, post: Post, from: Place, modifier: Modifier 
     val reposted = mark.reposted && known
     Buttons(modifier) {
         Act(Icons.Reply, "Reply", mark.replies, quiet) { app.reply(post) }
-        Act(Icons.Repost, if (reposted) "Reposted" else "Repost", mark.reposts, if (reposted) colors.repost else quiet, Modifier.acts(), on = reposted, known = known, touched = "setReposted" in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
+        Act(Icons.Repost, if (reposted) "Reposted" else "Repost", mark.reposts, if (reposted) colors.repost else quiet, Modifier.acts(), on = reposted, known = known, touched = PostToggle.REPOST.command in mark.busy, hold = { app.engagements(post) }) { app.reposting(post, from) }
         Heart(mark) { app.like(post, from, it) }
         if (post.explained) Act(Icons.Grok, "Ask Grok about this", 0, quiet) { app.explain(post) }
         Save(app, live, post, mark, from)

@@ -97,6 +97,18 @@
       "accountReader": "account",
       "evidenceReader": "writeEvidence"
     },
+    "openRepostMenu": {
+      "context": "primary",
+      "actionClass": "once",
+      "accountReader": "account",
+      "evidenceReader": "viewEvidence"
+    },
+    "repostFromMenu": {
+      "context": "primary",
+      "actionClass": "toggle",
+      "accountReader": "account",
+      "evidenceReader": "writeEvidence"
+    },
     "position": {
       "context": "primary",
       "actionClass": "once",
