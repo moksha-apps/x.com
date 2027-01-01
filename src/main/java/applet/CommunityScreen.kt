@@ -91,8 +91,12 @@ class CommunityScreen(private val id: String) : Screen {
             }
             Folding(app, fold, pager, { sections }, { Header(app, about, roll) }) { Sections(app, live, pager) { sections } }
         }
-        // X names who sees a post only in its own form, so a post for these members is finished there.
-        if (about != null && roll.follows && pager.targetPage != 3) Fab(app, Icons.Edit, "Post in ${about.name}") { app.reveal(own, "Post in ${about.name}") }
+        if (about != null && about.id == id && roll.follows && pager.targetPage != 3) Fab(app, Icons.Edit, "Post in ${about.name}") {
+            if (live.account.open && roll.follows) {
+                val draft = Draft().apply { chooseCommunity(id, about.name) }
+                if (draft.communityId == id && id.isNotEmpty()) app.open(ComposerScreen(draft))
+            }
+        }
     }
 
     @Composable

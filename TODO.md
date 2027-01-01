@@ -4,8 +4,8 @@ The [product guide](SPEC.md) describes the current build. This inventory covers 
 
 | Inventory | Done | Partial | Target | Guide | Blocked | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Screens](#screen-inventory) | 160 | 41 | 99 | 18 | 15 | 333 |
-| [Flows](#flow-inventory) | 44 | 22 | 45 | 16 | 4 | 131 |
+| [Screens](#screen-inventory) | 161 | 41 | 98 | 18 | 15 | 333 |
+| [Flows](#flow-inventory) | 44 | 23 | 45 | 15 | 4 | 131 |
 
 Each ID counts once in its table. This pass separates a usable part of a feature from a missing route, and describes specific X destinations separately from broader guidance. Reclassifying an existing route adds no native capability. A screen can show the right content while a separate action still needs X. The counts describe source coverage. They remain provisional until visual and device checks confirm the details.
 
@@ -213,7 +213,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | 04/04 | Too long | Target |  |
 | 04/05 | Mention someone | Done | Local candidates first. A tap requests one name. |
 | 04/06 | Add a topic | Done | Local matches depend on prior content. A tap requests one topic. |
-| 04/07 | Who sees it | Target |  |
+| 04/07 | Who sees it | Done | [Choose the profile or a joined community](src/main/java/applet/Audience.kt) and keep writing. Check a renamed or unavailable community on reopen. |
 | 04/08 | Who can reply | Partial | The [picker](src/main/java/applet/Audience.kt) saves a draft choice. Apply it on X before posting. A reply shows the inherited rules. |
 | 04/09 | Post from | Blocked | Switch accounts before composing. |
 | 04/10 | Choose photos | Blocked | No custom gallery. Use the browser for website uploads. |
@@ -681,7 +681,7 @@ Use disposable content for changes. For a website handoff, check where the reade
 | --- | --- | --- | --- |
 | 13.1 | Find a community | Done | Join opens x.com. |
 | 13.2 | Join a community | Target |  |
-| 13.3 | Post in a community | Guide | [Open the community](src/main/java/applet/CommunityScreen.kt) and choose the posting control on X. |
+| 13.3 | Post in a community | Partial | [Start a draft in the community](src/main/java/applet/CommunityScreen.kt) or select it in the composer. Check membership and publish on X. |
 | 13.4 | Leave, pin or share a community | Target | Share locally. Use X for membership and pins. |
 | 13.5 | Listen to a Space | Target | [Open the room](src/main/java/applet/Spaces.kt) on X. Playback depends on website support. |
 | 13.6 | Start a Space | Target | [Start a Space](src/main/java/applet/Spaces.kt) opens X’s hosting page. X decides eligibility. |

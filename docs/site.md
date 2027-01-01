@@ -73,7 +73,7 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 | Profiles | Profile, replies, reposts, media, About and relationship pages | Read available tabs, photos, header, followers, following and affiliates. Use X for Highlights and edits. |
 | People | `/i/connect_people` | Browse suggestions and creators. Follow a public account where the control is verified. |
 | Lists | Profile lists and `/i/lists/<id>` | Browse, search and inspect people. Create, edit, pin and change membership on X. |
-| Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Join, post and leave on X. |
+| Communities | Profile communities, `/communities/explore` and `/i/communities/<id>` | Read discovery, tabs, rules and people. Draft a post for a chosen community. Join, publish and leave on X. |
 | Spaces | Latest search for `filter:spaces` and `/i/spaces/<id>` | Discover some Spaces through posts. X handles listening and hosting. |
 
 ## Limits on returned data

@@ -49,7 +49,8 @@ internal fun ReplyRules(app: App, screen: ComposerScreen) {
 }
 
 /** Who sees the post, in as few words as it takes. It never says more than X has said about the account. */
-internal fun Draft.seen(self: Self?): String = when {
+internal fun Draft.seen(self: Self?, profileOnly: Boolean = false): String = when {
+    !profileOnly && communityId.isNotEmpty() -> communityName.ifEmpty { "Community · $communityId" }
     community.isNotEmpty() -> replyTo?.context.orEmpty().ifBlank { "Community" }
     replyTo?.bare == true -> "Check the audience on X"
     self?.protectedPosts == true -> "Your followers"
@@ -64,26 +65,38 @@ internal fun Draft.seen(self: Self?): String = when {
 @Composable
 internal fun SeenSheet(app: App, live: Live, draft: Draft, choose: (id: String, name: String) -> Unit) {
     val self = live.feeds.self()
-    if (draft.replyTo != null) {
+    if (!draft.canChooseCommunity) {
         SheetTitle("Who can see this?")
         Option(draft.seen(self), true, detail = if (self?.protectedPosts == true) "Your posts are protected" else "") { app.hide() }
-        Label("A reply stays with the post it answers, so there’s nothing else to choose here.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
+        Label(if (draft.replyTo != null) "A reply stays with the post it answers." else "Choose a community on a single new post without a scheduled time.",
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
         return
     }
     val info = remember(live) { live.feeds.info("communities") }
     var late by remember { mutableStateOf(false) }
-    LaunchedEffect(live) {
+    LaunchedEffect(live, self?.handle) {
         if (info.value?.optJSONArray("all") != null) return@LaunchedEffect
-        val handle = self?.handle ?: return@LaunchedEffect
+        val handle = self?.handle ?: live.account.self?.handle ?: run { late = true; return@LaunchedEffect }
         live.web.at(Site.communities(handle)) { withTimeoutOrNull(8_000) { while (info.value?.optJSONArray("all") == null) delay(60) } }
         late = info.value?.optJSONArray("all") == null
     }
-    val mine = info.value?.optJSONArray("all").items { it }
+    val mine = info.value?.optJSONArray("all").items { it }.filter {
+        it.optString("id").matches(Regex("[1-9][0-9]{0,19}")) && it.optString("name").isNotBlank()
+    }
     SheetTitle("Who can see this?")
-    Option(draft.seen(self), true, detail = if (self?.protectedPosts == true) "Your posts are protected" else "") { app.hide() }
+    Option(draft.seen(self, profileOnly = true), draft.communityId.isEmpty(), detail = if (self?.protectedPosts == true) "Your posts are protected" else "") {
+        app.hide()
+        choose("", "")
+    }
     if (info.value?.optJSONArray("all") == null && !late) Bones(Modifier.padding(top = 4.dp), 2, pictures = false)
     else if (late) Label("X didn’t list your communities. Try again in a moment.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13, colors.quiet)
-    for (one in mine) Option(one.optString("name"), false, detail = members(one)) { app.hide(); choose(one.optString("id"), one.optString("name")) }
+    for (one in mine) Option(one.optString("name"), draft.communityId == one.optString("id"), detail = members(one)) {
+        app.hide()
+        choose(one.optString("id"), one.optString("name"))
+    }
+    if (draft.communityId.isNotEmpty() && mine.none { it.optString("id") == draft.communityId }) {
+        Label("Your draft still targets a community. Check it before posting.", Modifier.padding(16.dp), 14, colors.quiet)
+    }
 }
 
 private fun members(one: JSONObject): String {

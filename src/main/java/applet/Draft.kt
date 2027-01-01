@@ -129,6 +129,17 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     var at by mutableLongStateOf(0L)
     /** Empty in older drafts, which only recorded the instant. */
     var zone by mutableStateOf("")
+    /** Keep the selected destination with the draft. The community's display name is only a hint for this visit. */
+    var communityId by mutableStateOf("")
+        private set
+    var communityName by mutableStateOf("")
+        private set
+    val canChooseCommunity get() = replyTo == null && quote == null && !thread && at == 0L && unsent.isEmpty() && scheduled.isEmpty()
+    fun chooseCommunity(id: String, name: String) {
+        if (!canChooseCommunity || !free || id.isNotEmpty() && !id.matches(Regex("[1-9][0-9]{0,19}"))) return
+        communityId = id
+        communityName = if (id.isEmpty()) "" else name.trim().take(100)
+    }
     /** Who can reply, in X's own words. */
     var audience by mutableStateOf(EVERYONE)
     var stage by mutableStateOf(Stage.OPEN)
@@ -202,6 +213,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         next.active = active.coerceIn(next.parts.indices)
         next.at = now.at
         next.zone = now.zone
+        next.communityId = now.communityId
+        next.communityName = communityName
         next.audience = now.audience
         next.poll = now.choices?.let { Poll(it, now.minutes) }
         next.lost = now.lost + now.shots
@@ -231,15 +244,16 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     val empty get() = quote == null && parts.all { it.empty } && poll == null && lost == 0 && audience == EVERYONE && at == 0L
     /** A reply inherits its conversation's settings. Other drafts can keep a requested reply rule. */
     val open get() = replyTo == null
-    val timeable get() = open && quote == null && poll == null && !thread && scheduled.isEmpty() && unsent.isEmpty()
-    val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)
+    val timeable get() = canChooseCommunity && poll == null && communityId.isEmpty()
+    val place get() = if (communityId.isNotEmpty()) Site.community(communityId)
+        else Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)
     /** The words, choices and pictures can go. Pictures may still have to go to X first. */
     val fits get() = parts.all { !it.tooLong && it.text.length <= FIELD_MAX && it.text.weight() <= POST_MAX && it.shots.none { shot -> shot.state == "failed" } && (!it.empty || quote != null && !thread) } &&
         poll?.let { validPoll(it.choices, it.minutes) && parts[0].text.isNotBlank() } != false
     val ready get() = fits && parts.all { part -> part.shots.all { it.placed } }
 
     /** Too much for one post becomes a thread. Only plain words can be split. */
-    val splits get() = !thread && poll == null && quote == null && at == 0L && scheduled.isEmpty() && unsent.isEmpty() && parts[0].shots.isEmpty() && parts[0].text.weight() > POST_MAX && parts[0].text.pieces().size in 2..THREAD_MAX
+    val splits get() = !thread && poll == null && quote == null && at == 0L && communityId.isEmpty() && scheduled.isEmpty() && unsent.isEmpty() && parts[0].shots.isEmpty() && parts[0].text.weight() > POST_MAX && parts[0].text.pieces().size in 2..THREAD_MAX
 
     fun split() {
         if (!splits) return
@@ -256,7 +270,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
     val touched get() = first == null || content() != first
 
     /** What a person can change in it, as it is now. Which post is open or what X says about the answered one is no change. */
-    internal fun content() = Content(parts.map { it.text }, at, audience, poll?.choices?.toList(), poll?.minutes ?: 0, lost, parts.sumOf { it.shots.size }, replyTo?.id, quote?.id, zone)
+    internal fun content() = Content(parts.map { it.text }, at, audience, poll?.choices?.toList(), poll?.minutes ?: 0, lost, parts.sumOf { it.shots.size }, replyTo?.id, quote?.id, zone, communityId)
 
     /** From here on it is the person's own, also when they put back what it said at first. */
     internal fun own() { first = null }
@@ -300,6 +314,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
             active = json.optInt("active").coerceIn(parts.indices)
             at = json.optLong("at")
             zone = json.optString("zone")
+            communityId = json.optString("communityId")
+            require(communityId.isEmpty() || canChooseCommunity && communityId.matches(Regex("[1-9][0-9]{0,19}")))
             audience = json.optString("audience", EVERYONE)
             changed = json.optLong("changed")
             attempt = json.optString("attempt")
@@ -334,7 +350,7 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
         private fun sound(json: JSONObject): Boolean {
             val poll = json.opt("poll").there()
             val texts = json.opt("texts") as? JSONArray ?: return false
-            return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled", "zone") && json.numbers("changed", "active", "at", "shots", "lent") &&
+            return json.have<String>("token", "stage", "audience", "attempt", "unsent", "scheduled", "zone", "communityId") && json.numbers("changed", "active", "at", "shots", "lent") &&
                 json.have<Boolean>("doubt", "sent") && texts.every { it is String } &&
                 listOf("replyTo", "quote").all { name -> json.opt(name).there().let { it == null || it is JSONObject && Read.sound(it) } } &&
                 json.opt("given").there().let { it == null || it is JSONObject && runCatching { Content.read(it) }.isSuccess } && (poll == null || poll is JSONObject && poll.opt("minutes") is Int && (poll.opt("choices") as? JSONArray)?.every { it is String } == true)
@@ -349,14 +365,14 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
 
 /** What a person can change in a draft. Two of these are compared part by part. */
 @Immutable
-internal data class Content(val texts: List<String>, val at: Long, val audience: String, val choices: List<String>?, val minutes: Int, val lost: Int, val shots: Int, val replyTo: String?, val quote: String?, val zone: String = "") {
+internal data class Content(val texts: List<String>, val at: Long, val audience: String, val choices: List<String>?, val minutes: Int, val lost: Int, val shots: Int, val replyTo: String?, val quote: String?, val zone: String = "", val communityId: String = "") {
     /** All of it as one text, letter for letter. */
     val words get() = texts.joinToString("\n\n")
     /** The same after a restart, when the pictures it had are only a number. */
     fun settled() = copy(lost = lost + shots, shots = 0)
 
     fun json(): JSONObject = JSONObject().put("texts", JSONArray(texts)).put("at", at).put("audience", audience).put("choices", choices?.let(::JSONArray)).put("minutes", minutes)
-        .put("shots", lost + shots).put("replyTo", replyTo).put("quote", quote).put("zone", zone)
+        .put("shots", lost + shots).put("replyTo", replyTo).put("quote", quote).put("zone", zone).put("communityId", communityId)
 
     companion object {
         private fun JSONArray.words() = List(length()) { get(it) as String }
@@ -364,7 +380,7 @@ internal data class Content(val texts: List<String>, val at: Long, val audience:
         /** Fails when a part of it is missing or has another type. */
         fun read(json: JSONObject) = Content(json.getJSONArray("texts").words(), json.getLong("at"), json.get("audience") as String, if (json.has("choices")) json.getJSONArray("choices").words() else null,
             json.getInt("minutes"), json.getInt("shots"), 0, if (json.has("replyTo")) json.get("replyTo") as String else null, if (json.has("quote")) json.get("quote") as String else null,
-            if (json.has("zone")) json.get("zone") as String else "")
+            if (json.has("zone")) json.get("zone") as String else "", if (json.has("communityId")) json.get("communityId") as String else "")
     }
 }
 
@@ -378,7 +394,7 @@ internal class Snapshot(val token: String, val content: Content, val stage: Stag
      * person kept before this one, where this one only follows what they type.
      */
     fun json(base: String? = null): JSONObject = (source?.let(::JSONObject) ?: JSONObject()).put("token", token).put("stage", stage.name).put("changed", changed).put("active", active).put("at", content.at)
-        .put("zone", content.zone)
+        .put("zone", content.zone).put("communityId", content.communityId)
         .put("audience", content.audience).put("attempt", attempt).put("doubt", doubt).put("sent", sent).put("lent", null).put("given", lent?.takeIf { doubt }?.json()).put("unsent", unsent).put("scheduled", scheduled)
         .put("texts", JSONArray(content.texts)).put("shots", content.lost + content.shots).put("replyTo", replyTo?.let(Draft::record)).put("quote", quote?.let(Draft::record))
         .put("poll", content.choices?.let { JSONObject().put("choices", JSONArray(it)).put("minutes", content.minutes) })

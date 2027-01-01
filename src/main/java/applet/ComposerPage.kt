@@ -121,7 +121,7 @@ private fun Lost(app: App, screen: ComposerScreen) = Column(Modifier.fillMaxWidt
     }
 }
 
-private val ComposerScreen.grows get() = draft.quote == null && draft.scheduled.isEmpty() && !draft.parts.last().empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
+private val ComposerScreen.grows get() = draft.quote == null && draft.scheduled.isEmpty() && draft.communityId.isEmpty() && !draft.parts.last().empty && draft.poll == null && draft.at == 0L && draft.parts.size < THREAD_MAX
 private fun ComposerScreen.grow() { draft.parts += Piece(); draft.active = draft.parts.lastIndex; typing = true }
 
 @Composable

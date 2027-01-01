@@ -32,6 +32,7 @@ private const val UNSURE = "We couldn’t verify the composer."
 private val Draft.verb get() = if (replyTo != null) "Reply" else "Post"
 private val Draft.visitTitle get() = when {
     replyTo != null -> "Reply on X"
+    communityId.isNotEmpty() -> "Post in a community"
     at > 0 -> "Schedule on X"
     else -> "Post on X"
 }
@@ -39,6 +40,7 @@ private val Draft.timedVisit get() = (lent?.at ?: at) > 0
 
 /** What X's composer has to be told by hand besides the words. */
 private fun Draft.extras(): List<String> = buildList {
+    if (communityId.isNotEmpty()) add("Check the community and audience on X before posting in ${seen(null)}.")
     if (lost > 0) add("${lostWords()} Add them again before you post.")
     if (thread) add("Your ${parts.size} posts go into one copy, with an empty line between them.")
     poll?.let {
@@ -78,6 +80,10 @@ fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
             }
         }
         SheetTitle(title)
+        if (given.communityId.isNotEmpty()) SheetRow("View community", Icons.Globe) {
+            hide()
+            if (visits.top === screen && live.account.open && draft.matchesChoice(owner, given, place, handle)) community(given.communityId)
+        }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label(when {
                 manualFirst -> "Copy and open X copies your reply for you to paste. Check the post, account and audience on X. Only you can publish it there. Your draft stays here."
@@ -109,7 +115,7 @@ internal fun Draft.matchesChoice(owner: String, given: Content, place: Place, ha
         content() == given && this.place == place && (replyTo ?: quote)?.author?.handle.orEmpty() == handle
 
 /** Use the same manual route from the editor and from a declined prefill. The person pastes and submits. */
-private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding: String, posted: () -> Unit) {
+private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding: String, posted: () -> Unit, outside: Boolean = false) {
     val screen = visits.top
     val given = draft.content()
     val place = draft.place
@@ -145,7 +151,14 @@ private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding:
         fun after() { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
         fun missed() = missed(draft, turn)
         fun shown() { draft.release(turn) }
+        if (outside) {
+            // An external browser cannot report publication. Keep the same explicit decision on return.
+            if (external(Site.address(place))) after() else missed()
+            return@launch
+        }
         val copied = if (words.isBlank()) "" else "Your words are copied."
+        if (given.communityId.isNotEmpty()) return@launch onSite(place, title,
+            told(copied, "Check the community, then open its composer. Confirm the audience before posting."), ::missed, ::shown, ::after)
         // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
         val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
         if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::missed, ::shown, ::after)
@@ -176,7 +189,7 @@ private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding:
 
 /** Leave any draft with other settings or attachments to the manual route. */
 internal fun Draft.plainForReview(): Boolean {
-    if (!free || thread || part.tooLong || part.text.isBlank() || '\r' in part.text || part.shots.isNotEmpty() ||
+    if (!free || communityId.isNotEmpty() || thread || part.tooLong || part.text.isBlank() || '\r' in part.text || part.shots.isNotEmpty() ||
         lost != 0 || at != 0L || poll != null || audience != Draft.EVERYONE || scheduled.isNotEmpty() ||
         unsent.isNotEmpty() || replyTo != null && quote != null || replyTo?.noReplies == true) return false
     val target = replyTo ?: quote ?: return true
@@ -318,6 +331,8 @@ internal fun App.stopped(draft: Draft, posted: () -> Unit = {}): Boolean {
             Modifier.padding(horizontal = 16.dp, vertical = 14.dp), 15, colors.text)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
             if (timed) Wide("Check scheduled posts") { hide(); open(UnsentScreen(1)) }
+            val group = draft.lent?.communityId ?: draft.communityId
+            if (group.isNotEmpty()) Wide("Check the community") { hide(); community(group) }
             Wide("Check your profile", quiet = timed) { hide(); checkSent(draft) }
             Wide("I checked, it isn’t there", quiet = true) { hide(); unsent(draft) }
             Harm(if (draft.unknown) "$status, keep these words as a draft" else if (draft.newer) "$status, keep only what I wrote since" else "$status, delete this draft") {
@@ -346,21 +361,6 @@ private suspend fun App.lent(live: Live, draft: Draft, given: Content, turn: Any
     return false
 }
 
-/** The same for a page of X that is not its composer. Words are copied and [open] runs once that is stored. */
-internal fun App.lend(draft: Draft, posted: () -> Unit, open: (given: String, missed: () -> Unit, shown: () -> Unit, after: () -> Unit) -> Unit) {
-    val live = live ?: return
-    val owner = live.account.self?.id ?: return
-    suspend fun mine() = this.live === live && live.account.still(owner)
-    if (!draft.free) return
-    val turn = draft.take(OPENING)
-    val given = draft.content()
-    scope.launch {
-        if (!lent(live, draft, given, turn, ::mine)) return@launch
-        if (given.words.isNotBlank()) copyWords(given.words)
-        open(given.words, { missed(draft, turn) }, { draft.release(turn) }) { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
-    }
-}
-
 /** It never went out: the person looked and said so. */
 private fun App.unsent(draft: Draft) { val live = live ?: return; scope.launch { free(live, draft) } }
 
@@ -381,9 +381,15 @@ fun Live.discard(draft: Draft) = drafts.remove(draft)
 
 /** X's page in the applet can't take files. A browser or X's own app can, so the words go there by the clipboard. */
 fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
-    if (stopped(draft, posted)) return
+    val live = live ?: return
+    val owner = live.account.self?.id ?: return
+    val screen = visits.top
+    if (!live.account.open || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
     show {
-        val bare = draft.content().words.isBlank()
+        val given = draft.content()
+        val bare = given.words.isBlank()
+        val place = draft.place
+        val handle = (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty()
         SheetTitle("Add photos or videos")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
             Label("The X page in this applet can’t take files from your phone. Your browser or X’s own app can.", size = 15, color = colors.text)
@@ -394,9 +400,12 @@ fun App.addFiles(draft: Draft, posted: () -> Unit = {}) {
             Label("Your draft stays on this phone.", size = 14, color = colors.quiet)
         }
         Wide(if (bare) "Open outside this applet" else "Copy and open outside", Modifier.padding(horizontal = 16.dp)) {
-            hide()
-            // The question waits here for when the person comes back.
-            lend(draft, posted) { _, missed, _, after -> if (external(Site.address(draft.place))) after() else missed() }
+            sure {
+                if (visits.top === screen && draft.matchesChoice(owner, given, place, handle)) {
+                    hide()
+                    openManualDraft(live, owner, draft, "", posted, outside = true)
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
     }

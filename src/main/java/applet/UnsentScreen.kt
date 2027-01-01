@@ -112,6 +112,7 @@ class UnsentScreen(first: Int = 0) : Screen {
             items(here, { it.token }, { "draft" }) { draft ->
                 val poll = draft.poll
                 val title = when {
+                    draft.communityId.isNotEmpty() -> draft.seen(null)
                     draft.thread -> "Thread · ${draft.parts.size} posts"
                     poll != null -> "Poll · ${span(poll.minutes)}"
                     draft.at > 0 -> "Draft · ${plannedTime(draft.at, draft.zone)}"

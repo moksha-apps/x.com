@@ -172,12 +172,9 @@ class ComposerScreen(val draft: Draft) : Screen {
     /** X confirmed that it went out, so it can only go. */
     internal fun remove(app: App, live: Live) = app.ask("Delete this draft?", "It’s only on this phone, so this can’t be undone.", "Delete") { app.scope.launch { drop(app, live) } }
 
-    /** A post for a community is written on that community's page, because only that says for certain where it goes. */
+    /** Selecting a community keeps the editor open and leaves the clipboard alone. */
     internal fun into(app: App, id: String, name: String) {
-        if (app.stopped(draft) { over(app) }) return
-        app.lend(draft, { over(app) }) { given, missed, shown, after ->
-            app.onSite(Site.community(id), name, if (given.isBlank()) "Write your post for this community here." else "Your words are copied. Paste them into a new post here.", missed, shown, after)
-        }
+        if (editable(app)) draft.chooseCommunity(id, name)
     }
 
     /** Goes on with the words of an older copy in a draft of its own. */
