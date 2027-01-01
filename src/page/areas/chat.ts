@@ -350,7 +350,6 @@ function forget() {
   path = kind = "";
   turnAway();
   info("chat:talk", {});
-  const query = one<HTMLInputElement>(id("dm-search-input"))?.value ?? "";
   info("chat:inbox", {});
 }
 
