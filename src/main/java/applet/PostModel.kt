@@ -166,7 +166,7 @@ class Mark {
     /** The newest that X said while something was [busy]. */
     private var held: Post? = null
     /** The post by the newest answer, whichever list, quote or article it came in. */
-    var post: Post? = null
+    var post by mutableStateOf<Post?>(null)
         private set
     /** When the latest question was asked that X has answered. It never goes back, also not with the clock of the phone. */
     private var latest = 0L
@@ -186,6 +186,33 @@ class Mark {
     var original by mutableStateOf(false)
 
     fun said(on: Boolean) { saved = on; known = true }
+
+    internal fun selected(action: PostToggle) = if (action == PostToggle.LIKE) liked else saved
+
+    /** All copies of the post share this pending state and count. Never queue a second press while the first is open. */
+    internal fun start(action: PostToggle, on: Boolean): Boolean {
+        if (action.command in busy) return false
+        busy(action.command, true)
+        if (action == PostToggle.LIKE && on && !liked) burst++
+        change(action, on)
+        return true
+    }
+
+    private fun change(action: PostToggle, on: Boolean) {
+        if (selected(action) == on) return
+        val by = if (on) 1 else -1
+        when (action) {
+            PostToggle.LIKE -> { liked = on; likes = (likes + by).coerceAtLeast(0) }
+            PostToggle.BOOKMARK -> { saved = on; saves = (saves + by).coerceAtLeast(0) }
+        }
+    }
+
+    /** Uncertain presses keep the last verified state. A late timeline cannot replace the settled result. */
+    internal fun finish(action: PostToggle, before: Boolean, result: Outcome) {
+        if (result != Outcome.DONE) change(action, before)
+        if (action == PostToggle.BOOKMARK && result == Outcome.DONE) known = true
+        busy(action.command, false, changed = result != Outcome.FAILED)
+    }
 
     /**
      * Takes what X says of the post itself. Only the answer to the latest question counts. Of two to the same question both

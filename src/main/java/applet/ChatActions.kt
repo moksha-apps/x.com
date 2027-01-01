@@ -14,9 +14,24 @@ internal fun forwarded(draft: String, words: String) =
     if (draft.isBlank()) words else draft + "\n" + words
 
 /** Prefer X's conversation address, including group chats. Never guess a replacement for an invalid address. */
-internal fun chatTarget(self: String, person: Contact): Place? = runCatching {
-    if (person.path.isEmpty()) Site.talk(self, person.id) else Site.talk(person.path)
-}.getOrNull()
+internal fun chatTarget(self: String, person: Contact): Place? {
+    if (!accountId.matches(self)) return null
+    if (person.path.isEmpty()) return if (accountId.matches(person.id)) Site.talk(self, person.id) else null
+    val place = runCatching { Site.talk(person.path) }.getOrNull() ?: return null
+    val route = person.path.substringAfterLast('/').replace(':', '-')
+    if (route.lowercase() in reserved) return null
+    val pair = direct.matchEntire(route)
+    if (pair != null) {
+        val (one, other) = pair.destructured
+        if (self != one && self != other) return null
+        return Site.talk(one, other)
+    }
+    return place
+}
+
+private val accountId = Regex("[1-9][0-9]{0,19}")
+private val direct = Regex("([1-9][0-9]{0,19})-([1-9][0-9]{0,19})")
+private val reserved = setOf("new", "requests", "settings", "pin")
 
 fun App.talk(person: Contact) {
     val target = chatTarget(live?.account?.self?.id ?: return, person)
@@ -34,13 +49,52 @@ fun App.send(talk: Talk) {
         Wide("Copy and open X", Modifier.padding(horizontal = 16.dp)) {
             sure {
                 hide()
-                if (live?.account?.self?.id != owner || live?.canRead(talk) != true) return@sure tell("Unlock this chat first")
-                copyWords(text)
-                onChat(talk, "Paste your message into the field at the bottom, then send it.")
+                val here = live ?: return@sure
+                if (here.account.self?.id != owner || !here.canRead(talk)) return@sure tell("Unlock this chat first")
+                openForPaste(here, talk.place, talk.name.ifEmpty { "Chat" }, text,
+                    valid = { here.canRead(talk) && talk.field.text.trim() == text })
             }
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+/** The clipboard changes only when X has drawn this exact conversation. The person pastes and sends. */
+internal fun App.openForPaste(
+    live: Live,
+    place: Place,
+    title: String,
+    content: String,
+    valid: () -> Boolean,
+    missed: () -> Unit = {},
+    after: () -> Unit = {}
+) {
+    val owner = live.account.self?.id ?: return missed()
+    val screen = visits.top
+    fun current() = this.live === live && live.account.open && live.account.self?.id == owner &&
+        !live.account.asleep && !live.account.visiting && !away && visits.top === screen && !covered &&
+        live.chats.lock.isEmpty() && valid()
+    reveal(place, title, Handoff("Check the recipient. Your text is copied. Paste it and send it on X.",
+        instead = {
+            missed()
+            tell("Couldn’t confirm this chat. Your text is still here.")
+        },
+        missed = missed,
+        other = missed,
+        prepare = {
+            val proof = live.account.proof.value
+            if (proof == 0L || !current() || !live.chats.ready() || !current() ||
+                live.actions.revision("chat", "chatField $owner ${place.path}") != "1" ||
+                proof != live.account.proof.value || !current()) false
+            else try {
+                copyWords(content)
+                true
+            } catch (_: SecurityException) {
+                false
+            } catch (_: IllegalStateException) {
+                false
+            }
+        }, after = after))
 }
 
 /** Opens [talk] on X, where the person does what [todo] says. */

@@ -14,7 +14,7 @@ import org.json.JSONObject
 fun ownerKey(owner: String) = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** Something that was cut off, or that X never answered. [told] once the reader knows of it, and [away] once they have looked at it. */
-class Left(val identity: Submission, val view: Boolean, val told: Boolean, val away: Boolean = false, val at: Long = System.currentTimeMillis())
+class Left(val identity: Submission, val view: Boolean, val told: Boolean, val away: Boolean = false, val at: Long = System.currentTimeMillis(), val reviewing: Boolean = false)
 
 /** What stands in a [Journal]. [damaged] holds what each entry that can't be read still names, or null where it names nothing. */
 class Record(val left: List<Left>, val damaged: List<String?>)
@@ -35,8 +35,12 @@ class Journal(session: Session) {
 
     suspend fun told(owner: String, identity: Submission) { change(owner, identity.submissionId) { entry(identity, it)?.put("told", true) } }
 
+    /** Record the person's review before asking the host to retire the receipt. */
+    suspend fun reviewing(owner: String, identity: Submission): Boolean =
+        change(owner, identity.submissionId) { entry(identity, it)?.put("told", true)?.put("reviewing", true) }
+
     suspend fun away(owner: String, identity: Submission): Boolean =
-        change(owner, identity.submissionId) { entry(identity, it)?.put("told", true)?.put("away", true) }
+        change(owner, identity.submissionId) { entry(identity, it)?.put("reviewing", false)?.put("away", true) }
 
     suspend fun close(owner: String, identity: Submission) { change(owner, identity.submissionId) { entry(identity, it)?.let { Changes.closed() } } }
 
@@ -65,7 +69,7 @@ class Journal(session: Session) {
         val at = if (entry.has("at")) entry.opt("at").let { (it as? Long) ?: (it as? Int)?.toLong() } ?: return null else 0L
         // Moksha refuses names and identifiers that it could not have given out.
         val identity = try { Submission(PRIMARY, command, target, id, attempt, before) } catch (_: IllegalArgumentException) { return null }
-        return Left(identity, view, told, away, at)
+        return Left(identity, view, told, away, at, said("reviewing") ?: return null)
     }
 
     /** [value], only if it is the very entry of [identity] and can be read. */

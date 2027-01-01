@@ -118,13 +118,12 @@ class Bookmarks(private val app: App, private val session: Session, private val 
     /** [stored] runs once the choice is on this phone, so an editor can wait for that before it closes. */
     fun file(choice: Choice, from: Place, label: String = "", stored: () -> Unit = {}) = run(choice) { settle(choice, from, label, stored) }
 
-    /** The person presses X's own button, on the page of this very post. Every copy and note here stays as it is. */
-    fun website(post: Post, on: Boolean) {
+    /** Only an explicit website choice reaches X. No category, note or local copy changes here. */
+    fun website(post: Post, on: Boolean, from: Place) = app.sure {
+        app.hide()
         if (busy(post.id) || unfinished.containsKey(post.id)) {
             app.tell("Finish the pending save first", "Saved") { app.open(SavedScreen()) }
-            return
-        }
-        app.onSite(post, "Bookmarks on X", if (on) "To bookmark it on X too, press the bookmark under this post." else "To take it out of your bookmarks on X, press the bookmark under this post. Your copy here stays.")
+        } else actions.toggle(post, PostToggle.BOOKMARK, on, from)
     }
 
     /** Old versions asked X before filing. Check that action without replaying it. */
@@ -149,11 +148,11 @@ class Bookmarks(private val app: App, private val session: Session, private val 
             val label = said.ifEmpty { if (choice.at != null) "Back in saved" else if (names.isNotEmpty()) "Saved to $names" else if (fresh) "Saved" else "In no category now" }
             val live = app.live
             val post = live?.feeds?.post(choice.post.id)
-            // Someone who wants both presses X's own bookmark for X's half.
+            // Even with this preference, the website needs its own explicit tap.
             val both = fresh && choice.local && preferences.both && post != null && !live.feeds.mark(post).saved
             // Categories that were just chosen can be changed at once. The menu of the post offers the thread as well.
             if (fresh && names.isEmpty() && post != null && live.leads(post, from)) app.tell(label, "Save the whole thread", Icons.BookmarkFill) { app.reviewThread(live, from, post) }
-            else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { website(post!!, true) }
+            else if (both) app.tell(label, "Add on X", Icons.BookmarkFill) { website(post!!, true, from) }
             else if (said.isNotEmpty() || choice.at != null) app.tell(label, null, Icons.BookmarkFill)
             else app.tell(label, if (names.isEmpty()) "Add to category" else "Change", Icons.BookmarkFill) { choose(choice.post, from) }
         } catch (error: LibraryError) {

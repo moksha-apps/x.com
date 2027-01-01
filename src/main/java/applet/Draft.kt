@@ -87,7 +87,7 @@ internal val Draft.community: String
 internal fun Draft.destination(self: Self?): String {
     val audience = when {
         community.isNotEmpty() -> "Community · " + replyTo?.context.orEmpty().ifBlank { community }
-        replyTo?.bare == true -> "Checking reply destination"
+        replyTo?.bare == true -> "Check the reply destination on X"
         self?.protectedPosts == true -> "Protected posts"
         self?.protectedPosts == false -> "Public"
         else -> "Your profile · Account privacy applies"
@@ -224,7 +224,8 @@ class Draft(replyTo: Post? = null, quote: Post? = null, val unsent: String = "",
 
     val part get() = parts[active.coerceIn(parts.indices)]
     val thread get() = parts.size > 1
-    val empty get() = parts.all { it.empty } && poll == null && lost == 0
+    // A quote has an attachment before its first word. A reply with no words can close directly.
+    val empty get() = quote == null && parts.all { it.empty } && poll == null && lost == 0
     /** X asks who can reply only for a new post that goes out now. */
     val open get() = replyTo == null && at == 0L
     val place get() = Site.compose(replyTo?.id.orEmpty(), quote?.id.orEmpty(), unsent, scheduled)

@@ -26,6 +26,7 @@ export interface Attempt {
 }
 
 interface Entry {
+  owner: string;
   target: string;
   submissionId: string;
   attemptId: string;
@@ -44,6 +45,12 @@ export function begin(attempt: Omit<Attempt, "startedAt" | "owner">) {
   active = { ...attempt, startedAt: Date.now(), owner: account(document) };
 }
 
+/** A change of owner invalidates pending and completed answers, including a return to that account later. */
+export function forgetEvidence() {
+  active = null;
+  entries.clear();
+}
+
 export const settled = (submissionId: string) => [...entries.values()].some(entry => entry.submissionId === submissionId);
 
 /** The variables of a GraphQL request, or the fields of an older form request. */
@@ -54,7 +61,8 @@ function variables(body = ""): Record<string, any> {
 function named(attempt: Attempt, { requestBody, url }: NetResponse): boolean {
   const sent = variables(requestBody);
   if (typeof attempt.names === "function") return attempt.names(sent, url);
-  return attempt.names === (sent.tweetId ?? sent.tweet_id ?? sent.source_tweet_id ?? sent.sourceTweetId);
+  const ids = [sent.tweetId, sent.tweet_id, sent.source_tweet_id, sent.sourceTweetId].filter(id => id !== undefined);
+  return ids.length > 0 && ids.every(id => id === attempt.names);
 }
 
 /** Where X answers requests. The last one is for the cards in posts, such as polls. */
@@ -77,31 +85,34 @@ const nothing = (data: unknown): boolean => !data || (typeof data === "object" &
 export function settle(response: NetResponse) {
   const attempt = active;
   if (!attempt || response.method !== "POST" || !asked(attempt, response.url) || !named(attempt, response)) return;
-  if (response.sentAt === undefined || response.sentAt < attempt.startedAt) return;
+  if (!attempt.owner || response.sentAt === undefined || !Number.isFinite(response.sentAt) || response.sentAt < attempt.startedAt) return;
   if (response.sentAt > attempt.startedAt + (attempt.lasts ?? LASTS) || account(document) !== attempt.owner) { active = null; return; }
   let reply: any;
   try { reply = JSON.parse(response.body); } catch { return; }
-  // An error about another field can come with a result, which then has to prove itself.
+  // A mixed response is not enough to confirm an effect.
   const refused = Array.isArray(reply?.errors) && reply.errors.length > 0 && nothing(reply.data);
   if (refused) attempt.refused?.(reply.errors);
-  const proven = response.status === 200 && !refused && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
+  const proven = response.status === 200 && !(reply?.errors?.length) && attempt.proof(reply?.data, typeof attempt.names === "string" ? attempt.names : "", reply);
   if (!proven) return;
   active = null;
   floor = Math.max(Date.now(), floor + 1);
   entries.delete(attempt.target);
   entries.set(attempt.target, {
-    target: attempt.target, submissionId: attempt.submissionId, attemptId: attempt.attemptId,
+    owner: attempt.owner, target: attempt.target, submissionId: attempt.submissionId, attemptId: attempt.attemptId,
     revision: String(floor),
   });
   if (entries.size > ENTRIES_MAX) entries.delete(entries.keys().next().value!);
 }
 
 /** The host's independent read of a write: a baseline first, then this submission's own result. */
-export function writeEvidence(_: Document, args: unknown) {
+export function writeEvidence(doc: Document, args: unknown) {
   const { target, submissionId, attemptId } = (args ?? {}) as Record<string, unknown>;
   if (typeof target !== "string") return null;
   const entry = entries.get(target);
-  if (entry && entry.submissionId === submissionId && entry.attemptId === attemptId) return { ...entry, accepted: true };
+  if (entry && entry.owner !== account(doc)) return { target, revision: "0" };
+  if (entry && entry.submissionId === submissionId && entry.attemptId === attemptId) {
+    return { target, submissionId, attemptId, revision: entry.revision, accepted: true };
+  }
   return { target, revision: entry?.revision ?? "0" };
 }
 

@@ -2,11 +2,8 @@ package applet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -107,7 +104,7 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
     if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect() && live.feeds.public(post)) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
-    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Opens this post on X") { live.bookmarks.website(post, !saved) }
+    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Your saved copy here stays separate") { live.bookmarks.website(post, !saved, from) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }
@@ -116,23 +113,10 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
 @Composable
 fun ShareSheet(app: App, live: Live, post: Post, from: Place) {
     val address = Site.address(Site.post(post.author.handle, post.id))
-    SheetTitle("Share post")
-    val people = if (live.chats.lock.isNotEmpty()) emptyList() else live.chats.inbox.rows.filter { it.key !in live.chats.inbox.gone && it.path.isNotBlank() }.distinctBy { it.path }.take(8)
-    if (people.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
-            for (thread in people) Column(Modifier.width(76.dp).clip(corner(8.dp)).clickable(onClickLabel = "Send in Chat", role = Role.Button) { app.passOn(live, thread, address) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(thread.avatar, 48.dp)
-                Label(thread.name.substringBefore(' '), Modifier.padding(top = 5.dp, start = 4.dp, end = 4.dp), 12.5, colors.text, lines = 1)
-            }
-        }
-        Divider()
-    }
-    SheetRow("Send in Chat", Icons.Chat) { app.passOn(live, null, address) }
-    SheetRow("Copy link", Icons.Link) { app.hide(); app.copy(address) }
+    SendSheet(app, live, address, link = true)
     // A picture would outlive the author's own choice of who may read them.
     if (live.feeds.public(post)) SheetRow("Save as a picture", Icons.Photo) { app.show { PostPicture(app, post) } }
     else Label("X doesn’t say that everyone may see all of this post, so it can’t be saved as a picture.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), 13.5, colors.quiet)
-    SheetRow("Share with another app", Icons.Expand) { app.hide(); app.share(Site.post(post.author.handle, post.id)) }
     SheetRow("Save to a category", Icons.Bookmark) { app.file(post, from) }
 }
 

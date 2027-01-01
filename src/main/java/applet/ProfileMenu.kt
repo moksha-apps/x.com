@@ -2,9 +2,6 @@ package applet
 
 import android.content.ClipboardManager
 import android.content.ClipData
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.provider.MediaStore
 import androidx.compose.foundation.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -24,6 +21,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Handles = Regex("[a-zA-Z0-9_]{1,15}")
 
@@ -43,7 +43,7 @@ private fun Rows(app: App, author: Author, bond: Bond?, own: Boolean, name: Stri
     SheetRow("Share profile", Icons.Share) { app.hide(); app.named(author) { app.share(Site.profile(it)) } }
     if (author.handle.matches(Handles)) SheetRow("Show QR code", Icons.QrCode) { app.named(author) { app.open(CodeScreen(it, author.id)) } }
     SheetRow("Copy link", Icons.Link) { app.hide(); app.named(author) { app.copy(Site.address(Site.profile(it))) } }
-    SheetRow("Send via Chat", Icons.Chat) { app.named(author) { handle -> app.live?.let { app.passOn(it, null, Site.address(Site.profile(handle))) } } }
+    SheetRow("Send via Chat", Icons.Chat) { app.named(author) { handle -> app.live?.let { app.passOn(it, Site.address(Site.profile(handle))) } } }
     if (own) {
         SheetRow("Drafts", Icons.File) { app.open(UnsentScreen()) }
         SheetRow("Lists you’re on", Icons.Lists) { app.named(author) { app.open(ListedScreen(it, author.id)) } }
@@ -78,6 +78,36 @@ class CodeScreen(private val handle: String, private val id: String) : Screen {
     override val bare = true
     override val rises = true
 
+    private var reading by mutableStateOf(false)
+
+    internal fun scan(app: App, live: Live, owner: String, uri: android.net.Uri) {
+        if (reading) return
+        val account = live.account
+        val scope = account.scope
+        fun same() = app.live === live && account.scope === scope && account.self?.id == owner &&
+            app.visits.top === this && !app.away && !app.covered && !live.feeds.clash(id, handle)
+        reading = true
+        scope.launch {
+            try {
+                // A picker can return before the activity resumes and rechecks the account.
+                if (withTimeoutOrNull(10_000) { snapshotFlow { !account.asleep }.first { it } } != true ||
+                    !same() || !account.still(owner) || !same() || !account.open) return@launch
+                val proof = account.proof.value
+                val found = withTimeoutOrNull(12_000) { readProfile(app.context.contentResolver, uri) }
+                if (!same() || !account.open || account.proof.value != proof) return@launch
+                if (found == null) {
+                    app.notice("Couldn’t read this code", "Choose the original 528 × 528 PNG shared by this applet. Resized images, screenshots and other codes aren’t supported.")
+                } else {
+                    app.ask("Open @$found?", "This code names a handle. X will open the profile that uses it now.", "Open profile") {
+                        if (same() && account.open) app.person(found)
+                    }
+                }
+            } finally {
+                reading = false
+            }
+        }
+    }
+
     @Composable
     override fun Draw(app: App, live: Live) = Column(Modifier.fillMaxSize().background(colors.page).statusBarsPadding()) {
         TopBar(app, "QR code", close = true)
@@ -93,7 +123,12 @@ class CodeScreen(private val handle: String, private val id: String) : Screen {
             Label("Point a camera at this to open the profile.", size = 14.5, color = colors.quiet, align = TextAlign.Center)
             FlowRow(Modifier, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
                 Pill("Share", quiet = true, height = 46.dp, glyph = Icons.Share) { app.shareCode(rows) { !live.feeds.clash(id, handle) } }
+                Pill(if (reading) "Reading…" else "Scan one", enabled = !reading, height = 46.dp, glyph = Icons.QrCode) {
+                    app.sure { (app.context as MainActivity).chooseCode(live, this@CodeScreen) }
+                }
             }
+            Label("Scan a 528 × 528 profile PNG shared by this applet, up to 1 MiB. The picture stays on this phone.",
+                size = 13, color = colors.quiet, align = TextAlign.Center)
         } }
     }
 

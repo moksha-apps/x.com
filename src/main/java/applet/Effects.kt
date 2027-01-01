@@ -1,17 +1,19 @@
 package applet
 
-/**
- * What this applet may change on X by itself. Every other change is made by the person on X: its button opens X at that
- * very thing with [onSite].
- */
-object Effects {
-    /**
-     * Whether a new bookmark on X can be made from here. X puts no post number on its button or on anything around it, so
-     * nothing proves which post a press would change. It stays off, and `src/page/effects.ts` refuses it as well.
-     */
-    private const val NEW_BOOKMARK = false
+/** Each website change needs its own page command, target and confirmation. */
+enum class PostToggle(val command: String, val button: String, val history: Place) {
+    LIKE("setLiked", "like", Site.likes),
+    BOOKMARK("setSaved", "bookmark", Site.bookmarks);
 
-    fun on(command: String) = NEW_BOOKMARK && command == "setSaved"
+    fun target(id: String) = "$button $id"
+
+    fun postId(target: String): String? = target.substringAfter(' ', "").takeIf {
+        it.matches(Regex("[1-9][0-9]{0,19}")) && target == this.target(it)
+    }
+}
+
+object Effects {
+    fun on(command: String) = PostToggle.entries.any { it.command == command }
 }
 
 /**
@@ -28,7 +30,9 @@ fun App.onSite(post: Post, title: String, todo: String) = onSite(Site.post(post.
  * place it is about. Otherwise [instead] runs, or [guide] takes over. [missed] runs when X never came up at all,
  * [shown] as soon as it did, and [other] instead of all that where the page is not the person's whom [about] names.
  */
-class Handoff(val todo: String, val instead: (Handoff.() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val other: (() -> Unit)? = null, val after: () -> Unit) {
+class Handoff(val todo: String, val instead: (Handoff.() -> Unit)? = null, val about: String = "", val loose: Boolean = false, val missed: () -> Unit = {}, val shown: () -> Unit = {}, val other: (() -> Unit)? = null,
+              /** Prepare a single review under the same lock as the verified visit. Never inherited by a guide. */
+              val prepare: (suspend () -> Boolean)? = null, val after: () -> Unit) {
     val person get() = about.startsWith("?person=")
     /** Until when the page may take to name its person, in the time since the phone started. The visits that follow this one share it. 0 before X is asked. */
     var until = 0L

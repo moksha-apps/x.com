@@ -22,7 +22,7 @@ fun audienceLine(who: String) = when (who) {
 /** Who sees the post, in as few words as it takes. It never says more than X has said about the account. */
 internal fun Draft.seen(self: Self?): String = when {
     community.isNotEmpty() -> replyTo?.context.orEmpty().ifBlank { "Community" }
-    replyTo?.bare == true -> "Checking who can see it"
+    replyTo?.bare == true -> "Check the audience on X"
     self?.protectedPosts == true -> "Your followers"
     self?.protectedPosts == false -> EVERYONE
     else -> "Whoever can see your profile"

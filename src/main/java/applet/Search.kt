@@ -25,7 +25,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
+import computer.nirvana.moksha.sdk.reconcileLatest
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -43,6 +45,10 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     private var sections by mutableStateOf(sections(asked))
     private val pager = PagerState(opened) { sections.size }
     override val place get() = if (asked.isEmpty()) (if (saved) Site.bookmarks else Site.explore) else sections[pager.settledPage].place
+
+    // The results frame is public. Hide the query, filter count and rows as soon as proof ends.
+    // The editor, history and bookmark search stay behind the full account guard.
+    override fun personal(feeds: Feeds?) = saved || typing
 
     private fun sections(words: String): List<Section> {
         val empty = "Nothing for “$words”"
@@ -118,16 +124,21 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     override fun Draw(app: App, live: Live) {
         settings = { app.reveal(Place("/settings/search"), "Search settings") }
         filters = { app.open(FiltersScreen(asked) { search(live, it) }) }
-        narrow = { rest -> if (rest.text.isEmpty()) edit() else search(live, rest.text) }
+        narrow = { rest -> if (rest.text.isEmpty()) { typed = TextFieldValue(); write(true) } else search(live, rest.text) }
         LaunchedEffect(live.account.self?.id) { live.recents.open() }
         Swap(typing, Modifier.fillMaxSize()) { now ->
-            if (now) Typing(app, live) else FoldingSections(app, live, pager, sections) {
+            if (now) {
+                // During the exit animation the results frame is already visible.
+                Box(Modifier.fillMaxSize().mine()) { Typing(app, live) }
+            } else FoldingSections(app, live, pager, sections, picked = true, instant = true) {
+                val query = if (live.account.open) asked else ""
                 Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (saved) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tap(Icons.Back, "Back") { app.back() }
-                    SearchBox(remember(asked) { Wanted.read(asked).all.ifEmpty { asked } }, Modifier.padding(start = 4.dp).weight(1f), clear = { typed = TextFieldValue(); write(true) }) { edit() }
+                    SearchBox(remember(query) { Wanted.read(query).all.ifEmpty { query } }, Modifier.padding(start = 4.dp).weight(1f),
+                        clear = { app.sure { typed = TextFieldValue(); write(true) } }) { app.sure { edit() } }
                     if (!saved) {
-                        Filter(asked)
-                        Tap(Icons.More, "Search options") { app.show { Options(app, live, asked) } }
+                        Filter(app, query)
+                        Tap(Icons.More, "Search options") { app.sure { app.show { Options(app, live, asked) } } }
                     }
                 }
             }
@@ -146,10 +157,10 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
     }
 
     @Composable
-    private fun Filter(words: String) {
+    private fun Filter(app: App, words: String) {
         val count = remember(words) { Wanted.read(words).each.size }
         Box {
-            Tap(Icons.Filters, if (count == 0) "Filters" else "Filters, $count on") { filters() }
+            Tap(Icons.Filters, if (count == 0) "Filters" else "Filters, $count on") { app.sure { filters() } }
             if (count > 0) Badge(count, Modifier.align(Alignment.TopEnd).offset((-4).dp, 5.dp))
         }
     }
@@ -181,21 +192,40 @@ class SearchScreen(words: String = "", start: String = "", private val saved: Bo
         else ShelfList(app, live, remember(live, settled) { Shelved(live.library, "", false, settled) }) { Blank("Nothing on this phone", "Press Search to look through your bookmarks on X.", art = Art.RINGS) }
     }
 
-    /** What X offers for the typed words. The last answer stays until the next one is here. */
+    /** Subscribe only to settled words. Never offer an earlier query as a tap target. */
     @Composable
     private fun Offers(app: App, live: Live, words: String) {
         val open = opener(app, live)
         val page = LocalPage.current
-        val offer = remember(words) { live.feeds.info("suggest:$words") }
-        var shown by remember { mutableStateOf(offer.value) }
-        DisposableEffect(words) { onDispose { live.feeds.drop("suggest:$words") } }
-        LaunchedEffect(offer.value) { offer.value?.let { shown = it } }
-        LaunchedEffect(live) {
-            // One question at a time, always about the newest words.
-            snapshotFlow { typed.text.trim() }.conflate().collect { now ->
-                delay(150)
-                if (now.isNotEmpty() && now == typed.text.trim()) live.web.at(place, { app.faces(page) }) { live.actions.view("suggest", "suggest $now", JSONObject().put("words", now)) }
-            }
+        val owner = live.account.self?.id
+        val active = app.faces(page) && typing && owner != null
+        var lookup by remember(live, owner, page) { mutableStateOf<String?>(null) }
+        val offer = lookup?.takeIf { active && it == words }?.let { key ->
+            remember(live, key) { live.feeds.info("suggest:$key") }
+        }
+        DisposableEffect(live, offer) {
+            onDispose { if (offer != null) live.feeds.drop(offer.key) }
+        }
+        val shown = if (live.account.open) offer?.value else null
+        LaunchedEffect(live, page, active, owner) {
+            lookup = null
+            if (!active) return@LaunchedEffect
+            snapshotFlow { typed.text.trim() }.reconcileLatest(
+                quietMs = 150,
+                wanted = { now -> now.isNotEmpty() && now == typed.text.trim() && typing &&
+                    app.faces(page) && live.account.self?.id == owner },
+                read = { now, current ->
+                    lookup = now
+                    live.web.at(place, current) {
+                        // Once submitted, finish journal cleanup even if the editor changed.
+                        withContext(NonCancellable) {
+                            current() && live.actions.view("suggest", "suggest $now", JSONObject().put("words", now))
+                        }
+                    } == true
+                },
+                failed = { _, _ -> lookup = null },
+                publish = { _, accepted -> if (!accepted) lookup = null }
+            )
         }
         val searches = remember(shown) { shown?.optJSONArray("words")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty() }
         val people = remember(shown) { shown?.optJSONArray("people").items(Read::author) }

@@ -12,7 +12,7 @@ class SavePreferences(private val store: Stored) {
         private set
     var check by mutableStateOf(false)
         private set
-    /** A save goes to X bookmarks as well. The switch once only offered that, so its old answer does not count as this one. */
+    /** A local save can offer a second, explicit action for X bookmarks. */
     var both by mutableStateOf(false)
         private set
 

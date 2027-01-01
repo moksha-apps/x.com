@@ -76,7 +76,7 @@ class SavedSettingsScreen : Screen {
             Line("Usual category", value = library.name(usual.orEmpty()) ?: "None") { app.show { UsualSheet(app, library, settings) } }
             Divider()
         }
-        Switched("Offer to add on X too", "After a save here, a button opens the post on X so you can bookmark it there.", settings.both) { settings.update(website = it) }
+        Switched("Offer to add on X too", "After a local save, tap Add on X to bookmark the post there too. Your note stays here.", settings.both) { settings.update(website = it) }
         Eyebrow("Your library")
         Line("Bring over X bookmarks", glyph = Icons.Download) { app.open(BringScreen()) }
         Divider()

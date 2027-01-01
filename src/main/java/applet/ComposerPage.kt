@@ -214,7 +214,7 @@ private fun PartRow(app: App, live: Live, screen: ComposerScreen, index: Int, pa
         poll != null -> "Ask a question"
         index > 0 -> "Add another post"
         draft.replyTo != null -> "Post your reply"
-        draft.quote != null || part.shots.isNotEmpty() -> "Add a comment"
+        draft.quote != null || part.shots.isNotEmpty() -> "Add a comment…"
         else -> "What’s happening?"
     }
     val last = index == draft.parts.lastIndex

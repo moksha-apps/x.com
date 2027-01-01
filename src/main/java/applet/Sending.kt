@@ -1,12 +1,16 @@
 package applet
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.util.UUID
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /*
- * What the reader wrote goes out from X's own composer. The words are copied, X opens at the right post, and the draft
+ * What the reader wrote goes out from X's own composer. X opens for review or a manual paste. The draft
  * stays on this phone until the reader says that it was posted. Before the words leave the applet the draft is stored as one
  * that X may have. Only the reader's answer frees it again, also when the applet ended before they gave it.
  */
@@ -39,54 +43,199 @@ private fun Draft.extras(): List<String> = buildList {
 internal fun Draft.lostWords() = if (lost == 1) "This draft had a photo or video that isn’t on this phone any more." else "This draft had $lost photos or videos that aren’t on this phone any more."
 
 /**
- * Opens X's composer for [draft] with its words copied. [adding] is what the reader wants to add there. [posted] runs
+ * Opens X's composer for [draft]. [adding] is what the reader wants to add there. [posted] runs
  * only after the reader said that it went out, while the same account is still here.
  */
 fun App.postOnX(draft: Draft, adding: String = "", posted: () -> Unit) {
     val live = live ?: return
     val owner = live.account.self?.id ?: return
     if (!live.account.here || draft.owner.isNotEmpty() && draft.owner != owner || stopped(draft, posted)) return
-    suspend fun mine() = this.live === live && live.account.still(owner)
+    val screen = visits.top
     val title = if (draft.replyTo != null) "Reply on X" else "Post on X"
     show {
         val extras = draft.extras()
-        val bare = draft.content().words.isBlank()
+        val given = draft.content()
+        val place = draft.place
+        val handle = (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty()
+        val bare = given.words.isBlank()
+        val review = adding.isEmpty() && draft.plainForReview() && draft.ready
+        val manualFirst = review && given.replyTo != null
+        val manual = {
+            sure {
+                if (visits.top === screen && draft.matchesChoice(owner, given, place, handle)) {
+                    hide()
+                    openManualDraft(live, owner, draft, adding, posted)
+                }
+            }
+        }
         SheetTitle(title)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp)) {
-            Label(if (bare) "X opens next." else "Copy and open X will copy your text. Your draft stays here.", size = 15, color = colors.text)
+            Label(when {
+                manualFirst -> "Copy and open X copies your reply for you to paste. Check the post, account and audience on X. Only you can publish it there. Your draft stays here."
+                review -> "Review on X puts your words in the empty composer without copying them. Check the account, post and audience. Only you can publish it there. Your draft stays here."
+                bare -> "X opens next."
+                else -> "Copy and open X will copy your text. Your draft stays here."
+            }, size = 15, color = colors.text)
+            if (manualFirst) Label("Review on X can fill an empty reply without copying when X confirms the audience.", size = 14, color = colors.quiet)
             for (line in extras + listOf(adding).filter(String::isNotEmpty)) Label(line, size = 14, color = colors.quiet)
             if (bare) Label("The draft stays here until you say it was posted.", size = 14, color = colors.quiet)
         }
-        Wide(if (bare) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp)) {
-            sure { hide(); if (draft.free) { val turn = draft.take(OPENING); val given = draft.content(); val words = given.words; scope.launch {
-                // Stored first, so nothing that happens on X can lose it.
-                if (!lent(live, draft, given, turn, ::mine)) return@launch
-                if (words.isNotBlank()) copyWords(words)
-                fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
-                fun after() { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
-                fun missed() = missed(draft, turn)
-                fun shown() { draft.release(turn) }
-                val copied = if (words.isBlank()) "" else "Your words are copied."
-                // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
-                val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
-                if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::missed, ::shown, ::after)
-                // X may show another composer than the one asked for, or none. Then only the way to it is told, and what to check.
-                val reply = draft.replyTo
-                val quote = draft.quote
-                val about = reply ?: quote
-                val way = when {
-                    reply != null && quote != null -> "$UNSURE Check the post, then open Reply yourself and add the quoted post."
-                    reply != null -> "$UNSURE Check the post, then open Reply yourself."
-                    quote != null -> "$UNSURE Check the post, then open Repost yourself and choose “Quote”."
-                    else -> "$UNSURE Start a new post yourself."
+        if (manualFirst) Wide("Copy and open X", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), action = manual)
+        if (review) Wide("Review on X", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), quiet = manualFirst) {
+            sure {
+                if (visits.top === screen && live.account.self?.id == owner && draft.matchesChoice(owner, given, place, handle) && draft.plainForReview() && draft.ready) {
+                    hide()
+                    reviewDraft(live, owner, draft, posted)
                 }
-                val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
-                reveal(draft.place, title, Handoff(told(if (words.isBlank()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
-                    { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::shown, ::after) },
-                    listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, shown = ::shown, after = ::after))
-            } } }
+            }
         }
+        if (!manualFirst) Wide(if (bare) "Open X" else "Copy and open X", Modifier.padding(horizontal = 16.dp), quiet = review, action = manual)
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Preserve the reader's explicit clipboard choice across the local save. A newer draft needs a new choice. */
+internal fun Draft.matchesChoice(owner: String, given: Content, place: Place, handle: String): Boolean =
+    (this.owner.isEmpty() || this.owner == owner) && !going && !fixed && !sent &&
+        content() == given && this.place == place && (replyTo ?: quote)?.author?.handle.orEmpty() == handle
+
+/** Use the same manual route from the editor and from a declined prefill. The person pastes and submits. */
+private fun App.openManualDraft(live: Live, owner: String, draft: Draft, adding: String, posted: () -> Unit) {
+    val screen = visits.top
+    val given = draft.content()
+    val place = draft.place
+    val handle = (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty()
+    val title = if (draft.replyTo != null) "Reply on X" else "Post on X"
+    fun current() = this.live === live && live.account.self?.id == owner && live.account.open &&
+        !live.account.asleep && !live.account.visiting && visits.top === screen && !away && !covered &&
+        draft.matchesChoice(owner, given, place, handle)
+    if (!current() || !draft.free) return
+    suspend fun mine() = this.live === live && live.account.still(owner)
+    val turn = draft.take(OPENING)
+    val words = given.words
+    scope.launch {
+        if (!lent(live, draft, given, turn, ::mine)) return@launch
+        if (!current() || draft.turn !== turn || draft.hold.isEmpty()) return@launch missed(draft, turn)
+        if (words.isNotBlank()) {
+            val copied = try {
+                copyWords(words)
+                true
+            } catch (_: SecurityException) { false }
+              catch (_: IllegalStateException) { false }
+            if (!copied) {
+                missed(draft, turn)
+                tell("Couldn’t copy the text. Your draft is still here.")
+                return@launch
+            }
+        }
+        fun told(vararg lines: String) = (lines.toList() + adding).filter(String::isNotEmpty).joinToString(" ")
+        fun after() { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
+        fun missed() = missed(draft, turn)
+        fun shown() { draft.release(turn) }
+        val copied = if (words.isBlank()) "" else "Your words are copied."
+        // Nothing on X's page proves which saved post its composer holds, so the reader opens it from X's own list.
+        val list = if (draft.scheduled.isNotEmpty()) Site.scheduled else if (draft.unsent.isNotEmpty()) Site.unsent else null
+        if (list != null) return@launch onSite(list, title, told("Look for it in this list and open it.", copied, "Check that it’s the right one before you change it."), ::missed, ::shown, ::after)
+        // X may show another composer than the one asked for, or none. Then only the way to it is told, and what to check.
+        val reply = draft.replyTo
+        val quote = draft.quote
+        val about = reply ?: quote
+        val way = when {
+            reply != null && quote != null -> "$UNSURE Check the post, then open Reply yourself and add the quoted post."
+            reply != null -> "$UNSURE Check the post, then open Reply yourself."
+            quote != null -> "$UNSURE Check the post, then open Repost yourself and choose “Quote”."
+            else -> "$UNSURE Start a new post yourself."
+        }
+        val check = if (reply != null && quote != null) "Check who it answers and what it quotes before you use it." else if (reply != null) "Check who it answers before you use it." else if (quote != null) "Check what it quotes before you use it." else "Check that it’s empty and answers nobody before you use it."
+        reveal(place, title, Handoff(told(if (words.isBlank()) "Write it here and press ${draft.verb}." else "Paste your words, then press ${draft.verb}."),
+            { onSite(about?.let { Site.post(it.author.handle.ifEmpty { "i" }, it.id) } ?: Place("/home"), title, told(way, copied, check), ::missed, ::shown, ::after) },
+            listOfNotNull(reply?.let { "in_reply_to=${it.id}" }, quote?.let { "quote_tweet_id=${it.id}" }).joinToString("&").let { if (it.isEmpty()) "" else "#$it" }, missed = ::missed, shown = ::shown, after = ::after))
+    }
+}
+
+/** Leave any draft with other settings or attachments to the manual route. */
+internal fun Draft.plainForReview(): Boolean {
+    if (!free || thread || part.tooLong || part.text.isBlank() || '\r' in part.text || part.shots.isNotEmpty() ||
+        lost != 0 || at != 0L || poll != null || audience != Draft.EVERYONE || scheduled.isNotEmpty() ||
+        unsent.isNotEmpty() || replyTo != null && quote != null || replyTo?.noReplies == true) return false
+    val target = replyTo ?: quote ?: return true
+    return target.id.matches(Regex("[1-9][0-9]{0,19}")) && target.author.handle.matches(Regex("[A-Za-z0-9_]{1,15}"))
+}
+
+/** The only input is the person's text. The visit is the first time anyone can press X's Post button. */
+private fun App.reviewDraft(live: Live, owner: String, draft: Draft, posted: () -> Unit) {
+    val screen = visits.top
+    val given = draft.content()
+    val place = draft.place
+    val handle = (draft.replyTo ?: draft.quote)?.author?.handle.orEmpty()
+    val turn = draft.take("Opening X")
+    val end = SystemClock.elapsedRealtime() + 20_000
+    suspend fun mine() = this.live === live && live.account.still(owner)
+    fun current() = this.live === live && live.account.self?.id == owner && live.account.open &&
+        !live.account.asleep && !live.account.visiting && !away && visits.top === screen && !covered &&
+        draft.owner == owner && draft.turn === turn && draft.hold.isNotEmpty() && draft.matchesChoice(owner, given, place, handle) &&
+        SystemClock.elapsedRealtime() < end
+    scope.launch {
+        if (!lent(live, draft, given, turn, ::mine)) return@launch
+        var problem = "X couldn’t confirm the account or the intended post."
+        fun failed() {
+            if (!draft.release(turn)) return
+            this@reviewDraft.scope.launch recovery@{
+                if (draft.turn !== turn || this@reviewDraft.live !== live || live.account.self?.id != owner || draft.owner != owner) return@recovery
+                if (draft.doubt && !free(live, draft)) return@recovery
+                val released = draft.turn
+                fun same() = this@reviewDraft.live === live && live.account.self?.id == owner &&
+                    visits.top === screen && !covered && !away && draft.turn === released && draft.free &&
+                    draft.matchesChoice(owner, given, place, handle)
+                if (!same()) return@recovery
+                decide("Your draft is still here",
+                    "$problem Copy and open X will copy your text. Check the account, target and audience. Paste only if the field is empty.",
+                    "Copy and open X", "Back to draft", {}) {
+                    if (same()) openManualDraft(live, owner, draft, "", posted)
+                }
+            }
+        }
+        if (!current()) {
+            problem = "The draft, account or screen changed before X opened."
+            return@launch failed()
+        }
+        val target = "prepared ${UUID.randomUUID()}"
+        val args = JSONObject().put("path", place.path).put("text", given.words).put("handle", handle)
+            .put("reply", given.replyTo.orEmpty()).put("quote", given.quote.orEmpty())
+        reveal(place, "Review on X", Handoff(
+            "Check the account, text and audience. Press Post yourself when you’re ready.",
+            instead = { failed() },
+            other = ::failed,
+            prepare = {
+                val proof = live.account.proof.value
+                fun valid() = current() && proof != 0L && proof == live.account.proof.value
+                // X can attach the target before it finishes drawing the field and audience. Only reads can repeat.
+                var state = ""
+                for (attempt in 0..15) {
+                    if (!valid()) break
+                    state = live.actions.revision("selectTab", "editorState $owner")
+                    if (state !in setOf("2", "3", "5") || attempt == 15) break
+                    delay(140)
+                }
+                problem = when (state) {
+                    "2" -> "X didn’t show a single visible composer."
+                    "3" -> "X didn’t show one editable text field."
+                    "4" -> "The field on X already contains text. It was left alone."
+                    "5" -> "X couldn’t confirm who can reply."
+                    "6" -> "X showed an attachment or another draft setting."
+                    "1" -> "X couldn’t confirm the target or the text transfer."
+                    else -> "X couldn’t confirm your account."
+                }
+                if (state != "1" || !valid() || !live.actions.view("preparePost", target, args, ::valid)) false
+                else {
+                    problem = "X didn’t keep the same verified composer and text."
+                    valid() && live.actions.revision("selectTab", target) == "1" && valid()
+                }
+            },
+            missed = ::failed,
+            shown = { draft.release(turn) },
+            after = { if (live.account.self?.id == owner) settle(draft, turn, ::mine, posted) }
+        ))
     }
 }
 

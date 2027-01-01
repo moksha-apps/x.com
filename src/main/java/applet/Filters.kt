@@ -29,6 +29,7 @@ data class Wanted(
 ) {
     val activeFilters get() = listOf(exact, any, none, tags, from, to, about, who, near, within, since, until,
         language, replies, holds, minReplies, minLikes, minReposts).count { it.isNotBlank() }
+    fun reset() = Wanted(all = all)
     /** Every filter in use by name, with the search as it would be without it. */
     val each: List<Pair<String, Wanted>> get() = listOfNotNull(
         named(who, WHO) { copy(who = "") }, named(holds, HOLDS) { copy(holds = "") },
@@ -78,8 +79,8 @@ data class Wanted(
                 part == POLLS || part == TEXT_POLLS -> copy(holds = POLLS)
                 from.isEmpty() && all("from:") -> copy(from = rest("from:"))
                 to.isEmpty() && all("to:") -> copy(to = rest("to:"))
-                part.startsWith("(") && about.isEmpty() && all("@") -> copy(about = rest("@"))
-                part.startsWith("(") && tags.isEmpty() && all("#") -> copy(tags = rest("#"))
+                about.isEmpty() && all("@") && names.all { it.length > 1 } -> copy(about = rest("@"))
+                tags.isEmpty() && all("#") && names.all { it.length > 1 } -> copy(tags = rest("#"))
                 part.startsWith("(") && any.isEmpty() && names.none { ' ' in it } -> copy(any = names.joinToString(" "))
                 part.length > 2 && part.startsWith("\"") && exact.isEmpty() -> copy(exact = part.trim('"'))
                 part.startsWith("near:\"") && part.endsWith('"') -> copy(near = value.trim('"'))
@@ -149,7 +150,8 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
         val text = now.text
         val long = text.length > WORDS_MAX
         TopBar(app, "Filters", close = true) {
-            Pill("Apply", Modifier.padding(end = 12.dp), enabled = text.isNotEmpty() && !long, fill = colors.action, ink = colors.onAction, height = 40.dp) { app.back(); done(text) }
+            Say("Reset", enabled = now.activeFilters > 0) { wanted = now.reset() }
+            Pill("Search", Modifier.padding(end = 12.dp), enabled = text.isNotEmpty() && !long, fill = colors.action, ink = colors.onAction, height = 40.dp) { app.back(); done(text) }
         }
         if (long) Wrong("This search is too long for X. Take something out.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -162,8 +164,12 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
                 Chip("Anywhere", now.near.isEmpty()) { wanted = wanted.copy(near = "") }
                 Chip("Near you", now.near == "me") { wanted = wanted.copy(near = "me") }
             }
+            Leading(app, "Date posted", now.posted.ifEmpty { "Any time" }) { Posted(app) }
+            Leading(app, "Language", LANGUAGES.firstOrNull { it.second == now.language }?.first ?: now.language) { Languages(app) }
             Eyebrow("Contains")
             Chips { for ((name, value) in HOLDS) Chip(name, now.holds == value) { wanted = wanted.copy(holds = if (now.holds == value) "" else value) } }
+            Switched("Exclude replies", "", now.replies == "-filter:replies") { wanted = wanted.copy(replies = if (it) "-filter:replies" else "") }
+            Switched("Only replies", "", now.replies == "filter:replies") { wanted = wanted.copy(replies = if (it) "filter:replies" else "") }
             Spacer(Modifier.height(14.dp))
             Typed("All of these words", now.all) { wanted = wanted.copy(all = it) }
             Typed("Exact phrase", now.exact) { wanted = wanted.copy(exact = it.replace("\"", "")) }
@@ -180,17 +186,12 @@ class FiltersScreen(words: String, private val done: (String) -> Unit) : Screen 
             }
             if (!wide) Say("More fields", Modifier.padding(start = 8.dp, bottom = 6.dp)) { wide = true }
             Divider()
-            Leading(app, "Posted", now.posted.ifEmpty { "Any time" }) { Posted(app) }
-            Leading(app, "Language", LANGUAGES.firstOrNull { it.second == now.language }?.first ?: now.language) { Languages(app) }
-            Switched("Leave out replies", "", now.replies == "-filter:replies") { wanted = wanted.copy(replies = if (it) "-filter:replies" else "") }
-            Switched("Only replies", "", now.replies == "filter:replies") { wanted = wanted.copy(replies = if (it) "filter:replies" else "") }
             Eyebrow("At least")
             Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                 Least("Replies", now.minReplies) { wanted = wanted.copy(minReplies = it) }
                 Least("Reposts", now.minReposts) { wanted = wanted.copy(minReposts = it) }
                 Least("Likes", now.minLikes, true) { wanted = wanted.copy(minLikes = it) }
             }
-            if (now.activeFilters > 0) Say("Clear all filters", Modifier.padding(start = 8.dp, top = 12.dp)) { wanted = Wanted(all = wanted.all) }
         }
     }
 

@@ -1,6 +1,6 @@
 # X for Android
 
-Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. **More** in the post menu reveals **Add to X bookmarks**. It opens X for a separate action.
+Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. **More** in the post menu reveals **Add to X bookmarks**. This changes the bookmark on X separately. It leaves the local copy and its note alone.
 
 <p>
   <a href="docs/screenshots/saved.png"><img src="docs/screenshots/saved.png" width="238" alt="Saved posts with a private note about a river print and two folders under the printmaking post"></a>
@@ -25,8 +25,12 @@ Tap an empty Save icon for a one-tap save. **Saved settings** lets you set a usu
 
 - Swipe between Home timelines. Following can sort the rows loaded so far. Tap **Undo refresh** while available to return to the previous order and reading position. If a pin loses its posts after conflicting replies, reopen the tab or reload Home.
 - Searching a loaded timeline stays local. General search can send words to X for suggestions before you submit. Saved searches stay on this phone. In a post draft, tapping the lookup row sends one name or hashtag.
-- Save a draft before leaving. Startup can reopen interrupted work. Text still in the keyboard or awaiting storage can be lost. **Copy and open X** puts text on the clipboard. Check the account and target, paste and finish on the website. Keep the draft if you are unsure whether it went through.
-- Likes, follows, bookmarks on X and other website changes need your action on X. Opening a page can itself affect read status. Returning does not confirm success. Uploads require a capable browser.
+- Save a draft before leaving. Startup can reopen interrupted work. Text still in the keyboard or awaiting storage can be lost. For a reply, choose **Copy and open X**. Check the post, account and audience, then paste into the empty field and finish on X. **Review on X** can prefill a plain text draft without the clipboard when the site confirms the target, audience and empty form. If a check fails, choose whether to copy or return to your draft. Keep the draft if you are unsure whether it went through.
+- Tap the heart to like or unlike. An explicit **Add to X bookmarks** or **Remove from X bookmarks** changes X alone. While X answers, another tap cannot repeat the change. For an uncertain result, open **Not confirmed by X** in Settings and review the post.
+- In Chat search, choose **Messages** before typing to search loaded messages and inbox previews on this phone. Tap a message to jump to it. Other filters can send search terms to X for matching chat names.
+- Use **Share** for **Copy link**, **Share via…** or several chats. Select the recipients and add a note. **Review in Chat** opens one conversation at a time. Check the recipient, paste the copied text and send on X. Returning asks which chats to keep in your selection.
+- Follows, reposts and other website changes need your action on X. Opening a page can itself affect read status. Returning does not confirm success. Uploads require a capable browser.
+- From a profile menu, choose **Show QR code**, then **Share** or **Scan one**. Choose the original 528 × 528 PNG made by this applet, up to 1 MiB. Check the handle before opening the profile. The file stays on your phone.
 - Videos start muted. The speaker can turn sound on. After an interruption, scroll or tap for silent list playback. In the player press Play, then Speaker if needed. An explicitly opened small player can continue across tabs. A download can stay pending until the last permission check. See [known playback issues](TODO.md#1-keep-playback-safe-and-recoverable).
 
 ## For developers
@@ -37,7 +41,7 @@ Tap an empty Save icon for a one-tap save. **Saved settings** lets you set a usu
 
 Local saves belong to the signed-in account. Deleting a category keeps the saved posts. If a save stops partway through, the applet offers to resume it.
 
-- [Bookmark actions](src/main/java/applet/BookmarkActions.kt) separate local filing from the optional website visit.
+- [Bookmark actions](src/main/java/applet/BookmarkActions.kt) separate local filing from a requested [change on X](src/main/java/applet/Actions.kt).
 - [Library](src/main/java/applet/Library.kt) checks account ownership and calls the bundled `library` service.
 - [The page adapter](src/page/module.ts) supplies data to the [native screens](src/main/java/applet/).
 

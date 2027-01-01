@@ -165,9 +165,9 @@ fun CategorySheet(app: App, library: Library, bookmarks: Bookmarks, post: Post, 
                                     Label("Saved on this phone, in the X applet’s own library.", size = 12.5, color = colors.quiet)
                                 }
                             }
-                            if (chosen.size > 20) Problem("A post can be in up to 20 categories.")
+                            if (chosen.size > CATEGORY_LIMIT) Problem("A post can be in up to 20 categories.")
                             Wide(when { filed -> "Done"; chosen.isEmpty() -> "Save without a category"; chosen.size == 1 -> "Save to 1 category"; else -> "Save to ${chosen.size} categories" },
-                                Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = chosen.size <= 20, action = done)
+                                Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = chosen.size <= CATEGORY_LIMIT, action = done)
                         }
                     }
                 }
@@ -213,7 +213,7 @@ fun NoteSheet(app: App, bookmarks: Bookmarks, item: Saved) {
 
 /** A name and a colour, for a new category or for the one that is [edited]. */
 @Composable
-private fun CategoryForm(app: App, library: Library, edited: Folder?, start: String, done: (Folder) -> Unit) {
+private fun CategoryForm(app: App, library: Library, edited: Folder?, start: String, expected: Long? = null, done: (Folder) -> Unit) {
     var name by remember { mutableStateOf(edited?.name ?: start) }
     var tint by remember { mutableStateOf(edited?.let { tint(it.color) } ?: Hue.EMBER) }
     var problem by remember { mutableStateOf("") }
@@ -225,7 +225,7 @@ private fun CategoryForm(app: App, library: Library, edited: Folder?, start: Str
         app.sure {
         busy = true
         app.scope.launch {
-            if (edited == null) problem = said { done(library.create(wanted, tint.stored)) }
+            if (edited == null) problem = said { done(library.create(wanted, tint.stored, expected)) }
             else problem = rename(app, library, edited, wanted, tint.stored)
             busy = false
             if (edited != null && problem.isEmpty()) done(edited)
@@ -299,6 +299,8 @@ fun CategoryMenu(app: App, live: Live, folder: Folder) {
 @Composable
 private fun MoveSheet(app: App, library: Library, folder: Folder) {
     var target by remember { mutableStateOf<Folder?>(null) }
+    val expected = remember { library.revision }
+    val screen = remember { app.visits.top }
     SheetTitle("Move all to")
     Column(Modifier.selectableGroup()) {
         for (each in library.folders) if (each.id != folder.id) CategoryRow(each, Modifier.selectable(target?.id == each.id, role = Role.RadioButton) { target = each }) { Dot(target?.id == each.id) }
@@ -306,17 +308,50 @@ private fun MoveSheet(app: App, library: Library, folder: Folder) {
     Wide(target?.let { "Move ${posts(folder.count)} to ${it.name}" } ?: "Move ${posts(folder.count)}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = target != null) {
         val to = target ?: return@Wide
         app.sure { app.hide(); app.scope.launch {
-            var ids = emptySet<String>()
-            // Those that were in both already stay there when this is undone.
-            var fresh = emptySet<String>()
-            val error = said { ids = library.members(folder.id); fresh = ids - library.members(to.id); library.change(ids, add = to.id, remove = folder.id) }
-            if (error.isNotEmpty()) return@launch app.tell(error)
-            // The category is empty now, so its page has nothing left to show. Anything opened since then stays.
-            if (app.visits.top.key == ShelfScreen.key(folder.id) && app.sheet == null && app.question == null) app.back()
-            app.tell("Moved ${posts(ids.size)} to ${to.name}", "Undo") {
-                app.scope.launch { app.tell(said { library.change(ids, add = folder.id); library.change(fresh, remove = to.id) }.ifEmpty { "Moved back to ${folder.name}" }) }
+            var result: FilingResult? = null
+            val error = said {
+                val ids = library.members(folder.id)
+                if (ids.size != folder.count || library.revision != expected) throw LibraryError("REVISION_CONFLICT")
+                val groups = moveFilings(ids, library.members(to.id), folder.id, to.id)
+                result = library.file(groups, expected)
+            }
+            val filed = result ?: return@launch app.tell(error)
+            if (!filed.complete) return@launch app.interruptedFiling(library, filed)
+            if (app.visits.top === screen && screen.key == ShelfScreen.key(folder.id) && !app.covered) app.back()
+            app.tell("Moved ${posts(folder.count)} to ${to.name}", "Undo") {
+                app.undoFiling(library, filed, "Moved back to ${folder.name}")
             }
         } }
+    }
+}
+
+/** Do not describe a partial edit as a failed save or repeat a batch whose result is unknown. */
+internal fun App.interruptedFiling(library: Library, result: FilingResult, undo: Boolean = false) {
+    val verb = if (undo) "Restored" else "Changed"
+    val title = "$verb ${grouped(result.confirmed)} of ${posts(result.total)}"
+    val remaining = result.reversible
+    val detail = buildList {
+        if (result.uncertain > 0) add("Unconfirmed changes to ${posts(result.uncertain)} won’t be repeated.")
+        if (result.conflict) add("Saved changed in the meantime. Check your categories before making another change.")
+        else if (!result.refreshed) add("Saved couldn’t refresh. Check your categories.")
+        else if (result.confirmed + result.uncertain < result.total) add("The other posts stayed as they were.")
+        if (remaining > 0) add(if (undo) "Undo can continue for the untouched posts." else "Undo covers only the confirmed changes.")
+    }.joinToString(" ")
+    fun review() {
+        if (remaining == 0) notice(title, detail)
+        else decide(title, detail, "Undo ${posts(remaining)}", "Close", {}) {
+            undoFiling(library, result, "Restored ${posts(remaining)}")
+        }
+    }
+    if (!covered && !away && live?.account?.open == true) review() else tell(title, "Details") { review() }
+}
+
+internal fun App.undoFiling(library: Library, previous: FilingResult, message: String) = sure {
+    scope.launch {
+        var result: FilingResult? = null
+        val error = said { result = library.file(previous.undo, previous.revision, undo = true) }
+        val restored = result ?: return@launch tell(error)
+        if (restored.complete) tell(message) else interruptedFiling(library, restored, undo = true)
     }
 }
 
@@ -344,19 +379,25 @@ fun App.deleteCategory(library: Library, folder: Folder) =
 
 /** Puts several saved posts in categories, or takes them out. Nothing changes before Done. */
 @Composable
-fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Saved>, done: () -> Unit) {
+fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Saved>, expected: Long, done: () -> Unit) {
     val ids = remember { picked.mapTo(linkedSetOf()) { it.post.id } }
     val memberships = remember { picked.associate { it.post.id to it.folders } }
     var wanted by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     var making by remember { mutableStateOf<String?>(null) }
-    val revision = remember { library.revision }
+    var revision by remember { mutableLongStateOf(expected) }
     var made by remember { mutableStateOf(emptySet<String>()) }
     fun inside(folder: String) = memberships.values.count { folder in it }
     Swap(making, Modifier.fillMaxWidth(), { Motion.swap using SizeTransform { _, _ -> Motion.quick() } }) { name ->
         Column(Modifier.fillMaxWidth()) {
             if (name != null) {
                 SheetTitle("New category")
-                CategoryForm(app, library, null, name) { wanted = wanted + (it.id to true); made = made + it.id; making = null; app.inner = null }
+                CategoryForm(app, library, null, name, revision) {
+                    revision = library.revision
+                    wanted = wanted + (it.id to true)
+                    made = made + it.id
+                    making = null
+                    app.inner = null
+                }
                 return@Column
             }
             SheetTitle("Add ${ids.size} to")
@@ -365,24 +406,27 @@ fun SortSheet(app: App, library: Library, bookmarks: Bookmarks, picked: List<Sav
                 when (wanted[folder.id] ?: (count == ids.size)) { true -> ToggleableState.On; else -> if (folder.id !in wanted && count > 0) ToggleableState.Indeterminate else ToggleableState.Off }
             }, { folder -> inside(folder.id).let { if (it == 0) "${grouped(folder.count)} saved" else "$it of ${ids.size} already here" } },
                 make = { making = it; app.inner = { making = null } }) { folder, on -> wanted = wanted + (folder.id to on) }
-            Wide("Done", Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                val steps = wanted.map { (folder, on) -> Triple(folder, on, folderChanges(ids, memberships, folder, on)) }.filter { it.third.isNotEmpty() }
-                if (steps.isEmpty()) { app.hide(); return@Wide done() }
+            val changes = remember(wanted, memberships) { filings(memberships, wanted) }
+            val stale = revision != library.revision
+            if (stale) Problem("Your saved posts changed. Close this and check your selection.")
+            else if (changes == null) Problem("A post can be in up to 20 categories. Remove one before adding another.")
+            Wide("Done", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = changes != null && !stale) {
+                val groups = changes ?: return@Wide
+                if (groups.isEmpty()) { app.hide(); return@Wide done() }
                 app.sure { app.hide(); app.scope.launch {
-                    // Only what is really undone here is offered to be undone.
-                    val carried = mutableListOf<Triple<String, Boolean, Set<String>>>()
-                    suspend fun carry(folder: String, on: Boolean, posts: Set<String>) { library.change(posts, add = folder.takeIf { on }, remove = folder.takeIf { !on }) }
-                    val error = said {
-                        // Making a category here moves the library on by itself.
-                        if (made.isEmpty() && library.revision != revision) throw LibraryError("REVISION_CONFLICT")
-                        for (step in steps) { carry(step.first, step.second, step.third); carried += step }
+                    var result: FilingResult? = null
+                    val error = said { result = library.file(groups, revision) }
+                    val filed = result ?: return@launch app.tell(error)
+                    if (!filed.complete) {
+                        if (filed.confirmed > 0 || filed.uncertain > 0) done()
+                        return@launch app.interruptedFiling(library, filed)
                     }
-                    bookmarks.preferences.used(steps.filter { it.second }.map { it.first })
-                    if (carried.isEmpty()) return@launch app.tell(error)
+                    val added = groups.flatMapTo(linkedSetOf()) { it.changes.add }
+                    bookmarks.preferences.used(added)
                     done()
-                    val to = carried.filter { it.second }.mapNotNull { library.name(it.first) }
-                    app.tell(error.ifEmpty { if (to.isEmpty()) "Categories changed" else "Added to ${joined(to)}" }, "Undo") {
-                        app.scope.launch { app.tell(said { for ((folder, on, posts) in carried.asReversed()) if (library.name(folder) != null) carry(folder, !on, posts) }.ifEmpty { "Categories are as they were" }) }
+                    val names = added.mapNotNull(library::name)
+                    app.tell(if (names.isEmpty()) "Categories changed" else "Added to ${joined(names)}", "Undo") {
+                        app.undoFiling(library, filed, "Categories are as they were")
                     }
                 } }
             }

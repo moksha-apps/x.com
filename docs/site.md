@@ -2,17 +2,46 @@
 
 A signed-in mobile browser visit on 24 December 2026 established the original route inventory. The bookmark observation below came later. A route can redirect, show different controls or require eligibility. The [product guide](../SPEC.md) describes the current applet. The [checklist](../TODO.md) separates implemented screens, manual steps and unverified outcomes.
 
+## Composer readiness
+
+The [review visit](../src/main/java/applet/Sending.kt) waits for X to draw its field and identify the reply audience after confirming the address and target. These readiness checks read only. A single input still needs all checks in the [composer adapter](../src/page/areas/writing.ts). A failed check keeps the draft and explains which step X did not confirm. The manual route requires a separate tap to copy. On a Dev phone the plain reply form could not prove its audience. Copy and open X reached the matching post with an empty reply field. No reply was submitted.
+
+## Profile QR images
+
+[Scan one](../src/main/java/applet/ProfileScan.kt) reads one temporary Android image grant. It caps input at 1 MiB, checks PNG dimensions before decoding and accepts only the exact black and white export size. The [profile reader](../src/main/java/applet/ProfileCode.kt) checks the margin and every module against a new symbol for the decoded X profile. The picture stays local. The applet drops results after a change of account, proof or screen. Opening the handle requires a separate tap and can resolve to a new owner.
+
 ## Bookmark evidence
 
 On **29 December 2026**, a read-only check of one ordinary post found a wrapper marked `data-engagement-action=bookmark` with one direct child button. The button had `aria-pressed=false` and a label with a count and the Bookmark action. The article's links identified one post. The signed-in identity indicators agreed. The button, wrapper and action group carried no post ID.
 
-That sample did not establish the bookmarked state, the write request or response, removal, or the control layout on a quote or video. No press was made. The applet opens the post and asks the reader to use X's control. It cannot promise a second confirmation or infer success on return. **Offer to add on X too** only offers this visit after a local save.
+That sample did not establish the bookmarked state, the write request or response, removal, or the control layout on a quote or video. No press was made in that visit. **Offer to add on X too** only offers a separate button after a local save. A local save never submits a website change.
+
+## Post toggles
+
+The [control reader](../src/page/dom.ts) requires one visible outer article with an exact permalink and no conflicting post ID. The article must own a unique marked action button, directly or through its wrapper. The signed-in owner, action, post, button and pressed state must still agree immediately before input. Missing or conflicting evidence stops the press.
+
+The [page commands](../src/page/commands.ts) match a fresh POST, the same post ID and an explicit result for the requested direction. The operation names come from the applet's website adapter. [Synthetic checks](../src/test/page/engagement.test.mjs) cover these shapes. A Dev phone check confirmed a Like in a separate read of Likes. Other directions and controls still need their own checks.
+
+| Gesture | Operation | Required result |
+| --- | --- | --- |
+| Like | `FavoriteTweet` | `favorite_tweet` equals `Done` |
+| Unlike | `UnfavoriteTweet` or `likeButtonControlUnfavoriteMutation` | `unfavorite_tweet` equals `Done` |
+| Add to X bookmarks | `BookmarkAdd` or `CreateBookmark` | `tweet_bookmark_put` equals `Done` |
+| Remove from X bookmarks | `BookmarkDelete` or `DeleteBookmark` | `tweet_bookmark_delete` equals `Done` |
+
+A missing response, a mismatched ID or a mixed error and result leaves the attempt unconfirmed. The applet keeps the receipt and never repeats it. A read of the current button can guide review but cannot identify the request that changed it.
+
+## Text drafts
+
+A read-only control check found a visible dialog with one form-owned textarea on both new post and reply pages. Both target properties were present on the active form and the reply ID matched the requested parent. The reply can omit an author preview. New posts and quotes need a visible Everyone reply control. When X hides that control in a reply, the applet requires a single explicit Everyone marker inside the same form, its parent ID in the address and form, and an explicitly empty quote ID. The person checks the inherited audience before pressing Post. The post action is a button without a dedicated submit marker. It stays under human control.
+
+[Review on X](../src/main/java/applet/Sending.kt) persists the draft and uncertainty before asking X to accept the text. The [page command](../src/page/areas/writing.ts) fills once, only into the same visible empty field, with the verified owner, path, audience and exact target. It rejects conflicting previews and requires the quote preview when quoting. [Fixture checks](../src/test/page/preparation.test.mjs) exercise all three draft types. A short-lived match of the exact field value authorizes a visit for review. It proves no publication. If proof fails, the applet keeps the draft and leaves the clipboard alone. The separate copy option requires another deliberate choice.
 
 ## What a website visit does
 
-[The Kotlin switch](../src/main/java/applet/Effects.kt) disables automated website changes. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) `setLiked`, `setSaved` and `sendPost`. Declarations in the [manifest](../moksha.json) and older action recovery code do not enable those writes.
+[The Kotlin switch](../src/main/java/applet/Effects.kt) permits only the two post toggles. The [page module](../src/page/module.ts) checks the owner and [refuses](../src/page/effects.ts) automated posting.
 
-[Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. In Chat, even a direct conversation link leaves the reader to find a specific message. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
+[Website navigation](../src/main/java/applet/WebPage.kt) checks the page after redirects. A requested path can land elsewhere, lack the expected post or person, or belong to a different account. Instructions can fall back to finding an item manually. Check the identity and target before pressing anything. [Recipient and chat name search](../src/main/java/applet/ChatPeople.kt) accepts a result only for the current words and search attempt. X can refresh the suggestions separately after acknowledging the field. [Local message search](../src/main/java/applet/InboxSearch.kt) checks loaded chats against current inbox membership and hides requests. Account or chat changes invalidate the result. The [chat adapter](../src/page/areas/chat.ts) checks the active account, conversation address, displayed conversation and visible message field before copying a message. Even a direct conversation link leaves the reader to find a specific message. A copied message remains on the phone clipboard. Paste and send each message on X. A return can trigger another read. Counts and marks can still be stale. Opening a timeline, alert or chat can affect X's own read state. General search can request suggestions as words are typed.
 
 The embedded browser has no SDK file chooser. Uploads need a capable external browser, which can be signed in differently. The Android file picker for local backups is independent.
 
@@ -49,9 +78,9 @@ The [route definitions](../src/main/java/applet/Site.kt) and [page readers](../s
 
 | Task | Applet | Website or browser |
 | --- | --- | --- |
-| Post actions | Show the current marks, menus and counts. Copy a link or share through Android. | Like, repost, bookmark, undo, vote, follow, mute, block, report, request context and manage lists. |
+| Post actions | Like, unlike and change X bookmarks on verified posts. Copy a link or share through Android. | Repost, undo repost, vote, follow, mute, block, report, request context and manage lists. |
 | Own posts | Open the post and relevant menu. | Check eligibility, edit, pin, highlight, change reply rules, delete, inspect analytics or promote. |
-| Writing | Prepare text, threads, quotes and replies. Save local drafts and guide copying. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
+| Writing | Prepare text, threads, quotes and replies. Save local drafts and transfer or copy the words for review. | Finish on `/compose/post`. Set audience, poll, schedule and labels. Use a capable browser to attach files. |
 | Unsent work | Read available entries alongside local drafts. | Check `/compose/post/unsent/drafts` or `/compose/post/unsent/scheduled` before changing a site entry. |
 | Chat | Read available inbox, requests, messages and shared items. Keep an explicit local text draft. | Unlock on `/i/chat`. Send, react, change membership or manage the inbox there. Calls and recording need browser support. |
 | Grok | Prepare a question or writing prompt. | Follow the `/i/grok` redirect. Send and read answers, limits and history there. |

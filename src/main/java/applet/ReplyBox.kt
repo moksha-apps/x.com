@@ -32,6 +32,9 @@ class Answer(private val post: Post) {
     /** Gives the words away, to be sent or to go on in the full composer. */
     fun take(): Draft = draft.also { draft = Draft(replyTo = post) }
 
+    /** A later reply may already be in the field when X gives the first one back. */
+    fun finish(original: Draft) { if (draft === original) take() }
+
     /** The words so far are stored. */
     fun hold(live: Live) { live.drafts.keep(draft, Stage.OPEN) }
 
@@ -58,7 +61,11 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
         // Back closes the keyboard, and an empty field then has nothing left to do.
         if (keys > 0.dp) typed = true else if (typed) { typed = false; if (part.text.isBlank()) focus.clearFocus() }
     }
-    LaunchedEffect(draft) { snapshotFlow { draft.content() }.collect { live.drafts.keep(draft, Stage.OPEN) } }
+    LaunchedEffect(draft) {
+        snapshotFlow { draft.content() }.collect {
+            if (draft.hold.isEmpty() && !draft.going && !draft.fixed) live.drafts.keep(draft, Stage.OPEN)
+        }
+    }
     val full = { focus.clearFocus(); val words = answer.take(); app.open(ComposerScreen(words)) }
     val edge = colors.divider
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.field).drawBehind { drawRect(edge, size = size.copy(height = 1.dp.toPx())) }
@@ -93,14 +100,21 @@ fun BoxScope.ReplyBox(app: App, live: Live, post: Post, answer: Answer, bottom: 
             Coming(wide) {
                 Column {
                     FieldLimit(part)
-                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tap(Icons.Photo, "Add a photo or video", tint = colors.accent) { focus.clearFocus(); app.addFiles(draft) { answer.take() } }
-                        Tap(Icons.Gif, "Add a GIF, on X", tint = colors.accent) { focus.clearFocus(); app.postOnX(draft, "Pick your GIF there.") { answer.take() } }
+                    if (draft.hold.isNotEmpty()) Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 46.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Label(draft.hold, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 14, colors.quiet)
+                        Ring(size = 20.dp)
+                    } else Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tap(Icons.Photo, "Add a photo or video", tint = colors.accent) { focus.clearFocus(); app.addFiles(draft) { answer.finish(draft) } }
+                        Tap(Icons.Gif, "Add a GIF, on X", tint = colors.accent) { focus.clearFocus(); app.postOnX(draft, "Pick your GIF there.") { answer.finish(draft) } }
                         Tap(Icons.Expand, "Open the full composer", tint = colors.accent, action = full)
                         Spacer(Modifier.weight(1f))
                         Counter(part.text)
                         Spacer(Modifier.width(10.dp))
-                        Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready && !draft.going && draft.hold.isEmpty()) { focus.clearFocus(); app.postOnX(draft) { answer.take() } }
+                        Pill("Reply", fill = colors.action, ink = colors.onAction, enabled = draft.ready && !draft.going && draft.hold.isEmpty()) { focus.clearFocus(); app.postOnX(draft) { answer.finish(draft) } }
                     }
                 }
             }
