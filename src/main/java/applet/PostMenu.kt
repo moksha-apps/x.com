@@ -44,9 +44,30 @@ fun PostSheet(app: App, live: Live, post: Post, from: Place) {
     SheetTitle(if (mine) "Your post" else if (post.ad) "Ad from ${post.author.name}" else post.author.name)
     val rows = if (mine) own(app, live, post, from) else theirs(app, live, post, from)
     var more by remember(post.id) { mutableStateOf(false) }
+    XBookmarkRow(app, live, post, from)
     Rows(rows)
     if (!more) SheetRow("More", Icons.Down) { more = true }
     Coming(more) { Column { Rows(others(app, live, post, from, mine)) } }
+}
+
+/** The bookmark on the account is separate from the copy in the local library. */
+@Composable
+private fun XBookmarkRow(app: App, live: Live, post: Post, from: Place) {
+    val mark = live.feeds.mark(post)
+    val owner = remember(live) { live.account.self?.id }
+    val saved = mark.saved
+    val pending = PostToggle.BOOKMARK.command in mark.busy
+    val label = when {
+        pending -> if (saved) "Adding to X bookmarks…" else "Removing from X bookmarks…"
+        saved -> "Remove from X bookmarks"
+        else -> "Add to X bookmarks"
+    }
+    SheetRow(label, if (saved) Icons.BookmarkFill else Icons.Bookmark,
+        detail = "Your saved copy here stays separate", enabled = !pending) {
+        if (!pending && app.live === live && owner != null && live.account.self?.id == owner &&
+            mark.saved == saved && PostToggle.BOOKMARK.command !in mark.busy)
+            live.bookmarks.website(post, !saved, from)
+    }
 }
 
 @Composable
@@ -116,12 +137,10 @@ private fun others(app: App, live: Live, post: Post, from: Place, mine: Boolean)
     val mark = live.feeds.mark(post)
     fun row(label: String, glyph: Glyph, detail: String = "", run: () -> Unit) = add(MenuRow(label, glyph, detail) { run() })
     val quieted = mark.quieted
-    val saved = mark.saved
     row(if (quieted) "Unmute this conversation" else "Mute this conversation", if (quieted) Icons.BellFill else Icons.BellOff) { app.quietConversation(post, !quieted) }
     if (mine) row("Highlight on your profile", Icons.Spark) { app.website(post, "Highlight on your profile", "Highlight") }
     if (post.edited) row("See earlier versions", Icons.Clock) { app.history(post) }
     if (app.visits.top.key == "post:${post.id}" && app.visits.top.place == from && post.canCollect() && live.feeds.public(post)) row("Save the whole thread", Icons.Bookmark) { app.hide(); app.reviewThread(live, from, post) }
-    row(if (saved) "Remove from X bookmarks" else "Add to X bookmarks", Icons.Bookmark, "Your saved copy here stays separate") { live.bookmarks.website(post, !saved, from) }
     row("Embed post", Icons.Code) { app.website(post, "Embed post", "Embed post") }
     row("Show the original page", Icons.Globe) { app.reveal(Site.post(post.author.handle, post.id), "Post") }
 }

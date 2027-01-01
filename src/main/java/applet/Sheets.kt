@@ -213,8 +213,10 @@ fun AskHost(app: App) {
 fun Modifier.ruled(): Modifier = colors.divider.let { line -> drawWithContent { drawContent(); val wide = 1.dp.toPx(); drawRect(line, Offset(0f, size.height - wide), Size(size.width, wide)) } }
 
 @Composable
-fun SheetRow(label: String, glyph: Glyph? = null, tint: Color = colors.strong, detail: String = "", end: (@Composable () -> Unit)? = null, action: () -> Unit) =
-    Row(Modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = action).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+fun SheetRow(label: String, glyph: Glyph? = null, tint: Color = colors.strong, detail: String = "",
+             end: (@Composable () -> Unit)? = null, enabled: Boolean = true, action: () -> Unit) =
+    Row(Modifier.fillMaxWidth().ruled().heightIn(min = 52.dp).clickable(enabled = enabled, role = Role.Button, onClick = action)
+        .padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (glyph != null) Icon(glyph, if (tint == colors.strong) colors.quiet else tint, size = 21.dp)
         Column(Modifier.weight(1f)) {
             Label(label, size = 15, color = tint, weight = FontWeight.Medium)

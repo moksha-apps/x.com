@@ -1,6 +1,6 @@
 # X for Android
 
-Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. **More** in the post menu reveals **Add to X bookmarks**. This changes the bookmark on X separately. It leaves the local copy and its note alone.
+Read X, write drafts and keep posts with private notes. **Saved** belongs to the signed-in account on this phone. Open a post menu and tap **Add to X bookmarks**. This changes the bookmark on X separately. It leaves the local copy and its note alone.
 
 <p>
   <a href="docs/screenshots/saved.png"><img src="docs/screenshots/saved.png" width="238" alt="Saved posts with a private note about a river print and two folders under the printmaking post"></a>

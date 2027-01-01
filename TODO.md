@@ -35,6 +35,8 @@ Each ID counts once in its table. This pass separates a usable part of a feature
 ### 3. Keep website changes deliberate
 
 - [x] [Native actions](src/main/java/applet/Effects.kt) and [page commands](src/page/effects.ts) gate likes, reposts, X bookmarks and public follows. Sign-in, challenges, unlocking, passcodes, security, payments, reporting and eligibility checks stay with X on purpose.
+- [x] On Samsung, the first post menu offered Add to X bookmarks separately from Save on the phone. X confirmed both adding the test post and removing it. The native Bookmarks list showed the addition and returned to the starting state after reopening History.
+- [ ] Recheck posts with a missing or covered bookmark button. An earlier attempt from the nested menu produced no confirmed addition. Check the exact article and button before retrying.
 - [ ] Keep other writes on X until the exact markup has been observed and reviewed **one action at a time**. Check [toggle evidence](docs/site.md#post-toggles) on ordinary posts, quotes and video. Establish owner, target, initial state, positive and negative results, cancellation and ambiguous return. Require fresh evidence after navigation. Never repeat an uncertain action. Recheck the relevant Target and Guide rows independently.
 - [x] [Composer fixtures](src/test/page/writing.test.mjs) cover poll expiry, changed choices, a replaced form, excessive deadlines, an unexpected community, oversized input and duplicate refusals. A matching label alone cannot submit a post.
 - [ ] Check [action recovery](src/main/java/applet/Journal.kt) with an uncertain poll and over 40 unrelated receipts, a late list roster and ambiguous chat attachments. Preserve uncertainty without resending or reopening a dismissed form.
